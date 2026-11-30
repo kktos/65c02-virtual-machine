@@ -160,19 +160,23 @@ watch(
 	},
 );
 
+// A run replaces the array, then pushes to it line by line (a multi-line input), and the watcher may fire
+// between the lines: print only what was added since, the first output of a run after a blank line.
+let printedCount = 0;
+let printedAny = false;
 watch(
 	() => success.value,
-	(success) => {
-		if (success.length > 0) {
-			let isFirstNonEmpty = true;
-			for (const output of success) {
-				if (output.content) {
-					const contentToPrint = isFirstNonEmpty ? `\n${output.content}` : output.content;
-					print(contentToPrint, "output", output.format);
-					isFirstNonEmpty = false;
-				}
-			}
+	(outputs, previous) => {
+		if (outputs !== previous) {
+			printedCount = 0;
+			printedAny = false;
 		}
+		for (const output of outputs.slice(printedCount)) {
+			if (!output.content) continue;
+			print(printedAny ? output.content : `\n${output.content}`, "output", output.format);
+			printedAny = true;
+		}
+		printedCount = outputs.length;
 	},
 	{ deep: true },
 );
