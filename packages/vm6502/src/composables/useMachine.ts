@@ -16,7 +16,7 @@ import { useRunUntil } from "./useRunUntil";
 import { useDiskDrive } from "./useDiskDrive";
 import { useDiskEditor } from "./useDiskEditor";
 import { monitorFor, slotLayoutFor } from "./useSlots";
-import type { RegisterDescriptor } from "@/types/registers";
+import { useVirtualRegisters } from "./useVirtualRegisters";
 import type { StopInfo } from "@/types/stopinfo.interface";
 import { setHypercallDisassembly } from "@/lib/hypercalls.lib";
 import { applyHypercall } from "@/lib/hypercallEffects";
@@ -54,7 +54,7 @@ const registers: EmulatorRegisters = reactive({
 	V: false,
 	N: false,
 });
-const virtualRegisters = ref<RegisterDescriptor[]>([]);
+const { virtualRegisters, addVirtualRegister, clearVirtualRegisters } = useVirtualRegisters();
 
 // --- UI frame loop ---
 // The worker writes the registers to a SharedArrayBuffer, which Vue can't track: copy them into `registers`
@@ -194,7 +194,7 @@ const loadMachine = async (newMachine?: MachineConfig) => {
 	);
 	vm.value = markRaw<VirtualMachine>(newVm);
 	setupVmListeners(newVm);
-	virtualRegisters.value = [];
+	clearVirtualRegisters();
 	startUiLoop();
 
 	if (videoCanvas.value) newVm.initVideo(videoCanvas.value);
@@ -280,12 +280,6 @@ const loadMachine = async (newMachine?: MachineConfig) => {
 	}
 };
 
-const addVirtualRegister = (vr: RegisterDescriptor) => {
-	if (virtualRegisters.value.find((r) => r.key === vr.key))
-		throw new Error(`Virtual register ${vr.key} already exists`);
-	virtualRegisters.value.push(vr);
-};
-
 const setBreakOnBrk = (enabled: boolean) => {
 	breakOnBrk.value = enabled;
 	vm.value?.setBreakOnBrk(enabled);
@@ -317,7 +311,7 @@ export function useMachine() {
 		/** The UI's copy of the CPU registers, synced by the frame loop: for the views. Code reads `vm.getRegisters()`. */
 		registers: readonly(registers),
 		onUiFrame,
-		virtualRegisters: readonly(virtualRegisters),
+		virtualRegisters,
 		addVirtualRegister,
 		breakOnBrk: readonly(breakOnBrk),
 		setBreakOnBrk,

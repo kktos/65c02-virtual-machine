@@ -1,4 +1,5 @@
 import { defineCommand, isParamListItemIdentifier } from "@/composables/useCommands";
+import { useVirtualRegisters } from "@/composables/useVirtualRegisters";
 import { toHex } from "@/lib/hex.utils";
 import type { CommandContext } from "@/types/command";
 import type { EmulatorRegisters } from "@/types/emulatorstate.interface";
@@ -18,7 +19,9 @@ async function writeRegisterPaused(vm: VirtualMachine, reg: keyof EmulatorRegist
 }
 
 export const setCmd = defineCommand({
-	description: "Set register `name` value to `byte` or `word`",
+	description:
+		"Set register `name` value to `byte` or `word`.\n" +
+		"`name`: A, X, Y, P, SP, PC, or a virtual register (VR) that can be written.",
 	paramDef: ["name", "byte|word"],
 	group: "Monitor",
 	fn: async ({ vm, params }: CommandContext) => {
@@ -46,6 +49,15 @@ export const setCmd = defineCommand({
 			if (val > 0xffff || val < 0) throw new Error(`Value out of range [0-65535]`);
 			await writeRegisterPaused(vm, reg, val);
 			return `Register ${reg} set to $${toHex(val, 4)}`;
+		}
+
+		const vr = useVirtualRegisters().findVirtualRegister(reg);
+		if (vr) {
+			if (!vr.write) throw new Error(`Virtual register ${vr.key} is read-only`);
+			const max = vr.size > 1 ? 0xffff : 0xff;
+			if (val > max || val < 0) throw new Error(`Value out of range [0-${max}]`);
+			vr.write(val);
+			return `Register ${vr.key} set to $${toHex(val, vr.size * 2)}`;
 		}
 
 		throw new Error(`Invalid register: ${reg}`);

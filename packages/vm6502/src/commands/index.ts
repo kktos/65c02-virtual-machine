@@ -86,8 +86,10 @@ export const COMMANDDEF_LIST = {
 	"A=": d("Monitor", "Set value to Accumulator"),
 	"X=": d("Monitor", "Set value to X register"),
 	"Y=": d("Monitor", "Set value to Y register"),
+	"P=": d("Monitor", "Set value to the flags (P register)"),
 	"PC=": d("Monitor", "Set value to Program Counter"),
 	"SP=": d("Monitor", "Set value to Stack Pointer"),
+	"`vr`=": d("Monitor", "Set value to a virtual register (see VR)"),
 
 	GL: glCmd,
 	GPL: gplCmd,

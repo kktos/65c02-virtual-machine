@@ -11,9 +11,10 @@ export const cmdHelp = defineCommand({
 	description:
 		"Lists all available commands.\n" +
 		"Can search for a command (HELP search).\n" +
-		"Can be filtered by group name (HELP --group cons).",
+		"A word of 2+ letters also shows the groups it starts (HELP mem).\n" +
+		"Can be filtered by group name only (HELP --group cons).",
 	paramDef: ["name?|string?"],
-	paramHelp: "[command] | --group <group>",
+	paramHelp: "[command|group] | --group <group>",
 	options: [{ name: "group" }] as const,
 	group: "Console",
 	fn: ({ params, opts }) => {
@@ -66,7 +67,10 @@ export const cmdHelp = defineCommand({
 		for (const groupName of sortedGroupNames) {
 			let commandsInGroup = groups[groupName]!;
 			commandsInGroup.sort((a, b) => a.key.localeCompare(b.key));
-			if (cmdFilter)
+			// A word of 2+ letters starting a group's name shows that whole group, besides the commands it starts.
+			// One letter is too short: HELP S would bring Scripting, Streams and Symbols along with STEP, SET…
+			const groupMatched = cmdFilter && cmdFilter.length >= 2 && groupName.toUpperCase().startsWith(cmdFilter);
+			if (cmdFilter && !groupMatched)
 				commandsInGroup = commandsInGroup.filter((cmd) => cmd.key.toUpperCase().startsWith(cmdFilter));
 
 			if (commandsInGroup.length === 0) continue;

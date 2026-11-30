@@ -1,10 +1,13 @@
 import { defineCommand } from "@/composables/useCommands";
 import { useMachine } from "@/composables/useMachine";
+import { useVirtualRegisters } from "@/composables/useVirtualRegisters";
 import type { CommandContext, ParamListItemIdentifier } from "@/types/command";
 import type { RegisterDescriptor } from "@/types/registers";
 
 export const virtualRegisterCmd = defineCommand({
-	description: "Add a virtual register to the machine\nVR name address byte|word r|w|rw",
+	description:
+		"Add a virtual register to the machine\nVR name address byte|word r|w|rw\n" +
+		"Shown by REGS and in the registers panel, read in expressions (PRINT name), set by SET or `name=`.",
 	paramDef: ["name", "address", "name", "name"],
 	group: "Monitor",
 	fn: ({ params }: CommandContext) => {
@@ -13,7 +16,8 @@ export const virtualRegisterCmd = defineCommand({
 		const sizeDef = params[2] as ParamListItemIdentifier;
 		const mode = params[3] as ParamListItemIdentifier;
 
-		const { addVirtualRegister, vm } = useMachine();
+		const { vm } = useMachine();
+		const { addVirtualRegister } = useVirtualRegisters();
 
 		const am = mode.text.toLowerCase();
 		if (!["r", "w", "rw"].includes(am)) throw new Error("Invalid access mode; must be 'r', 'w', or 'rw'");
@@ -30,16 +34,24 @@ export const virtualRegisterCmd = defineCommand({
 				throw new Error("Invalid size definition; must be 'byte' or 'word'");
 		}
 
+		// A word is little-endian: its low byte at `address`, its high byte at `address`+1
+		const readWith = (read: (addr: number) => number) => () =>
+			size === 2 ? read(address) | (read(address + 1) << 8) : read(address);
+
 		const vr: RegisterDescriptor = {
 			key: name.text,
 			label: name.text,
 			size,
-			read: () => vm.value?.readDebug(address) ?? 0,
+			read: readWith((addr) => vm.value?.readDebug(addr) ?? 0),
 			isVirtual: true,
 		};
 
-		if (am === "r" || am === "rw") vr.read = () => vm.value?.peek(address) ?? 0;
-		if (am === "w" || am === "rw") vr.write = (value: number) => vm.value?.writeIO(address, value);
+		if (am === "r" || am === "rw") vr.read = readWith((addr) => vm.value?.peek(addr) ?? 0);
+		if (am === "w" || am === "rw")
+			vr.write = (value: number) => {
+				vm.value?.writeIO(address, value & 0xff);
+				if (size === 2) vm.value?.writeIO(address + 1, value >> 8);
+			};
 
 		addVirtualRegister(vr);
 
