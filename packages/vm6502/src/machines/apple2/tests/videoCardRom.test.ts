@@ -1,4 +1,5 @@
 // The video card's ROM: what identifies it in its slot, and its code run by the CPU (PR#n / IN#n, the Pascal entries).
+// And what it sees on the bus: the //e's mode switches.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
 import {
@@ -20,6 +21,8 @@ import {
 	VIDEOCARD_VERSION,
 	VIDEOCARD_VERSION_OFFSET,
 	VideoCard,
+	VideoCardMode,
+	VideoCardReg,
 } from "../slots/videocard/video.card";
 
 const SLOT = 1;
@@ -171,5 +174,25 @@ describe("VideoCard: its ROM", () => {
 		const card = new VideoCard(6);
 		expect(card.readRom(0x02)).toBe(0xc6); // JMP $C615
 		expect(card.readRom(0x0c)).toBe(VIDEOCARD_PASCAL_ID);
+	});
+
+	it("the //e's mode switches, read or written, put it back in the //e's modes; MIXED and PAGE2 don't", () => {
+		const card = bus.slots[SLOT] as VideoCard;
+		const io = 0xc080 + SLOT * 0x10 + VideoCardReg.MODE;
+		const bitmapAfter = (access: () => void) => {
+			bus.write(io, VideoCardMode.BITMAP_320X200X8);
+			access();
+			return card.mode === VideoCardMode.BITMAP_320X200X8;
+		};
+		for (const address of [0xc050, 0xc051, 0xc056, 0xc057]) {
+			expect(bitmapAfter(() => bus.read(address))).toBe(false);
+			expect(bitmapAfter(() => bus.write(address, 0))).toBe(false);
+		}
+		for (const address of [0xc052, 0xc053, 0xc054, 0xc055]) expect(bitmapAfter(() => bus.read(address))).toBe(true);
+		// The //e's switch still set
+		bus.read(0xc050);
+		expect(bus.read(0xc01a) & 0x80).toBe(0);
+		bus.read(0xc051);
+		expect(bus.read(0xc01a) & 0x80).toBe(0x80);
 	});
 });

@@ -653,6 +653,13 @@ describe("VideoCard: its registers", () => {
 		expect(card.mode).toBe(VideoCardMode.APPLE);
 	});
 
+	it("a //e mode switch (TEXT, GR, HIRES): back to the //e's modes", () => {
+		const card = new VideoCard(4);
+		write(card, [VideoCardReg.MODE, VideoCardMode.BITMAP_320X200X8]);
+		card.videoSwitch();
+		expect(card.mode).toBe(VideoCardMode.APPLE);
+	});
+
 	it("128K of VRAM; the address, 17 bits, read back", () => {
 		const card = new VideoCard(4);
 		expect(card.vram.length).toBe(VRAM_SIZE);

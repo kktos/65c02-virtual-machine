@@ -131,6 +131,11 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.paletteDirty = true;
 	}
 
+	/** A //e mode switch (TEXT, GR, HIRES…): back to the //e's modes; a program leaving its bitmap gets its screen */
+	public videoSwitch() {
+		this.mode = VideoCardMode.APPLE;
+	}
+
 	/** RESET: back to the //e's modes, the registers to their power-on values (the VRAM and the palette are kept) */
 	public reset() {
 		this.mode = VideoCardMode.APPLE;

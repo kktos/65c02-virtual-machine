@@ -122,6 +122,15 @@ and the palette.
 | $E     | COLL_DATA  | Read: the masks' byte at COLL_INDEX, then cleared, COLL_INDEX moving on (wraps at 8)                                  |
 | $F     | COLL       | Read: bit 7 IRQ pending, bit 6 IRQ enabled. Written: bit 7 clears the pending IRQ, bit 6 enables it                   |
 
+### The //e's mode switches
+
+The address bus reaches every slot: the card decodes the //e's mode switches as well as its own registers, as the
+Video-7 and Le Chat Mauve RGB cards do. TEXTOFF, TEXTON, LORES, HIRES ($C050, $C051, $C056, $C057), read or
+written, put MODE back to 0, the //e's modes: a program leaving 320x200x8 for BASIC (the Monitor's TEXT and INIT hit
+$C051) gets its screen back without knowing the card. MIXED ($C052/$C053) and PAGE2 ($C054/$C055) leave it alone:
+with 80STORE on, PAGE2 switches main / aux memory, which a 320x200x8 program may well use. A program setting the
+//e's switches behind its bitmap writes MODE again after them.
+
 The bitmap is VRAM $00000-$0F9FF, row after row (320 bytes); the rest is off screen. A column: STEP = 320; up:
 STEP = -320 ($FEC0).
 
