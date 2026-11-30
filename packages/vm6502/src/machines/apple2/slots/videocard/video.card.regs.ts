@@ -40,5 +40,7 @@ export const VideoCardReg = {
 
 /** STATUS: the card is running a list (never yet: it runs one at once) */
 export const STATUS_BUSY = 0x80;
-/** STATUS: the last list stopped on a bad command (an unknown opcode, a bad parameter) */
+/** STATUS: the last list stopped on a bad command (an unknown opcode, a bad parameter); why in STATUS_ERROR_CODE */
 export const STATUS_ERROR = 0x40;
+/** STATUS, with STATUS_ERROR: why the list stopped (VideoCardError), the code the bad command's own (CMD at it) */
+export const STATUS_ERROR_CODE = 0x0f;

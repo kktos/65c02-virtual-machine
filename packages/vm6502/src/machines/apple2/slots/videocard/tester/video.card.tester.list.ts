@@ -172,8 +172,8 @@ export class TestList {
 	/** The list, ended, run by the card; a bad command is a bug in the test. Then empty, for the next one */
 	run(card: CommandTarget) {
 		this.memory[this.listEnd] = VideoCardCmd.END;
-		const { error } = runCommandList(card, (address) => this.memory[address]!, 0);
-		if (error) console.error("Video card test: a bad command in its list");
+		const { error, at } = runCommandList(card, (address) => this.memory[address]!, 0);
+		if (error) console.error(`Video card test: a bad command in its list (at ${at}, error ${error})`);
 		this.listEnd = 0;
 		this.dataEnd = DATA_START;
 	}
