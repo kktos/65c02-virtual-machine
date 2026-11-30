@@ -1,8 +1,8 @@
 // The //e's console commands (MachineConfig.commands) for its display:
 // - TEXT, GR, HGR (a 2 for page 2), DHGR and MIXED set the //e's soft switches, as a program would: the program sees
 //   them, and may set them back. Only the switches: unlike Applesoft's, HGR doesn't clear the page, nor sets MIXED.
-// - BITMAP sets the video card's 320x200x8 (its MODE register), the card's slot checked; the //e's mode switches
-//   (TEXT, GR, HGR…) put the card back to the //e's modes.
+// - MODE sets the video card's mode (its MODE register), the card found in its slot; the //e's mode switches
+//   (TEXT, GR, HGR…) put it back to the //e's modes.
 // - VIEW shows a mode / page without touching them (the Video panel's Mode options): the program runs as it was.
 // No import of the debugger's composables: the machine config is loaded by the tests and the benches too.
 
@@ -96,35 +96,31 @@ const mixedCmd: CommandDef = {
 	},
 };
 
-/** The slot of the video card asked for: the only one when none is given */
-export function videoCardSlot(vm: VirtualMachine, asked: unknown): number {
+/** The video card's slot: an error without one, or with several */
+export function videoCardSlot(vm: VirtualMachine): number {
 	const slots = vm.videoCards.filter((card) => card.cardId === "videocard").map((card) => card.slot);
 	if (!slots.length) throw new Error("No video card in a slot (the Slots panel plugs one in).");
-	if (asked === undefined) {
-		if (slots.length > 1) throw new Error(`Video cards in slots ${slots.join(", ")}: which one? BITMAP <slot>.`);
-		return slots[0]!;
-	}
-	if (typeof asked !== "number" || !slots.includes(asked))
-		throw new Error(
-			`No video card in slot ${String(asked)}: ${slots.length > 1 ? "slots" : "slot"} ${slots.join(", ")}.`,
-		);
-	return asked;
+	if (slots.length > 1) throw new Error(`Video cards in slots ${slots.join(", ")}: MODE sets one only.`);
+	return slots[0]!;
 }
 
-const bitmapCmd: CommandDef = {
+const CARD_MODES = Object.values(VideoCardMode) as number[];
+
+const modeCmd: CommandDef = {
 	description:
-		"The video card's 320x200x8 (its MODE register at 1), the monitor plugged into the card if it isn't. Its " +
-		"slot: the only card's when not given. The //e's TEXT, GR, HGR… give the //e's modes back.",
-	paramDef: ["number?"],
-	paramHelp: "[slot]",
+		"The video card's mode (its MODE register): 0 the //e's modes, 1 320x200x8. The //e's TEXT, GR, HGR… " +
+		"set it back to 0. An error without a video card.",
+	paramDef: ["number"],
+	paramHelp: "mode",
 	group: GROUP,
 	fn: async ({ vm, params }: CommandContext) => {
-		const slot = videoCardSlot(vm, params[0]);
-		// Shown only on the card's output
-		const plugged = vm.monitor !== slot;
-		if (plugged) vm.setMonitor(slot);
-		await writeSwitches(vm, [0xc080 + slot * 0x10 + VideoCardReg.MODE], VideoCardMode.BITMAP_320X200X8);
-		return `Video card (slot ${slot}): 320x200x8${plugged ? ", the monitor plugged into it" : ""}`;
+		const mode = params[0] as number;
+		if (!CARD_MODES.includes(mode)) throw new Error(`No video card mode ${mode}: ${CARD_MODES.join(", ")}.`);
+		const slot = videoCardSlot(vm);
+		await writeSwitches(vm, [0xc080 + slot * 0x10 + VideoCardReg.MODE], mode);
+		// The card's own modes show only on its output
+		const elsewhere = vm.monitor !== slot ? " (the monitor is on another output)" : "";
+		return `Video card (slot ${slot}): mode ${mode}${elsewhere}`;
 	},
 };
 
@@ -182,7 +178,7 @@ export const appleCommands: Record<string, CommandDef> = {
 		]),
 	),
 	DHGR: displayCommand({ mode: "DHGR", page2: false }),
-	BITMAP: bitmapCmd,
+	MODE: modeCmd,
 	MIXED: mixedCmd,
 	VIEW: viewCmd,
 };

@@ -86,35 +86,39 @@ describe("the //e's display commands", () => {
 	});
 });
 
-describe("BITMAP: the video card's 320x200x8", () => {
+describe("MODE: the video card's mode", () => {
 	const writes = () => vm.writeIO.mock.calls;
 
 	it("needs a video card", async () => {
 		vm.videoCards = [{ slot: 4, cardId: "mockingboard" }];
-		await expect(run("BITMAP")).rejects.toThrow("No video card in a slot");
+		await expect(run("MODE", 1)).rejects.toThrow("No video card in a slot");
 		expect(vm.writeIO).not.toHaveBeenCalled();
 	});
 
-	it("sets the card's MODE, the monitor plugged into it if it isn't", async () => {
-		vm.videoCards = [{ slot: 1, cardId: "videocard" }];
-		expect(await run("BITMAP")).toBe("Video card (slot 1): 320x200x8, the monitor plugged into it");
-		expect(writes()).toEqual([[0xc090, 1]]);
-		expect(vm.setMonitor).toHaveBeenCalledWith(1);
-		expect(vm.refreshVideo).toHaveBeenCalledOnce();
-
-		expect(await run("BITMAP")).toBe("Video card (slot 1): 320x200x8");
-		expect(vm.setMonitor).toHaveBeenCalledOnce();
+	it("sets the card's MODE register", async () => {
+		vm.videoCards = [{ slot: 3, cardId: "videocard" }];
+		vm.monitor = 3;
+		expect(await run("MODE", 1)).toBe("Video card (slot 3): mode 1");
+		expect(await run("MODE", 0)).toBe("Video card (slot 3): mode 0");
+		expect(writes()).toEqual([
+			[0xc0b0, 1],
+			[0xc0b0, 0],
+		]);
+		expect(vm.refreshVideo).toHaveBeenCalledTimes(2);
 	});
 
-	it("with several cards, the slot is asked for, and checked", async () => {
-		vm.videoCards = [
-			{ slot: 1, cardId: "videocard" },
-			{ slot: 3, cardId: "videocard" },
-		];
-		await expect(run("BITMAP")).rejects.toThrow("slots 1, 3: which one?");
-		await expect(run("BITMAP", 2)).rejects.toThrow("No video card in slot 2: slots 1, 3.");
-		await run("BITMAP", 3);
-		expect(writes()).toEqual([[0xc0b0, 1]]);
+	it("says when the monitor isn't on the card, without plugging it", async () => {
+		vm.videoCards = [{ slot: 1, cardId: "videocard" }];
+		expect(await run("MODE", 1)).toBe("Video card (slot 1): mode 1 (the monitor is on another output)");
+		expect(vm.setMonitor).not.toHaveBeenCalled();
+	});
+
+	it("refuses a mode the card hasn't, and several cards", async () => {
+		vm.videoCards = [{ slot: 1, cardId: "videocard" }];
+		await expect(run("MODE", 2)).rejects.toThrow("No video card mode 2: 0, 1.");
+		vm.videoCards.push({ slot: 3, cardId: "videocard" });
+		await expect(run("MODE", 1)).rejects.toThrow("slots 1, 3");
+		expect(vm.writeIO).not.toHaveBeenCalled();
 	});
 });
 

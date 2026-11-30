@@ -9,8 +9,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
       program would. Only the switches: unlike Applesoft's, HGR doesn't clear the page nor set MIXED. DHGR turns 80COL
       on too; AN3 is touched only when it changes (a Video-7 card counts its sequences). With 80STORE on, PAGE2
       switches main / aux memory: the page 1 commands leave it alone, the page 2 ones refuse
-    - `BITMAP [slot]` sets the video card's 320x200x8 (its MODE register), the monitor plugged into the card if it
-      isn't; an error without a video card, or with several and no slot (the //e's TEXT, GR… give its modes back)
+    - `MODE <n>` sets the video card's mode (its MODE register: 0 the //e's modes, 1 320x200x8), the card found in
+      its slot; an error without one (the //e's TEXT, GR… set it back to 0)
     - `VIEW <mode> [MIXED|FULL]` / `VIEW AUTO` shows a mode and page without touching the switches: the Video
       panel's Mode options, which it sets (the panel shows them)
     - `video.commands.ts`, `debug-overrides.lib.ts` (a panel's options set by a command), `useDebugOptions.ts`,
