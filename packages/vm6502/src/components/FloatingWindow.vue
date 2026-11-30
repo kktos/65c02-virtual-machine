@@ -74,7 +74,6 @@
 import { X, MoveDiagonal } from "lucide-vue-next";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
-import { useSettings } from "@/composables/useSettings";
 
 const SNAP_THRESHOLD = 20;
 
@@ -120,7 +119,6 @@ const emit = defineEmits<{
 	(e: "resize", size: { width: number; height: number }): void;
 }>();
 
-const { settings } = useSettings();
 const { register, unregister, nextZIndex, activeWindowId, setActiveWindow } = useFloatingWindows();
 const isOpen = ref(false);
 const floatingWindow = ref<HTMLElement | null>(null);
@@ -153,11 +151,11 @@ const floatingWindowStyle = computed(() => ({
 	width: `${size.value.width}px`,
 	height: `${size.value.height}px`,
 	zIndex: zIndex.value,
-	backgroundColor: settings.floatingWindows.contentBg,
+	backgroundColor: "#000000cc",
 }));
 
 const headerStyle = computed(() => ({
-	backgroundColor: isFocused.value ? settings.floatingWindows.titleBarFocusedBg : settings.floatingWindows.titleBarBg,
+	backgroundColor: isFocused.value ? "var(--titlebar-focused)" : "var(--titlebar)",
 }));
 
 const clampToViewport = (options?: { ignoreRight?: boolean; ignoreBottom?: boolean }) => {

@@ -1,7 +1,7 @@
 <template>
 	<Popover v-model:open="open">
 		<PopoverTrigger as-child>
-			<button class="toolbar-btn" :title="`Layout: ${current.label}`">
+			<button class="toolbar-btn" :title="`Layout: ${current.label} · Theme`">
 				<component :is="current.icon" class="h-4 w-4" />
 			</button>
 		</PopoverTrigger>
@@ -49,6 +49,10 @@
 					Reset the panels (all open, back in place)
 				</button>
 			</div>
+
+			<div class="mt-1 border-t border-gray-700">
+				<ThemeOptions />
+			</div>
 		</PopoverContent>
 	</Popover>
 </template>
@@ -57,6 +61,7 @@
 import { Check, LayoutDashboard, PanelBottom, PanelLeft, PictureInPicture2, RotateCcw } from "lucide-vue-next";
 import { computed, ref } from "vue";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import ThemeOptions from "./ThemeOptions.vue";
 import { type LayoutMode, MIN_PANEL_OPACITY, useAppLayout } from "@/composables/useAppLayout";
 
 const OPTIONS = [
