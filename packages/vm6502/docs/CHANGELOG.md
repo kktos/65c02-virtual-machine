@@ -4,6 +4,19 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's own mode, 320x200x8: a byte per pixel in its VRAM (64000 bytes, row after row), an
+  index in its 256-colour palette (RGBA; at power on the IIgs colours in 0-15, greys, a 6x6x6 cube). Shown doubled,
+  640x400 (the card type's picture size, was 560x384). Not reachable from the 6502 yet: no I/O, no ROM
+    - `VideoCard`: `mode` (`VideoCardMode`, `video.card.modes.ts`), `vram`, `palette`, `setMode`, `setColor`; RESET
+      goes back to the //e's modes; in the save states
+    - a picture can have a palette of its own (`ApplePicture.palette`), read every frame: in 320x200x8 the monitor
+      shows with the card's, the border and the debug bar too (their colours its entries 0-15, the debug bar never
+      translucent); the monitor's own back with the //e's modes or another output
+    - its video test, "Video card → Video Tests" (shown while the monitor is on the card): `320x200x8: 256 colours`,
+      the default palette, a white frame on the edges, the 256 colours in a 16x16 grid (`video.card.tester.ts`). Run
+      once when chosen, not at every option change
+    - the monitor redraws when the video options change, the machine paused or not
+    - tests: `videoCard.test.ts`
 - **ADDED** video cards: a card can have its own video output, and the monitor can be plugged into it, like the cable
   moved from the motherboard to the card. Before, the video was the machine's (`machine.video`): a card had no way to
   draw, and a video class set in the machine config stayed there with the card unplugged

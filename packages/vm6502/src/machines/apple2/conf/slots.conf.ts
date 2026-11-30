@@ -16,7 +16,8 @@ const cards = [
 		id: "videocard",
 		label: "Video card",
 		slots: CARD_SLOTS,
-		video: { width: 560, height: 384 },
+		// The //e's 560x384, its own 320x200 doubled
+		video: { width: 640, height: 400 },
 		debug: [videoCardDebugConf],
 	},
 ] as const satisfies readonly SlotCardType[];
