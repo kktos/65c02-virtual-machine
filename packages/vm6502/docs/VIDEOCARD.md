@@ -21,7 +21,10 @@ commands and the card draws, as on the MSX2's V9938.
    transparent background): 8 pixels per byte; text. UPLOAD, bytes from the //e's memory: sprites, tiles.
 5. **Display** (done): its own frame, a VBL flag and interrupt; DISPLAY, the display start (hardware scrolling, page
    flipping); CYCLE, the palette's ranges cycling on their own.
-6. **Sprites**: hardware ones.
+6. **Sprites**: hardware ones, 32, over the bitmap.
+    - 6a (done): their table, SPRITES (from the //e's memory, at the next VBL), position, image, key colour, order.
+    - 6b: flips, behind the bitmap.
+    - 6c: collisions, read back through the registers.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -89,6 +92,7 @@ fills side by side join up.
 | $06    | UPLOAD  | x, y, w, h, the //e's address, pitch                                                            | 13    |
 | $07    | DISPLAY | the display start's row (0-408), column (0-319)                                                 | 5     |
 | $08    | CYCLE   | a byte each: the range (0-3), its first and last entries, frames a step (0: stop), flags        | 6     |
+| $09    | SPRITES | a byte each: the first sprite (0-31), the count; the table's address in the //e's memory        | 5     |
 
 A solid colour is also a 1x1 TILE. A TILE's source may overlap its rect: the tile is read first.
 
@@ -105,7 +109,8 @@ its flags, bit 7 TRANSPARENT, the background left out (text over a picture), the
 one EXPAND: its glyphs' rows side by side, pitch the line's length. UPLOAD: a byte a pixel; a sprite goes off
 screen with it, then on screen with COPY.
 
-DISPLAY and CYCLE act on the display (next section): they take effect at the next VBL.
+DISPLAY and CYCLE act on the display (next section), SPRITES on the sprites (the one after): they take effect at
+the next VBL.
 
 ```asm
 ; slot 1: the screen in grey, then a brick wall
@@ -165,4 +170,56 @@ ok      STA list+1     ; DISPLAY's row, low byte
 list    .db 7          ; DISPLAY
         .dw 0, 0       ; row, column
         .db 0          ; END
+```
+
+## Sprites
+
+32 hardware sprites (`video.card.sprites.ts`), drawn over the 320x200x8 bitmap as it is shown: nothing is written to
+the VRAM, so moving one is changing its position, the bitmap under it untouched. A sprite is a VRAM rect, its image
+(off screen, UPLOADed there, usually), shown at a position on the screen, its pixels of its key colour left out.
+Precedents: the NES's OAM and its DMA ($4014: a page of the 6502's memory to the PPU), the C64's VIC-II, the MSX's
+TMS9918.
+
+SPRITES sets `count` of them from `first` (first + count at most 32), their entries read by DMA from the //e's
+memory, a cycle taken from the 6502 per byte: a program keeps its table in its own memory and runs the same 6-byte
+list at each VBL (32 sprites: 384 bytes, about 2% of a frame). They are shown from the next VBL, like DISPLAY: a frame
+never shows a half-updated table. An entry, 12 bytes:
+
+| Offset | Size | Field                                                 |
+| ------ | ---- | ----------------------------------------------------- |
+| 0      | 2    | x on the screen, signed: off its edges, it is clipped |
+| 2      | 2    | y on the screen, signed                               |
+| 4      | 2    | the image's x in VRAM (0-319)                         |
+| 6      | 2    | the image's y in VRAM (0-408)                         |
+| 8      | 1    | the width (1-255)                                     |
+| 9      | 1    | the height (1-255)                                    |
+| 10     | 1    | the key colour: the image's pixels of it left out     |
+| 11     | 1    | flags: bit 7 VISIBLE, the others 0                    |
+
+Their position is the screen's, whatever the display start: a scrolling background, the sprites staying put. A lower
+id is on top. They show in 320x200x8 only. A shown sprite's image must lie on the VRAM's surface (not wrapped) and
+not be empty; a hidden one's fields are not checked, so a table of zeros hides them all. A bad entry is an ERROR, and
+SPRITES then sets none: the entries are all read and checked first. RESET hides them all.
+
+```asm
+; slot 1: sprite 0, a 16x16 image at VRAM (0, 200), at x, y; called at each VBL (the IRQ handler)
+        LDA x           ; the table's x and y, set by the game
+        STA table
+        LDA y
+        STA table+2
+        LDA #<list
+        STA $C09A
+        LDA #>list
+        STA $C09B
+        STA $C09C       ; GO
+        ...
+list    .db 9           ; SPRITES
+        .db 0, 1        ; sprite 0, one
+        .dw table
+        .db 0           ; END
+table   .dw 0, 0        ; x, y
+        .dw 0, 200      ; the image at VRAM (0, 200)
+        .db 16, 16      ; 16x16
+        .db 0           ; colour 0 left out
+        .db $80         ; VISIBLE
 ```

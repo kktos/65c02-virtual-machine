@@ -3,7 +3,8 @@
 // its own 320x200x8, a byte per pixel in its own memory (VRAM, 128K, the bitmap at its start), through its 256-colour
 // palette. The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
 // the //e's memory, read by DMA (video.card.commands.ts). Its own frame, timed in the 6502's cycles: a VBL flag and
-// interrupt, the display start and the palette's cycling taking effect at the VBL (video.card.display.ts). No ROM yet.
+// interrupt, the display start and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
+// hardware sprites over the bitmap, set at the VBL too (video.card.sprites.ts). No ROM yet.
 
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
@@ -23,6 +24,7 @@ import {
 	VBL_START,
 } from "./video.card.display";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
+import { hiddenSprites, type Sprite } from "./video.card.sprites";
 
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 export { VideoCardCmd, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
@@ -35,6 +37,7 @@ export {
 	VBL_IRQ_PENDING,
 	VBL_START,
 } from "./video.card.display";
+export { SPRITE_COUNT, SPRITE_ENTRY_SIZE, SPRITE_VISIBLE, type Sprite } from "./video.card.sprites";
 
 /**
  * What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes),
@@ -75,6 +78,9 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	private nextRow = 0;
 	private nextX = 0;
 	public readonly cycles: CycleRange[] = Array.from({ length: CYCLE_RANGES }, stoppedRange);
+	/** The sprites shown, and the ones SPRITES set, shown from the next VBL */
+	public readonly sprites: Sprite[] = hiddenSprites();
+	private readonly nextSprites: Sprite[] = hiddenSprites();
 
 	constructor(
 		public slot: number,
@@ -104,6 +110,8 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.dispRow = this.nextRow = 0;
 		this.dispX = this.nextX = 0;
 		for (let range = 0; range < CYCLE_RANGES; range++) this.cycles[range] = stoppedRange();
+		this.sprites.splice(0, Infinity, ...hiddenSprites());
+		this.nextSprites.splice(0, Infinity, ...hiddenSprites());
 	}
 
 	/** Its IRQ line: the VBL's interrupt, pending and enabled */
@@ -133,10 +141,14 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		return ((VBL_START - this.frameCycle + CYCLES_PER_FRAME - 1) % CYCLES_PER_FRAME) + 1;
 	}
 
-	/** The VBL's start: the display start set by DISPLAY shown, the palette's ranges cycled, the interrupt raised */
+	/**
+	 * The VBL's start: the display start set by DISPLAY and the sprites set by SPRITES shown, the palette's ranges
+	 * cycled, the interrupt raised
+	 */
 	private startVbl() {
 		this.dispRow = this.nextRow;
 		this.dispX = this.nextX;
+		this.sprites.splice(0, Infinity, ...this.nextSprites);
 		for (const range of this.cycles) {
 			if (range.frames === 0 || ++range.count < range.frames) continue;
 			range.count = 0;
@@ -156,6 +168,11 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	/** CYCLE: a step every `frames` frames, from the next VBL; 0 stops it */
 	public setCycle(range: number, first: number, last: number, frames: number, backward: boolean) {
 		this.cycles[range] = { first, last, frames, backward, count: 0 };
+	}
+
+	/** SPRITES: from `first` on, shown from the next VBL */
+	public setSprites(first: number, sprites: Sprite[]) {
+		this.nextSprites.splice(first, sprites.length, ...sprites);
 	}
 
 	/**
@@ -310,12 +327,16 @@ export class VideoCard implements ISlotCard, CommandTarget {
 				nextX,
 				cycles: this.cycles.map((range) => ({ ...range })),
 			},
+			sprites: { shown: this.sprites.slice(), next: this.nextSprites.slice() },
 		};
 	}
 
-	/** A state from before the registers or the display (or its 64000-byte VRAM): them at their power-on values */
+	/**
+	 * A state from before the registers, the display or the sprites (or its 64000-byte VRAM): them at their power-on
+	 * values
+	 */
 	public restoreSnapshot(state: unknown) {
-		const { mode, vram, palette, regs, display } = state as Partial<ReturnType<VideoCard["snapshot"]>> &
+		const { mode, vram, palette, regs, display, sprites } = state as Partial<ReturnType<VideoCard["snapshot"]>> &
 			Pick<ReturnType<VideoCard["snapshot"]>, "mode" | "vram" | "palette">;
 		this.reset();
 		this.mode = mode;
@@ -328,6 +349,10 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			const { cycles, ...rest } = display;
 			Object.assign(this, rest);
 			cycles.forEach((range, index) => (this.cycles[index] = { ...range }));
+		}
+		if (sprites) {
+			this.sprites.splice(0, Infinity, ...sprites.shown.map((sprite) => ({ ...sprite })));
+			this.nextSprites.splice(0, Infinity, ...sprites.next.map((sprite) => ({ ...sprite })));
 		}
 	}
 }

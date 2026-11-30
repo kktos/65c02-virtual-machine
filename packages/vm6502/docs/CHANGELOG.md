@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's hardware sprites: 32 over the 320x200x8 bitmap, each a VRAM rect (its image) at a
+  signed screen position (clipped; the display start does not move them), its key colour left out, a lower id on
+  top. SPRITES ($09): entries (12 bytes) from a table in the //e's memory, by DMA, shown from the next VBL; a bad
+  one is an ERROR and none is set; a hidden one is not checked (a table of zeros hides them all)
+    - `video.card.sprites.ts`; `VideoCardCmd.SPRITES`, `CommandTarget.setSprites`; the picture draws them over each
+      row; RESET and the save state
+    - `docs/VIDEOCARD.md`: the sprites
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's display: its own frame in the 6502's cycles (262 lines of 65), the VBL from line 200.
   VBL register ($7): the IRQ pending, enabled, the VBL now; its interrupt on the card's IRQ line (`tick`,
   `nextEvent`: the VBL's start). DISPLAY: the display start (row, column; wrapping), from the next VBL: hardware
