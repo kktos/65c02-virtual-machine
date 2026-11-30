@@ -4,6 +4,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **CHANGED** the video card's tester in its own directory: `slots/videocard/tester/` (`video.card.tester.ts`,
+  `.tester.list.ts`, `.tester.display.ts`, `.tester.sprites.ts`)
 - **ADDED** the video card's error codes: with ERROR, STATUS's bits 0-3 say why the list stopped and CMD is left at
   the bad command, whose opcode tells what the code means: each command its own codes from $1 (`VideoCardError.TILE`,
   `.COPY`, `.EXPAND`, `.DISPLAY`, `.CYCLE`, `.SPRITES`), the list's own $F (an unknown opcode) and $E (no END)

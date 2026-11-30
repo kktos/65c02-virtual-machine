@@ -1,9 +1,9 @@
 // The video card's display tests: its palette cycling (CYCLE), its hardware scrolling (DISPLAY, animated).
 
-import type { VideoCard } from "./video.card";
-import { VRAM_ROWS } from "./video.card.commands";
-import { CYCLE_BACKWARD } from "./video.card.display";
-import { BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
+import type { VideoCard } from "../video.card";
+import { VRAM_ROWS } from "../video.card.commands";
+import { CYCLE_BACKWARD } from "../video.card.display";
+import { BITMAP_WIDTH, VideoCardMode } from "../video.card.modes";
 import { Color, image, startTest, type TestAnimation, type TestList } from "./video.card.tester.list";
 
 /** A colour of the hue wheel, 0-1: r, g, b 0-255 */

@@ -2,10 +2,10 @@
 // a pattern in its memory as a program would, with command lists (video.card.tester.list.ts). Some animate, at each
 // frame: the display start, the sprites.
 
-import type { PictureContext } from "../../video/picture";
-import type { VideoCard } from "./video.card";
-import { VideoCardRop } from "./video.card.commands";
-import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
+import type { PictureContext } from "../../../video/picture";
+import type { VideoCard } from "../video.card";
+import { VideoCardRop } from "../video.card.commands";
+import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "../video.card.modes";
 import { testCycle, testScroll } from "./video.card.tester.display";
 import { Color, centred, cube, image, startTest, type TestAnimation } from "./video.card.tester.list";
 import { testCollisions, testSprites } from "./video.card.tester.sprites";
