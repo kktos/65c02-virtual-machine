@@ -115,6 +115,8 @@ export class VirtualMachine {
 	public onTraceOverflow?: (overflow: boolean) => void;
 	/** `videoAspect` changed */
 	public onVideoAspect?: (aspect: number) => void;
+	/** `monitor` changed (the output's own debug options with it, see `getDebugOptions`) */
+	public onMonitor?: (output: number) => void;
 	/** The worker ran `BRK <cmd>` (and stopped if the call asked to): the app applies its effect (`applyHypercall`). */
 	public onHypercall?: (call: Hypercall) => void;
 
@@ -275,7 +277,6 @@ export class VirtualMachine {
 					class: this.video?.class,
 					buffer: this.videoBuffer,
 					payload: payloads.video,
-					hasTests: this.video?.hasTests,
 					monitor: this._monitor,
 				},
 				memory: { buffer: this.sharedBuffer, size: this.machineConfig.memory.size, chunks },
@@ -747,10 +748,20 @@ export class VirtualMachine {
 	}
 
 	/** The machine's debug options, then those of the cards in its slots (one set per card type). */
+	/**
+	 * The machine's debug options and its cards' (those in a slot). The options of an output only while the monitor is
+	 * on it: a video card's "video" ones, the machine's own tests.
+	 */
 	public getDebugOptions(): DebugGroup[] {
 		const cardIds = new Set(Object.values(this.slotLayout ?? {}));
 		const cards = this.machineConfig.slots?.cards.filter((card) => cardIds.has(card.id)) ?? [];
-		return [...(this.machineConfig.debug?.options ?? []), ...cards.flatMap((card) => card.debug ?? [])];
+		const onMonitor = this.slotLayout?.[this._monitor];
+		const cardOptions = cards.flatMap((card) =>
+			(card.debug ?? []).filter((group) => !card.video || group.category !== "video" || card.id === onMonitor),
+		);
+		// Only the machine's own output has tests
+		const tests = this._monitor === 0 ? (this.video?.tests ?? []) : [];
+		return [...(this.machineConfig.debug?.options ?? []), ...cardOptions, ...tests];
 	}
 
 	/** The outputs the monitor can be plugged into: the machine's own (0), then its video cards' (their slot). */
@@ -773,8 +784,10 @@ export class VirtualMachine {
 			throw new Error(
 				`monitor: no output ${output} (${this.monitors.map((m) => m.output).join(", ") || "none"})`,
 			);
-		this._monitor = output;
 		this.client.post({ command: "setMonitor", output });
+		if (output === this._monitor) return;
+		this._monitor = output;
+		this.onMonitor?.(output);
 	}
 
 	public getMachineStateSpecs() {

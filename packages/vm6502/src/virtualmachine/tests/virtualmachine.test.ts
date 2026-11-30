@@ -282,4 +282,22 @@ describe("VirtualMachine monitor", () => {
 		expect(FakeWorker.last.posted).toContainEqual({ command: "setMonitor", output: 0 });
 		expect(() => vm.setMonitor(4)).toThrow(/no output 4 \(0, 3\)/);
 	});
+
+	it("an output's options only while the monitor is on it: the card's video ones, the machine's tests", () => {
+		const config = withSlots({ 3: "vc" });
+		config.video = { ...config.video!, tests: [{ label: "Tests", category: "video", rows: [] }] };
+		config.slots!.cards[0]!.debug!.push({ label: "Card memory", category: "memory", rows: [] });
+		const vm = new VirtualMachine(config);
+		const onMonitor = vi.fn();
+		vm.onMonitor = onMonitor;
+		expect(vm.getDebugOptions().map((g) => g.label)).toEqual(["Own", "Card", "Card memory"]);
+
+		vm.setMonitor(0);
+		expect(onMonitor).toHaveBeenCalledWith(0);
+		// The card's other options stay
+		expect(vm.getDebugOptions().map((g) => g.label)).toEqual(["Own", "Card memory", "Tests"]);
+
+		vm.setMonitor(0);
+		expect(onMonitor).toHaveBeenCalledTimes(1);
+	});
 });

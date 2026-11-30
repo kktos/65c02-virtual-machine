@@ -2,6 +2,7 @@
 import type { MachineConfig } from "@/types/machine.interface";
 import { devicesConfig } from "./conf/devices.conf";
 import { debugOptionsConfig } from "./conf/debug.options.conf";
+import { debugVideoTestsConf } from "./conf/debug.options/debug.video.tests.conf";
 import { memoryConfig } from "./conf/memory.conf";
 import { regionsConfig } from "./conf/regions.conf";
 import { slotsConfig } from "./conf/slots.conf";
@@ -20,7 +21,7 @@ export const apple2e: MachineConfig = {
 		height: 480,
 		class: "AppleVideo",
 		path: "apple2/video/apple.video",
-		hasTests: true,
+		tests: [debugVideoTestsConf],
 	},
 	disk: {
 		enabled: true,
