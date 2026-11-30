@@ -1,6 +1,7 @@
 // The video card's tests (its "Video tests" option, videocard.debug.conf.ts): each puts the card in a mode and
 // draws a pattern in its memory, as a program would.
 
+import type { PictureContext } from "../../video/picture";
 import type { VideoCard } from "./video.card";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
 
@@ -44,12 +45,33 @@ function testBitmap320(card: VideoCard) {
 			);
 }
 
-const TESTS: Record<string, (card: VideoCard) => void> = {
+/**
+ * TEXT320x200: the //e's TEXT40 test (a frame, normal, inverse and flashing text in page 1, 40 columns), the card in
+ * the //e's modes (it draws their text, in its 8x8 font), the default palette
+ */
+function testText320(card: VideoCard, context: PictureContext) {
+	card.setMode(VideoCardMode.APPLE);
+	card.palette.set(defaultVideoCardPalette());
+	card.paletteDirty = true;
+	context.runTest("TEXT40");
+}
+
+/** TEXT640x200: the //e's TEXT80 test (the same in 80 columns, aux and main) */
+function testText640(card: VideoCard, context: PictureContext) {
+	card.setMode(VideoCardMode.APPLE);
+	card.palette.set(defaultVideoCardPalette());
+	card.paletteDirty = true;
+	context.runTest("TEXT80");
+}
+
+const TESTS: Record<string, (card: VideoCard, context: PictureContext) => void> = {
 	BITMAP320: testBitmap320,
+	TEXT320: testText320,
+	TEXT640: testText640,
 };
 
-export function runVideoCardTest(card: VideoCard, test: string) {
+export function runVideoCardTest(card: VideoCard, context: PictureContext, test: string) {
 	const run = TESTS[test];
-	if (run) run(card);
+	if (run) run(card, context);
 	else console.error("Unknown video card test:", test);
 }

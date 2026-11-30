@@ -1,6 +1,7 @@
 // A video card: its own output, which the monitor can be plugged into (the monitor selector, see AppleVideo).
-// Its modes: the //e's (drawn by the motherboard's picture) or its own 320x200x8, a byte per pixel in its
-// own memory (VRAM), through its 256-colour palette. No I/O, no ROM yet: only its video test drives it.
+// Its modes: the //e's (their text drawn by the card, in its 8x8 font, the others by the motherboard's picture) or
+// its own 320x200x8, a byte per pixel in its own memory (VRAM), through its 256-colour palette. No I/O, no ROM yet:
+// only its video tests drive it.
 
 import type { ApplePicture, PictureContext } from "../../video/picture";
 import type { ISlotCard } from "../slotcard.interface";

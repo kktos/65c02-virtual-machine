@@ -196,6 +196,8 @@ export class AppleVideo implements Video {
 				this.blendKey = "";
 				this.sendPalette();
 			},
+			ram: this.ram,
+			runTest: (test) => this.tester?.run(test),
 		};
 		this.outputs.set(0, this.motherboard);
 		for (const card of (bus as AppleBus | undefined)?.videoCards ?? []) {
@@ -467,7 +469,10 @@ export class AppleVideo implements Video {
 	}
 
 	public tick(_meta?: unknown) {
-		// The picture changed size (a card's mode): the border is around it, the view follows
+		const frame = this.readFrame();
+		this.picture.setFrame?.(frame);
+		// The picture changed size (a card's mode, the //e's text drawn by a card): the border is around it, the view
+		// follows
 		const { width: pictureWidth, height: pictureHeight } = this.picture;
 		if (pictureWidth !== this.pictureWidth || pictureHeight !== this.pictureHeight) {
 			this.pictureWidth = pictureWidth;
@@ -495,7 +500,6 @@ export class AppleVideo implements Video {
 		// The debug bar is drawn after the picture on every tick, so the border can be painted in full
 		if (newBorderColor >= 0) this.paintBorder(newBorderColor, 0, this.targetHeight);
 
-		const frame = this.readFrame();
 		this.picture.draw(frame);
 		// The picture went to or from a palette of its own (a mode change, another output)
 		if (this.shownPalette !== this.sentPalette) this.sendPalette();
