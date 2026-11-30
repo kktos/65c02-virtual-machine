@@ -53,7 +53,6 @@ describe("the //e's display commands", () => {
 
 	it("DHGR has no page 2 (its page is main and aux memory's page 1)", async () => {
 		expect(appleCommands.DHGR2).toBeUndefined();
-		await expect(run("VIEW", id("DHGR2"))).rejects.toThrow("Unknown mode 'DHGR2'");
 	});
 
 	it("leave double res for HGR and GR, not for TEXT", async () => {
@@ -110,6 +109,7 @@ describe("VIEW", () => {
 
 	it("refuses an unknown mode, and works only with a Video panel", async () => {
 		await expect(run("VIEW", id("HGR3"))).rejects.toThrow("Unknown mode 'HGR3'");
+		await expect(run("VIEW", id("DHGR2"))).rejects.toThrow("Unknown mode 'DHGR2'");
 		await expect(run("VIEW", id("HGR"), id("HALF"))).rejects.toThrow("MIXED or FULL");
 		unregister();
 		await expect(run("VIEW", id("HGR"))).rejects.toThrow("No Video panel");
