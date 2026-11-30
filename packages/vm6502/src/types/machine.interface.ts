@@ -61,7 +61,11 @@ export interface VideoConfig {
 	path: string; // Path relative to the worker for dynamic import
 	buffer?: SharedArrayBuffer;
 	payload?: unknown;
-	hasTests?: boolean;
+	/**
+	 * The tests of the machine's own output (their options, in the "video" category): offered only while the monitor
+	 * is plugged into it (a video card's output has none). The video sets them up itself (`Video.setupTests`).
+	 */
+	tests?: DebugGroup[];
 	/** The output the monitor is plugged into at power on: 0 the machine's own, n the video card's in slot n. */
 	monitor?: number;
 }

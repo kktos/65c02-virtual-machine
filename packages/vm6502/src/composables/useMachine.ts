@@ -37,6 +37,7 @@ const vm = shallowRef<VirtualMachine | null>(null);
 // The VM's plain state, mirrored for the views (set from its callbacks in setupVmListeners)
 const videoAspect = ref(4 / 3);
 const traceOverflow = ref(false);
+const monitor = ref(0);
 const registers: EmulatorRegisters = reactive({
 	A: 0,
 	X: 0,
@@ -95,8 +96,10 @@ const setupVmListeners = (targetVm: VirtualMachine) => {
 
 	videoAspect.value = targetVm.videoAspect;
 	traceOverflow.value = targetVm.traceOverflow;
+	monitor.value = targetVm.monitor;
 	targetVm.onVideoAspect = (aspect) => (videoAspect.value = aspect);
 	targetVm.onTraceOverflow = (overflow) => (traceOverflow.value = overflow);
+	targetVm.onMonitor = (output) => (monitor.value = output);
 	targetVm.onHypercall = applyHypercall;
 
 	targetVm.onmessage = async (event) => {
@@ -302,6 +305,8 @@ export function useMachine() {
 		videoAspect: readonly(videoAspect),
 		/** The jumps trace lost entries between two polls. */
 		traceOverflow: readonly(traceOverflow),
+		/** The output the monitor is plugged into (`vm.setMonitor` changes it). */
+		monitor: readonly(monitor),
 		/** The UI's copy of the CPU registers, synced by the frame loop: for the views. Code reads `vm.getRegisters()`. */
 		registers: readonly(registers),
 		onUiFrame,

@@ -29,14 +29,17 @@
 						</Button>
 					</div>
 				</div>
+				<div
+					v-if="$slots['extra-content']"
+					:class="{ 'mb-3 pb-3 border-b border-gray-700/50': debugOptions.length }"
+				>
+					<slot name="extra-content" />
+				</div>
 				<DebugOptionList
 					v-model="debugOverrides"
 					:debug-options="debugOptions"
 					:storage-key="`debug-accordion-${category}`"
 				/>
-				<div v-if="$slots['extra-content']" class="mt-3 pt-3 border-t border-gray-700/50">
-					<slot name="extra-content" />
-				</div>
 			</PopoverContent>
 		</Popover>
 
@@ -75,15 +78,18 @@
 				<Settings2 class="h-4 w-4" />
 			</template>
 			<div class="p-4">
+				<div
+					v-if="$slots['extra-content']"
+					:class="{ 'mb-3 pb-3 border-b border-gray-700/50': debugOptions.length }"
+				>
+					<slot name="extra-content" />
+				</div>
 				<DebugOptionList
 					v-model="debugOverrides"
 					:debug-options="debugOptions"
 					id-suffix="-torn-off"
 					:storage-key="`debug-accordion-${category}`"
 				/>
-				<div v-if="$slots['extra-content']" class="mt-3 pt-3 border-t border-gray-700/50">
-					<slot name="extra-content" />
-				</div>
 			</div>
 		</FloatingWindow>
 	</div>

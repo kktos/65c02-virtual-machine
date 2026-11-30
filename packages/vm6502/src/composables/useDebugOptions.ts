@@ -1,6 +1,7 @@
 import { inject, type Ref, ref, watch } from "vue";
 import type { DebugGroup, DebugOption } from "@/types/machine.interface";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
+import { useMachine } from "./useMachine";
 
 /** The value an option has when the user hasn't touched it */
 export function defaultValueOf(opt: DebugOption): unknown {
@@ -17,15 +18,27 @@ export function defaultValueOf(opt: DebugOption): unknown {
  */
 export function useDebugOptions(category: string) {
 	const vm = inject<Ref<VirtualMachine>>("vm");
+	const { monitor } = useMachine();
 	const debugOptions = ref<DebugGroup[]>([]);
 	const debugOverrides = ref<Record<string, unknown>>({});
 	const defaults = ref<Record<string, unknown>>({});
 
 	const storageKey = `debug-options-${category}`;
 
-	/** Persists the values of the options flagged `savable` */
+	const savedValues = (): Record<string, unknown> => {
+		const saved = localStorage.getItem(storageKey);
+		if (!saved) return {};
+		try {
+			return JSON.parse(saved);
+		} catch (e) {
+			console.error(`Failed to load ${category} options`, e);
+			return {};
+		}
+	};
+
+	/** Persists the values of the options flagged `savable` (those not shown now, of another output, are kept) */
 	const saveOptions = () => {
-		const valuesToSave: Record<string, unknown> = {};
+		const valuesToSave = savedValues();
 		for (const group of debugOptions.value)
 			for (const row of group.rows)
 				for (const opt of row)
@@ -34,23 +47,16 @@ export function useDebugOptions(category: string) {
 		localStorage.setItem(storageKey, JSON.stringify(valuesToSave));
 	};
 
-	const loadOptions = () => {
-		const saved = localStorage.getItem(storageKey);
-		if (!saved) return;
-		try {
-			debugOverrides.value = { ...debugOverrides.value, ...JSON.parse(saved) };
-		} catch (e) {
-			console.error(`Failed to load ${category} options`, e);
-		}
-	};
-
 	const resetOptions = () => {
 		debugOverrides.value = { ...defaults.value };
 	};
 
+	// A new VM: its options at their defaults, the saved values on top. The monitor plugged into another output (its
+	// own options, see VirtualMachine.getDebugOptions): the options still there keep their values, the others go, the
+	// new ones come with their saved values.
 	watch(
-		() => vm?.value,
-		async (newVm) => {
+		[() => vm?.value, monitor],
+		async ([newVm], [oldVm]) => {
 			if (!newVm) return;
 			await newVm.ready;
 			debugOptions.value = newVm.getDebugOptions().filter((grp) => grp.category === category);
@@ -59,9 +65,18 @@ export function useDebugOptions(category: string) {
 			for (const group of debugOptions.value)
 				for (const row of group.rows) for (const opt of row) values[opt.id] = defaultValueOf(opt);
 			defaults.value = values;
-			debugOverrides.value = { ...values };
 
-			loadOptions();
+			const saved = savedValues();
+			if (newVm !== oldVm) {
+				debugOverrides.value = { ...values, ...saved };
+				return;
+			}
+			const shown = (entries: Record<string, unknown>) => Object.entries(entries).filter(([id]) => id in values);
+			debugOverrides.value = {
+				...values,
+				...Object.fromEntries(shown(saved)),
+				...Object.fromEntries(shown(debugOverrides.value)),
+			};
 		},
 		{ immediate: true },
 	);

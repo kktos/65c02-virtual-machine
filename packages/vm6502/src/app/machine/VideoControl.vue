@@ -38,7 +38,7 @@
 
 <script lang="ts" setup>
 import { Camera, Monitor } from "lucide-vue-next";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import DebugOptionsPopover from "@/components/DebugOptionsPopover.vue";
 import { useMachine } from "@/composables/useMachine";
 import { setMonitorFor } from "@/composables/useSlots";
@@ -53,18 +53,15 @@ const activeMode = computed(() => {
 	return String(mode);
 });
 
-const { vm } = useMachine();
+const { vm, monitor } = useMachine();
 
 // The outputs the monitor can be plugged into: none without a video card
 const monitors = computed(() => vm.value?.monitors ?? []);
-const monitor = ref(0);
-watch(vm, (newVm) => (monitor.value = newVm?.monitor ?? 0), { immediate: true });
 
 const selectMonitor = (output: number) => {
 	const machine = vm.value;
 	if (!machine) return;
 	machine.setMonitor(output);
-	monitor.value = output;
 	setMonitorFor(machine.machineConfig, output);
 };
 

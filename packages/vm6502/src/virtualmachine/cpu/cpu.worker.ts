@@ -90,7 +90,7 @@ async function init(machine: MachineConfig): Promise<boolean> {
 	if (machine.video) {
 		video = await loadVideo(machine.video, registersView, memoryView, bus);
 		if (!video) return false;
-		if (machine.video.hasTests) video.setupTests?.(bus);
+		video.setupTests?.(bus);
 		if (machine.video.monitor !== undefined) video.setMonitor?.(machine.video.monitor);
 	}
 
