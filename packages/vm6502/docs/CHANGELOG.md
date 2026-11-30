@@ -4,6 +4,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** `examples/videocard-expand.asm`: the video card's EXPAND, a blue frame then white text in it, the card's
+  slot found by its ID
 - **ADDED** a mini-assembler listing (`.asm`) dropped anywhere on the app runs in the debugger console, as if pasted
   there; it must start with `ASM <address>` (blank lines and comments before it skipped), or a toast refuses it. A
   drop a disk drive handles is left to it; another file dropped is ignored, instead of the browser leaving the app
