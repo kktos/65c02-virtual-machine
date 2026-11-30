@@ -2,8 +2,21 @@
 	<div class="flex items-center">
 		<DebugOptionsPopover ref="debugOptionsPopover" category="video" update-vm-globally>
 			<template #default>
-				<button class="toolbar-btn group" :title="`Video Settings (mode: ${activeMode})`">
-					<Monitor class="h-4 w-4 text-cyan-400 group-hover:text-cyan-300" />
+				<button class="toolbar-btn group" :title="title">
+					<Monitor
+						class="h-4 w-4"
+						:class="
+							onCard
+								? 'text-amber-400 group-hover:text-amber-300'
+								: 'text-cyan-400 group-hover:text-cyan-300'
+						"
+					/>
+					<span
+						v-if="onCard"
+						class="absolute bottom-1 right-1 min-w-3 h-3 px-0.5 rounded-sm bg-amber-500 text-center text-[9px] leading-3 font-bold font-mono text-gray-900"
+					>
+						{{ monitor }}
+					</span>
 				</button>
 			</template>
 			<template #extra-content>
@@ -57,6 +70,14 @@ const { vm, monitor } = useMachine();
 
 // The outputs the monitor can be plugged into: none without a video card
 const monitors = computed(() => vm.value?.monitors ?? []);
+
+// Plugged into a video card (output = its slot) rather than the motherboard (0)
+const onCard = computed(() => monitors.value.length > 0 && monitor.value !== 0);
+
+const title = computed(() => {
+	const source = monitors.value.find((m) => m.output === monitor.value)?.label;
+	return `Video Settings — ${source ? `${source}, ` : ""}mode: ${activeMode.value}`;
+});
 
 const selectMonitor = (output: number) => {
 	const machine = vm.value;
