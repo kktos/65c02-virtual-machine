@@ -13,18 +13,18 @@ commands and the card draws, as on the MSX2's V9938.
 ## The plan, step by step
 
 1. **Access** (done): 128K of VRAM, a 17-bit address, a data port moving by a signed step, the palette's ports.
-2. **Fill**: a source tile repeated over a destination rect, the tile anchored to the screen (seamless neighbours):
-   a solid colour is a 1x1 tile, a pattern an 8x8 one. A 1bpp pattern too (8 bytes, foreground and background
-   colours).
+2. **Fill** (done): command lists read by DMA; FILL (a colour), TILE (a VRAM tile repeated, anchored to the VRAM's
+   0, 0: seamless neighbours), PAT8 (an 8x8 1bpp pattern, foreground and background colours).
 3. **Copy**: a VRAM rect to another, a transparent colour, raster ops (copy, XOR, OR, AND): scrolling, sprites from
    off screen, an XOR cursor.
 4. **Colour expansion**: 1bpp from the 6502, 8bpp in VRAM (foreground / background): 8 pixels per byte sent; text.
 5. **Display**: a display start (hardware scrolling, page flipping), a VBL status bit or IRQ, palette cycling.
 6. **Sprites**: hardware ones.
 
-To decide along the way: how commands are issued (16 I/O bytes are tight: registers, or a parameter block in the
-//e's memory the card reads by DMA, which also gives fast uploads), and a BUSY bit from the start even if the card
-works instantly.
+Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
+parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
+Atari's ANTIC or the Amiga's Copper. On the //e, the slots' DMA line (the Z-80 SoftCard's) makes it plausible. The
+STATUS register has a BUSY bit from the start, though the card works at once for now.
 
 ## Registers
 
@@ -39,6 +39,8 @@ and the palette.
 | $6     | DATA      | The VRAM byte at the address, then the address moves by the step (wraps at 128K)     |
 | $8     | PAL_INDEX | The palette entry PAL_DATA is at; setting it starts at its red                       |
 | $9     | PAL_DATA  | Red, green, blue in turn, then the next entry                                        |
+| $A-$B  | CMD       | The command list's address in the //e's memory                                       |
+| $C     | GO        | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR     |
 
 The bitmap is VRAM $00000-$0F9FF, row after row (320 bytes); the rest is off screen. A column: STEP = 320; up:
 STEP = -320 ($FEC0).
@@ -60,4 +62,43 @@ STEP = -320 ($FEC0).
 loop    STA $C096
         DEX
         BNE loop
+```
+
+## Command lists
+
+Writing GO runs the list at CMD: commands one after the other until END. The card reads it by DMA, as the 6502 sees
+the memory (RAMRD, 80STORE…), and halts the 6502 a cycle per byte read; the commands themselves run at once. CMD
+stays, so the same list can run again. An unknown opcode or a bad parameter stops the list and sets ERROR; a list
+that runs to END clears it (`video.card.commands.ts`).
+
+The VRAM is a 320-wide surface of 409 rows: the bitmap is its first 200, the rest off screen. Coordinates and sizes
+are 16 bits, low byte first. A rect is clipped to the surface (not wrapped); a pattern is anchored to its 0, 0, so
+fills side by side join up.
+
+| Opcode | Command | Parameters                                                                                      | Bytes |
+| ------ | ------- | ----------------------------------------------------------------------------------------------- | ----- |
+| $00    | END     |                                                                                                 | 1     |
+| $01    | FILL    | x, y, w, h, colour                                                                              | 10    |
+| $02    | TILE    | x, y, w, h, the tile's x, y (in VRAM), w, h (a byte each, 1-255): the tile's (x mod w, y mod h) | 15    |
+| $03    | PAT8    | x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), foreground, background colours         | 19    |
+
+A solid colour is also a 1x1 TILE. A TILE's source may overlap its rect: the tile is read first.
+
+```asm
+; slot 1: the screen in grey, then a brick wall
+        LDA #<list
+        STA $C09A
+        LDA #>list
+        STA $C09B
+        STA $C09C        ; GO
+        LDA $C09C        ; STATUS: 0, done
+        ...
+list    .db 1            ; FILL
+        .dw 0, 0, 320, 200
+        .db 20
+        .db 3            ; PAT8
+        .dw 16, 16, 136, 80
+        .db $FF, $80, $80, $80, $FF, $08, $08, $08
+        .db 15, 37       ; white on blue
+        .db 0            ; END
 ```

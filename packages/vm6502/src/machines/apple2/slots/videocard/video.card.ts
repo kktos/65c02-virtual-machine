@@ -1,16 +1,23 @@
 // A video card: its own output, which the monitor can be plugged into (the monitor selector, see AppleVideo).
 // Its modes: the //e's (their text drawn by the card, in its 8x8 font, the others by the motherboard's picture) or
 // its own 320x200x8, a byte per pixel in its own memory (VRAM, 128K, the bitmap at its start), through its 256-colour
-// palette. The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md). No ROM yet.
+// palette. The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
+// the //e's memory, read by DMA (video.card.commands.ts). No ROM yet.
 
+import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
 import type { ISlotCard } from "../slotcard.interface";
 import { VideoCardPicture } from "./video.card.picture";
 import { defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
-import { VideoCardReg, VRAM_SIZE } from "./video.card.regs";
+import { runCommandList } from "./video.card.commands";
+import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
-export { VideoCardReg, VRAM_SIZE } from "./video.card.regs";
+export { VideoCardCmd, VRAM_ROWS } from "./video.card.commands";
+export { STATUS_BUSY, STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
+
+/** What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes) */
+export type VideoCardBus = Pick<IBus, "read" | "tick">;
 
 const MODES = new Set<number>(Object.values(VideoCardMode));
 
@@ -30,8 +37,15 @@ export class VideoCard implements ISlotCard {
 	/** The palette entry and its component (0 red, 1 green, 2 blue) PAL_DATA is at */
 	private palIndex = 0;
 	private palComponent = 0;
+	/** The command list's address (CMD_*) */
+	public cmdPtr = 0;
+	/** STATUS (GO read) */
+	public status = 0;
 
-	constructor(public slot: number) {}
+	constructor(
+		public slot: number,
+		private readonly bus?: VideoCardBus,
+	) {}
 
 	public setMode(mode: VideoCardMode) {
 		this.mode = mode;
@@ -49,6 +63,20 @@ export class VideoCard implements ISlotCard {
 		this.step = 1;
 		this.palIndex = 0;
 		this.palComponent = 0;
+		this.cmdPtr = 0;
+		this.status = 0;
+	}
+
+	/**
+	 * GO: the list at CMD, read by DMA; the 6502 halted a cycle per byte read (the rest of the machine goes on). The
+	 * commands run at once.
+	 */
+	private runList() {
+		const bus = this.bus;
+		if (!bus) return;
+		const { bytesRead, error } = runCommandList(this.vram, (address) => bus.read(address), this.cmdPtr);
+		this.status = error ? STATUS_ERROR : 0;
+		bus.tick(bytesRead);
 	}
 
 	readRom(_offset: number): number {
@@ -81,6 +109,12 @@ export class VideoCard implements ISlotCard {
 				this.nextComponent();
 				return value;
 			}
+			case VideoCardReg.CMD_LO:
+				return this.cmdPtr & 0xff;
+			case VideoCardReg.CMD_HI:
+				return this.cmdPtr >> 8;
+			case VideoCardReg.GO:
+				return this.status;
 			default:
 				return 0;
 		}
@@ -119,6 +153,15 @@ export class VideoCard implements ISlotCard {
 				this.paletteDirty = true;
 				this.nextComponent();
 				break;
+			case VideoCardReg.CMD_LO:
+				this.cmdPtr = (this.cmdPtr & 0xff00) | value;
+				break;
+			case VideoCardReg.CMD_HI:
+				this.cmdPtr = (this.cmdPtr & 0xff) | (value << 8);
+				break;
+			case VideoCardReg.GO:
+				this.runList();
+				break;
 		}
 	}
 
@@ -146,12 +189,12 @@ export class VideoCard implements ISlotCard {
 	}
 
 	public snapshot() {
-		const { mode, address, step, palIndex, palComponent } = this;
+		const { mode, address, step, palIndex, palComponent, cmdPtr, status } = this;
 		return {
 			mode,
 			vram: this.vram.slice(),
 			palette: this.palette.slice(),
-			regs: { address, step, palIndex, palComponent },
+			regs: { address, step, palIndex, palComponent, cmdPtr, status },
 		};
 	}
 

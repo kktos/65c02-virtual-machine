@@ -11,7 +11,16 @@ import { MACHINE_STATE_OFFSET2, MEMORY_OFFSET, REG_BORDERCOLOR_OFFSET } from "@/
 import type { AppleBus } from "../apple.bus";
 import type { ISlotCard } from "../slots/slotcard.interface";
 import { APPLE_80COL_MASK, APPLE_TEXT_MASK, RAM_OFFSET } from "../shared-memory.consts";
-import { BITMAP_WIDTH, VideoCard, VideoCardMode, VideoCardReg, VRAM_SIZE } from "../slots/videocard/video.card";
+import {
+	BITMAP_WIDTH,
+	STATUS_ERROR,
+	VideoCard,
+	VideoCardCmd,
+	VideoCardMode,
+	VideoCardReg,
+	VRAM_ROWS,
+	VRAM_SIZE,
+} from "../slots/videocard/video.card";
 import { FONT_8X8 } from "../slots/videocard/video.card.font";
 import { GLYPH_COUNT } from "../video/charset";
 import { AppleVideo } from "../video/apple.video";
@@ -723,5 +732,168 @@ describe("VideoCard: its registers", () => {
 		card.vram[0x10000] = 5;
 		card.restoreSnapshot({ ...old, vram: old.vram.subarray(0, 64000) });
 		expect([card.address, card.step, card.vram[0x10000]]).toEqual([0, 1, 0]);
+	});
+});
+
+describe("VideoCard: its command lists", () => {
+	const LIST = 0x6000;
+	const w16 = (value: number) => [value & 0xff, value >> 8];
+	const rect = (x: number, y: number, w: number, h: number) => [...w16(x), ...w16(y), ...w16(w), ...w16(h)];
+
+	/** A card in slot 4, its bus the //e's memory with `list` at LIST */
+	function setup(list: number[]) {
+		const ram = new Uint8Array(0x10000);
+		ram.set(list, LIST);
+		const bus = { read: vi.fn((address: number) => ram[address]!), tick: vi.fn() };
+		const card = new VideoCard(4, bus);
+		const go = (at = LIST) => {
+			card.writeIo(VideoCardReg.CMD_LO, at & 0xff);
+			card.writeIo(VideoCardReg.CMD_HI, at >> 8);
+			card.writeIo(VideoCardReg.GO, 0);
+		};
+		return { card, bus, ram, go };
+	}
+	const vramAt = (card: VideoCard, x: number, y: number) => card.vram[y * BITMAP_WIDTH + x];
+	const row = (card: VideoCard, x: number, y: number, length: number) => [
+		...card.vram.subarray(y * BITMAP_WIDTH + x, y * BITMAP_WIDTH + x + length),
+	];
+
+	it("CMD: the list's address, read back; GO read: the status", () => {
+		const { card, go } = setup([VideoCardCmd.END]);
+		go(0x1234);
+		expect([card.readIo(VideoCardReg.CMD_LO), card.readIo(VideoCardReg.CMD_HI)]).toEqual([0x34, 0x12]);
+		expect(card.readIo(VideoCardReg.GO)).toBe(0);
+	});
+
+	it("FILL: a rect in a colour, the rest untouched", () => {
+		const { card, go } = setup([VideoCardCmd.FILL, ...rect(10, 20, 3, 2), 42, VideoCardCmd.END]);
+		go();
+		expect(row(card, 9, 20, 5)).toEqual([0, 42, 42, 42, 0]);
+		expect(row(card, 9, 21, 5)).toEqual([0, 42, 42, 42, 0]);
+		expect([vramAt(card, 10, 19), vramAt(card, 10, 22)]).toEqual([0, 0]);
+	});
+
+	it("the list runs to END: commands one after the other, a cycle taken from the 6502 per byte read", () => {
+		const list = [
+			VideoCardCmd.FILL,
+			...rect(0, 0, 4, 1),
+			1,
+			VideoCardCmd.FILL,
+			...rect(2, 0, 4, 1),
+			2,
+			VideoCardCmd.END,
+		];
+		const { card, bus, go } = setup(list);
+		go();
+		expect(row(card, 0, 0, 7)).toEqual([1, 1, 2, 2, 2, 2, 0]);
+		expect(bus.tick).toHaveBeenCalledWith(list.length);
+		expect(bus.read).toHaveBeenCalledTimes(list.length);
+	});
+
+	it("the same list again: the pointer stays", () => {
+		const { card, ram, go } = setup([VideoCardCmd.FILL, ...rect(0, 0, 1, 1), 5, VideoCardCmd.END]);
+		go();
+		ram[LIST + 9] = 6;
+		card.writeIo(VideoCardReg.GO, 0);
+		expect(vramAt(card, 0, 0)).toBe(6);
+	});
+
+	it("a rect clipped to the 320-wide VRAM, off screen rows included; one outside does nothing", () => {
+		// oxfmt-ignore
+		const { card, go } = setup([
+			VideoCardCmd.FILL, ...rect(318, 0, 10, 1), 7,
+			VideoCardCmd.FILL, ...rect(0, VRAM_ROWS - 1, 2, 5), 8,
+			VideoCardCmd.FILL, ...rect(320, 0, 4, 4), 9,
+			VideoCardCmd.END,
+		]);
+		go();
+		expect(row(card, 317, 0, 3)).toEqual([0, 7, 7]);
+		expect(vramAt(card, 0, 1)).toBe(0); // not wrapped onto the next row
+		expect(row(card, 0, VRAM_ROWS - 1, 3)).toEqual([8, 8, 0]);
+		expect([...card.vram.subarray(VRAM_ROWS * BITMAP_WIDTH)].every((b) => b === 0)).toBe(true);
+		expect(card.readIo(VideoCardReg.GO)).toBe(0);
+	});
+
+	it("TILE: a VRAM tile repeated, anchored to the VRAM's 0, 0", () => {
+		const { card, go } = setup([
+			VideoCardCmd.TILE,
+			...rect(5, 3, 6, 3),
+			...w16(0),
+			...w16(300),
+			2,
+			2,
+			VideoCardCmd.END,
+		]);
+		// The tile, off screen at (0, 300): 1 2 / 3 4
+		card.vram.set([1, 2], 300 * BITMAP_WIDTH);
+		card.vram.set([3, 4], 301 * BITMAP_WIDTH);
+		go();
+		expect(row(card, 5, 3, 6)).toEqual([4, 3, 4, 3, 4, 3]); // odd row, odd column first
+		expect(row(card, 5, 4, 6)).toEqual([2, 1, 2, 1, 2, 1]);
+		expect(row(card, 5, 5, 6)).toEqual([4, 3, 4, 3, 4, 3]);
+	});
+
+	it("TILE: a solid colour is a 1x1 tile; a tile over its own rect is read first", () => {
+		const { card, go } = setup([
+			VideoCardCmd.TILE,
+			...rect(0, 0, 4, 2),
+			...w16(1),
+			...w16(0),
+			2,
+			1,
+			VideoCardCmd.END,
+		]);
+		card.vram.set([0, 5, 6]);
+		go();
+		// The tile (5, 6) at column 1: anchored, column 0 is col % 2 = 0, the tile's first pixel
+		expect(row(card, 0, 0, 4)).toEqual([5, 6, 5, 6]);
+		expect(row(card, 0, 1, 4)).toEqual([5, 6, 5, 6]);
+	});
+
+	it("PAT8: an 8x8 1bpp pattern, bit 7 on the left, foreground and background, anchored", () => {
+		const pattern = [0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01]; // a diagonal
+		const { card, go } = setup([VideoCardCmd.PAT8, ...rect(4, 0, 12, 9), ...pattern, 15, 1, VideoCardCmd.END]);
+		go();
+		expect(row(card, 4, 0, 12)).toEqual([1, 1, 1, 1, 15, 1, 1, 1, 1, 1, 1, 1]); // x = 8
+		expect(vramAt(card, 7, 7)).toBe(15);
+		expect(vramAt(card, 15, 7)).toBe(15);
+		expect(vramAt(card, 8, 8)).toBe(15); // row 8 is row 0 again
+		expect(vramAt(card, 3, 0)).toBe(0);
+	});
+
+	it("a bad command stops the list: STATUS_ERROR, until a list runs fine", () => {
+		// oxfmt-ignore
+		const { card, ram, go } = setup([
+			VideoCardCmd.FILL, ...rect(0, 0, 1, 1), 3,
+			0x7f,
+			VideoCardCmd.FILL, ...rect(1, 0, 1, 1), 3,
+			VideoCardCmd.END,
+		]);
+		go();
+		expect(row(card, 0, 0, 2)).toEqual([3, 0]);
+		expect(card.readIo(VideoCardReg.GO)).toBe(STATUS_ERROR);
+
+		ram.set([VideoCardCmd.TILE, ...rect(0, 0, 1, 1), ...w16(0), ...w16(0), 0, 1, VideoCardCmd.END], LIST);
+		go();
+		expect(card.status).toBe(STATUS_ERROR); // a 0-wide tile
+		ram[LIST] = VideoCardCmd.END;
+		go();
+		expect(card.status).toBe(0);
+	});
+
+	it("without a bus: GO does nothing", () => {
+		const card = new VideoCard(4);
+		card.writeIo(VideoCardReg.GO, 0);
+		expect(card.status).toBe(0);
+	});
+
+	it("RESET and the save state: the list's address and the status", () => {
+		const { card, go } = setup([0x7f]);
+		go(LIST);
+		const state = card.snapshot();
+		card.reset();
+		expect([card.cmdPtr, card.status]).toEqual([0, 0]);
+		card.restoreSnapshot(state);
+		expect([card.cmdPtr, card.status]).toEqual([LIST, STATUS_ERROR]);
 	});
 });

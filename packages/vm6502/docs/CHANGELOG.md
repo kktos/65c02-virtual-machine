@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's command lists: the 6502 points CMD ($A-$B) at a list in its memory and writes GO ($C);
+  the card reads it by DMA (a cycle taken from the 6502 per byte) and runs its commands until END. FILL (a rect in a
+  colour), TILE (a VRAM tile repeated over a rect, anchored to the VRAM's 0, 0), PAT8 (an 8x8 1bpp pattern,
+  foreground and background). The VRAM is a 320-wide surface of 409 rows, rects clipped to it. GO read: STATUS
+  (BUSY, never yet; ERROR, a bad command stopped the list)
+    - `video.card.commands.ts` (`VideoCardCmd`, `runCommandList`, `VRAM_ROWS`); the card gets the bus
+      (`VideoCardBus`: `read`, its DMA, and `tick`, the cycles it takes); CMD and STATUS in RESET and the save state
+    - `docs/VIDEOCARD.md`: the command lists, their precedents
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's registers: the 6502 drives it (before, only its video tests did). Its 16 I/O bytes,
   `$C080 + slot * $10`: MODE, a 17-bit VRAM address (ADDR), a signed 16-bit step (STEP) the address moves by after
   each DATA access, DATA (read / write), the palette's PAL_INDEX and PAL_DATA (red, green, blue in turn). The VRAM

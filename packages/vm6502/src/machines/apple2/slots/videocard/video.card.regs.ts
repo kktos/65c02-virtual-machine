@@ -20,4 +20,14 @@ export const VideoCardReg = {
 	PAL_INDEX: 0x8,
 	/** Red, green, blue in turn; after blue, the next entry */
 	PAL_DATA:  0x9,
+	/** The command list's address in the //e's memory: low, high bytes */
+	CMD_LO:    0xa,
+	CMD_HI:    0xb,
+	/** Written: runs the list at CMD (any value). Read: the status (STATUS_*) */
+	GO:        0xc,
 } as const;
+
+/** STATUS: the card is running a list (never yet: it runs one at once) */
+export const STATUS_BUSY = 0x80;
+/** STATUS: the last list stopped on a bad command (an unknown opcode, a bad parameter) */
+export const STATUS_ERROR = 0x40;
