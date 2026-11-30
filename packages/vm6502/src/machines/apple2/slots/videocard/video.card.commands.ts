@@ -69,6 +69,57 @@ export const VideoCardRop = {
 
 const ROP_OP = 0x03;
 
+/**
+ * Why a list stopped, in STATUS's bits 0-3 with STATUS_ERROR, CMD then at the command: each command its own codes
+ * from 1, the list's own from $F down
+ */
+// oxfmt-ignore
+export const VideoCardError = {
+	NONE: 0x0,
+	/** An unknown opcode */
+	OPCODE: 0xf,
+	/** No END in 64K bytes (CMD: the list's start, where it came back to) */
+	NO_END: 0xe,
+	TILE: {
+		/** The tile's w or h 0 */
+		EMPTY:       0x1,
+		/** The tile off the surface */
+		OFF_SURFACE: 0x2,
+	},
+	COPY: {
+		/** The op's unknown bits set */
+		OP: 0x1,
+	},
+	EXPAND: {
+		/** The flags' unknown bits set */
+		FLAGS: 0x1,
+	},
+	DISPLAY: {
+		/** The row past the VRAM's */
+		ROW:    0x1,
+		/** The column past the VRAM's */
+		COLUMN: 0x2,
+	},
+	CYCLE: {
+		/** The range past CYCLE_RANGES */
+		RANGE:   0x1,
+		/** The first entry not below the last */
+		ENTRIES: 0x2,
+		/** The flags' unknown bits set */
+		FLAGS:   0x3,
+	},
+	SPRITES: {
+		/** first + count over SPRITE_COUNT */
+		COUNT:       0x1,
+		/** An entry's unknown flags */
+		FLAGS:       0x2,
+		/** A shown entry's image empty */
+		EMPTY:       0x3,
+		/** A shown entry's image off the surface */
+		OFF_SURFACE: 0x4,
+	},
+} as const;
+
 /** The parameters' size of each command, its opcode excluded */
 const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.FILL]: 9,
@@ -83,12 +134,13 @@ const PARAMS_SIZE: Record<number, number> = {
 };
 
 /**
- * What the list did: the bytes read, the list's and the commands' data (the cycles taken from the 6502), and whether
- * it stopped on a bad command
+ * What the list did: the bytes read, the list's and the commands' data (the cycles taken from the 6502); on a bad
+ * command, why it stopped (VideoCardError; NONE: it ran to END) and where, the command's address
  */
 export interface ListResult {
 	bytesRead: number;
-	error: boolean;
+	error: number;
+	at: number;
 }
 
 interface Rect {
@@ -112,14 +164,16 @@ export function runCommandList(card: CommandTarget, read: (address: number) => n
 	const next = () => dma(address + listRead++);
 	// A list is no longer than the 6502's memory
 	while (listRead < 0x10000) {
+		const at = (address + listRead) & 0xffff;
 		const opcode = next();
-		if (opcode === VideoCardCmd.END) return { bytesRead, error: false };
+		if (opcode === VideoCardCmd.END) return { bytesRead, error: VideoCardError.NONE, at };
 		const size = PARAMS_SIZE[opcode];
-		if (size === undefined) return { bytesRead, error: true };
+		if (size === undefined) return { bytesRead, error: VideoCardError.OPCODE, at };
 		const params = Array.from({ length: size }, next);
-		if (!runCommand(card, dma, opcode, params)) return { bytesRead, error: true };
+		const error = runCommand(card, dma, opcode, params);
+		if (error) return { bytesRead, error, at };
 	}
-	return { bytesRead, error: true };
+	return { bytesRead, error: VideoCardError.NO_END, at: address & 0xffff };
 }
 
 const word = (params: number[], at: number) => params[at]! | (params[at + 1]! << 8);
@@ -133,63 +187,66 @@ function clippedRect(params: number[]): Rect | undefined {
 	return w > 0 && h > 0 ? { x, y, w, h } : undefined;
 }
 
-/** false: a bad parameter */
-function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: number[]) {
+/** A bad parameter's VideoCardError, the command's own; NONE: the command ran */
+function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: number[]): number {
 	const { vram } = card;
 	const rect = clippedRect(params);
 	switch (opcode) {
 		case VideoCardCmd.FILL:
 			if (rect) fill(vram, rect, params[8]!);
-			return true;
+			return VideoCardError.NONE;
 		case VideoCardCmd.TILE: {
 			const tile = { x: word(params, 8), y: word(params, 10), w: params[12]!, h: params[13]! };
-			if (tile.w === 0 || tile.h === 0 || tile.x + tile.w > BITMAP_WIDTH || tile.y + tile.h > VRAM_ROWS)
-				return false;
+			if (tile.w === 0 || tile.h === 0) return VideoCardError.TILE.EMPTY;
+			if (tile.x + tile.w > BITMAP_WIDTH || tile.y + tile.h > VRAM_ROWS) return VideoCardError.TILE.OFF_SURFACE;
 			if (rect) fillTile(vram, rect, tile);
-			return true;
+			return VideoCardError.NONE;
 		}
 		case VideoCardCmd.PAT8:
 			if (rect) fillPattern(vram, rect, params.slice(8, 16), params[16]!, params[17]!);
-			return true;
+			return VideoCardError.NONE;
 		case VideoCardCmd.COPY: {
 			const rop = params[12]!;
-			if (rop & ~(ROP_OP | VideoCardRop.TRANSPARENT)) return false;
+			if (rop & ~(ROP_OP | VideoCardRop.TRANSPARENT)) return VideoCardError.COPY.OP;
 			if (rect) copy(vram, rect, word(params, 8), word(params, 10), rop, params[13]!);
-			return true;
+			return VideoCardError.NONE;
 		}
 		case VideoCardCmd.EXPAND: {
 			const flags = params[14]!;
-			if (flags & ~VideoCardRop.TRANSPARENT) return false;
+			if (flags & ~VideoCardRop.TRANSPARENT) return VideoCardError.EXPAND.FLAGS;
 			const transparent = (flags & VideoCardRop.TRANSPARENT) !== 0;
 			if (rect) expand(vram, dma, rect, word(params, 8), word(params, 10), params[12]!, params[13]!, transparent);
-			return true;
+			return VideoCardError.NONE;
 		}
 		case VideoCardCmd.UPLOAD:
 			if (rect) upload(vram, dma, rect, word(params, 8), word(params, 10));
-			return true;
+			return VideoCardError.NONE;
 		case VideoCardCmd.DISPLAY: {
 			const row = word(params, 0);
 			const x = word(params, 2);
-			if (row >= VRAM_ROWS || x >= BITMAP_WIDTH) return false;
+			if (row >= VRAM_ROWS) return VideoCardError.DISPLAY.ROW;
+			if (x >= BITMAP_WIDTH) return VideoCardError.DISPLAY.COLUMN;
 			card.setDisplay(row, x);
-			return true;
+			return VideoCardError.NONE;
 		}
 		case VideoCardCmd.CYCLE: {
 			const [range, first, last, frames, flags] = params as [number, number, number, number, number];
-			if (range >= CYCLE_RANGES || first >= last || flags & ~CYCLE_BACKWARD) return false;
+			if (range >= CYCLE_RANGES) return VideoCardError.CYCLE.RANGE;
+			if (first >= last) return VideoCardError.CYCLE.ENTRIES;
+			if (flags & ~CYCLE_BACKWARD) return VideoCardError.CYCLE.FLAGS;
 			card.setCycle(range, first, last, frames, (flags & CYCLE_BACKWARD) !== 0);
-			return true;
+			return VideoCardError.NONE;
 		}
 		case VideoCardCmd.SPRITES: {
 			const [first, count] = params as [number, number];
-			if (first + count > SPRITE_COUNT) return false;
+			if (first + count > SPRITE_COUNT) return VideoCardError.SPRITES.COUNT;
 			const sprites = readSprites(dma, word(params, 2), count);
-			if (!sprites) return false;
+			if (typeof sprites === "number") return sprites;
 			card.setSprites(first, sprites);
-			return true;
+			return VideoCardError.NONE;
 		}
 	}
-	return false;
+	return VideoCardError.OPCODE;
 }
 
 function fill(vram: Uint8Array, { x, y, w, h }: Rect, colour: number) {
@@ -286,19 +343,27 @@ function upload(vram: Uint8Array, dma: Dma, { x, y, w, h }: Rect, address: numbe
 }
 
 /**
- * `count` entries from `address`, all read before any is set; undefined: one is bad (unknown flags; shown, an empty
- * image or one off the surface). A hidden one's other fields are not checked: a table of zeros hides them all.
+ * `count` entries from `address`, all read before any is set; a VideoCardError: the first bad one's (unknown flags;
+ * shown, an empty image or one off the surface). A hidden one's other fields are not checked: a table of zeros hides
+ * them all.
  */
-function readSprites(dma: Dma, address: number, count: number) {
+function readSprites(dma: Dma, address: number, count: number): Sprite[] | number {
 	const sprites = Array.from({ length: count }, (_, id) => {
 		const at = address + id * SPRITE_ENTRY_SIZE;
 		return decodeSprite(Array.from({ length: SPRITE_ENTRY_SIZE }, (_, i) => dma(at + i)));
 	});
-	return sprites.every(isValidSprite) ? sprites : undefined;
+	for (const sprite of sprites) {
+		const error = spriteError(sprite);
+		if (error) return error;
+	}
+	return sprites;
 }
 
-function isValidSprite({ imageX, imageY, w, h, flags }: Sprite) {
-	if (flags & ~SPRITE_FLAGS) return false;
-	if (!(flags & SpriteFlag.VISIBLE)) return true;
-	return w > 0 && h > 0 && imageX + w <= BITMAP_WIDTH && imageY + h <= VRAM_ROWS;
+/** The entry's VideoCardError, NONE when good */
+function spriteError({ imageX, imageY, w, h, flags }: Sprite) {
+	if (flags & ~SPRITE_FLAGS) return VideoCardError.SPRITES.FLAGS;
+	if (!(flags & SpriteFlag.VISIBLE)) return VideoCardError.NONE;
+	if (w === 0 || h === 0) return VideoCardError.SPRITES.EMPTY;
+	if (imageX + w > BITMAP_WIDTH || imageY + h > VRAM_ROWS) return VideoCardError.SPRITES.OFF_SURFACE;
+	return VideoCardError.NONE;
 }

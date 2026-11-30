@@ -29,6 +29,7 @@ import {
 	VBL_START,
 	VideoCard,
 	VideoCardCmd,
+	VideoCardError,
 	VideoCardMode,
 	VideoCardReg,
 	VideoCardRop,
@@ -876,7 +877,7 @@ describe("VideoCard: its command lists", () => {
 		expect(vramAt(card, 3, 0)).toBe(0);
 	});
 
-	it("a bad command stops the list: STATUS_ERROR, until a list runs fine", () => {
+	it("a bad command stops the list: STATUS_ERROR and why, CMD at it, until a list runs fine", () => {
 		// oxfmt-ignore
 		const { card, ram, go } = setup([
 			VideoCardCmd.FILL, ...rect(0, 0, 1, 1), 3,
@@ -886,14 +887,23 @@ describe("VideoCard: its command lists", () => {
 		]);
 		go();
 		expect(row(card, 0, 0, 2)).toEqual([3, 0]);
-		expect(card.readIo(VideoCardReg.GO)).toBe(STATUS_ERROR);
+		expect(card.readIo(VideoCardReg.GO)).toBe(STATUS_ERROR | VideoCardError.OPCODE);
+		expect([card.readIo(VideoCardReg.CMD_LO), card.readIo(VideoCardReg.CMD_HI)]).toEqual(w16(LIST + 10));
 
 		ram.set([VideoCardCmd.TILE, ...rect(0, 0, 1, 1), ...w16(0), ...w16(0), 0, 1, VideoCardCmd.END], LIST);
 		go();
-		expect(card.status).toBe(STATUS_ERROR); // a 0-wide tile
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.TILE.EMPTY); // a 0-wide tile
+		expect(card.cmdPtr).toBe(LIST);
+		ram[LIST + 13] = 1; // a 1x1 tile at (0, 409)
+		ram.set(w16(VRAM_ROWS), LIST + 11);
+		go();
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.TILE.OFF_SURFACE);
 		ram[LIST] = VideoCardCmd.END;
 		go();
 		expect(card.status).toBe(0);
+		ram.fill(VideoCardCmd.FILL); // FILLs, no END
+		go();
+		expect([card.status, card.cmdPtr]).toEqual([STATUS_ERROR | VideoCardError.NO_END, LIST]);
 	});
 
 	it("without a bus: GO does nothing", () => {
@@ -968,7 +978,7 @@ describe("VideoCard: its command lists", () => {
 		expect(row(card, 0, 0, 4)).toEqual([7, 8, 9, 4]);
 		ram[LIST + 13] = 0x04;
 		go();
-		expect(card.status).toBe(STATUS_ERROR);
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.COPY.OP);
 	});
 
 	const DATA = 0x7000;
@@ -1003,7 +1013,7 @@ describe("VideoCard: its command lists", () => {
 		expect(row(card, 0, 0, 8)).toEqual([15, 15, 5, 5, 5, 5, 15, 15]);
 		ram[LIST + 15] = 0x01;
 		go();
-		expect(card.status).toBe(STATUS_ERROR);
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.EXPAND.FLAGS);
 	});
 
 	it("EXPAND: clipped, only the bytes it draws read", () => {
@@ -1046,7 +1056,7 @@ describe("VideoCard: its command lists", () => {
 		card.reset();
 		expect([card.cmdPtr, card.status]).toEqual([0, 0]);
 		card.restoreSnapshot(state);
-		expect([card.cmdPtr, card.status]).toEqual([LIST, STATUS_ERROR]);
+		expect([card.cmdPtr, card.status]).toEqual([LIST, STATUS_ERROR | VideoCardError.OPCODE]);
 	});
 });
 
@@ -1121,10 +1131,10 @@ describe("VideoCard: its display", () => {
 		expect([card.dispRow, card.dispX]).toEqual([200, 8]);
 		ram.set([VideoCardCmd.DISPLAY, ...w16(VRAM_ROWS), ...w16(0), VideoCardCmd.END], LIST);
 		go();
-		expect(card.status).toBe(STATUS_ERROR);
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.DISPLAY.ROW);
 		ram.set([VideoCardCmd.DISPLAY, ...w16(0), ...w16(BITMAP_WIDTH), VideoCardCmd.END], LIST);
 		go();
-		expect(card.status).toBe(STATUS_ERROR);
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.DISPLAY.COLUMN);
 	});
 
 	it("the picture from the display start, its rows and columns wrapping", () => {
@@ -1180,14 +1190,14 @@ describe("VideoCard: its display", () => {
 
 	it("CYCLE: a bad range, an empty one, unknown flags are errors", () => {
 		const { card, ram, go } = setup();
-		for (const params of [
-			[4, 0, 5, 1, 0],
-			[0, 5, 5, 1, 0],
-			[0, 0, 5, 1, 2],
-		]) {
+		for (const [params, error] of [
+			[[4, 0, 5, 1, 0], VideoCardError.CYCLE.RANGE],
+			[[0, 5, 5, 1, 0], VideoCardError.CYCLE.ENTRIES],
+			[[0, 0, 5, 1, 2], VideoCardError.CYCLE.FLAGS],
+		] as const) {
 			ram.set([VideoCardCmd.CYCLE, ...params, VideoCardCmd.END], LIST);
 			go();
-			expect(card.status).toBe(STATUS_ERROR);
+			expect(card.status).toBe(STATUS_ERROR | error);
 		}
 	});
 
@@ -1317,19 +1327,20 @@ describe("VideoCard: its sprites", () => {
 
 	it("SPRITES: past the 32nd, unknown flags, a shown one's empty image or off the surface: errors, none set", () => {
 		const ok = entry(0, 0, 0, 0, 1, 1);
-		const bad: [number[], number[][]][] = [
-			[sprites(SPRITE_COUNT - 1, 2), [ok, ok]],
-			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 1, 0, SpriteFlag.VISIBLE | 0x10)]],
-			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 0, 1)]],
-			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 0)]],
-			[sprites(0, 1), [entry(0, 0, BITMAP_WIDTH - 1, 0, 2, 1)]],
-			[sprites(0, 1), [entry(0, 0, 0, VRAM_ROWS - 1, 1, 2)]],
+		const { COUNT, FLAGS, EMPTY, OFF_SURFACE } = VideoCardError.SPRITES;
+		const bad: [number[], number[][], number][] = [
+			[sprites(SPRITE_COUNT - 1, 2), [ok, ok], COUNT],
+			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 1, 0, SpriteFlag.VISIBLE | 0x10)], FLAGS],
+			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 0, 1)], EMPTY],
+			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 0)], EMPTY],
+			[sprites(0, 1), [entry(0, 0, BITMAP_WIDTH - 1, 0, 2, 1)], OFF_SURFACE],
+			[sprites(0, 1), [entry(0, 0, 0, VRAM_ROWS - 1, 1, 2)], OFF_SURFACE],
 		];
-		for (const [list, table] of bad) {
+		for (const [list, table, error] of bad) {
 			const { card, go } = setup(table);
 			go(list);
 			nextVbl(card);
-			expect(card.status).toBe(STATUS_ERROR);
+			expect(card.status).toBe(STATUS_ERROR | error);
 			expect(card.sprites.every((sprite) => sprite.flags === 0)).toBe(true);
 		}
 		const { card, go } = setup();
