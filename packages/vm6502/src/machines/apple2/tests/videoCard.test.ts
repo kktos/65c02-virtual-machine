@@ -1,15 +1,18 @@
 // The //e's monitor plugged into a video card: AppleVideo shows the card's picture (ISlotCard.createPicture),
 // the card drawing the //e's modes with the motherboard's picture, the border around whatever size it has.
 // And the video card itself (VideoCard): the motherboard's picture, its slot in the debug bar, its own
-// 320x200x8 mode and palette, its video test.
+// 320x200 modes (320x200x8, the //e's text in its 8x8 font) and palette, its video tests.
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { IBus } from "@/types/bus.interface";
 import type { Dict } from "@/types/dict.type";
-import { MEMORY_OFFSET, REG_BORDERCOLOR_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import { MACHINE_STATE_OFFSET2, MEMORY_OFFSET, REG_BORDERCOLOR_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import type { AppleBus } from "../apple.bus";
 import type { ISlotCard } from "../slots/slotcard.interface";
-import { RAM_OFFSET } from "../shared-memory.consts";
+import { APPLE_80COL_MASK, APPLE_TEXT_MASK, RAM_OFFSET } from "../shared-memory.consts";
 import { BITMAP_WIDTH, VideoCard, VideoCardMode } from "../slots/videocard/video.card";
+import { FONT_8X8 } from "../slots/videocard/video.card.font";
+import { GLYPH_COUNT } from "../video/charset";
 import { AppleVideo } from "../video/apple.video";
 import type { AppleFrame, ApplePicture, PictureContext } from "../video/picture";
 
@@ -210,16 +213,19 @@ describe("VideoCard", () => {
 			height: HEIGHT,
 			palette: new Uint8Array(256 * 4),
 			paletteChanged: vi.fn(),
+			ram: new Uint8Array(0x20000),
+			runTest: vi.fn(),
 		};
 		return { card, context, picture: card.createPicture(motherboard, context) };
 	}
 	const at = (buffer: Uint8Array, x: number, y: number) => buffer[y * WIDTH + x];
 	const vramAt = (card: VideoCard, x: number, y: number) => card.vram[y * BITMAP_WIDTH + x];
 
-	it("shows the motherboard's picture", () => {
+	it("shows the motherboard's picture, but for the //e's text", () => {
 		const p = picture();
-		p.draw(frame as AppleFrame);
-		expect(motherboard.draw).toHaveBeenCalledWith(frame);
+		const gr = { ...frame, isText: false };
+		p.draw(gr as AppleFrame);
+		expect(motherboard.draw).toHaveBeenCalledWith(gr);
 		expect([p.width, p.height]).toEqual([560, 384]);
 		expect(p.screenToAddress?.(1, 2)?.address).toBe(3);
 	});
@@ -331,6 +337,186 @@ describe("VideoCard", () => {
 	});
 });
 
+describe("VideoCard: the //e's text in 320x200", () => {
+	const motherboard = { width: 560, height: 384, draw: vi.fn(), describe: () => "TEXT 40" } as ApplePicture;
+	const BG = 2;
+	const FG = 13;
+	const textFrame = {
+		isText: true,
+		isHgr: false,
+		isMixed: false,
+		is80Col: false,
+		isPage2: false,
+		isDblRes: false,
+		isAltCharset: false,
+		bgIdx: BG,
+		fgIdx: FG,
+	} as AppleFrame;
+	// The normal A ($C1): ..#.... .#.#... #...#.. #...#.. #####.. #...#.. #...#.. (a dot to the left)
+	const A = [0x10, 0x28, 0x44, 0x44, 0x7c, 0x44, 0x44, 0x00];
+
+	function setup() {
+		const card = new VideoCard(4);
+		card.setMode(VideoCardMode.APPLE);
+		const context = {
+			buffer: new Uint8Array(WIDTH * HEIGHT),
+			width: WIDTH,
+			height: HEIGHT,
+			palette: new Uint8Array(256 * 4),
+			paletteChanged: vi.fn(),
+			ram: new Uint8Array(0x20000),
+			runTest: vi.fn(),
+		};
+		return { card, context, picture: card.createPicture(motherboard, context) };
+	}
+	/** The 8x8 cell (col, row) as drawn: a byte a line, bit 7 the left (each dot 2x2 in the buffer, 40 + 4 lines above) */
+	function cell(buffer: Uint8Array, col: number, row: number, fg = FG) {
+		const lines: number[] = [];
+		for (let line = 0; line < 8; line++) {
+			const y = 40 + (4 + row * 8 + line) * 2;
+			let bits = 0;
+			for (let x = 0; x < 8; x++) if (buffer[y * WIDTH + (col * 8 + x) * 2] === fg) bits |= 0x80 >> x;
+			lines.push(bits);
+		}
+		return lines;
+	}
+
+	it("the font: the //e's glyphs, 8x8; the inverse ones lit up to the 8th column", () => {
+		expect(FONT_8X8.length).toBe(GLYPH_COUNT * 8);
+		expect([...FONT_8X8.subarray(0xc1 * 8, 0xc2 * 8)]).toEqual(A);
+		expect([...FONT_8X8.subarray(0x01 * 8, 0x02 * 8)]).toEqual(A.map((bits) => bits ^ 0xff));
+		// The underscore joins the next one; the right edge of mouse text $5A does not go on
+		expect(FONT_8X8[0xdf * 8 + 7]).toBe(0xff);
+		expect(FONT_8X8[(256 + 0x1a) * 8]).toBe(0x02);
+	});
+
+	it("40x24 cells of 8x8, 4 lines of background above and below, the //e's text colours", () => {
+		const { card, context, picture: p } = setup();
+		context.ram[0x400] = 0xc1; // row 0, col 0
+		context.ram[0x7d0 + 39] = 0x01; // row 23, col 39: inverse A
+		p.draw(textFrame);
+		expect([p.width, p.height]).toEqual([640, 400]);
+		expect(cell(context.buffer, 0, 0)).toEqual(A);
+		expect(cell(context.buffer, 39, 23)).toEqual(A.map((bits) => bits ^ 0xff));
+		// $00 in the rest of the page: an inverse @
+		expect(cell(context.buffer, 1, 0)).toEqual([...FONT_8X8.subarray(0, 8)]);
+		const at = (x: number, y: number) => context.buffer[y * WIDTH + x];
+		expect(at(0, 40)).toBe(BG);
+		expect(at(639, 47)).toBe(BG);
+		expect(at(0, 439)).toBe(BG);
+		expect(at(0, 39)).toBe(0); // the buffer around, the monitor's border
+		expect(p.palette).toBe(card.palette);
+	});
+
+	it("its size and palette follow the //e's mode: the card's with text, the motherboard's otherwise", () => {
+		const { card, picture: p } = setup();
+		p.setFrame?.(textFrame);
+		expect([p.width, p.height]).toEqual([640, 400]);
+		expect(p.palette).toBe(card.palette);
+		p.setFrame?.({ ...textFrame, isText: false });
+		expect([p.width, p.height]).toEqual([560, 384]);
+		expect(p.palette).toBeUndefined();
+		// 320x200x8 shows, text or not
+		card.setMode(VideoCardMode.BITMAP_320X200X8);
+		p.setFrame?.(textFrame);
+		expect(p.describe(textFrame)).toBe("S4 320x200x8");
+	});
+
+	it("page 2, the alt charset", () => {
+		const { context, picture: p } = setup();
+		context.ram[0x400] = 0xc1;
+		context.ram[0x800] = 0x5b; // mouse text with the alt charset, a flashing [ without
+		p.draw({ ...textFrame, isPage2: true, isAltCharset: true });
+		expect(cell(context.buffer, 0, 0)).toEqual([...FONT_8X8.subarray((256 + 0x1b) * 8, (256 + 0x1c) * 8)]);
+		expect(p.describe(textFrame)).toBe("S4 TEXT320x200 P1");
+		expect(p.describe({ ...textFrame, isPage2: true })).toBe("S4 TEXT320x200 P2");
+		expect(p.describe({ ...textFrame, is80Col: true })).toBe("S4 TEXT640x200");
+	});
+
+	it("the flashing characters: normal, inverse after 16 frames, normal again after 16 more", () => {
+		const { context, picture: p } = setup();
+		context.ram[0x400] = 0x41; // a flashing A
+		const shown = () => cell(context.buffer, 0, 0);
+		for (let i = 0; i < 15; i++) p.draw(textFrame);
+		expect(shown()).toEqual(A);
+		p.draw(textFrame);
+		expect(shown()).toEqual(A.map((bits) => bits ^ 0xff));
+		for (let i = 0; i < 16; i++) p.draw(textFrame);
+		expect(shown()).toEqual(A);
+	});
+
+	it("the memory behind a point: the text page's", () => {
+		const { picture: p } = setup();
+		p.draw({ ...textFrame, isPage2: true });
+		// (x 16, y 8): col 1; y / 2 - 4 = 0: row 0
+		expect(p.screenToAddress?.(16, 8)).toEqual({ address: 0x801, length: 1, label: "TEXT2 row 0 · col 1" });
+		expect(p.screenToAddress?.(639, 8 + 23 * 16 + 15)?.address).toBe(0xbd0 + 39);
+		expect(p.screenToAddress?.(0, 7)).toBeUndefined();
+		expect(p.screenToAddress?.(0, 8 + 24 * 16)).toBeUndefined();
+	});
+
+	it("80 columns: 640x200, a dot a pixel wide, aux then main, page 1 only", () => {
+		const { context, picture: p } = setup();
+		context.ram[0x10400] = 0xc1; // col 0: aux
+		context.ram[0x400] = 0x01; // col 1: main, an inverse A
+		context.ram[0x10400 + 39] = 0xc1; // col 78
+		context.ram[0x800] = 0xc1; // page 2: not shown
+		p.draw({ ...textFrame, is80Col: true, isPage2: true });
+		/** The 80-column cell (col, row): a buffer pixel a dot, two lines */
+		const cell80 = (col: number, row: number) =>
+			[0, 1, 2, 3, 4, 5, 6, 7].map((line) => {
+				const y = 40 + (4 + row * 8 + line) * 2;
+				let bits = 0;
+				for (let x = 0; x < 8; x++) if (context.buffer[y * WIDTH + col * 8 + x] === FG) bits |= 0x80 >> x;
+				expect(context.buffer[(y + 1) * WIDTH + col * 8]).toBe(context.buffer[y * WIDTH + col * 8]);
+				return bits;
+			});
+		expect(cell80(0, 0)).toEqual(A);
+		expect(cell80(1, 0)).toEqual(A.map((bits) => bits ^ 0xff));
+		expect(cell80(78, 0)).toEqual(A);
+		// The memory behind a point: an 8-pixel cell
+		expect(p.screenToAddress?.(0, 8)).toEqual({ address: 0x10400, length: 1, label: "TEXT80 row 0 · col 0 (aux)" });
+		expect(p.screenToAddress?.(8, 8)?.address).toBe(0x400);
+		expect(p.screenToAddress?.(639, 8)?.address).toBe(0x400 + 39);
+	});
+
+	it("its tests: the //e's modes, the default palette, the //e's TEXT40 / TEXT80 test", () => {
+		const { card, context, picture: p } = setup();
+		card.setMode(VideoCardMode.BITMAP_320X200X8);
+		card.setColor(15, 0, 0, 0);
+		p.setDebugOverrides?.({ videoCardTest: "TEXT320" });
+		expect(card.mode).toBe(VideoCardMode.APPLE);
+		expect([...card.palette.subarray(60, 64)]).toEqual([0xff, 0xff, 0xff, 0xff]);
+		expect(context.runTest).toHaveBeenCalledWith("TEXT40");
+		p.setDebugOverrides?.({ videoCardTest: "TEXT640" });
+		expect(context.runTest).toHaveBeenLastCalledWith("TEXT80");
+	});
+});
+
+/**
+ * What the //e's video tester uses of the bus: with 80STORE, PAGE2 banks aux in at $400-$7FF; 80COL goes to the
+ * registers the monitor reads
+ */
+function testBus(ram: Uint8Array, registers: DataView) {
+	const bus = {
+		store80: false,
+		page2: false,
+		col80: false,
+		text: false,
+		write(address: number, value: number) {
+			const aux = bus.store80 && bus.page2 && address >= 0x400 && address < 0x800;
+			ram[RAM_OFFSET + (aux ? 0x10000 : 0) + address] = value;
+		},
+		syncState() {
+			registers.setUint8(
+				MACHINE_STATE_OFFSET2,
+				(bus.col80 ? APPLE_80COL_MASK : 0) | (bus.text ? APPLE_TEXT_MASK : 0),
+			);
+		},
+	};
+	return bus as unknown as AppleBus;
+}
+
 describe("AppleVideo with a VideoCard in 320x200x8", () => {
 	function setupCard() {
 		const postMessage = vi.fn();
@@ -338,20 +524,21 @@ describe("AppleVideo with a VideoCard in 320x200x8", () => {
 		registers.setUint8(REG_BORDERCOLOR_OFFSET, BORDER);
 		const screen = new Uint8Array(WIDTH * HEIGHT);
 		const card = new VideoCard(3);
+		const ram = new Uint8Array(RAM_OFFSET + 0x20000);
 		const video = new AppleVideo(
 			{ postMessage } as unknown as Worker,
 			screen,
 			WIDTH,
 			HEIGHT,
 			registers,
-			new Uint8Array(RAM_OFFSET + 0x20000),
+			ram,
 			undefined,
 			{ videoCards: [card] } as unknown as IBus,
 		);
 		video.setMonitor(3);
 		const lastPalette = () =>
 			postMessage.mock.calls.filter(([m]) => m.type === "setPalette").at(-1)?.[0].colors as Uint8Array;
-		return { video, screen, card, lastPalette };
+		return { video, screen, card, ram, registers, lastPalette };
 	}
 
 	it("the test shows at once, with the card's palette; the monitor's back with the //e's modes", () => {
@@ -365,6 +552,46 @@ describe("AppleVideo with a VideoCard in 320x200x8", () => {
 		card.reset();
 		video.tick();
 		expect(lastPalette()).toBe(own);
+	});
+
+	it("the text test: the //e's TEXT40 page in the 8x8 font", () => {
+		vi.useFakeTimers();
+		const { video, screen, ram, registers } = setupCard();
+		// What the //e's video tester uses of the bus
+		video.setupTests(testBus(ram, registers));
+		video.setDebugOverrides({ ...NO_OVERRIDES, textFgColor: 15, textBgColor: 0, videoCardTest: "TEXT320" });
+		video.tick();
+		// Row 0, col 0: the frame's corner, a normal + (..#.... on its 3rd line); the picture 40 lines down, 4 more
+		const line = (row: number, col: number, l: number) => {
+			let bits = 0;
+			for (let x = 0; x < 8; x++)
+				if (pixel(screen, (col * 8 + x) * 2, 40 + (4 + row * 8 + l) * 2) === 15) bits |= 0x80 >> x;
+			return bits;
+		};
+		expect([0, 1, 2, 3, 4, 5, 6, 7].map((l) => line(0, 0, l))).toEqual([...FONT_8X8.subarray(0xab * 8, 0xac * 8)]);
+		// "INVERSE TEXT", row 12 from col 14: an inverse I
+		expect(line(12, 14, 0)).toBe(FONT_8X8[0x09 * 8]);
+		vi.useRealTimers();
+	});
+
+	it("the 80-column text test: the //e's TEXT80 page in the 8x8 font, 640x200", () => {
+		vi.useFakeTimers();
+		const { video, screen, ram, registers } = setupCard();
+		video.setupTests(testBus(ram, registers));
+		video.setDebugOverrides({ ...NO_OVERRIDES, textFgColor: 15, textBgColor: 0, videoCardTest: "TEXT640" });
+		video.tick();
+		// An 80-column cell: a buffer pixel a dot
+		const line = (row: number, col: number, l: number) => {
+			let bits = 0;
+			for (let x = 0; x < 8; x++)
+				if (pixel(screen, col * 8 + x, 40 + (4 + row * 8 + l) * 2) === 15) bits |= 0x80 >> x;
+			return bits;
+		};
+		// The frame's corners: col 0 in aux, col 79 in main
+		const plus = [...FONT_8X8.subarray(0xab * 8, 0xac * 8)];
+		expect([0, 1, 2, 3, 4, 5, 6, 7].map((l) => line(0, 0, l))).toEqual(plus);
+		expect([0, 1, 2, 3, 4, 5, 6, 7].map((l) => line(23, 79, l))).toEqual(plus);
+		vi.useRealTimers();
 	});
 
 	it("the monitor plugged back into the motherboard: its own palette", () => {

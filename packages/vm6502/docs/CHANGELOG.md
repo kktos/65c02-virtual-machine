@@ -4,6 +4,22 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card draws the //e's text itself: in the //e's modes, its full-screen text is drawn by the card
+  with an 8x8 font, through its palette, instead of the motherboard's 14x16 glyphs. TEXT320x200 in 40 columns,
+  TEXT640x200 in 80 (a dot half as wide, as on the //e; aux then main, page 1 only). 192 lines, 4 of background above
+  and below; the //e's page, charset, flashing and text colours. GR, HGR and the mixed screens: the motherboard's
+  picture, as before. Shown 640x400, the motherboard's 560x384: the border follows the //e's mode
+    - its font, `video.card.font.ts`: the //e video ROM's glyphs (7x8) in 8x8 cells, read from PrintChar21's outlines
+      (a dot every 100 units), numbered as `charset.ts`'s glyphs (`GLYPH_MAPS`). The 8th column repeats the 7th for
+      the inverse glyphs (their background joins the next cell's) and where a line goes on (underscore, mouse text)
+    - drawn by `video.card.text.ts`; `PictureContext.ram`, the //e's memory, for a card to read
+    - `ApplePicture.setFrame(frame)`: the //e's state, given before the picture's size and palette are read, for a
+      picture whose size follows the //e's mode
+    - the debug bar: `TEXT320x200 P1`, `TEXT640x200`; the memory under the pointer: the text page's
+    - its video tests, `TEXT320x200: the //e's TEXT40 test` and `TEXT640x200: the //e's TEXT80 test`: the //e's
+      modes, the default palette and the //e's test (the frame, normal, inverse and flashing text), run through
+      `PictureContext.runTest`
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's own mode, 320x200x8: a byte per pixel in its VRAM (64000 bytes, row after row), an
   index in its 256-colour palette (RGBA; at power on the IIgs colours in 0-15, greys, a 6x6x6 cube). Shown doubled,
   640x400 (the card type's picture size, was 560x384). Not reachable from the 6502 yet: no I/O, no ROM

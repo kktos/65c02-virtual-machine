@@ -3,7 +3,7 @@
 import { IIgsPaletteRGB } from "../../video/constants";
 
 export const VideoCardMode = {
-	/** The //e's modes, as the motherboard draws them */
+	/** The //e's modes: its text drawn by the card (TEXT320x200, TEXT640x200), the others by the motherboard */
 	APPLE: 0,
 	/** 320x200, a byte per pixel: an index in the card's palette */
 	BITMAP_320X200X8: 1,

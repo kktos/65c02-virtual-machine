@@ -3,6 +3,17 @@ import type { AppleFrame, ApplePicture, PictureContext } from "../../video/pictu
 import { runVideoCardTest } from "./video.card.tester";
 import type { VideoCard } from "./video.card";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
+import {
+	drawTextPage,
+	FLASH_FRAMES,
+	TEXT_HEIGHT,
+	TEXT_ROWS,
+	TEXT_TOP,
+	TEXT_WIDTH,
+	textAddress,
+	textColumns,
+} from "./video.card.text";
+import { FONT_CELL } from "./video.card.font";
 
 /** Its debug options (videocard.debug.conf.ts) */
 interface VideoCardOverrides {
@@ -15,11 +26,24 @@ const SCALE = 2;
 const BITMAP_VIEW_WIDTH = BITMAP_WIDTH * SCALE;
 const BITMAP_VIEW_HEIGHT = BITMAP_HEIGHT * SCALE;
 
-/** The video card's output: the //e's modes, drawn by the motherboard's picture, or its own 320x200x8. */
+/**
+ * The video card's output. The //e's modes: its full-screen text drawn by the card, in its 8x8 font (TEXT320x200 in
+ * 40 columns, TEXT640x200 in 80), the others (GR, HGR, mixed…) by the motherboard's picture. Or its own 320x200x8
+ * (its VRAM). Its own drawings are shown 640x400, through its palette.
+ */
 export class VideoCardPicture implements ApplePicture {
 	private showOutput = true;
 	// The test last asked for: a test runs once, when chosen (not again at every option change)
 	private test = "";
+	// The text, 640x200, drawn there before it is scaled into the buffer (the VRAM keeps the bitmap)
+	private readonly textPixels = new Uint8Array(TEXT_WIDTH * TEXT_HEIGHT);
+	private flashFrames = 0;
+	private flashOn = false;
+	// The text page the last frame showed, for screenToAddress
+	private textPage2 = false;
+	private text80 = false;
+	// The //e's in full-screen text: the card draws it (see setFrame)
+	private appleText = false;
 
 	constructor(
 		private readonly card: VideoCard,
@@ -31,21 +55,37 @@ export class VideoCardPicture implements ApplePicture {
 		return this.card.mode === VideoCardMode.BITMAP_320X200X8;
 	}
 
+	/** The //e's text, the card drawing it */
+	private get isText() {
+		return !this.isBitmap && this.appleText;
+	}
+
+	/** It draws (its palette, 640x400), not the motherboard */
+	private get isOwnMode() {
+		return this.isBitmap || this.appleText;
+	}
+
+	/** Its size and palette follow the //e's mode: text or not */
+	setFrame(frame: AppleFrame) {
+		this.appleText = frame.isText;
+	}
+
 	get width() {
-		return this.isBitmap ? BITMAP_VIEW_WIDTH : this.motherboard.width;
+		return this.isOwnMode ? BITMAP_VIEW_WIDTH : this.motherboard.width;
 	}
 
 	get height() {
-		return this.isBitmap ? BITMAP_VIEW_HEIGHT : this.motherboard.height;
+		return this.isOwnMode ? BITMAP_VIEW_HEIGHT : this.motherboard.height;
 	}
 
-	/** In 320x200x8, its 256 colours are the monitor's */
+	/** In its own modes, its 256 colours are the monitor's */
 	get palette() {
-		return this.isBitmap ? this.card.palette : undefined;
+		return this.isOwnMode ? this.card.palette : undefined;
 	}
 
 	draw(frame: AppleFrame) {
-		if (!this.isBitmap) {
+		this.setFrame(frame);
+		if (!this.isOwnMode) {
 			this.motherboard.draw(frame);
 			return;
 		}
@@ -53,20 +93,32 @@ export class VideoCardPicture implements ApplePicture {
 			this.card.paletteDirty = false;
 			this.context.paletteChanged();
 		}
-		this.drawBitmap();
+		if (this.isText) {
+			this.drawText(frame);
+			this.drawText640(this.textPixels);
+		} else this.drawBitmap(this.card.vram);
 	}
 
-	/** Each VRAM byte, a palette index, is a 2x2 block; the picture centred in the buffer */
-	private drawBitmap() {
+	private drawText(frame: AppleFrame) {
+		if (++this.flashFrames >= FLASH_FRAMES) {
+			this.flashFrames = 0;
+			this.flashOn = !this.flashOn;
+		}
+		this.textPage2 = frame.isPage2;
+		this.text80 = frame.is80Col;
+		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn);
+	}
+
+	/** Each byte of `pixels` (320x200), a palette index, is a 2x2 block; the picture centred in the buffer */
+	private drawBitmap(pixels: Uint8Array) {
 		const { buffer, width, height } = this.context;
-		const vram = this.card.vram;
 		const left = Math.floor((width - BITMAP_VIEW_WIDTH) / 2);
 		const top = Math.floor((height - BITMAP_VIEW_HEIGHT) / 2);
 		for (let y = 0; y < BITMAP_HEIGHT; y++) {
 			const src = y * BITMAP_WIDTH;
 			const dst = (top + y * SCALE) * width + left;
 			for (let x = 0; x < BITMAP_WIDTH; x++) {
-				const color = vram[src + x]!;
+				const color = pixels[src + x]!;
 				buffer[dst + x * SCALE] = color;
 				buffer[dst + x * SCALE + 1] = color;
 			}
@@ -74,15 +126,50 @@ export class VideoCardPicture implements ApplePicture {
 		}
 	}
 
+	/** Each byte of `pixels` (640x200), a palette index, is two lines; the picture centred in the buffer */
+	private drawText640(pixels: Uint8Array) {
+		const { buffer, width, height } = this.context;
+		const left = Math.floor((width - BITMAP_VIEW_WIDTH) / 2);
+		const top = Math.floor((height - BITMAP_VIEW_HEIGHT) / 2);
+		for (let y = 0; y < TEXT_HEIGHT; y++) {
+			const dst = (top + y * SCALE) * width + left;
+			const line = pixels.subarray(y * TEXT_WIDTH, (y + 1) * TEXT_WIDTH);
+			buffer.set(line, dst);
+			buffer.set(line, dst + width);
+		}
+	}
+
 	/** The mode, the slot first: it tells which output the monitor shows */
 	describe(frame: AppleFrame) {
-		const mode = this.isBitmap ? `${BITMAP_WIDTH}x${BITMAP_HEIGHT}x8` : this.motherboard.describe(frame);
+		const mode = this.isText
+			? frame.is80Col
+				? "TEXT640x200"
+				: `TEXT320x200 ${frame.isPage2 ? "P2" : "P1"}`
+			: this.isOwnMode
+				? `${BITMAP_WIDTH}x${BITMAP_HEIGHT}x8`
+				: this.motherboard.describe(frame);
 		return this.showOutput ? `S${this.card.slot} ${mode}` : mode;
 	}
 
-	/** The //e's memory in its modes; nothing yet in 320x200x8 (the VRAM is not in the 6502's address space) */
+	/**
+	 * The //e's memory in its modes and in the card's text (its text page); nothing yet in 320x200x8 (the VRAM is not in
+	 * the 6502's address space)
+	 */
 	screenToAddress(x: number, y: number) {
-		return this.isBitmap ? undefined : this.motherboard.screenToAddress?.(x, y);
+		if (this.isText) return this.textToAddress(x, y);
+		return this.isOwnMode ? undefined : this.motherboard.screenToAddress?.(x, y);
+	}
+
+	private textToAddress(x: number, y: number) {
+		const cols = textColumns(this.text80);
+		const col = Math.floor(x / (BITMAP_VIEW_WIDTH / cols));
+		const row = Math.floor((y / SCALE - TEXT_TOP) / FONT_CELL);
+		if (x < 0 || col >= cols || row < 0 || row >= TEXT_ROWS) return undefined;
+		const address = textAddress(row, col, this.text80, this.textPage2);
+		const label = this.text80
+			? `TEXT80 row ${row} · col ${col}${col & 1 ? "" : " (aux)"}`
+			: `TEXT${this.textPage2 ? 2 : 1} row ${row} · col ${col}`;
+		return { address, length: 1, label };
 	}
 
 	setDebugOverrides(overrides: Dict) {
@@ -91,6 +178,6 @@ export class VideoCardPicture implements ApplePicture {
 		const test = videoCardTest ?? "";
 		if (test === this.test) return;
 		this.test = test;
-		if (test) runVideoCardTest(this.card, test);
+		if (test) runVideoCardTest(this.card, this.context, test);
 	}
 }

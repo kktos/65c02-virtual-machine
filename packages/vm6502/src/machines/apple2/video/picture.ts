@@ -25,6 +25,11 @@ export interface ApplePicture {
 	 */
 	readonly width: number;
 	readonly height: number;
+	/**
+	 * The //e's state for the coming frame, given before its size and palette are read: for a picture whose size
+	 * follows the //e's mode (the video card draws the //e's text itself, the rest with the motherboard's picture).
+	 */
+	setFrame?(frame: AppleFrame): void;
 	/** Draws the frame into the buffer. */
 	draw(frame: AppleFrame): void;
 	/** The mode drawn, for the debug bar ("TEXT 80 FULL P1"). */
@@ -54,4 +59,8 @@ export interface PictureContext {
 	 */
 	palette: Uint8Array;
 	paletteChanged(): void;
+	/** The //e's memory, from $0000 of main memory (aux at $10000), as the motherboard's picture reads it */
+	ram: Uint8Array;
+	/** Runs one of the //e's video tests ("TEXT40"…: soft switches and memory, see VideoTester), as its option does */
+	runTest(test: string): void;
 }
