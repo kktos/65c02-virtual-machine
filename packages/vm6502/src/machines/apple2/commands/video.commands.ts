@@ -1,6 +1,8 @@
 // The //e's console commands (MachineConfig.commands) for its display:
 // - TEXT, GR, HGR (a 2 for page 2), DHGR and MIXED set the //e's soft switches, as a program would: the program sees
 //   them, and may set them back. Only the switches: unlike Applesoft's, HGR doesn't clear the page, nor sets MIXED.
+// - BITMAP sets the video card's 320x200x8 (its MODE register), the card's slot checked; the //e's mode switches
+//   (TEXT, GR, HGR…) put the card back to the //e's modes.
 // - VIEW shows a mode / page without touching them (the Video panel's Mode options): the program runs as it was.
 // No import of the debugger's composables: the machine config is loaded by the tests and the benches too.
 
@@ -8,6 +10,8 @@ import type { CommandContext, CommandDef } from "@/types/command";
 import { getDebugOverrides, updateDebugOverrides } from "@/lib/debug-overrides.lib";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import * as SoftSwitches from "../bus/softswitches.consts";
+import { VideoCardMode } from "../slots/videocard/video.card.modes";
+import { VideoCardReg } from "../slots/videocard/video.card.regs";
 
 const GROUP = "Apple //e";
 
@@ -36,9 +40,9 @@ function switchesOf(vm: VirtualMachine) {
 	return vm.busState as { store80?: boolean; dblRes?: boolean; mixed?: boolean };
 }
 
-/** Writes the switches, then redraws when paused (running, the next frame shows them) */
-async function writeSwitches(vm: VirtualMachine, addresses: number[]) {
-	for (const address of addresses) vm.writeIO(address, 0);
+/** Writes the switches (or a card's register: `value`), then redraws when paused (running, the next frame shows them) */
+async function writeSwitches(vm: VirtualMachine, addresses: number[], value = 0) {
+	for (const address of addresses) vm.writeIO(address, value);
 	if (!vm.isRunningOrStarting) await vm.refreshVideo();
 }
 
@@ -89,6 +93,38 @@ const mixedCmd: CommandDef = {
 		if (word !== "ON" && word !== "OFF") throw new Error("Expected `on` or `off`.");
 		await writeSwitches(vm, [word === "ON" ? SoftSwitches.MIXEDON : SoftSwitches.MIXEDOFF]);
 		return word === "ON" ? "Mixed" : "Full screen";
+	},
+};
+
+/** The slot of the video card asked for: the only one when none is given */
+export function videoCardSlot(vm: VirtualMachine, asked: unknown): number {
+	const slots = vm.videoCards.filter((card) => card.cardId === "videocard").map((card) => card.slot);
+	if (!slots.length) throw new Error("No video card in a slot (the Slots panel plugs one in).");
+	if (asked === undefined) {
+		if (slots.length > 1) throw new Error(`Video cards in slots ${slots.join(", ")}: which one? BITMAP <slot>.`);
+		return slots[0]!;
+	}
+	if (typeof asked !== "number" || !slots.includes(asked))
+		throw new Error(
+			`No video card in slot ${String(asked)}: ${slots.length > 1 ? "slots" : "slot"} ${slots.join(", ")}.`,
+		);
+	return asked;
+}
+
+const bitmapCmd: CommandDef = {
+	description:
+		"The video card's 320x200x8 (its MODE register at 1), the monitor plugged into the card if it isn't. Its " +
+		"slot: the only card's when not given. The //e's TEXT, GR, HGR… give the //e's modes back.",
+	paramDef: ["number?"],
+	paramHelp: "[slot]",
+	group: GROUP,
+	fn: async ({ vm, params }: CommandContext) => {
+		const slot = videoCardSlot(vm, params[0]);
+		// Shown only on the card's output
+		const plugged = vm.monitor !== slot;
+		if (plugged) vm.setMonitor(slot);
+		await writeSwitches(vm, [0xc080 + slot * 0x10 + VideoCardReg.MODE], VideoCardMode.BITMAP_320X200X8);
+		return `Video card (slot ${slot}): 320x200x8${plugged ? ", the monitor plugged into it" : ""}`;
 	},
 };
 
@@ -146,6 +182,7 @@ export const appleCommands: Record<string, CommandDef> = {
 		]),
 	),
 	DHGR: displayCommand({ mode: "DHGR", page2: false }),
+	BITMAP: bitmapCmd,
 	MIXED: mixedCmd,
 	VIEW: viewCmd,
 };

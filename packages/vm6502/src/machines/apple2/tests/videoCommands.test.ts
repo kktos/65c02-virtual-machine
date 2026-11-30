@@ -8,6 +8,9 @@ import { appleCommands } from "../commands/video.commands";
 const vm = {
 	busState: {} as Record<string, unknown>,
 	isRunningOrStarting: false,
+	videoCards: [] as { slot: number; cardId: string }[],
+	monitor: 0,
+	setMonitor: vi.fn((output: number) => (vm.monitor = output)),
 	syncBusState: vi.fn(),
 	writeIO: vi.fn(),
 	refreshVideo: vi.fn(async () => undefined),
@@ -22,6 +25,8 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	vm.busState = {};
 	vm.isRunningOrStarting = false;
+	vm.videoCards = [];
+	vm.monitor = 0;
 });
 
 describe("the //e's display commands", () => {
@@ -78,6 +83,38 @@ describe("the //e's display commands", () => {
 		expect(await run("MIXED", id("off"))).toBe("Full screen");
 		expect(written()).toEqual([SS.MIXEDON, SS.MIXEDOFF]);
 		await expect(run("MIXED", id("maybe"))).rejects.toThrow("on");
+	});
+});
+
+describe("BITMAP: the video card's 320x200x8", () => {
+	const writes = () => vm.writeIO.mock.calls;
+
+	it("needs a video card", async () => {
+		vm.videoCards = [{ slot: 4, cardId: "mockingboard" }];
+		await expect(run("BITMAP")).rejects.toThrow("No video card in a slot");
+		expect(vm.writeIO).not.toHaveBeenCalled();
+	});
+
+	it("sets the card's MODE, the monitor plugged into it if it isn't", async () => {
+		vm.videoCards = [{ slot: 1, cardId: "videocard" }];
+		expect(await run("BITMAP")).toBe("Video card (slot 1): 320x200x8, the monitor plugged into it");
+		expect(writes()).toEqual([[0xc090, 1]]);
+		expect(vm.setMonitor).toHaveBeenCalledWith(1);
+		expect(vm.refreshVideo).toHaveBeenCalledOnce();
+
+		expect(await run("BITMAP")).toBe("Video card (slot 1): 320x200x8");
+		expect(vm.setMonitor).toHaveBeenCalledOnce();
+	});
+
+	it("with several cards, the slot is asked for, and checked", async () => {
+		vm.videoCards = [
+			{ slot: 1, cardId: "videocard" },
+			{ slot: 3, cardId: "videocard" },
+		];
+		await expect(run("BITMAP")).rejects.toThrow("slots 1, 3: which one?");
+		await expect(run("BITMAP", 2)).rejects.toThrow("No video card in slot 2: slots 1, 3.");
+		await run("BITMAP", 3);
+		expect(writes()).toEqual([[0xc0b0, 1]]);
 	});
 });
 
