@@ -1,5 +1,6 @@
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import { useSymbols } from "@/composables/useSymbols";
+import { registerValue, useVirtualRegisters } from "@/composables/useVirtualRegisters";
 import { BUILTINS, type BuiltinFunctionArg, type BuiltinFunctionArgIdentifer } from "./builtin.functions";
 
 export enum TokenType {
@@ -449,6 +450,10 @@ export class ExpressionParser {
 			case "FLAGS":
 				return this.vm.getRegisters().P;
 		}
+
+		// The VR command's registers: they take the place of a label of the same name
+		const vr = useVirtualRegisters().findVirtualRegister(name);
+		if (vr) return registerValue(vr);
 
 		const addr = this.resolveSymbol(name, namespace);
 		if (addr !== undefined) return addr;

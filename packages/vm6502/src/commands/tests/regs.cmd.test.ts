@@ -1,6 +1,13 @@
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	REG_A_OFFSET,
+	REG_PC_OFFSET,
+	REG_SP_OFFSET,
+	REG_STATUS_OFFSET,
+	REG_X_OFFSET,
+	REG_Y_OFFSET,
+} from "@/virtualmachine/cpu/shared-memory";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import type { EmulatorRegisters } from "@/types/emulatorstate.interface";
 
@@ -11,6 +18,8 @@ await import("@/commands");
 const { useCommands } = await import("@/composables/useCommands");
 const { useBreakpoints } = await import("@/composables/useBreakpoints");
 const { VirtualMachine: VM } = await import("@/virtualmachine/virtualmachine.class");
+const { useMachine } = await import("@/composables/useMachine");
+const { useVirtualRegisters } = await import("@/composables/useVirtualRegisters");
 
 const { runCommand } = useCommands();
 const registers = new DataView(new ArrayBuffer(64));
@@ -102,5 +111,68 @@ describe("G", () => {
 		} finally {
 			fake.isRunningOrStarting = false;
 		}
+	});
+});
+
+describe("regs, without argument", () => {
+	const show = async (line: string) => {
+		const report = await run(line);
+		if (!report.ok) throw new Error(report.error);
+		return report.output.map((o) => o.content).join("\n");
+	};
+
+	it("shows the CPU registers and the flags, a set one in capital", async () => {
+		registers.setUint8(REG_X_OFFSET, 0x02);
+		registers.setUint8(REG_Y_OFFSET, 0xa0);
+		expect(await show("regs")).toBe("A=11 X=02 Y=A0 SP=EC PC=C27D P=34 nv-BdIzc");
+	});
+});
+
+describe("virtual registers", () => {
+	const output = async (line: string) => {
+		const report = await run(line);
+		if (!report.ok) throw new Error(report.error);
+		return report.output.map((o) => o.content).join("\n");
+	};
+
+	beforeAll(async () => {
+		// The VR command reads and writes the machine's memory: here the fake's
+		Object.assign(fake, {
+			peek: (addr: number) => memory[addr],
+			readDebug: (addr: number) => memory[addr],
+			writeIO: (addr: number, value: number) => (memory[addr] = value),
+		});
+		useMachine().vm.value = vm;
+		await output("vr kbd $c000 byte r");
+		await output("vr ptr $06 word rw");
+	});
+	afterAll(() => useVirtualRegisters().clearVirtualRegisters());
+
+	it("a word one reads and writes both its bytes, low first", async () => {
+		await output("ptr = $1234");
+		expect([memory[0x06], memory[0x07]]).toEqual([0x34, 0x12]);
+		await output("x = ptr / 256"); // read in an expression
+		expect(registers.getUint8(REG_X_OFFSET)).toBe(0x12);
+	});
+
+	it("is set by SET and by `name=`, its name in any case", async () => {
+		expect(await output("set PTR $2000")).toBe("Register ptr set to $2000");
+		expect(memory[0x07]).toBe(0x20);
+		expect((await run("ptr = $10000")).ok).toBe(false);
+	});
+
+	it("refuses a write to a read-only one", async () => {
+		expect((await run("kbd = 1")).error).toMatch(/read-only/);
+	});
+
+	it("can't take a CPU register's name", async () => {
+		expect((await run("vr pc $300 byte rw")).error).toMatch(/CPU register/);
+	});
+
+	it("is shown by REGS after the CPU registers", async () => {
+		memory[0xc000] = 0xc1;
+		memory[0x06] = 0x00;
+		memory[0x07] = 0x03;
+		expect((await output("regs")).split("\n")[1]).toBe("kbd=C1 ptr=0300");
 	});
 });
