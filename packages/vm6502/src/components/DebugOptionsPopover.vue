@@ -147,6 +147,21 @@ const tearOff = (event: MouseEvent) => {
 
 const hasOptions = computed(() => debugOptions.value.length > 0 || !!slots["extra-content"]);
 
+// The values last sent: a select's choice flagged `running` starts the machine when it is chosen, not at every change
+let lastValues: Record<string, unknown> = { ...debugOverrides.value };
+
+/** A choice just made that needs the machine running (a video test of something timed in the CPU's cycles) */
+const choseRunning = (values: Record<string, unknown>) =>
+	debugOptions.value.some((group) =>
+		group.rows.some((row) =>
+			row.some(
+				(opt) =>
+					values[opt.id] !== lastValues[opt.id] &&
+					opt.options?.some((choice) => choice.running && choice.value === values[opt.id]),
+			),
+		),
+	);
+
 watch(
 	debugOverrides,
 	(newVal) => {
@@ -154,7 +169,9 @@ watch(
 			vm?.value?.setDebugOverrides(props.category, newVal);
 			vm?.value?.refreshVideo();
 			saveOptions();
+			if (choseRunning(newVal) && !vm?.value?.isRunningOrStarting) vm?.value?.play();
 		}
+		lastValues = { ...newVal };
 	},
 	{ deep: true },
 );

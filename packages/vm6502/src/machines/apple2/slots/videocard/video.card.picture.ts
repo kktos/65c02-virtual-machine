@@ -1,6 +1,7 @@
 import type { Dict } from "@/types/dict.type";
 import type { AppleFrame, ApplePicture, PictureContext } from "../../video/picture";
 import { runVideoCardTest } from "./video.card.tester";
+import type { TestAnimation } from "./video.card.tester.list";
 import type { VideoCard } from "./video.card";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_ROWS } from "./video.card.commands";
@@ -38,6 +39,8 @@ export class VideoCardPicture implements ApplePicture {
 	private showOutput = true;
 	// The test last asked for: a test runs once, when chosen (not again at every option change)
 	private test = "";
+	// An animated test's, at each frame while the card is in 320x200x8 (a program setting another mode stops it)
+	private animation?: TestAnimation;
 	// The text, 640x200, drawn there before it is scaled into the buffer (the VRAM keeps the bitmap)
 	private readonly textPixels = new Uint8Array(TEXT_WIDTH * TEXT_HEIGHT);
 	// A bitmap row as shown: from the display start's column
@@ -92,6 +95,10 @@ export class VideoCardPicture implements ApplePicture {
 
 	draw(frame: AppleFrame) {
 		this.setFrame(frame);
+		if (this.animation) {
+			if (this.isBitmap) this.animation();
+			else this.animation = undefined;
+		}
 		if (!this.isOwnMode) {
 			this.motherboard.draw(frame);
 			return;
@@ -192,6 +199,6 @@ export class VideoCardPicture implements ApplePicture {
 		const test = videoCardTest ?? "";
 		if (test === this.test) return;
 		this.test = test;
-		if (test) runVideoCardTest(this.card, this.context, test);
+		this.animation = test ? runVideoCardTest(this.card, this.context, test) : undefined;
 	}
 }

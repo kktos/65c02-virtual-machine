@@ -10,7 +10,8 @@ export interface DebugOption {
 	 * "slider" is a number picked between `min` and `max`, its value shown beside it.
 	 */
 	type: "boolean" | "select" | "number" | "slider" | "color" | "label";
-	options?: { label: string; value: string | number; color?: string }[];
+	/** A select's choices; `running`: choosing it starts the machine (what it shows needs the CPU running) */
+	options?: { label: string; value: string | number; color?: string; running?: boolean }[];
 	min?: number;
 	max?: number;
 	defaultValue?: string | number | boolean;
