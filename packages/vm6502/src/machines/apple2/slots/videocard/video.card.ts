@@ -37,7 +37,7 @@ export {
 	VBL_IRQ_PENDING,
 	VBL_START,
 } from "./video.card.display";
-export { SPRITE_COUNT, SPRITE_ENTRY_SIZE, SPRITE_VISIBLE, type Sprite } from "./video.card.sprites";
+export { BACKGROUND_COLOR, SPRITE_COUNT, SPRITE_ENTRY_SIZE, type Sprite, SpriteFlag } from "./video.card.sprites";
 
 /**
  * What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes),

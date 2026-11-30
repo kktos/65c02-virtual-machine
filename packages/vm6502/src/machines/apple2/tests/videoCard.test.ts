@@ -20,9 +20,10 @@ import {
 	VBL_ACTIVE,
 	VBL_IRQ_ENABLED,
 	VBL_IRQ_PENDING,
+	BACKGROUND_COLOR,
 	SPRITE_COUNT,
 	SPRITE_ENTRY_SIZE,
-	SPRITE_VISIBLE,
+	SpriteFlag,
 	VBL_START,
 	VideoCard,
 	VideoCardCmd,
@@ -1315,7 +1316,7 @@ describe("VideoCard: its sprites", () => {
 		const ok = entry(0, 0, 0, 0, 1, 1);
 		const bad: [number[], number[][]][] = [
 			[sprites(SPRITE_COUNT - 1, 2), [ok, ok]],
-			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 1, 0, SPRITE_VISIBLE | 0x10)]],
+			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 1, 0, SpriteFlag.VISIBLE | 0x10)]],
 			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 0, 1)]],
 			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 0)]],
 			[sprites(0, 1), [entry(0, 0, BITMAP_WIDTH - 1, 0, 2, 1)]],
@@ -1337,7 +1338,7 @@ describe("VideoCard: its sprites", () => {
 		const { card, go } = setup([entry(1, 1, 0, 0, 1, 1)]);
 		go(sprites(0, 1));
 		nextVbl(card);
-		expect(card.sprites[0]!.flags).toBe(SPRITE_VISIBLE);
+		expect(card.sprites[0]!.flags).toBe(SpriteFlag.VISIBLE);
 		go(sprites(0, SPRITE_COUNT, 0x8000));
 		expect(card.status).toBe(0);
 		nextVbl(card);
@@ -1390,6 +1391,74 @@ describe("VideoCard: its sprites", () => {
 		expect(shown(BITMAP_WIDTH - 1, 200, 1)).toEqual([0]);
 	});
 
+	it("flipped: mirrored, upside down, both", () => {
+		const { VISIBLE, FLIP_H, FLIP_V } = SpriteFlag;
+		const { card, go, shown } = setup([
+			entry(0, 0, 0, 300, 3, 2, 0, VISIBLE | FLIP_H),
+			entry(10, 0, 0, 300, 3, 2, 0, VISIBLE | FLIP_V),
+			entry(20, 0, 0, 300, 3, 2, 0, VISIBLE | FLIP_H | FLIP_V),
+		]);
+		image(card, 0, 300, [
+			[1, 2, 3],
+			[4, 5, 6],
+		]);
+		go(sprites(0, 3));
+		nextVbl(card);
+		expect([shown(0, 0, 3), shown(0, 1, 3)]).toEqual([
+			[3, 2, 1],
+			[6, 5, 4],
+		]);
+		expect([shown(10, 0, 3), shown(10, 1, 3)]).toEqual([
+			[4, 5, 6],
+			[1, 2, 3],
+		]);
+		expect([shown(20, 0, 3), shown(20, 1, 3)]).toEqual([
+			[6, 5, 4],
+			[3, 2, 1],
+		]);
+	});
+
+	it("flipped and clipped: the image's other side shows", () => {
+		const { card, go, shown } = setup([entry(-1, 0, 0, 300, 3, 1, 0, SpriteFlag.VISIBLE | SpriteFlag.FLIP_H)]);
+		image(card, 0, 300, [[1, 2, 3]]);
+		go(sprites(0, 1));
+		nextVbl(card);
+		expect(shown(0, 0, 3)).toEqual([2, 1, 0]);
+	});
+
+	it("behind the bitmap: shown only over its background colour (0)", () => {
+		const { card, go, shown } = setup([entry(0, 0, 0, 300, 4, 1, 9, SpriteFlag.VISIBLE | SpriteFlag.BEHIND)]);
+		expect(BACKGROUND_COLOR).toBe(0);
+		image(card, 0, 300, [[1, 9, 2, 3]]);
+		card.vram.set([0, 0, 7, 0], 0);
+		go(sprites(0, 1));
+		nextVbl(card);
+		expect(shown(0, 0, 4)).toEqual([1, 0, 7, 3]);
+	});
+
+	it("layers: those behind under the bitmap, under those in front whatever their ids; a lower id on top in each", () => {
+		const { VISIBLE, BEHIND } = SpriteFlag;
+		const { card, go, shown } = setup([
+			entry(0, 0, 0, 300, 4, 1, 0, VISIBLE | BEHIND),
+			entry(1, 0, 0, 301, 4, 1, 0, VISIBLE | BEHIND),
+			entry(2, 0, 0, 302, 4, 1),
+		]);
+		image(card, 0, 300, [
+			[1, 1, 1, 1],
+			[2, 2, 2, 2],
+			[3, 3, 3, 3],
+		]);
+		card.vram.set([0, 0, 0, 7, 0, 0], 0);
+		go(sprites(0, 3));
+		nextVbl(card);
+		// 0 behind on top of 1 behind; the bitmap's 7 over them; 2 in front over all (not hidden by 0: no NES quirk)
+		expect(shown(0, 0, 7)).toEqual([1, 1, 3, 3, 3, 3, 0]);
+		// Sprite 2's image with a hole at x 2-3: the bitmap's 7 there, sprite 0 where it is 0
+		card.vram.set([0, 0, 7, 0], 0);
+		card.vram.set([0, 0], 302 * BITMAP_WIDTH);
+		expect(shown(0, 0, 6)).toEqual([1, 1, 7, 1, 3, 3]);
+	});
+
 	it("RESET hides them, the pending ones too", () => {
 		const { card, go } = setup([entry(0, 0, 0, 0, 1, 1)]);
 		go(sprites(0, 1));
@@ -1408,10 +1477,10 @@ describe("VideoCard: its sprites", () => {
 		const state = card.snapshot();
 		card.reset();
 		card.restoreSnapshot(state);
-		expect(card.sprites[0]).toMatchObject({ x: 3, y: 4, flags: SPRITE_VISIBLE });
+		expect(card.sprites[0]).toMatchObject({ x: 3, y: 4, flags: SpriteFlag.VISIBLE });
 		expect(card.sprites[5]!.flags).toBe(0);
 		nextVbl(card);
-		expect(card.sprites[5]).toMatchObject({ x: 3, y: 4, flags: SPRITE_VISIBLE });
+		expect(card.sprites[5]).toMatchObject({ x: 3, y: 4, flags: SpriteFlag.VISIBLE });
 
 		const { sprites: _, ...old } = state;
 		card.restoreSnapshot(old);

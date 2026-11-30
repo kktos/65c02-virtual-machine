@@ -23,7 +23,7 @@ commands and the card draws, as on the MSX2's V9938.
    flipping); CYCLE, the palette's ranges cycling on their own.
 6. **Sprites**: hardware ones, 32, over the bitmap.
     - 6a (done): their table, SPRITES (from the //e's memory, at the next VBL), position, image, key colour, order.
-    - 6b: flips, behind the bitmap.
+    - 6b (done): flips, behind the bitmap.
     - 6c: collisions, read back through the registers.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
@@ -185,19 +185,24 @@ memory, a cycle taken from the 6502 per byte: a program keeps its table in its o
 list at each VBL (32 sprites: 384 bytes, about 2% of a frame). They are shown from the next VBL, like DISPLAY: a frame
 never shows a half-updated table. An entry, 12 bytes:
 
-| Offset | Size | Field                                                 |
-| ------ | ---- | ----------------------------------------------------- |
-| 0      | 2    | x on the screen, signed: off its edges, it is clipped |
-| 2      | 2    | y on the screen, signed                               |
-| 4      | 2    | the image's x in VRAM (0-319)                         |
-| 6      | 2    | the image's y in VRAM (0-408)                         |
-| 8      | 1    | the width (1-255)                                     |
-| 9      | 1    | the height (1-255)                                    |
-| 10     | 1    | the key colour: the image's pixels of it left out     |
-| 11     | 1    | flags: bit 7 VISIBLE, the others 0                    |
+| Offset | Size | Field                                                                        |
+| ------ | ---- | ---------------------------------------------------------------------------- |
+| 0      | 2    | x on the screen, signed: off its edges, it is clipped                        |
+| 2      | 2    | y on the screen, signed                                                      |
+| 4      | 2    | the image's x in VRAM (0-319)                                                |
+| 6      | 2    | the image's y in VRAM (0-408)                                                |
+| 8      | 1    | the width (1-255)                                                            |
+| 9      | 1    | the height (1-255)                                                           |
+| 10     | 1    | the key colour: the image's pixels of it left out                            |
+| 11     | 1    | flags: bit 7 VISIBLE, bit 6 BEHIND, bit 1 FLIP_V, bit 0 FLIP_H; the others 0 |
 
-Their position is the screen's, whatever the display start: a scrolling background, the sprites staying put. A lower
-id is on top. They show in 320x200x8 only. A shown sprite's image must lie on the VRAM's surface (not wrapped) and
+Their position is the screen's, whatever the display start: a scrolling background, the sprites staying put. FLIP_H
+mirrors the image, FLIP_V turns it upside down (both: a half turn): one image for a character facing either way.
+
+The screen is drawn in layers: the sprites BEHIND the bitmap, the bitmap's pixels not of colour 0 (its background),
+the sprites in front. A sprite behind shows only where the bitmap is colour 0: a character walking behind a tree, a
+window's frame. In each layer, a lower id is on top; a sprite in front is always over one behind, whatever their ids
+(not the NES's quirk, where a sprite behind with a lower id hides the ones in front under it). They show in 320x200x8 only. A shown sprite's image must lie on the VRAM's surface (not wrapped) and
 not be empty; a hidden one's fields are not checked, so a table of zeros hides them all. A bad entry is an ERROR, and
 SPRITES then sets none: the entries are all read and checked first. RESET hides them all.
 

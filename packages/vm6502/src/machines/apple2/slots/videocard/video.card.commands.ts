@@ -14,7 +14,7 @@ import {
 	SPRITE_COUNT,
 	SPRITE_ENTRY_SIZE,
 	SPRITE_FLAGS,
-	SPRITE_VISIBLE,
+	SpriteFlag,
 	type Sprite,
 } from "./video.card.sprites";
 
@@ -299,6 +299,6 @@ function readSprites(dma: Dma, address: number, count: number) {
 
 function isValidSprite({ imageX, imageY, w, h, flags }: Sprite) {
 	if (flags & ~SPRITE_FLAGS) return false;
-	if (!(flags & SPRITE_VISIBLE)) return true;
+	if (!(flags & SpriteFlag.VISIBLE)) return true;
 	return w > 0 && h > 0 && imageX + w <= BITMAP_WIDTH && imageY + h <= VRAM_ROWS;
 }
