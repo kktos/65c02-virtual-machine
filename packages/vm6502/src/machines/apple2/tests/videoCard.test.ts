@@ -760,7 +760,7 @@ describe("VideoCard: its command lists", () => {
 	function setup(list: number[]) {
 		const ram = new Uint8Array(0x10000);
 		ram.set(list, LIST);
-		const bus = { read: vi.fn((address: number) => ram[address]!), tick: vi.fn() };
+		const bus = { read: vi.fn((address: number) => ram[address]!), tick: vi.fn(), updateIrq: vi.fn() };
 		const card = new VideoCard(4, bus);
 		const go = (at = LIST) => {
 			card.writeIo(VideoCardReg.CMD_LO, at & 0xff);
