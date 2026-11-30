@@ -7,6 +7,7 @@ import { memoryConfig } from "./conf/memory.conf";
 import { regionsConfig } from "./conf/regions.conf";
 import { slotsConfig } from "./conf/slots.conf";
 import { initRoutine } from "./scripts/init";
+import { appleCommands } from "./commands/video.commands";
 
 export const apple2e: MachineConfig = {
 	name: "Apple //e",
@@ -71,4 +72,5 @@ export const apple2e: MachineConfig = {
 	routines: {
 		init: initRoutine,
 	},
+	commands: appleCommands,
 };

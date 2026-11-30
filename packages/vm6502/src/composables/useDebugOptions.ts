@@ -1,4 +1,5 @@
-import { inject, type Ref, ref, watch } from "vue";
+import { inject, onScopeDispose, type Ref, ref, watch } from "vue";
+import { registerDebugOverrides } from "@/lib/debug-overrides.lib";
 import type { DebugGroup, DebugOption } from "@/types/machine.interface";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import { useMachine } from "./useMachine";
@@ -22,6 +23,9 @@ export function useDebugOptions(category: string) {
 	const debugOptions = ref<DebugGroup[]>([]);
 	const debugOverrides = ref<Record<string, unknown>>({});
 	const defaults = ref<Record<string, unknown>>({});
+
+	// A command (the //e's VIEW) changes them too
+	onScopeDispose(registerDebugOverrides(category, debugOverrides));
 
 	const storageKey = `debug-options-${category}`;
 

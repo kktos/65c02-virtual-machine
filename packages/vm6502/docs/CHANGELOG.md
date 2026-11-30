@@ -4,6 +4,21 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the //e's console commands for its display (HELP group "Apple //e"):
+    - `TEXT`, `GR`, `HGR`, `DHGR` (and `TEXT2`… for page 2), `MIXED [on|off]` set the //e's soft switches, as a
+      program would. Only the switches: unlike Applesoft's, HGR doesn't clear the page nor set MIXED. DHGR turns 80COL
+      on too; AN3 is touched only when it changes (a Video-7 card counts its sequences). With 80STORE on, PAGE2
+      switches main / aux memory: the page 1 commands leave it alone, the page 2 ones refuse
+    - `VIEW <mode>[2] [MIXED|FULL]` / `VIEW AUTO` shows a mode and page without touching the switches: the Video
+      panel's Mode options, which it sets (the panel shows them)
+    - `video.commands.ts`, `debug-overrides.lib.ts` (a panel's options set by a command), `useDebugOptions.ts`
+    - tests: `videoCommands.test.ts`
+- **FIXED** the Video panel's Mode "GR" showed the //e's own mode; it now shows lo-res. **ADDED** its Mode "DHGR" and
+  "Text Lines" (mixed / full screen)
+    - `apple.video.ts` (`readFrame`), `debug.video.mode.conf.ts`
+- **FIXED** a soft switch written from the main thread (a `vr`, the commands above) while paused wasn't shared until
+  the machine ran: the video and the debugger still showed the old one. The worker now shares the switches after it
+    - `cpu.worker.ts` (`ioWrite`), `cpu.65c02.ts` (`isCpuRunning`)
 - **ADDED** a machine's own console commands: `MachineConfig.commands` (commands, or aliases of them), there while
   that machine is loaded, listed by HELP in a group named after the machine. A built-in command always wins: a machine
   command with its name is left out (a toast says so), and a test fails on it for every machine

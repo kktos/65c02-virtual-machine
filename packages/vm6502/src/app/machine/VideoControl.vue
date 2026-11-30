@@ -63,7 +63,8 @@ const debugOverrides = computed(() => debugOptionsPopover.value?.debugOverrides 
 const activeMode = computed(() => {
 	const mode = debugOverrides.value.videoMode;
 	if (mode === "AUTO" || !mode) return "Auto";
-	return String(mode);
+	// HGR2: page 2 forced too (the VIEW command)
+	return `${mode}${debugOverrides.value.videoPage === "PAGE2" ? "2" : ""}`;
 });
 
 const { vm, monitor } = useMachine();
