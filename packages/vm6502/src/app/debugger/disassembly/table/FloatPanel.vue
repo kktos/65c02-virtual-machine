@@ -4,7 +4,7 @@
 			<div
 				v-if="hasTitleBar"
 				class="flex items-center text-white py-[0.2rem] px-1 w-full"
-				:style="{ backgroundColor: settings.floatingWindows.titleBarFocusedBg }"
+				style="background-color: var(--titlebar-focused)"
 			>
 				<div class="flex-grow text-[0.65rem] font-bold uppercase tracking-tight">{{ title }}</div>
 				<button
@@ -35,7 +35,6 @@
 import { computed, useTemplateRef } from "vue";
 import { useDraggable, useElementBounding } from "@vueuse/core";
 import { X } from "lucide-vue-next";
-import { useSettings } from "@/composables/useSettings";
 
 const {
 	closable = false,
@@ -58,8 +57,6 @@ const panelBounds = useElementBounding(panelRef);
 const { x, y, isDragging } = useDraggable(panelRef, { containerElement });
 
 let lastPosition = initialPos;
-
-const { settings } = useSettings();
 
 /**
  * Calculates the CSS position (right/top) based on draggable coordinates.
