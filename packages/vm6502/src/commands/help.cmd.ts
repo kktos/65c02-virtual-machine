@@ -1,6 +1,7 @@
 import { defineCommand, isParamListItemIdentifier } from "@/composables/useCommands";
 import type { Command, CommandDef } from "@/types/command";
 import { COMMANDDEF_LIST } from ".";
+import { machineCommandDefs } from "./machine-commands";
 
 function typedKeys<T extends object>(obj: T): (keyof T)[] {
 	return Object.keys(obj) as (keyof T)[];
@@ -31,19 +32,22 @@ export const cmdHelp = defineCommand({
 			groupFilter = parm;
 		} else cmdFilter = parm;
 
+		// The built-in commands, and the machine's (in a group of their own: the machine's name)
+		const defs = { ...machineCommandDefs(), ...COMMANDDEF_LIST };
+
 		// First pass: find all aliases and the commands they refer to.
-		typedKeys(COMMANDDEF_LIST).forEach((key) => {
-			const cmdOrAlias = COMMANDDEF_LIST[key];
+		typedKeys(defs).forEach((key) => {
+			const cmdOrAlias = defs[key];
 			if (typeof cmdOrAlias === "string") {
 				if (!commandAliases[cmdOrAlias]) commandAliases[cmdOrAlias] = [];
 				commandAliases[cmdOrAlias]!.push(key);
 			}
 		});
 
-		typedKeys(COMMANDDEF_LIST)
+		typedKeys(defs)
 			.sort()
 			.forEach((key) => {
-				const cmd = COMMANDDEF_LIST[key];
+				const cmd = defs[key];
 				// Skip aliases, they will be handled with their main command.
 				if (typeof cmd === "string") return;
 

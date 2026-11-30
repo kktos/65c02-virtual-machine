@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** a machine's own console commands: `MachineConfig.commands` (commands, or aliases of them), there while
+  that machine is loaded, listed by HELP in a group named after the machine. A built-in command always wins: a machine
+  command with its name is left out (a toast says so), and a test fails on it for every machine
+    - `machine-commands.ts` (`setMachineCommands`, `findCommand`), `command-list.lib.ts` (`buildCommandList`, shared
+      with the built-in list), `help.cmd.ts`, `cli-commands.lib.ts`, `useCommands.ts`, `useMachine.ts`
+    - tests: `machine-commands.test.ts`
 - **FIXED** the console printed a multi-line input's outputs again each time a line added one (a dropped `.asm`
   listing showed "Type '.' on a new line to finish." twice); that hint now shows only for a session the input opened
   and left open (typed by hand), not for a listing that ends it, nor over MCP

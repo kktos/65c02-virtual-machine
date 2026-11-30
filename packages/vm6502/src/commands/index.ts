@@ -45,7 +45,7 @@ import { sedCmd } from "./sed.cmd";
 import { hexDumpCmd } from "./hexdump.cmd";
 import { xrefCmd } from "./xref.cmd";
 import type { Command, CommandDef } from "@/types/command";
-import { parseParamList } from "@/lib/param-compiler.lib";
+import { buildCommandList } from "@/lib/command-list.lib";
 import { disasmCmd } from "./disasm.cmd";
 import { disasmViewCmd } from "./disasmView.cmd";
 import { commentCmd } from "./comment.cmd";
@@ -312,30 +312,4 @@ export const COMMANDDEF_LIST = {
 	HIDE: hideCmd,
 } satisfies Record<string, Command | CommandDef | string>;
 
-export let COMMAND_LIST: Record<string, Command> = {};
-
-for (const [k, v] of Object.entries(COMMANDDEF_LIST)) {
-	if (typeof v !== "object") continue;
-	if ("paramDef" in v && v.paramDef && typeof v.paramDef[0] !== "string") {
-		COMMAND_LIST[k] = v as Command;
-		continue;
-	}
-	try {
-		const allParams = (v as CommandDef).paramDef ?? [];
-		const source = v as CommandDef;
-		COMMAND_LIST[k] = {
-			...source,
-			paramDef: parseParamList(allParams),
-			params: allParams,
-		};
-	} catch (e) {
-		throw new Error(`Parsing parameters for command '${k}' failed: ${e}`);
-	}
-}
-for (const [k, v] of Object.entries(COMMANDDEF_LIST)) {
-	if (typeof v !== "string") continue;
-	if (typeof COMMAND_LIST[v] !== "object" || !COMMAND_LIST[v]) throw new Error(`No command found for alias '${v}'.`);
-	COMMAND_LIST[k] = COMMAND_LIST[v];
-}
-
-// console.log("COMMAND_LIST", COMMAND_LIST);
+export const COMMAND_LIST: Record<string, Command> = buildCommandList(COMMANDDEF_LIST);

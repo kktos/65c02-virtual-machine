@@ -10,6 +10,7 @@ import { toast } from "vue-sonner";
 import { useBreakpoints } from "../composables/useBreakpoints";
 import type { EmulatorRegisters } from "@/types/emulatorstate.interface";
 import { useCommands } from "./useCommands";
+import { setMachineCommands } from "@/commands/machine-commands";
 import { useRoutines } from "./useRoutines";
 import { useRunUntil } from "./useRunUntil";
 import { useDiskDrive } from "./useDiskDrive";
@@ -227,6 +228,12 @@ const loadMachine = async (newMachine?: MachineConfig) => {
 		const { executeCommand } = useCommands();
 		const { initSymbols } = useSymbols();
 		await initSymbols(selectedMachine.value.name);
+
+		// The machine's commands before its init script, which may run them
+		for (const name of setMachineCommands(selectedMachine.value.commands))
+			toast.warning(
+				`${selectedMachine.value.name}: its command '${name}' is left out, a console command has that name.`,
+			);
 
 		const initScript = selectedMachine.value.routines?.init;
 		const { initRoutines, setRoutine } = useRoutines();
