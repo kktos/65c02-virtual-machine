@@ -1,0 +1,116 @@
+// The video card's command list (docs/VIDEOCARD.md): commands in the //e's memory, read by DMA from CMD_PTR when the
+// 6502 writes GO, run one after the other until END. The VRAM is a 320-wide surface (VRAM_ROWS rows): the bitmap is
+// its first 200 rows, the rest off screen. A rect is clipped to it; a pattern is anchored to it (to its 0, 0), so
+// fills side by side join up.
+
+import { BITMAP_WIDTH } from "./video.card.modes";
+import { VRAM_SIZE } from "./video.card.regs";
+
+/** The VRAM's full rows, 320 bytes each */
+export const VRAM_ROWS = Math.floor(VRAM_SIZE / BITMAP_WIDTH);
+
+// oxfmt-ignore
+export const VideoCardCmd = {
+	/** The end of the list */
+	END:   0x00,
+	/** A rect in a colour: x, y, w, h (16 bits each), colour */
+	FILL:  0x01,
+	/** A rect, a VRAM tile repeated over it: x, y, w, h, the tile's x, y (16 bits each), w, h (1-255) */
+	TILE:  0x02,
+	/** A rect, an 8x8 1bpp pattern over it: x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), fg, bg colours */
+	PAT8:  0x03,
+} as const;
+
+/** The parameters' size of each command, its opcode excluded */
+const PARAMS_SIZE: Record<number, number> = {
+	[VideoCardCmd.FILL]: 9,
+	[VideoCardCmd.TILE]: 14,
+	[VideoCardCmd.PAT8]: 18,
+};
+
+/** What the list did: the bytes read (the cycles taken from the 6502), and whether it stopped on a bad command */
+export interface ListResult {
+	bytesRead: number;
+	error: boolean;
+}
+
+interface Rect {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+/** `read`: a byte of the //e's memory (the DMA); the list from `address`, its bytes wrapping at $FFFF */
+export function runCommandList(vram: Uint8Array, read: (address: number) => number, address: number): ListResult {
+	let bytesRead = 0;
+	const next = () => read((address + bytesRead++) & 0xffff);
+	// A list is no longer than the 6502's memory
+	while (bytesRead < 0x10000) {
+		const opcode = next();
+		if (opcode === VideoCardCmd.END) return { bytesRead, error: false };
+		const size = PARAMS_SIZE[opcode];
+		if (size === undefined) return { bytesRead, error: true };
+		const params = Array.from({ length: size }, next);
+		if (!runCommand(vram, opcode, params)) return { bytesRead, error: true };
+	}
+	return { bytesRead, error: true };
+}
+
+const word = (params: number[], at: number) => params[at]! | (params[at + 1]! << 8);
+
+/** The rect at params[0..7], clipped to the VRAM's surface; undefined when nothing is left */
+function clippedRect(params: number[]): Rect | undefined {
+	const x = word(params, 0);
+	const y = word(params, 2);
+	const w = Math.min(word(params, 4), BITMAP_WIDTH - x);
+	const h = Math.min(word(params, 6), VRAM_ROWS - y);
+	return w > 0 && h > 0 ? { x, y, w, h } : undefined;
+}
+
+/** false: a bad parameter */
+function runCommand(vram: Uint8Array, opcode: number, params: number[]) {
+	const rect = clippedRect(params);
+	switch (opcode) {
+		case VideoCardCmd.FILL:
+			if (rect) fill(vram, rect, params[8]!);
+			return true;
+		case VideoCardCmd.TILE: {
+			const tile = { x: word(params, 8), y: word(params, 10), w: params[12]!, h: params[13]! };
+			if (tile.w === 0 || tile.h === 0 || tile.x + tile.w > BITMAP_WIDTH || tile.y + tile.h > VRAM_ROWS)
+				return false;
+			if (rect) fillTile(vram, rect, tile);
+			return true;
+		}
+		case VideoCardCmd.PAT8:
+			if (rect) fillPattern(vram, rect, params.slice(8, 16), params[16]!, params[17]!);
+			return true;
+	}
+	return false;
+}
+
+function fill(vram: Uint8Array, { x, y, w, h }: Rect, colour: number) {
+	for (let row = y; row < y + h; row++) vram.fill(colour, row * BITMAP_WIDTH + x, row * BITMAP_WIDTH + x + w);
+}
+
+/** The tile's pixel at (col mod w, row mod h) for each of the rect's (col, row); the tile read first (it may overlap) */
+function fillTile(vram: Uint8Array, { x, y, w, h }: Rect, tile: Rect) {
+	const pixels = new Uint8Array(tile.w * tile.h);
+	for (let row = 0; row < tile.h; row++) {
+		const src = (tile.y + row) * BITMAP_WIDTH + tile.x;
+		pixels.set(vram.subarray(src, src + tile.w), row * tile.w);
+	}
+	for (let row = y; row < y + h; row++) {
+		const line = (row % tile.h) * tile.w;
+		const dst = row * BITMAP_WIDTH;
+		for (let col = x; col < x + w; col++) vram[dst + col] = pixels[line + (col % tile.w)]!;
+	}
+}
+
+function fillPattern(vram: Uint8Array, { x, y, w, h }: Rect, pattern: number[], fg: number, bg: number) {
+	for (let row = y; row < y + h; row++) {
+		const bits = pattern[row & 7]!;
+		const dst = row * BITMAP_WIDTH;
+		for (let col = x; col < x + w; col++) vram[dst + col] = bits & (0x80 >> (col & 7)) ? fg : bg;
+	}
+}

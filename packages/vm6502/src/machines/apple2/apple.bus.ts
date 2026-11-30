@@ -102,7 +102,7 @@ const CARD_FACTORIES: Record<AppleCardId, (bus: AppleBus, slot: number, rom: Uin
 	mouse: (bus, slot, rom) => new MouseCard(bus, slot, rom),
 	thunderclock: (bus, slot, rom) => new ThunderClockCard(bus, slot, rom),
 	mockingboard: (bus, slot) => new MockingboardCard(bus, slot),
-	videocard: (_bus, slot) => new VideoCard(slot),
+	videocard: (bus, slot) => new VideoCard(slot, bus),
 };
 
 const isCardId = (id: string): id is AppleCardId => Object.hasOwn(CARD_FACTORIES, id);
