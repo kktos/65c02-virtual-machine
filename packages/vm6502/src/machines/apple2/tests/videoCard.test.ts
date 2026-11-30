@@ -36,6 +36,7 @@ import {
 	VRAM_SIZE,
 } from "../slots/videocard/video.card";
 import { FONT_8X8 } from "../slots/videocard/video.card.font";
+import { videoCardDebugConf } from "../slots/videocard/videocard.debug.conf";
 import { GLYPH_COUNT } from "../video/charset";
 import { AppleVideo } from "../video/apple.video";
 import type { AppleFrame, ApplePicture, PictureContext } from "../video/picture";
@@ -1638,5 +1639,190 @@ describe("VideoCard: its sprites", () => {
 		const { collisions: _, ...old } = state;
 		card.restoreSnapshot(old);
 		expect([card.irq, card.collisions[0]]).toEqual([false, 0]);
+	});
+});
+
+describe("VideoCard: its video tests", () => {
+	const motherboard = { width: 560, height: 384, draw: vi.fn(), describe: () => "HGR" } as ApplePicture;
+	const frame = { isText: false, isHgr: true, isMixed: false, is80Col: false, isPage2: false } as AppleFrame;
+	const nextVbl = (card: VideoCard) => card.tick(card.nextEvent());
+	const vramAt = (card: VideoCard, x: number, y: number) => card.vram[y * BITMAP_WIDTH + x];
+	const color = (card: VideoCard, index: number) => [...card.palette.subarray(index * 4, index * 4 + 3)];
+
+	/** The card, its picture; `run` chooses a test as its option does */
+	function setup() {
+		const card = new VideoCard(4);
+		const context = {
+			buffer: new Uint8Array(WIDTH * HEIGHT),
+			width: WIDTH,
+			height: HEIGHT,
+			palette: new Uint8Array(256 * 4),
+			paletteChanged: vi.fn(),
+			ram: new Uint8Array(0x20000),
+			runTest: vi.fn(),
+		};
+		const picture = card.createPicture(motherboard, context);
+		const run = (test: string) => picture.setDebugOverrides?.({ videoCardTest: test });
+		/** A frame drawn (an animated test's step), then the card's VBL */
+		const showFrame = () => {
+			picture.draw(frame);
+			nextVbl(card);
+		};
+		return { card, context, picture, run, showFrame };
+	}
+
+	const option = videoCardDebugConf.rows[1]![0]! as { options: { value: string }[] };
+	const tests = option.options.map(({ value }) => value).filter(Boolean);
+
+	it.each(tests)("%s: its lists run without a bad command", (test) => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { run, showFrame } = setup();
+		run(test);
+		for (let i = 0; i < 3; i++) showFrame();
+		expect(error).not.toHaveBeenCalled();
+		error.mockRestore();
+	});
+
+	it("a test undoes the one before: the VRAM cleared, the display start back, no cycling, no sprites", () => {
+		const { card, run, showFrame } = setup();
+		run("SCROLL");
+		showFrame();
+		expect([card.dispRow, card.dispX]).toEqual([1, 1]);
+		expect(vramAt(card, 0, 300)).not.toBe(0);
+		run("SPRITES");
+		showFrame();
+		expect([card.dispRow, card.dispX]).toEqual([0, 0]);
+		expect(vramAt(card, 0, 300)).toBe(0);
+		expect(card.sprites[0]!.flags).toBe(SpriteFlag.VISIBLE);
+		run("CYCLE");
+		showFrame();
+		expect(card.sprites.every(({ flags }) => flags === 0)).toBe(true);
+		expect(card.cycles[0]!.frames).toBe(2);
+		run("BITMAP320");
+		nextVbl(card);
+		expect(card.cycles.every(({ frames }) => frames === 0)).toBe(true);
+		// Its palette back to the default: the cycled entries too
+		expect(color(card, 160)).toEqual([0x99, 0x99, 0x66]);
+	});
+
+	it("FILL, TILE, PAT8: nested rects, a tile repeated, patterns", () => {
+		const { card, run } = setup();
+		run("DRAW");
+		expect(card.mode).toBe(VideoCardMode.BITMAP_320X200X8);
+		expect(vramAt(card, 8, 100)).toBe(1); // the outer rect, deep red
+		expect(vramAt(card, 56, 112)).toBe(6); // the inner one, medium blue
+		for (const [x, y] of [
+			[0, 0],
+			[5, 3],
+			[11, 13],
+		])
+			expect(vramAt(card, 112 + x!, 64 + y!)).toBe(vramAt(card, 112 + x!, 32 + y!));
+		// The checkerboard: white on dark blue, anchored to the VRAM's 0, 0
+		expect([vramAt(card, 216, 32), vramAt(card, 217, 32)]).toEqual([15, 2]);
+	});
+
+	it("COPY: each op over the stripes", () => {
+		const { card, run } = setup();
+		run("COPY");
+		const stripe = (x: number) => ((x & 7) < 4 ? 6 : 12);
+		// The cells' corners, the ball's black around it: COPY black; KEY 0, XOR, XOR X2, OR the stripes; AND black
+		const corners = [24, 128, 232, 24, 128, 232].map((x, i) => vramAt(card, x + 8, (i < 3 ? 20 : 108) + 8));
+		expect(corners).toEqual([0, stripe(32), stripe(136), stripe(240), stripe(32), 0]);
+		// The ball's middle: white; XOR twice, the stripes back
+		expect(vramAt(card, 24 + 32, 20 + 32)).toBe(15);
+		expect(vramAt(card, 128 + 32, 20 + 32)).toBe(15);
+		expect(vramAt(card, 24 + 32, 108 + 32)).toBe(stripe(56));
+	});
+
+	it("EXPAND, UPLOAD: the font, opaque and transparent; an image, its middle through its pitch", () => {
+		const { card, run } = setup();
+		run("EXPAND");
+		// The space, the first character: its background
+		expect(vramAt(card, 32, 28)).toBe(2);
+		// Between the transparent text's letters: the bar
+		expect(vramAt(card, 0, 80)).toBe(16);
+		// The middle 64x64: the image's from column 32
+		for (const [x, y] of [
+			[0, 0],
+			[10, 20],
+			[63, 63],
+		])
+			expect(vramAt(card, 176 + x!, 116 + y!)).toBe(vramAt(card, 16 + 32 + x!, 116 + y!));
+	});
+
+	it("CYCLE: four ranges of their own entries, turning at their pace", () => {
+		const { card, run } = setup();
+		run("CYCLE");
+		expect(card.cycles.map(({ first, last, frames, backward }) => [first, last, frames, backward])).toEqual([
+			[160, 191, 2, false],
+			[192, 207, 4, true],
+			[208, 223, 3, false],
+			[224, 239, 1, false],
+		]);
+		expect(vramAt(card, 0, 24)).toBe(160);
+		expect(vramAt(card, 315, 24)).toBe(191);
+		const last = color(card, 239);
+		nextVbl(card);
+		expect(color(card, 224)).toEqual(last);
+	});
+
+	it("DISPLAY: the display start moves a pixel each way a frame, from the next VBL, wrapping", () => {
+		const { card, run, showFrame } = setup();
+		run("SCROLL");
+		expect(vramAt(card, 0, 0)).toBe(1); // the first cell, red
+		expect(vramAt(card, 0, VRAM_ROWS - 1)).not.toBe(0);
+		showFrame();
+		expect([card.dispRow, card.dispX]).toEqual([1, 1]);
+		showFrame();
+		expect([card.dispRow, card.dispX]).toEqual([2, 2]);
+		for (let i = 0; i < BITMAP_WIDTH; i++) showFrame();
+		expect([card.dispRow, card.dispX]).toEqual([BITMAP_WIDTH + 2, 2]);
+	});
+
+	it("DISPLAY: the animation stops once a program sets another mode", () => {
+		const { card, run, showFrame } = setup();
+		run("SCROLL");
+		showFrame();
+		card.writeIo(VideoCardReg.MODE, VideoCardMode.APPLE);
+		showFrame();
+		card.writeIo(VideoCardReg.MODE, VideoCardMode.BITMAP_320X200X8);
+		showFrame();
+		showFrame();
+		expect([card.dispRow, card.dispX]).toEqual([1, 1]);
+	});
+
+	it("sprites: flipped, in front and behind, overlapping, keyed, clipped", () => {
+		const { card, run } = setup();
+		run("SPRITES");
+		nextVbl(card);
+		const { sprites } = card;
+		const V = SpriteFlag.VISIBLE;
+		expect(sprites.slice(0, 4).map(({ flags }) => flags)).toEqual([
+			V,
+			V | SpriteFlag.FLIP_H,
+			V | SpriteFlag.FLIP_V,
+			V | SpriteFlag.FLIP_H | SpriteFlag.FLIP_V,
+		]);
+		expect(sprites[8]!.flags).toBe(V | SpriteFlag.BEHIND);
+		expect(sprites[10]!.key).toBe(0xff);
+		expect(sprites[11]!.x).toBe(-16);
+		expect(sprites[14]!.flags).toBe(0);
+		// The F's image, off screen: its red corner
+		expect(vramAt(card, 31, 231)).toBe(1);
+	});
+
+	it("collisions: the balls hit each other and the blocks, their images and the panel show it", () => {
+		const { card, run, showFrame } = setup();
+		run("COLLISIONS");
+		let hitSprite = false;
+		let hitBitmap = false;
+		for (let i = 0; i < 300 && !(hitSprite && hitBitmap); i++) {
+			showFrame();
+			const images = card.sprites.slice(0, 8).map(({ imageX }) => imageX / 16);
+			hitSprite ||= images.includes(8);
+			hitBitmap ||= images.includes(9);
+		}
+		expect([hitSprite, hitBitmap]).toEqual([true, true]);
+		expect(card.sprites.slice(0, 8).every(({ flags, y }) => flags === SpriteFlag.VISIBLE && y >= 28)).toBe(true);
 	});
 });

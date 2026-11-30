@@ -4,6 +4,16 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's video tests for its new features ("Video card → Video Tests"): `FILL, TILE, PAT8`,
+  `COPY` (each raster op, the transparent colour), `EXPAND, UPLOAD` (the font, opaque and transparent; an image and
+  its pitch), `CYCLE` (4 ranges at their pace, up and down), `DISPLAY` (the whole VRAM scrolled diagonally,
+  animated), `Sprites` (flips, in front and behind, priority, key colour, clipping), `Sprites: collisions` (8 balls
+  bouncing across blocks, animated: a hit ball white or red, the masks' bits in a panel). They draw as a program
+  would: command lists run by the card's own `runCommandList`; each test undoes the one before (VRAM, display start,
+  cycling, sprites, palette)
+    - `video.card.tester.ts`, `.tester.list.ts` (`TestList`: a list and its data), `.tester.display.ts`,
+      `.tester.sprites.ts`; an animated test returns a step the picture calls at each frame, while in 320x200x8
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's sprites' collisions: at each VBL, those of the frame shown, sprite with sprite and sprite
   with the bitmap (its pixels not of colour 0, in front or behind), a bit per sprite; only the pixels shown count.
   They add up until read: COLL_INDEX ($D), COLL_DATA ($E, a byte, cleared, then the next). COLL ($F): their
