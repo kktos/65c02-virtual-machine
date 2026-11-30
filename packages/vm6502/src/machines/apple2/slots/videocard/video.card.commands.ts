@@ -2,6 +2,7 @@
 // 6502 writes GO, run one after the other until END. The VRAM is a 320-wide surface (VRAM_ROWS rows): the bitmap is
 // its first 200 rows, the rest off screen. A rect is clipped to it; a pattern is anchored to it (to its 0, 0), so
 // fills side by side join up. COPY moves a rect within the VRAM, a raster op and a transparent colour on the way.
+// EXPAND and UPLOAD take their pixels from the //e's memory, by DMA too: 1bpp in two colours, or a byte each.
 
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
@@ -21,6 +22,13 @@ export const VideoCardCmd = {
 	PAT8:  0x03,
 	/** A rect from another: x, y, w, h, the source's x, y (16 bits each), the op (VideoCardRop), the transparent colour */
 	COPY:  0x04,
+	/**
+	 * A rect from 1bpp in the //e's memory (bit 7 the left pixel): x, y, w, h, its address, its pitch (bytes from a row
+	 * to the next; 16 bits each), fg, bg colours, flags (VideoCardRop.TRANSPARENT: the bg pixels left out)
+	 */
+	EXPAND: 0x05,
+	/** A rect from bytes in the //e's memory: x, y, w, h, their address, their pitch (16 bits each) */
+	UPLOAD: 0x06,
 } as const;
 
 /** COPY's op: what a source pixel does to the destination's (bits 0-1) */
@@ -42,9 +50,14 @@ const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.TILE]: 14,
 	[VideoCardCmd.PAT8]: 18,
 	[VideoCardCmd.COPY]: 14,
+	[VideoCardCmd.EXPAND]: 15,
+	[VideoCardCmd.UPLOAD]: 12,
 };
 
-/** What the list did: the bytes read (the cycles taken from the 6502), and whether it stopped on a bad command */
+/**
+ * What the list did: the bytes read, the list's and the commands' data (the cycles taken from the 6502), and whether
+ * it stopped on a bad command
+ */
 export interface ListResult {
 	bytesRead: number;
 	error: boolean;
@@ -57,18 +70,26 @@ interface Rect {
 	h: number;
 }
 
-/** `read`: a byte of the //e's memory (the DMA); the list from `address`, its bytes wrapping at $FFFF */
+/** A byte of the //e's memory, read by DMA; addresses wrap at $FFFF */
+type Dma = (address: number) => number;
+
+/** `read`: a byte of the //e's memory (the DMA); the list from `address` */
 export function runCommandList(vram: Uint8Array, read: (address: number) => number, address: number): ListResult {
 	let bytesRead = 0;
-	const next = () => read((address + bytesRead++) & 0xffff);
+	const dma: Dma = (at) => {
+		bytesRead++;
+		return read(at & 0xffff);
+	};
+	let listRead = 0;
+	const next = () => dma(address + listRead++);
 	// A list is no longer than the 6502's memory
-	while (bytesRead < 0x10000) {
+	while (listRead < 0x10000) {
 		const opcode = next();
 		if (opcode === VideoCardCmd.END) return { bytesRead, error: false };
 		const size = PARAMS_SIZE[opcode];
 		if (size === undefined) return { bytesRead, error: true };
 		const params = Array.from({ length: size }, next);
-		if (!runCommand(vram, opcode, params)) return { bytesRead, error: true };
+		if (!runCommand(vram, dma, opcode, params)) return { bytesRead, error: true };
 	}
 	return { bytesRead, error: true };
 }
@@ -85,7 +106,7 @@ function clippedRect(params: number[]): Rect | undefined {
 }
 
 /** false: a bad parameter */
-function runCommand(vram: Uint8Array, opcode: number, params: number[]) {
+function runCommand(vram: Uint8Array, dma: Dma, opcode: number, params: number[]) {
 	const rect = clippedRect(params);
 	switch (opcode) {
 		case VideoCardCmd.FILL:
@@ -107,6 +128,16 @@ function runCommand(vram: Uint8Array, opcode: number, params: number[]) {
 			if (rect) copy(vram, rect, word(params, 8), word(params, 10), rop, params[13]!);
 			return true;
 		}
+		case VideoCardCmd.EXPAND: {
+			const flags = params[14]!;
+			if (flags & ~VideoCardRop.TRANSPARENT) return false;
+			const transparent = (flags & VideoCardRop.TRANSPARENT) !== 0;
+			if (rect) expand(vram, dma, rect, word(params, 8), word(params, 10), params[12]!, params[13]!, transparent);
+			return true;
+		}
+		case VideoCardCmd.UPLOAD:
+			if (rect) upload(vram, dma, rect, word(params, 8), word(params, 10));
+			return true;
 	}
 	return false;
 }
@@ -168,5 +199,38 @@ function copy(vram: Uint8Array, dst: Rect, srcX: number, srcY: number, rop: numb
 			else if (op === VideoCardRop.OR) vram[at]! |= pixel;
 			else vram[at]! &= pixel;
 		}
+	}
+}
+
+/**
+ * 1bpp from `address`, a row every `pitch` bytes, bit 7 the left pixel: fg where set, bg (or nothing, `transparent`)
+ * where not. Only the bytes of the clipped rect are read.
+ */
+function expand(
+	vram: Uint8Array,
+	dma: Dma,
+	{ x, y, w, h }: Rect,
+	address: number,
+	pitch: number,
+	fg: number,
+	bg: number,
+	transparent: boolean,
+) {
+	for (let row = 0; row < h; row++) {
+		const line = (y + row) * BITMAP_WIDTH + x;
+		let bits = 0;
+		for (let col = 0; col < w; col++) {
+			if ((col & 7) === 0) bits = dma(address + row * pitch + (col >> 3));
+			if (bits & (0x80 >> (col & 7))) vram[line + col] = fg;
+			else if (!transparent) vram[line + col] = bg;
+		}
+	}
+}
+
+/** Bytes from `address`, a row every `pitch` bytes; only the clipped rect's read */
+function upload(vram: Uint8Array, dma: Dma, { x, y, w, h }: Rect, address: number, pitch: number) {
+	for (let row = 0; row < h; row++) {
+		const line = (y + row) * BITMAP_WIDTH + x;
+		for (let col = 0; col < w; col++) vram[line + col] = dma(address + row * pitch + col);
 	}
 }

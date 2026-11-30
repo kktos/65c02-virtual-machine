@@ -957,6 +957,74 @@ describe("VideoCard: its command lists", () => {
 		expect(card.status).toBe(STATUS_ERROR);
 	});
 
+	const DATA = 0x7000;
+	const expand = (dst: number[], pitch: number, fg: number, bg: number, flags = 0) => [
+		VideoCardCmd.EXPAND,
+		...dst,
+		...w16(DATA),
+		...w16(pitch),
+		fg,
+		bg,
+		flags,
+	];
+
+	it("EXPAND: 1bpp from the //e's memory, bit 7 on the left, fg and bg; a cycle per byte read, list and data", () => {
+		const list = [...expand(rect(4, 2, 10, 2), 2, 15, 1), VideoCardCmd.END];
+		const { card, bus, ram, go } = setup(list);
+		ram.set([0b10100000, 0b01000000, 0xff, 0x00], DATA);
+		go();
+		expect(row(card, 3, 2, 12)).toEqual([0, 15, 1, 15, 1, 1, 1, 1, 1, 1, 15, 0]);
+		expect(row(card, 3, 3, 12)).toEqual([0, 15, 15, 15, 15, 15, 15, 15, 15, 1, 1, 0]);
+		expect(bus.tick).toHaveBeenCalledWith(list.length + 4);
+	});
+
+	it("EXPAND: TRANSPARENT leaves the bg pixels out (text over a picture); other flags are an error", () => {
+		const { card, ram, go } = setup([
+			...expand(rect(0, 0, 8, 1), 1, 15, 1, VideoCardRop.TRANSPARENT),
+			VideoCardCmd.END,
+		]);
+		card.vram.fill(5, 0, 8);
+		ram[DATA] = 0b11000011;
+		go();
+		expect(row(card, 0, 0, 8)).toEqual([15, 15, 5, 5, 5, 5, 15, 15]);
+		ram[LIST + 15] = 0x01;
+		go();
+		expect(card.status).toBe(STATUS_ERROR);
+	});
+
+	it("EXPAND: clipped, only the bytes it draws read", () => {
+		const list = [...expand(rect(312, VRAM_ROWS - 1, 24, 3), 3, 15, 1), VideoCardCmd.END];
+		const { card, bus, ram, go } = setup(list);
+		ram.set([0xff, 0xff, 0xff], DATA);
+		go();
+		expect(row(card, 312, VRAM_ROWS - 1, 8)).toEqual(Array(8).fill(15));
+		expect(bus.tick).toHaveBeenCalledWith(list.length + 1);
+	});
+
+	it("UPLOAD: bytes from the //e's memory, a row every pitch bytes", () => {
+		const list = [VideoCardCmd.UPLOAD, ...rect(10, 300, 3, 2), ...w16(DATA), ...w16(4), VideoCardCmd.END];
+		const { card, bus, ram, go } = setup(list);
+		ram.set([1, 2, 3, 99, 4, 5, 6, 99], DATA);
+		go();
+		expect(row(card, 9, 300, 5)).toEqual([0, 1, 2, 3, 0]);
+		expect(row(card, 9, 301, 5)).toEqual([0, 4, 5, 6, 0]);
+		expect(bus.tick).toHaveBeenCalledWith(list.length + 6);
+	});
+
+	it("UPLOAD: the //e's addresses wrap at $FFFF", () => {
+		const { card, ram, go } = setup([
+			VideoCardCmd.UPLOAD,
+			...rect(0, 0, 2, 1),
+			...w16(0xffff),
+			...w16(2),
+			VideoCardCmd.END,
+		]);
+		ram[0xffff] = 7;
+		ram[0] = 8;
+		go();
+		expect(row(card, 0, 0, 2)).toEqual([7, 8]);
+	});
+
 	it("RESET and the save state: the list's address and the status", () => {
 		const { card, go } = setup([0x7f]);
 		go(LIST);
