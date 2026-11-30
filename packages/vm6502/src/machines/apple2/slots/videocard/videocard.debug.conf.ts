@@ -1,6 +1,6 @@
 import type { DebugGroup } from "@/types/machine.interface";
 
-/** The video card's options, in the video settings while it is in a slot (see VideoCardPicture.setDebugOverrides) */
+/** The video card's options, in the video settings while the monitor is on its output (see VideoCardPicture.setDebugOverrides) */
 export const videoCardDebugConf: DebugGroup = {
 	label: "Video card",
 	category: "video",
@@ -12,6 +12,17 @@ export const videoCardDebugConf: DebugGroup = {
 				type: "boolean",
 				defaultValue: true,
 				savable: true,
+			},
+		],
+		[
+			{
+				id: "videoCardTest",
+				label: "Video Tests",
+				type: "select",
+				options: [
+					{ label: "None", value: "" },
+					{ value: "BITMAP320", label: "320x200x8: 256 colours" },
+				],
 			},
 		],
 	],

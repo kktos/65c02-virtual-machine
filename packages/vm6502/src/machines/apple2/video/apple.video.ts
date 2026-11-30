@@ -130,6 +130,8 @@ export class AppleVideo implements Video {
 
 	private palette: Uint8Array;
 	private blendKey = "";
+	/** The palette last sent to the main thread: the monitor's own, or the picture's (ApplePicture.palette) */
+	private sentPalette: Uint8Array | undefined;
 
 	// Visible part of the buffer. The picture is centered in the buffer, and the border options
 	// can only shrink the border, so this is the picture plus the chosen border on each side.
@@ -181,7 +183,6 @@ export class AppleVideo implements Video {
 		console.log("AppleVideo", `view w${width}h${height}`);
 
 		this.palette = this.buildBasePalette();
-		this.sendPalette();
 
 		this.debugText = new DebugText(this.buffer, this.targetWidth, this.targetHeight);
 		this.motherboard = new MotherboardPicture(this.ram, this.buffer, this.targetWidth, this.targetHeight, payload);
@@ -205,6 +206,7 @@ export class AppleVideo implements Video {
 		this.picture = this.motherboard;
 		this.pictureWidth = this.picture.width;
 		this.pictureHeight = this.picture.height;
+		this.sendPalette();
 	}
 
 	/** Plugs the monitor into the output of the card in slot `output` (0, or no video card there: the motherboard's) */
@@ -214,9 +216,15 @@ export class AppleVideo implements Video {
 		this.borderOverrideColorLatch = true;
 	}
 
+	/** The palette the monitor shows with: the picture's own, if it has one (an 8-bit mode) */
+	private get shownPalette() {
+		return this.picture.palette ?? this.palette;
+	}
+
 	private sendPalette() {
+		this.sentPalette = this.shownPalette;
 		// postMessage sends a copy, so the palette can keep being updated here
-		this.parent.postMessage({ type: "setPalette", colors: this.palette });
+		this.parent.postMessage({ type: "setPalette", colors: this.sentPalette });
 	}
 
 	/**
@@ -324,6 +332,8 @@ export class AppleVideo implements Video {
 			this.tester.run(this.overrides.runTest);
 			return;
 		}
+		// Seen at once, the machine paused or not (a video card's test, a colour…)
+		this.tick();
 	}
 
 	/** Debug bar background opacity, 0-1 (the option is a percentage; unset means opaque) */
@@ -487,6 +497,8 @@ export class AppleVideo implements Video {
 
 		const frame = this.readFrame();
 		this.picture.draw(frame);
+		// The picture went to or from a palette of its own (a mode change, another output)
+		if (this.shownPalette !== this.sentPalette) this.sendPalette();
 
 		// Drawn last, at the top of the visible area: with a thin border it sits over the picture
 		if (this.overrides.wannaShowDebug) {
@@ -494,7 +506,8 @@ export class AppleVideo implements Video {
 			const dbgBg = this.overrides.dbgTextBgColor ?? -1;
 			const dbgFg = this.overrides.dbgTextFgColor ?? -1;
 			const isTransparent = dbgBg < 0;
-			const opacity = this.dbgBgOpacity;
+			// The blend entries (128-255) are the monitor's palette's: none with the picture's own
+			const opacity = this.picture.palette ? 1 : this.dbgBgOpacity;
 			if (!isTransparent && opacity >= 1) {
 				this.debugText.drawRect(0, top, this.targetWidth, this.debugBarHeight, dbgBg);
 			} else {

@@ -31,6 +31,12 @@ export interface ApplePicture {
 	describe(frame: AppleFrame): string;
 	/** The memory behind the point (x, y) from its top-left corner, as the last frame drew it. */
 	screenToAddress?(x: number, y: number): ScreenLocation | undefined;
+	/**
+	 * Its own palette, 256 RGBA entries, while it uses all of them (an 8-bit mode): the monitor shows with it instead
+	 * of its own, the border and the debug bar too (their colours are then its entries 0-15; no translucent debug
+	 * bar). Read every frame: call `PictureContext.paletteChanged` when its colours change.
+	 */
+	readonly palette?: Uint8Array;
 	/** The "video" debug options, the card's own among them (SlotCardType.debug). */
 	setDebugOverrides?(overrides: Dict): void;
 }
@@ -43,8 +49,8 @@ export interface PictureContext {
 	height: number;
 	/**
 	 * The palette, 256 RGBA entries. The motherboard's colours are in 0-15, 17-24 and 32-47; 128-255 are
-	 * the debug bar's blend: a card's own colours go in what is left below 128 (48-127). Call
-	 * `paletteChanged` after changing it.
+	 * the debug bar's blend: a card's own colours go in what is left below 128 (48-127), or in a palette of
+	 * its own (`ApplePicture.palette`). Call `paletteChanged` after changing either.
 	 */
 	palette: Uint8Array;
 	paletteChanged(): void;
