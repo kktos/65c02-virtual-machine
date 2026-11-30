@@ -3,6 +3,8 @@ import type { AppleFrame, ApplePicture, PictureContext } from "../../video/pictu
 import { runVideoCardTest } from "./video.card.tester";
 import type { VideoCard } from "./video.card";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
+import { VRAM_ROWS } from "./video.card.commands";
+import { displayedRow } from "./video.card.display";
 import {
 	drawTextPage,
 	FLASH_FRAMES,
@@ -37,6 +39,8 @@ export class VideoCardPicture implements ApplePicture {
 	private test = "";
 	// The text, 640x200, drawn there before it is scaled into the buffer (the VRAM keeps the bitmap)
 	private readonly textPixels = new Uint8Array(TEXT_WIDTH * TEXT_HEIGHT);
+	// A bitmap row as shown: from the display start's column
+	private readonly bitmapRow = new Uint8Array(BITMAP_WIDTH);
 	private flashFrames = 0;
 	private flashOn = false;
 	// The text page the last frame showed, for screenToAddress
@@ -96,7 +100,7 @@ export class VideoCardPicture implements ApplePicture {
 		if (this.isText) {
 			this.drawText(frame);
 			this.drawText640(this.textPixels);
-		} else this.drawBitmap(this.card.vram);
+		} else this.drawBitmap();
 	}
 
 	private drawText(frame: AppleFrame) {
@@ -109,16 +113,21 @@ export class VideoCardPicture implements ApplePicture {
 		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn);
 	}
 
-	/** Each byte of `pixels` (320x200), a palette index, is a 2x2 block; the picture centred in the buffer */
-	private drawBitmap(pixels: Uint8Array) {
+	/**
+	 * The VRAM's 320x200 from the display start (its rows and columns wrapping), each byte, a palette index, a 2x2
+	 * block; the picture centred in the buffer
+	 */
+	private drawBitmap() {
 		const { buffer, width, height } = this.context;
+		const { vram, dispRow, dispX } = this.card;
+		const pixels = this.bitmapRow;
 		const left = Math.floor((width - BITMAP_VIEW_WIDTH) / 2);
 		const top = Math.floor((height - BITMAP_VIEW_HEIGHT) / 2);
 		for (let y = 0; y < BITMAP_HEIGHT; y++) {
-			const src = y * BITMAP_WIDTH;
+			displayedRow(vram, y, dispRow, dispX, VRAM_ROWS, pixels);
 			const dst = (top + y * SCALE) * width + left;
 			for (let x = 0; x < BITMAP_WIDTH; x++) {
-				const color = pixels[src + x]!;
+				const color = pixels[x]!;
 				buffer[dst + x * SCALE] = color;
 				buffer[dst + x * SCALE + 1] = color;
 			}

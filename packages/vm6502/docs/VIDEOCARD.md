@@ -19,7 +19,8 @@ commands and the card draws, as on the MSX2's V9938.
    sprites from off screen, an XOR cursor.
 4. **Colour expansion** (done): EXPAND, 1bpp from the //e's memory, 8bpp in VRAM (foreground / background, or a
    transparent background): 8 pixels per byte; text. UPLOAD, bytes from the //e's memory: sprites, tiles.
-5. **Display**: a display start (hardware scrolling, page flipping), a VBL status bit or IRQ, palette cycling.
+5. **Display** (done): its own frame, a VBL flag and interrupt; DISPLAY, the display start (hardware scrolling, page
+   flipping); CYCLE, the palette's ranges cycling on their own.
 6. **Sprites**: hardware ones.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
@@ -32,16 +33,17 @@ STATUS register has a BUSY bit from the start, though the card works at once for
 `$C080 + slot * $10 + offset` (`video.card.regs.ts`). RESET puts them back to their power-on values, keeps the VRAM
 and the palette.
 
-| Offset | Name      | Read / write                                                                         |
-| ------ | --------- | ------------------------------------------------------------------------------------ |
-| $0     | MODE      | 0 the //e's modes, 1 320x200x8; another value is ignored                             |
-| $1-$3  | ADDR      | The VRAM address, 17 bits (low, middle, high's bit 0); read back where the next goes |
-| $4-$5  | STEP      | Added to the address after each DATA access: signed 16 bits, 1 at power on           |
-| $6     | DATA      | The VRAM byte at the address, then the address moves by the step (wraps at 128K)     |
-| $8     | PAL_INDEX | The palette entry PAL_DATA is at; setting it starts at its red                       |
-| $9     | PAL_DATA  | Red, green, blue in turn, then the next entry                                        |
-| $A-$B  | CMD       | The command list's address in the //e's memory                                       |
-| $C     | GO        | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR     |
+| Offset | Name      | Read / write                                                                                                          |
+| ------ | --------- | --------------------------------------------------------------------------------------------------------------------- |
+| $0     | MODE      | 0 the //e's modes, 1 320x200x8; another value is ignored                                                              |
+| $1-$3  | ADDR      | The VRAM address, 17 bits (low, middle, high's bit 0); read back where the next goes                                  |
+| $4-$5  | STEP      | Added to the address after each DATA access: signed 16 bits, 1 at power on                                            |
+| $6     | DATA      | The VRAM byte at the address, then the address moves by the step (wraps at 128K)                                      |
+| $7     | VBL       | Read: bit 7 IRQ pending, bit 6 IRQ enabled, bit 0 in the VBL. Written: bit 7 clears the pending IRQ, bit 6 enables it |
+| $8     | PAL_INDEX | The palette entry PAL_DATA is at; setting it starts at its red                                                        |
+| $9     | PAL_DATA  | Red, green, blue in turn, then the next entry                                                                         |
+| $A-$B  | CMD       | The command list's address in the //e's memory                                                                        |
+| $C     | GO        | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR                                      |
 
 The bitmap is VRAM $00000-$0F9FF, row after row (320 bytes); the rest is off screen. A column: STEP = 320; up:
 STEP = -320 ($FEC0).
@@ -85,6 +87,8 @@ fills side by side join up.
 | $04    | COPY    | x, y, w, h, the source's x, y, the op, the transparent colour                                   | 15    |
 | $05    | EXPAND  | x, y, w, h, the //e's address, pitch, foreground, background colours, flags                     | 16    |
 | $06    | UPLOAD  | x, y, w, h, the //e's address, pitch                                                            | 13    |
+| $07    | DISPLAY | the display start's row (0-408), column (0-319)                                                 | 5     |
+| $08    | CYCLE   | a byte each: the range (0-3), its first and last entries, frames a step (0: stop), flags        | 6     |
 
 A solid colour is also a 1x1 TILE. A TILE's source may overlap its rect: the tile is read first.
 
@@ -100,6 +104,8 @@ the clipped rect are read. EXPAND: 1bpp, bit 7 the left pixel, the foreground wh
 its flags, bit 7 TRANSPARENT, the background left out (text over a picture), the other bits 0. A line of text is
 one EXPAND: its glyphs' rows side by side, pitch the line's length. UPLOAD: a byte a pixel; a sprite goes off
 screen with it, then on screen with COPY.
+
+DISPLAY and CYCLE act on the display (next section): they take effect at the next VBL.
 
 ```asm
 ; slot 1: the screen in grey, then a brick wall
@@ -118,4 +124,45 @@ list    .db 1            ; FILL
         .db $FF, $80, $80, $80, $FF, $08, $08, $08
         .db 15, 37       ; white on blue
         .db 0            ; END
+```
+
+## The display
+
+The card has its own frame, timed in the 6502's cycles like the //e's: 262 lines of 65 cycles (17,030 cycles, 60 Hz
+at 1 MHz), the bitmap's 200 lines first, then the vertical blank (VBL), lines 200-261 (`video.card.display.ts`). The
+//e's own VBL ($C019) is not tied to it. The emulator draws a whole frame at once, so nothing tears; the VBL is for
+the program's timing. At each VBL's start:
+
+- the display start set by DISPLAY takes effect: the picture's first row (0-408) and first column (0-319), the rows
+  wrapping at the VRAM's 409th, each row's columns at its 320th. Changing it is hardware scrolling, both ways, at no
+  cost; a second screen at row 200 is page flipping (a ring of 409 rows, the screen 200 of them).
+- the palette's cycling ranges (4) step: a range moves its colours up (each entry gets the one before's, the first
+  the last's) or down (CYCLE's flags, bit 0 BACKWARD) every `frames` frames, on its own; 0 stops it.
+- the VBL's IRQ is set pending; the card asserts its IRQ line while it is enabled too. The handler clears it (VBL
+  written with bit 7 set). Without the IMU's handler for the slot, it goes through $FFFE as any card's: the ROM,
+  then $3FE.
+
+RESET disables the interrupt, puts the display start back at 0, 0 and stops the cycling; the frame goes on.
+
+```asm
+; slot 1: scroll a row down at each VBL, from the IRQ handler ($3FE)
+irq     LDA #$C0       ; clear the pending IRQ, keep it enabled
+        STA $C097
+        INC row        ; the next row, wrapping at 200
+        LDA row
+        CMP #200
+        BCC ok
+        LDA #0
+        STA row
+ok      STA list+1     ; DISPLAY's row, low byte
+        LDA #<list
+        STA $C09A
+        LDA #>list
+        STA $C09B
+        STA $C09C      ; GO
+        LDA $45        ; the //e's ROM saved A there
+        RTI
+list    .db 7          ; DISPLAY
+        .dw 0, 0       ; row, column
+        .db 0          ; END
 ```

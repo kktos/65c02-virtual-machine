@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's display: its own frame in the 6502's cycles (262 lines of 65), the VBL from line 200.
+  VBL register ($7): the IRQ pending, enabled, the VBL now; its interrupt on the card's IRQ line (`tick`,
+  `nextEvent`: the VBL's start). DISPLAY: the display start (row, column; wrapping), from the next VBL: hardware
+  scrolling, page flipping. CYCLE: 4 palette ranges cycling on their own, a step every n frames, up or down
+    - `video.card.display.ts`; `VideoCardBus.updateIrq`; the commands act on a `CommandTarget` (the card); the
+      picture draws from the display start; RESET and the save state
+    - `docs/VIDEOCARD.md`: the display
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's EXPAND and UPLOAD commands: pixels from the //e's memory, by DMA (a cycle taken from the
   6502 per byte, as for the list; only the clipped rect's bytes read). EXPAND: 1bpp in a foreground and a background
   colour, or a transparent background (text: 8 pixels per byte). UPLOAD: a byte a pixel (sprites, tiles)

@@ -2,26 +2,49 @@
 // Its modes: the //e's (their text drawn by the card, in its 8x8 font, the others by the motherboard's picture) or
 // its own 320x200x8, a byte per pixel in its own memory (VRAM, 128K, the bitmap at its start), through its 256-colour
 // palette. The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
-// the //e's memory, read by DMA (video.card.commands.ts). No ROM yet.
+// the //e's memory, read by DMA (video.card.commands.ts). Its own frame, timed in the 6502's cycles: a VBL flag and
+// interrupt, the display start and the palette's cycling taking effect at the VBL (video.card.display.ts). No ROM yet.
 
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
 import type { ISlotCard } from "../slotcard.interface";
 import { VideoCardPicture } from "./video.card.picture";
 import { defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
-import { runCommandList } from "./video.card.commands";
+import { type CommandTarget, runCommandList } from "./video.card.commands";
+import {
+	CYCLE_RANGES,
+	CYCLES_PER_FRAME,
+	type CycleRange,
+	rotatePalette,
+	stoppedRange,
+	VBL_ACTIVE,
+	VBL_IRQ_ENABLED,
+	VBL_IRQ_PENDING,
+	VBL_START,
+} from "./video.card.display";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 export { VideoCardCmd, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
 export { STATUS_BUSY, STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
+export {
+	CYCLE_BACKWARD,
+	CYCLES_PER_FRAME,
+	VBL_ACTIVE,
+	VBL_IRQ_ENABLED,
+	VBL_IRQ_PENDING,
+	VBL_START,
+} from "./video.card.display";
 
-/** What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes) */
-export type VideoCardBus = Pick<IBus, "read" | "tick">;
+/**
+ * What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes),
+ * its IRQ line (`updateIrq`: it changed)
+ */
+export type VideoCardBus = Pick<IBus, "read" | "tick"> & { updateIrq(): void };
 
 const MODES = new Set<number>(Object.values(VideoCardMode));
 
-export class VideoCard implements ISlotCard {
+export class VideoCard implements ISlotCard, CommandTarget {
 	public mode: VideoCardMode = VideoCardMode.APPLE;
 	/** Its memory; the 320x200x8 bitmap at its start: a byte per pixel, row after row */
 	public readonly vram = new Uint8Array(VRAM_SIZE);
@@ -41,6 +64,17 @@ export class VideoCard implements ISlotCard {
 	public cmdPtr = 0;
 	/** STATUS (GO read) */
 	public status = 0;
+
+	/** Where its frame is: 0 its first line, VBL_START the VBL's */
+	public frameCycle = 0;
+	public irqEnabled = false;
+	public irqPending = false;
+	/** The display start shown (row, column), and the one DISPLAY set, shown from the next VBL */
+	public dispRow = 0;
+	public dispX = 0;
+	private nextRow = 0;
+	private nextX = 0;
+	public readonly cycles: CycleRange[] = Array.from({ length: CYCLE_RANGES }, stoppedRange);
 
 	constructor(
 		public slot: number,
@@ -65,16 +99,73 @@ export class VideoCard implements ISlotCard {
 		this.palComponent = 0;
 		this.cmdPtr = 0;
 		this.status = 0;
+		this.irqEnabled = false;
+		this.irqPending = false;
+		this.dispRow = this.nextRow = 0;
+		this.dispX = this.nextX = 0;
+		for (let range = 0; range < CYCLE_RANGES; range++) this.cycles[range] = stoppedRange();
+	}
+
+	/** Its IRQ line: the VBL's interrupt, pending and enabled */
+	public get irq() {
+		return this.irqPending && this.irqEnabled;
+	}
+
+	public tick(cycles: number) {
+		while (cycles > 0) {
+			const toVbl = this.cyclesToVbl();
+			if (cycles < toVbl) {
+				this.frameCycle = (this.frameCycle + cycles) % CYCLES_PER_FRAME;
+				return;
+			}
+			cycles -= toVbl;
+			this.frameCycle = VBL_START;
+			this.startVbl();
+		}
+	}
+
+	/** Its next event: the VBL's start */
+	public nextEvent() {
+		return this.cyclesToVbl();
+	}
+
+	private cyclesToVbl() {
+		return ((VBL_START - this.frameCycle + CYCLES_PER_FRAME - 1) % CYCLES_PER_FRAME) + 1;
+	}
+
+	/** The VBL's start: the display start set by DISPLAY shown, the palette's ranges cycled, the interrupt raised */
+	private startVbl() {
+		this.dispRow = this.nextRow;
+		this.dispX = this.nextX;
+		for (const range of this.cycles) {
+			if (range.frames === 0 || ++range.count < range.frames) continue;
+			range.count = 0;
+			rotatePalette(this.palette, range);
+			this.paletteDirty = true;
+		}
+		this.irqPending = true;
+		if (this.irqEnabled) this.bus?.updateIrq();
+	}
+
+	/** DISPLAY: shown from the next VBL */
+	public setDisplay(row: number, x: number) {
+		this.nextRow = row;
+		this.nextX = x;
+	}
+
+	/** CYCLE: a step every `frames` frames, from the next VBL; 0 stops it */
+	public setCycle(range: number, first: number, last: number, frames: number, backward: boolean) {
+		this.cycles[range] = { first, last, frames, backward, count: 0 };
 	}
 
 	/**
-	 * GO: the list at CMD, read by DMA with its commands' data; the 6502 halted a cycle per byte read (the rest of the machine goes on). The
-	 * commands run at once.
+	 * GO: the list at CMD, read by DMA with its commands' data; the 6502 halted a cycle per byte read (the rest of
+	 * the machine goes on). The commands run at once.
 	 */
 	private runList() {
 		const bus = this.bus;
 		if (!bus) return;
-		const { bytesRead, error } = runCommandList(this.vram, (address) => bus.read(address), this.cmdPtr);
+		const { bytesRead, error } = runCommandList(this, (address) => bus.read(address), this.cmdPtr);
 		this.status = error ? STATUS_ERROR : 0;
 		bus.tick(bytesRead);
 	}
@@ -115,6 +206,12 @@ export class VideoCard implements ISlotCard {
 				return this.cmdPtr >> 8;
 			case VideoCardReg.GO:
 				return this.status;
+			case VideoCardReg.VBL:
+				return (
+					(this.irqPending ? VBL_IRQ_PENDING : 0) |
+					(this.irqEnabled ? VBL_IRQ_ENABLED : 0) |
+					(this.frameCycle >= VBL_START ? VBL_ACTIVE : 0)
+				);
 			default:
 				return 0;
 		}
@@ -162,6 +259,13 @@ export class VideoCard implements ISlotCard {
 			case VideoCardReg.GO:
 				this.runList();
 				break;
+			case VideoCardReg.VBL: {
+				const irq = this.irq;
+				if (value & VBL_IRQ_PENDING) this.irqPending = false;
+				this.irqEnabled = (value & VBL_IRQ_ENABLED) !== 0;
+				if (this.irq !== irq) this.bus?.updateIrq();
+				break;
+			}
 		}
 	}
 
@@ -190,17 +294,29 @@ export class VideoCard implements ISlotCard {
 
 	public snapshot() {
 		const { mode, address, step, palIndex, palComponent, cmdPtr, status } = this;
+		const { frameCycle, irqEnabled, irqPending, dispRow, dispX, nextRow, nextX } = this;
 		return {
 			mode,
 			vram: this.vram.slice(),
 			palette: this.palette.slice(),
 			regs: { address, step, palIndex, palComponent, cmdPtr, status },
+			display: {
+				frameCycle,
+				irqEnabled,
+				irqPending,
+				dispRow,
+				dispX,
+				nextRow,
+				nextX,
+				cycles: this.cycles.map((range) => ({ ...range })),
+			},
 		};
 	}
 
-	/** A state from before the registers (and its 64000-byte VRAM): the registers at their power-on values */
+	/** A state from before the registers or the display (or its 64000-byte VRAM): them at their power-on values */
 	public restoreSnapshot(state: unknown) {
-		const { mode, vram, palette, regs } = state as ReturnType<VideoCard["snapshot"]>;
+		const { mode, vram, palette, regs, display } = state as Partial<ReturnType<VideoCard["snapshot"]>> &
+			Pick<ReturnType<VideoCard["snapshot"]>, "mode" | "vram" | "palette">;
 		this.reset();
 		this.mode = mode;
 		this.vram.fill(0);
@@ -208,5 +324,10 @@ export class VideoCard implements ISlotCard {
 		this.palette.set(palette);
 		this.paletteDirty = true;
 		if (regs) Object.assign(this, regs);
+		if (display) {
+			const { cycles, ...rest } = display;
+			Object.assign(this, rest);
+			cycles.forEach((range, index) => (this.cycles[index] = { ...range }));
+		}
 	}
 }
