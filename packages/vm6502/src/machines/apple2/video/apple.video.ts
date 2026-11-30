@@ -2,6 +2,7 @@ import type { IBus } from "@/types/bus.interface";
 import type { Dict } from "@/types/dict.type";
 import type { ScreenLocation, Video } from "@/types/video.interface";
 import {
+	MACHINE_STATE_OFFSET1,
 	MACHINE_STATE_OFFSET2,
 	MACHINE_STATE_OFFSET3,
 	REG_BORDERCOLOR_OFFSET,
@@ -16,6 +17,8 @@ import { MotherboardPicture } from "./motherboard.picture";
 import type { AppleFrame, ApplePicture, PictureContext } from "./picture";
 import { VideoTester } from "./tester/video.tester";
 
+// Byte at MACHINE_STATE_OFFSET1
+const APPLE_STORE80_MASK = 0b0000_1000;
 // Machine State Flags (Byte 2 at MACHINE_STATE_OFFSET + 1)
 const APPLE_80COL_MASK = 0b0000_0010;
 const APPLE_ALTCHAR_MASK = 0b0000_0100;
@@ -434,7 +437,9 @@ export class AppleVideo implements Video {
 		let isHgr = (stateByte2 & APPLE_HIRES_MASK) !== 0;
 		let isMixed = (stateByte2 & APPLE_MIXED_MASK) !== 0;
 		let is80Col = (stateByte2 & APPLE_80COL_MASK) !== 0;
-		let isPage2 = (stateByte2 & APPLE_PAGE2_MASK) !== 0;
+		// With 80STORE, PAGE2 selects main / aux memory for the display pages: the page shown stays page 1
+		const isStore80 = (this.registers.getUint8(MACHINE_STATE_OFFSET1) & APPLE_STORE80_MASK) !== 0;
+		let isPage2 = (stateByte2 & APPLE_PAGE2_MASK) !== 0 && !isStore80;
 
 		const stateByte3 = this.registers.getUint8(MACHINE_STATE_OFFSET3);
 		let isDblRes = (stateByte3 & APPLE_DBLRES_MASK) !== 0;

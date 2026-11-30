@@ -16,6 +16,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 - **FIXED** the Video panel's Mode "GR" showed the //e's own mode; it now shows lo-res. **ADDED** its Mode "DHGR" and
   "Text Lines" (mixed / full screen)
     - `apple.video.ts` (`readFrame`), `debug.video.mode.conf.ts`
+- **FIXED** with 80STORE on, the //e showed page 2 when PAGE2 was on (40-column text, GR, HGR): PAGE2 then selects
+  main / aux memory, the page shown stays page 1 (the 80-column firmware's PAGE2 flips to reach aux memory showed
+  page 2 for a moment). VIEW / the Video panel's page still shows page 2
+    - `apple.video.ts` (`readFrame`)
+    - tests: `videoCard.test.ts` (and the panel's GR, DHGR, mixed / full screen)
 - **FIXED** a soft switch written from the main thread (a `vr`, the commands above) while paused wasn't shared until
   the machine ran: the video and the debugger still showed the old one. The worker now shares the switches after it
     - `cpu.worker.ts` (`ioWrite`), `cpu.65c02.ts` (`isCpuRunning`)
