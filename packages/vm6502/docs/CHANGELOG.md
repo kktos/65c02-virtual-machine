@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's ROM, which identifies it: the Pascal 1.1 protocol's signature ($Cn05 = $38, $Cn07 =
+  $18, $Cn0B = $01), its device signature $A1 at $Cn0C (class $A, special purpose; ID 1), "VC" and the version of
+  its registers and commands at $CnF0-$CnF2. Its Pascal entry points return IORESULT 3; $Cn00 (PR#n / IN#n) gives
+  CSW or KSW back to COUT1 or KEYIN instead of running into a BRK. In the bus's slot ROM space, the debugger's
+    - `video.card.rom.ts` (`writeVideoCardRom`), `video.card.ts`, `apple.bus.ts`
+    - `docs/VIDEOCARD.md`: Identification, and `findCard`, the routine that finds its slot
+    - tests: `videoCardRom.test.ts` (its code and `findCard` run by the CPU)
 - **ADDED** the video card's error codes: with ERROR, STATUS's bits 0-3 say why the list stopped and CMD is left at
   the bad command, whose opcode tells what the code means: each command its own codes from $1 (`VideoCardError.TILE`,
   `.COPY`, `.EXPAND`, `.DISPLAY`, `.CYCLE`, `.SPRITES`), the list's own $F (an unknown opcode) and $E (no END)
