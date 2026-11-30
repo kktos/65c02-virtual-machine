@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **FIXED** `docs/VIDEOCARD.md`'s findCard with INTCXROM on (the //e's 80-column firmware interrupted by the
+  debugger's G at the BASIC prompt): it read the internal ROM, found no card; it now turns INTCXROM off for its scan,
+  then puts it back as it was
+    - tests: `videoCardRom.test.ts`, INTCXROM on and off
 - **ADDED** `examples/videocard-expand.asm`: the video card's EXPAND, a blue frame then white text in it, the card's
   slot found by its ID
 - **ADDED** a mini-assembler listing (`.asm`) dropped anywhere on the app runs in the debugger console, as if pasted
