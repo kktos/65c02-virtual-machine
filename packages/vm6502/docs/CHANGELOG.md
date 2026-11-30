@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **FIXED** the console printed a multi-line input's outputs again each time a line added one (a dropped `.asm`
+  listing showed "Type '.' on a new line to finish." twice); that hint now shows only for a session the input opened
+  and left open (typed by hand), not for a listing that ends it, nor over MCP
+    - `CmdConsole.vue` (prints only the new outputs), `useCommands.ts` (the hint from `runNow`)
 - **FIXED** `docs/VIDEOCARD.md`'s findCard with INTCXROM on (the //e's 80-column firmware interrupted by the
   debugger's G at the BASIC prompt): it read the internal ROM, found no card; it now turns INTCXROM off for its scan,
   then puts it back as it was

@@ -351,10 +351,6 @@ export async function executeSubQueue(
 						onLine: request.onLine,
 						lines: [],
 					};
-					result.success.push({
-						content: `Type '${request.terminator}' on a new line to finish.`,
-						format: "text",
-					});
 					return result;
 				}
 
@@ -469,6 +465,13 @@ async function runNow(cmdInput: string, vm: VirtualMachine | null, opts: RunComm
 		if (cleanInput) addToHistory(cleanInput, opts.source ?? "user", startedAt);
 
 		const openSession = multiLineSession.value;
+		// The hint once, for a session this input opened and left open: not when the input ended it itself (a pasted
+		// or dropped listing), nor for a standalone caller, whose session is closed below
+		if (openSession && openSession !== userSession && !opts.standalone && !error.value)
+			success.value.push({
+				content: `Type '${openSession.terminator}' on a new line to finish.`,
+				format: "text",
+			});
 		if (opts.standalone && openSession) {
 			multiLineSession.value = null;
 			return {
