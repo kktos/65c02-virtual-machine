@@ -1,0 +1,158 @@
+// The video card's ROM: what identifies it in its slot, and its code run by the CPU (PR#n / IN#n, the Pascal entries).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
+import {
+	FLAG_C_MASK,
+	MEMORY_OFFSET,
+	REG_A_OFFSET,
+	REG_PC_OFFSET,
+	REG_SP_OFFSET,
+	REG_STATUS_OFFSET,
+	REG_X_OFFSET,
+	STACK_METADATA_OFFSET,
+} from "@/virtualmachine/cpu/shared-memory";
+import { AppleBus } from "../apple.bus";
+import { apple2e } from "../apple.machine";
+import {
+	VIDEOCARD_ID,
+	VIDEOCARD_ID_OFFSET,
+	VIDEOCARD_PASCAL_ID,
+	VIDEOCARD_VERSION,
+	VIDEOCARD_VERSION_OFFSET,
+	VideoCard,
+} from "../slots/videocard/video.card";
+
+const SLOT = 1;
+const CN = 0xc000 + SLOT * 0x100;
+const COUT1 = 0xfdf0;
+const KEYIN = 0xfd1b;
+
+describe("VideoCard: its ROM", () => {
+	let bus: AppleBus;
+	let regs: DataView;
+
+	const pc = () => regs.getUint16(REG_PC_OFFSET, true);
+	const word = (address: number) => bus.read(address) | (bus.read(address + 1) << 8);
+	/** Steps until PC is one of `stops` (or gives up) */
+	const runTo = (...stops: number[]) => {
+		for (let i = 0; i < 1000 && !stops.includes(pc()); i++) stepInstruction();
+		return pc();
+	};
+	/** A call from $0300: its return address on the stack, as a JSR pushes it */
+	const call = (address: number) => {
+		bus.write(0x1ff, 0x03);
+		bus.write(0x1fe, 0x02);
+		regs.setUint8(REG_STATUS_OFFSET, 0);
+		regs.setUint8(REG_SP_OFFSET, 0xfd);
+		regs.setUint16(REG_PC_OFFSET, address, true);
+	};
+	const setHooks = (csw: number, ksw: number) => {
+		[csw & 0xff, csw >> 8, ksw & 0xff, ksw >> 8].forEach((byte, i) => bus.write(0x36 + i, byte));
+	};
+
+	const makeMachine = (slots: Record<number, string>) => {
+		const size = apple2e.memory.size;
+		const buffer = new SharedArrayBuffer(MEMORY_OFFSET + size);
+		regs = new DataView(buffer, 0, MEMORY_OFFSET);
+		const memory = new Uint8Array(buffer, MEMORY_OFFSET, size);
+		bus = new AppleBus(memory, { slots });
+		bus.setRegistersView(regs);
+		initCPU(bus, regs, null, memory, new Uint8Array(buffer, STACK_METADATA_OFFSET, 256));
+		setRunning(false);
+	};
+
+	beforeEach(() => {
+		vi.stubGlobal("self", { postMessage: () => undefined });
+		vi.stubGlobal("performance", { now: () => 0 });
+		makeMachine({ [SLOT]: "videocard" });
+	});
+
+	it("the Pascal 1.1 signature, its device signature (class $A, ID 1), its own ID and version", () => {
+		expect(bus.slots[SLOT]).toBeInstanceOf(VideoCard);
+		expect([0x05, 0x07, 0x0b, 0x0c].map((i) => bus.read(CN + i))).toEqual([0x38, 0x18, 0x01, VIDEOCARD_PASCAL_ID]);
+		expect(VIDEOCARD_PASCAL_ID).toBe(0xa1);
+		expect([0, 1].map((i) => bus.read(CN + VIDEOCARD_ID_OFFSET + i))).toEqual(VIDEOCARD_ID);
+		expect(String.fromCharCode(...VIDEOCARD_ID)).toBe("VC");
+		expect(bus.read(CN + VIDEOCARD_VERSION_OFFSET)).toBe(VIDEOCARD_VERSION);
+	});
+
+	it("the debugger sees it too (the bus's slot ROM space)", () => {
+		expect(bus.peek(CN + 0x0c)).toBe(VIDEOCARD_PASCAL_ID);
+		expect(bus.peek(CN + VIDEOCARD_ID_OFFSET)).toBe(0x56);
+	});
+
+	it("not a disk controller to the autostart ROM or ProDOS ($Cn01 = $20, $Cn03 = $00, $Cn05 = $03)", () => {
+		expect([0x01, 0x03, 0x05].map((i) => bus.read(CN + i))).not.toEqual([0x20, 0x00, 0x03]);
+	});
+
+	it("its Pascal entry points return IORESULT 3 (illegal I/O request) in X", () => {
+		for (const entry of [0x0d, 0x0e, 0x0f, 0x10]) {
+			regs.setUint8(REG_X_OFFSET, 0);
+			call(CN + bus.read(CN + entry));
+			expect(runTo(0x0303)).toBe(0x0303);
+			expect(regs.getUint8(REG_X_OFFSET)).toBe(3);
+		}
+	});
+
+	it("PR#n: CSW given back to COUT1, which prints the character", () => {
+		setHooks(CN, KEYIN);
+		regs.setUint8(REG_A_OFFSET, 0xc1);
+		call(CN);
+		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
+		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
+		expect([word(0x36), word(0x38)]).toEqual([COUT1, KEYIN]);
+	});
+
+	it("IN#n: KSW given back to KEYIN, which reads the key", () => {
+		setHooks(COUT1, CN);
+		call(CN);
+		expect(runTo(COUT1, KEYIN)).toBe(KEYIN);
+		expect([word(0x36), word(0x38)]).toEqual([COUT1, KEYIN]);
+	});
+
+	it("through DOS's vectors (neither hook at it): the character printed, the hooks left alone", () => {
+		setHooks(0x9ebd, 0x9e81);
+		regs.setUint8(REG_A_OFFSET, 0xc1);
+		call(CN);
+		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
+		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
+		expect([word(0x36), word(0x38)]).toEqual([0x9ebd, 0x9e81]);
+	});
+
+	describe("docs/VIDEOCARD.md's findCard (assembled at $0800)", () => {
+		// oxfmt-ignore
+		const FIND_CARD = [
+			0xa2, 0x07, 0x8a, 0x09, 0xc0, 0x85, 0x07, 0xa9, 0x00, 0x85, 0x06, 0xa0, 0x05, 0x84, 0x08, 0xb9,
+			0x26, 0x08, 0xa8, 0xb1, 0x06, 0xa4, 0x08, 0xd9, 0x2c, 0x08, 0xd0, 0x05, 0x88, 0x10, 0xee, 0x18,
+			0x60, 0xca, 0xd0, 0xde, 0x38, 0x60, 0x05, 0x07, 0x0b, 0x0c, 0xf0, 0xf1, 0x38, 0x18, 0x01, 0xa1,
+			0x56, 0x43,
+		];
+		/** Its result: the slot, or null (carry set) */
+		const findCard = () => {
+			FIND_CARD.forEach((byte, i) => bus.write(0x0800 + i, byte));
+			call(0x0800);
+			expect(runTo(0x0303)).toBe(0x0303);
+			return regs.getUint8(REG_STATUS_OFFSET) & FLAG_C_MASK ? null : regs.getUint8(REG_X_OFFSET);
+		};
+
+		it("the card's slot", () => {
+			expect(findCard()).toBe(SLOT);
+		});
+
+		it("not the mouse card (the Pascal signature too, class 2), the card past it", () => {
+			makeMachine({ 4: "mouse", 2: "videocard", 5: "smartport", 7: "mockingboard" });
+			expect(findCard()).toBe(2);
+		});
+
+		it("none: carry set", () => {
+			makeMachine({ 4: "mouse", 5: "smartport" });
+			expect(findCard()).toBeNull();
+		});
+	});
+
+	it("its code in its own slot's space, whatever the slot", () => {
+		const card = new VideoCard(6);
+		expect(card.readRom(0x02)).toBe(0xc6); // JMP $C615
+		expect(card.readRom(0x0c)).toBe(VIDEOCARD_PASCAL_ID);
+	});
+});

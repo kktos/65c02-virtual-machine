@@ -31,6 +31,65 @@ parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the 
 Atari's ANTIC or the Amiga's Copper. On the //e, the slots' DMA line (the Z-80 SoftCard's) makes it plausible. The
 STATUS register has a BUSY bit from the start, though the card works at once for now.
 
+## Identification
+
+The card has no firmware: its ROM, $Cn00-$CnFF (`video.card.rom.ts`), only tells what it is.
+
+| Address     | Value   | What                                                                                    |
+| ----------- | ------- | --------------------------------------------------------------------------------------- |
+| $Cn05       | $38     | The Pascal 1.1 firmware protocol's signature (Apple II Technical Note Misc #8)          |
+| $Cn07       | $18     |                                                                                         |
+| $Cn0B       | $01     | The protocol's generic signature                                                        |
+| $Cn0C       | $A1     | The device signature: class $A (special purpose), ID 1                                  |
+| $Cn0D-$Cn10 |         | The init, read, write and status entry points (low bytes): IORESULT 3 in X, illegal I/O |
+| $CnF0-$CnF1 | $56 $43 | "VC": this card, not another of class $A                                                |
+| $CnF2       | $01     | The version of its registers and commands: 1, the commands $01-$09                      |
+
+Not class $8, the 80-column cards: software looking for one would print through it. $Cn00, where PR#n and IN#n
+send COUT and RDKEY, gives the hook pointing at the card back to the screen (CSW = COUT1, $FDF0) or the keyboard
+(KSW = KEYIN, $FD1B), which then serves the call; through DOS 3.3's or BASIC.SYSTEM's own vectors, neither points at
+it, and the character is printed.
+
+A program finds the card's slot rather than assuming one (the slots' ROMs showing: INTCXROM off):
+
+```asm
+; Finds the video card: X its slot (1-7), carry clear; carry set without one.
+; ($06) left at its ROM ($Cn00), $08 used.
+findCard:
+        ldx #7              ; from slot 7 down
+nextSlot:
+        txa
+        ora #$C0
+        sta $07             ; ($06): $Cn00
+        lda #0
+        sta $06
+        ldy #5              ; its 6 bytes, the last first
+check:
+        sty $08
+        lda idOffsets,y
+        tay
+        lda ($06),y
+        ldy $08
+        cmp idValues,y
+        bne notIt
+        dey
+        bpl check
+        clc                 ; found
+        rts
+notIt:
+        dex
+        bne nextSlot
+        sec                 ; none
+        rts
+idOffsets:
+        .db $05, $07, $0B, $0C, $F0, $F1
+idValues:
+        .db $38, $18, $01, $A1, $56, $43
+```
+
+Then its version, `LDY #$F2 / LDA ($06),Y`, and its registers, `slot * $10` in X (`TXA / ASL / ASL / ASL / ASL /
+TAX`): `STA $C080+offset,X`. The examples below assume slot 1.
+
 ## Registers
 
 `$C080 + slot * $10 + offset` (`video.card.regs.ts`). RESET puts them back to their power-on values, keeps the VRAM

@@ -4,13 +4,14 @@
 // palette. The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
 // the //e's memory, read by DMA (video.card.commands.ts). Its own frame, timed in the 6502's cycles: a VBL flag and
 // interrupt, the display start and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
-// hardware sprites over the bitmap, set at the VBL too, their collisions found there (video.card.sprites.ts). No ROM
-// yet.
+// hardware sprites over the bitmap, set at the VBL too, their collisions found there (video.card.sprites.ts). Its
+// ROM only identifies it (video.card.rom.ts).
 
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
 import type { ISlotCard } from "../slotcard.interface";
 import { VideoCardPicture } from "./video.card.picture";
+import { writeVideoCardRom } from "./video.card.rom";
 import { defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
 import { type CommandTarget, runCommandList, VRAM_ROWS } from "./video.card.commands";
 import {
@@ -36,6 +37,13 @@ import {
 
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 export { VideoCardCmd, VideoCardError, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
+export {
+	VIDEOCARD_ID,
+	VIDEOCARD_ID_OFFSET,
+	VIDEOCARD_PASCAL_ID,
+	VIDEOCARD_VERSION,
+	VIDEOCARD_VERSION_OFFSET,
+} from "./video.card.rom";
 export { STATUS_BUSY, STATUS_ERROR, STATUS_ERROR_CODE, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 export {
 	CYCLE_BACKWARD,
@@ -105,10 +113,14 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	public collIrqEnabled = false;
 	public collIrqPending = false;
 
+	/** `rom`: its $Cn00-$CnFF space (the bus's, which the debugger reads), written once */
 	constructor(
 		public slot: number,
 		private readonly bus?: VideoCardBus,
-	) {}
+		private readonly rom: Uint8Array = new Uint8Array(0x100),
+	) {
+		writeVideoCardRom(rom, slot);
+	}
 
 	public setMode(mode: VideoCardMode) {
 		this.mode = mode;
@@ -230,8 +242,8 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		bus.tick(bytesRead);
 	}
 
-	readRom(_offset: number): number {
-		return 0;
+	readRom(offset: number): number {
+		return this.rom[offset] ?? 0;
 	}
 
 	readIo(offset: number): number {
