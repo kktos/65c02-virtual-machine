@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's COPY command: a VRAM rect to another (off screen to screen: sprites; overlapping: a
+  scroll, the source read first), clipped by both. Its op: COPY, XOR, OR or AND (on the colours' indexes), and
+  TRANSPARENT, the source's pixels of a colour left out
+    - `video.card.commands.ts` (`VideoCardCmd.COPY`, `VideoCardRop`); `docs/VIDEOCARD.md`
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's command lists: the 6502 points CMD ($A-$B) at a list in its memory and writes GO ($C);
   the card reads it by DMA (a cycle taken from the 6502 per byte) and runs its commands until END. FILL (a rect in a
   colour), TILE (a VRAM tile repeated over a rect, anchored to the VRAM's 0, 0), PAT8 (an 8x8 1bpp pattern,

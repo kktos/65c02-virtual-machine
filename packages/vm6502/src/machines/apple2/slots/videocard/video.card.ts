@@ -13,7 +13,7 @@ import { runCommandList } from "./video.card.commands";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
-export { VideoCardCmd, VRAM_ROWS } from "./video.card.commands";
+export { VideoCardCmd, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
 export { STATUS_BUSY, STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 
 /** What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes) */

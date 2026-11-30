@@ -18,6 +18,7 @@ import {
 	VideoCardCmd,
 	VideoCardMode,
 	VideoCardReg,
+	VideoCardRop,
 	VRAM_ROWS,
 	VRAM_SIZE,
 } from "../slots/videocard/video.card";
@@ -885,6 +886,75 @@ describe("VideoCard: its command lists", () => {
 		const card = new VideoCard(4);
 		card.writeIo(VideoCardReg.GO, 0);
 		expect(card.status).toBe(0);
+	});
+
+	const copy = (dst: number[], sx: number, sy: number, rop: number, key = 0) => [
+		VideoCardCmd.COPY,
+		...dst,
+		...w16(sx),
+		...w16(sy),
+		rop,
+		key,
+	];
+
+	it("COPY: a rect from another, off screen to screen", () => {
+		const { card, go } = setup([...copy(rect(100, 10, 3, 2), 0, 300, VideoCardRop.COPY), VideoCardCmd.END]);
+		card.vram.set([1, 2, 3, 4], 300 * BITMAP_WIDTH);
+		card.vram.set([5, 6, 7, 8], 301 * BITMAP_WIDTH);
+		go();
+		expect(row(card, 99, 10, 5)).toEqual([0, 1, 2, 3, 0]);
+		expect(row(card, 99, 11, 5)).toEqual([0, 5, 6, 7, 0]);
+		expect(card.status).toBe(0);
+	});
+
+	it("COPY: overlapping, the source read first: a scroll up, a scroll down", () => {
+		const { card, ram, go } = setup([...copy(rect(0, 0, 2, 3), 0, 1, VideoCardRop.COPY), VideoCardCmd.END]);
+		for (let y = 0; y < 4; y++) card.vram.fill(y + 1, y * BITMAP_WIDTH, y * BITMAP_WIDTH + 2);
+		go();
+		expect([0, 1, 2, 3].map((y) => vramAt(card, 1, y))).toEqual([2, 3, 4, 4]);
+
+		ram.set(copy(rect(0, 1, 2, 3), 0, 0, VideoCardRop.COPY), LIST);
+		go();
+		expect([0, 1, 2, 3].map((y) => vramAt(card, 1, y))).toEqual([2, 2, 3, 4]);
+	});
+
+	it("COPY: the transparent colour left out (a sprite over a background)", () => {
+		const { card, go } = setup([
+			...copy(rect(10, 0, 4, 1), 0, 300, VideoCardRop.COPY | VideoCardRop.TRANSPARENT, 9),
+			VideoCardCmd.END,
+		]);
+		card.vram.fill(5, 10, 14);
+		card.vram.set([9, 1, 9, 2], 300 * BITMAP_WIDTH);
+		go();
+		expect(row(card, 10, 0, 4)).toEqual([5, 1, 5, 2]);
+	});
+
+	it("COPY: XOR (twice is nothing: a cursor), OR, AND", () => {
+		const { card, ram, go } = setup([...copy(rect(0, 0, 2, 1), 0, 300, VideoCardRop.XOR), VideoCardCmd.END]);
+		card.vram.set([0b1100, 0b1010]);
+		card.vram.set([0b0110, 0b0110], 300 * BITMAP_WIDTH);
+		go();
+		expect(row(card, 0, 0, 2)).toEqual([0b1010, 0b1100]);
+		go();
+		expect(row(card, 0, 0, 2)).toEqual([0b1100, 0b1010]);
+		ram[LIST + 13] = VideoCardRop.OR;
+		go();
+		expect(row(card, 0, 0, 2)).toEqual([0b1110, 0b1110]);
+		ram[LIST + 13] = VideoCardRop.AND;
+		card.vram.set([0b1100, 0b1010]);
+		go();
+		expect(row(card, 0, 0, 2)).toEqual([0b0100, 0b0010]);
+	});
+
+	it("COPY: clipped by its source too; an unknown op is an error", () => {
+		const { card, ram, go } = setup([...copy(rect(0, 0, 10, 1), 317, 0, VideoCardRop.COPY), VideoCardCmd.END]);
+		card.vram.set([7, 8, 9], 317);
+		card.vram[3] = 4;
+		go();
+		expect(row(card, 0, 0, 4)).toEqual([7, 8, 9, 4]);
+		ram[LIST + 13] = 0x04;
+		go();
+		expect(card.status).toBe(STATUS_ERROR);
 	});
 
 	it("RESET and the save state: the list's address and the status", () => {
