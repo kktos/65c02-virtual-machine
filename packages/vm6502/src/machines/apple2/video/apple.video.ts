@@ -1,3 +1,4 @@
+import type { IBus } from "@/types/bus.interface";
 import type { Dict } from "@/types/dict.type";
 import type { ScreenLocation, Video } from "@/types/video.interface";
 import {
@@ -8,13 +9,12 @@ import {
 } from "@/virtualmachine/cpu/shared-memory";
 import type { AppleBus } from "../apple.bus";
 import { RAM_OFFSET } from "../shared-memory.consts";
-import { DHGRPaletteRGB, IIgsPaletteRGB, NATIVE_VIEW_HEIGHT, NATIVE_VIEW_WIDTH } from "./constants";
+import { DHGRPaletteRGB, IIgsPaletteRGB } from "./constants";
 import { DebugText } from "./debug/debug.text";
-import { LowGrRenderer } from "./gr";
-import { HGR_COLORS, HGRRenderer } from "./hgr";
+import { HGR_COLORS } from "./hgr";
+import { MotherboardPicture } from "./motherboard.picture";
+import type { AppleFrame, ApplePicture, PictureContext } from "./picture";
 import { VideoTester } from "./tester/video.tester";
-import { type AppleDisplayMode, appleScreenToAddress } from "./screen.locate";
-import { TextRenderer } from "./text";
 
 // Machine State Flags (Byte 2 at MACHINE_STATE_OFFSET + 1)
 const APPLE_80COL_MASK = 0b0000_0010;
@@ -31,9 +31,6 @@ const APPLE_VIDEO7_REG_SHIFT = 1;
 // Palette indices 128-255 hold "colour i seen through the debug bar background" at 128 + i.
 // The renderers only use indices below 128 (IIgs 0-15, HGR 17-24, DHGR 32-47).
 const BLEND_BASE = 128;
-
-// Weight of the latest frame in the text render time shown in the debug bar (moving average)
-const TEXT_TIME_SMOOTHING = 0.05;
 
 // Space above and below the text in the debug bar (buffer pixels; a multiple of 2 keeps it on the Apple pixel grid)
 const DEBUG_BAR_PADDING = 2;
@@ -90,6 +87,11 @@ function hexToRgb(hex: string): [number, number, number] {
 	return [r, g, b];
 }
 
+/**
+ * The //e's monitor: the border, the debug bar, the palette, the frame copied to the main thread. Inside the border,
+ * the picture of the output it is plugged into (`setMonitor`): the motherboard's, or a video card's (its
+ * `createPicture`, given the motherboard's picture to draw the //e's own modes with).
+ */
 export class AppleVideo implements Video {
 	private parent: Worker;
 	// Double buffering: every renderer draws into `buffer` (private), and the finished frame is
@@ -113,9 +115,15 @@ export class AppleVideo implements Video {
 		textBgColor: -1,
 	};
 
-	private textRenderer: TextRenderer;
-	private lowGrRenderer: LowGrRenderer;
-	private hgrRenderer: HGRRenderer;
+	/** The //e's own output */
+	private motherboard: MotherboardPicture;
+	/** The outputs the monitor can be plugged into: 0 the motherboard's, n the video card's in slot n */
+	private outputs = new Map<number, ApplePicture>();
+	/** What the monitor shows: the picture of the output it is plugged into */
+	private picture: ApplePicture;
+	// The picture's size as last drawn: the border is around it
+	private pictureWidth: number;
+	private pictureHeight: number;
 
 	private debugText: DebugText;
 	private wannaShowDebug = false;
@@ -123,7 +131,7 @@ export class AppleVideo implements Video {
 	private palette: Uint8Array;
 	private blendKey = "";
 
-	// Visible part of the buffer. The Apple picture is centered in the buffer, and the border options
+	// Visible part of the buffer. The picture is centered in the buffer, and the border options
 	// can only shrink the border, so this is the picture plus the chosen border on each side.
 	private viewRect: ViewRect = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -133,28 +141,12 @@ export class AppleVideo implements Video {
 
 	private tester: VideoTester | undefined;
 
-	// The mode the last frame was drawn in, for screenToAddress
-	private frameMode: AppleDisplayMode | null = null;
-
-	private borderOverrideColorIdx = 0;
+	// -1: none, the machine's own (as the option's default)
+	private borderOverrideColorIdx = -1;
 	private borderOverrideColorLatch = false;
 	private borderColorIdx = 2;
 	// Colour the border was last painted with: a transparent debug bar repaints it under its text
 	private paintedBorderColor = 0;
-
-	private renderText40!: (
-		startRow: number,
-		isPage2: boolean,
-		bgIdx: number,
-		fgIdx: number,
-		isAltCharset: boolean,
-	) => void;
-	private renderText80!: (startRow: number, bgIdx: number, fgIdx: number, isAltCharset: boolean) => void;
-
-	// Time spent drawing the text (ms per frame, moving average), shown in the debug bar to compare
-	// the text renderers. Reset when the renderer changes.
-	private textRenderMs = 0;
-	private textRendererTag = "";
 
 	constructor(
 		parent: Worker,
@@ -164,6 +156,7 @@ export class AppleVideo implements Video {
 		registers: DataView,
 		ram: Uint8Array,
 		payload?: unknown,
+		bus?: IBus,
 	) {
 		this.parent = parent;
 		this.screen = mem;
@@ -181,7 +174,7 @@ export class AppleVideo implements Video {
 		// once and keeps it, so text drawn while the font is loading would use the fallback (missing
 		// glyph boxes) for good. Once they are in, redraw: the machine may be paused at reset.
 		Promise.all([loadFont("PrintChar21"), loadFont("PRNumber3")]).then(() => {
-			this.textRenderer.setFontsReady();
+			this.motherboard.setFontsReady();
 			this.tick();
 		});
 
@@ -190,12 +183,35 @@ export class AppleVideo implements Video {
 		this.palette = this.buildBasePalette();
 		this.sendPalette();
 
-		this.textRenderer = new TextRenderer(this.ram, this.buffer, this.targetWidth, this.targetHeight, payload);
-		this.lowGrRenderer = new LowGrRenderer(this.ram, this.buffer, this.targetWidth, this.targetHeight);
-		this.hgrRenderer = new HGRRenderer(this.ram, this.buffer, this.targetWidth, this.targetHeight);
 		this.debugText = new DebugText(this.buffer, this.targetWidth, this.targetHeight);
+		this.motherboard = new MotherboardPicture(this.ram, this.buffer, this.targetWidth, this.targetHeight, payload);
 
-		this.updateRenderers();
+		const context: PictureContext = {
+			buffer: this.buffer,
+			width: this.targetWidth,
+			height: this.targetHeight,
+			palette: this.palette,
+			paletteChanged: () => {
+				this.blendKey = "";
+				this.sendPalette();
+			},
+		};
+		this.outputs.set(0, this.motherboard);
+		for (const card of (bus as AppleBus | undefined)?.videoCards ?? []) {
+			const picture = card.createPicture?.(this.motherboard, context);
+			if (picture) this.outputs.set(card.slot, picture);
+		}
+		// Until setMonitor: the motherboard's
+		this.picture = this.motherboard;
+		this.pictureWidth = this.picture.width;
+		this.pictureHeight = this.picture.height;
+	}
+
+	/** Plugs the monitor into the output of the card in slot `output` (0, or no video card there: the motherboard's) */
+	public setMonitor(output: number) {
+		this.picture = this.outputs.get(output) ?? this.motherboard;
+		// tick() sees the size change, if any; the debug bar names the new picture's mode
+		this.borderOverrideColorLatch = true;
 	}
 
 	private sendPalette() {
@@ -264,11 +280,9 @@ export class AppleVideo implements Video {
 	public setDebugOverrides(overrides: Dict) {
 		this.overrides = overrides as unknown as AppleVideoOverrides;
 
-		if (!this.borderOverrideColorLatch) {
-			if (this.borderOverrideColorIdx !== this.overrides.borderColor) {
-				this.borderOverrideColorIdx = this.overrides.borderColor;
-				this.borderOverrideColorLatch = true;
-			}
+		if (this.borderOverrideColorIdx !== this.overrides.borderColor) {
+			this.borderOverrideColorIdx = this.overrides.borderColor;
+			this.borderOverrideColorLatch = true;
 		}
 
 		if (this.overrides.wannaShowDebug !== this.wannaShowDebug) {
@@ -284,12 +298,10 @@ export class AppleVideo implements Video {
 			newHeight = this.overrides.customHeight;
 		}
 
-		this.textRenderer.resize(newWidth, newHeight);
-		this.lowGrRenderer.resize(newWidth, newHeight);
+		this.motherboard.resize(newWidth, newHeight);
 		this.debugText.resize(newWidth, newHeight);
-		// this.hgrRenderer.resize(newWidth, newHeight);
 
-		this.updateRenderers();
+		this.motherboard.setTextRenderer(this.overrides.textRenderer === "FONT" ? "FONT" : "BITMAP");
 		this.updateViewRect();
 
 		// x2 (default) keeps the text on the Apple pixel grid; x1 is smaller but uneven when stretched
@@ -302,6 +314,10 @@ export class AppleVideo implements Video {
 
 		const dbgBg = this.overrides.dbgTextBgColor ?? -1;
 		if (dbgBg >= 0 && this.dbgBgOpacity < 1) this.updateBlendPalette(dbgBg, this.dbgBgOpacity);
+
+		// The video cards' own options (SlotCardType.debug) are in the same category
+		for (const picture of this.outputs.values())
+			if (picture !== this.motherboard) picture.setDebugOverrides?.(overrides);
 
 		if (this.overrides.runTest && this.tester) {
 			console.log("runTest", this.overrides.runTest);
@@ -332,13 +348,22 @@ export class AppleVideo implements Video {
 		}
 	}
 
+	/** The picture's top-left corner in the buffer: it is centred */
+	private get pictureLeft() {
+		return Math.floor((this.targetWidth - this.pictureWidth) / 2);
+	}
+
+	private get pictureTop() {
+		return Math.floor((this.targetHeight - this.pictureHeight) / 2);
+	}
+
 	/** Paints the border (everything around the picture) between rows fromY and toY */
 	private paintBorder(color: number, fromY: number, toY: number) {
 		this.paintedBorderColor = color;
-		const picLeft = Math.floor((this.targetWidth - NATIVE_VIEW_WIDTH) / 2);
-		const picTop = Math.floor((this.targetHeight - NATIVE_VIEW_HEIGHT) / 2);
-		const picRight = picLeft + NATIVE_VIEW_WIDTH;
-		const picBottom = picTop + NATIVE_VIEW_HEIGHT;
+		const picLeft = this.pictureLeft;
+		const picTop = this.pictureTop;
+		const picRight = picLeft + this.pictureWidth;
+		const picBottom = picTop + this.pictureHeight;
 		const y0 = Math.max(0, fromY);
 		const y1 = Math.min(this.targetHeight, toY);
 		if (y1 <= y0) return;
@@ -358,8 +383,8 @@ export class AppleVideo implements Video {
 	}
 
 	private updateViewRect() {
-		const maxBorderX = Math.max(0, Math.floor((this.targetWidth - NATIVE_VIEW_WIDTH) / 2));
-		const maxBorderY = Math.max(0, Math.floor((this.targetHeight - NATIVE_VIEW_HEIGHT) / 2));
+		const maxBorderX = Math.max(0, this.pictureLeft);
+		const maxBorderY = Math.max(0, this.pictureTop);
 		// The inputs don't enforce min/max when typing, so clamp here; unset means the full border
 		const clamp = (value: number | undefined, max: number) =>
 			value === undefined || !Number.isFinite(value) ? max : Math.min(max, Math.max(0, Math.round(value)));
@@ -382,70 +407,14 @@ export class AppleVideo implements Video {
 	}
 
 	public screenToAddress(x: number, y: number): ScreenLocation | undefined {
-		if (!this.frameMode) return undefined;
-		// The picture is centered in the buffer (see the renderers)
-		const left = Math.floor((this.targetWidth - NATIVE_VIEW_WIDTH) / 2);
-		const top = Math.floor((this.targetHeight - NATIVE_VIEW_HEIGHT) / 2);
-		return appleScreenToAddress(this.frameMode, x - left, y - top);
+		return this.picture.screenToAddress?.(x - this.pictureLeft, y - this.pictureTop);
 	}
 
-	private updateRenderers() {
-		const tag = this.overrides.textRenderer === "FONT" ? "FNT" : "BMP";
-		if (tag !== this.textRendererTag) {
-			this.textRendererTag = tag;
-			this.textRenderMs = 0;
-		}
-
-		if (this.overrides.textRenderer === "FONT") {
-			this.renderText40 = this.textRenderer.render40WithFont.bind(this.textRenderer);
-			this.renderText80 = this.textRenderer.render80WithFont.bind(this.textRenderer);
-		} else {
-			this.renderText40 = this.textRenderer.render40Bitmap.bind(this.textRenderer);
-			this.renderText80 = this.textRenderer.render80Bitmap.bind(this.textRenderer);
-		}
-	}
-
-	private drawText(
-		startRow: number,
-		is80Col: boolean,
-		isPage2: boolean,
-		bgIdx: number,
-		fgIdx: number,
-		isAltCharset: boolean,
-	) {
-		const start = performance.now();
-		if (is80Col) this.renderText80(startRow, bgIdx, fgIdx, isAltCharset);
-		else this.renderText40(startRow, isPage2, bgIdx, fgIdx, isAltCharset);
-		const elapsed = performance.now() - start;
-		this.textRenderMs =
-			this.textRenderMs === 0 ? elapsed : this.textRenderMs + (elapsed - this.textRenderMs) * TEXT_TIME_SMOOTHING;
-	}
-
-	public tick(_meta?: unknown) {
-		this.textRenderer.tick();
-
+	/** The //e's video state, the debug overrides applied */
+	private readFrame(): AppleFrame {
 		const tbColor = this.registers.getUint8(REG_TBCOLOR_OFFSET);
 		const bgIdx = this.overrides.textBgColor >= 0 ? this.overrides.textBgColor : tbColor & 0x0f;
 		const fgIdx = this.overrides.textFgColor >= 0 ? this.overrides.textFgColor : tbColor >> 4;
-
-		let newBorderColor = -1;
-		const borderIdx = this.registers.getUint8(REG_BORDERCOLOR_OFFSET) & 0x0f;
-
-		if (this.borderColorIdx !== borderIdx) {
-			newBorderColor = borderIdx;
-			this.borderColorIdx = borderIdx;
-		}
-
-		if (this.borderOverrideColorLatch) {
-			this.borderOverrideColorLatch = false;
-			// Forced repaint (option change, debug bar toggled, view resized): without an override,
-			// repaint with the machine's own border colour
-			newBorderColor = this.borderOverrideColorIdx >= 0 ? this.borderOverrideColorIdx : borderIdx;
-			this.borderColorIdx = borderIdx;
-		}
-
-		// The debug bar is drawn after the picture on every tick, so the border can be painted in full
-		if (newBorderColor >= 0) this.paintBorder(newBorderColor, 0, this.targetHeight);
 
 		const stateByte2 = this.registers.getUint8(MACHINE_STATE_OFFSET2);
 		let isText = (stateByte2 & APPLE_TEXT_MASK) !== 0;
@@ -472,22 +441,52 @@ export class AppleVideo implements Video {
 			this.overrides.mouseChars === "ON" ||
 			(this.overrides.mouseChars === "OFF" ? false : (stateByte2 & APPLE_ALTCHAR_MASK) !== 0);
 
-		this.frameMode = { isText, isHgr, isMixed, is80Col, isPage2, isDblRes };
+		return {
+			isText,
+			isHgr,
+			isMixed,
+			is80Col,
+			isPage2,
+			isDblRes,
+			isAltCharset,
+			bgIdx,
+			fgIdx,
+			isMonochrome: !!this.overrides.isMonochrome,
+			video7Register,
+		};
+	}
 
-		if (isText) {
-			this.drawText(0, is80Col, isPage2, bgIdx, fgIdx, isAltCharset);
-		} else {
-			if (isHgr)
-				this.hgrRenderer.render(
-					isMixed,
-					isPage2,
-					isDblRes && is80Col,
-					this.overrides.isMonochrome,
-					video7Register,
-				);
-			else this.lowGrRenderer.render(isMixed, isPage2, isDblRes);
-			if (isMixed) this.drawText(20, is80Col, isPage2, bgIdx, fgIdx, isAltCharset);
+	public tick(_meta?: unknown) {
+		// The picture changed size (a card's mode): the border is around it, the view follows
+		const { width: pictureWidth, height: pictureHeight } = this.picture;
+		if (pictureWidth !== this.pictureWidth || pictureHeight !== this.pictureHeight) {
+			this.pictureWidth = pictureWidth;
+			this.pictureHeight = pictureHeight;
+			this.borderOverrideColorLatch = true;
+			this.updateViewRect();
 		}
+
+		let newBorderColor = -1;
+		const borderIdx = this.registers.getUint8(REG_BORDERCOLOR_OFFSET) & 0x0f;
+
+		if (this.borderColorIdx !== borderIdx) {
+			newBorderColor = borderIdx;
+			this.borderColorIdx = borderIdx;
+		}
+
+		if (this.borderOverrideColorLatch) {
+			this.borderOverrideColorLatch = false;
+			// Forced repaint (option change, debug bar toggled, view resized): without an override,
+			// repaint with the machine's own border colour
+			newBorderColor = this.borderOverrideColorIdx >= 0 ? this.borderOverrideColorIdx : borderIdx;
+			this.borderColorIdx = borderIdx;
+		}
+
+		// The debug bar is drawn after the picture on every tick, so the border can be painted in full
+		if (newBorderColor >= 0) this.paintBorder(newBorderColor, 0, this.targetHeight);
+
+		const frame = this.readFrame();
+		this.picture.draw(frame);
 
 		// Drawn last, at the top of the visible area: with a thin border it sits over the picture
 		if (this.overrides.wannaShowDebug) {
@@ -505,13 +504,9 @@ export class AppleVideo implements Video {
 				// Translucent background: show what's under the bar through the background colour
 				if (!isTransparent) this.blendRect(0, top, this.targetWidth, this.debugBarHeight);
 			}
-			// With some text on screen: the text renderer and its time per frame
-			const textTime =
-				isText || isMixed ? ` ${this.textRendererTag} ${this.textRenderMs.toFixed(2).padStart(5)}` : "";
-			const debugStr = `${isText ? "TEXT" : isHgr ? " HGR" : "  GR"} ${is80Col ? "80" : "40"} ${isMixed ? "MIXED" : " FULL"} ${isPage2 ? "P2" : "P1"}${isDblRes ? " DBL" : ""}${textTime}`;
 			// Unset text colour: white over a transparent bar, black over a coloured one
 			const fg = dbgFg >= 0 ? dbgFg : isTransparent ? 15 : 0;
-			this.debugText.drawCenteredString(top + DEBUG_BAR_PADDING, debugStr, fg);
+			this.debugText.drawCenteredString(top + DEBUG_BAR_PADDING, this.picture.describe(frame), fg);
 		}
 
 		this.screen.set(this.buffer);

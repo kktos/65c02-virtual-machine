@@ -107,6 +107,10 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
    Per ID also `requests` (the line's rising edges) and `dispatches` (vectored IRQs taken), counted since the
    reset: an IRQ is serviced in microseconds, so a single read almost never catches it pending; two reads show
    which IDs fire. Found live this way: the timer example's IRQ, pending and eligible but never taken (I set).
+7. **`set_monitor(output)`** (2026-11-30): plugs the monitor into another output, live, like the Video settings'
+   Monitor: 0 the motherboard's, n the video card's in slot n; saved as the user's setting. `get_slots` gives,
+   with a video card in the slots, `monitor` (the output it is on) and `monitors` (the outputs). Checked live:
+   `set_slots {"1": "videocard"}` → `monitor: 1`, the debug bar `S1 TEXT 40…`; `set_monitor 0` → the motherboard's.
 
 ## Follow-ups fixed
 

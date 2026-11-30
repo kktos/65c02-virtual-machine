@@ -17,6 +17,8 @@ export interface Video {
 	tick(meta?: unknown): void;
 	reset(): void;
 	setDebugOverrides?(overrides: Dict): void;
+	/** Plugs the monitor into an output: 0 the machine's own, n the video card's in slot n (see VideoConfig.monitor). */
+	setMonitor?(output: number): void;
 
 	setupTests?(bus: IBus): void;
 

@@ -2,6 +2,35 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-11-30
+
+- **ADDED** video cards: a card can have its own video output, and the monitor can be plugged into it, like the cable
+  moved from the motherboard to the card. Before, the video was the machine's (`machine.video`): a card had no way to
+  draw, and a video class set in the machine config stayed there with the card unplugged
+    - `AppleVideo` is the monitor (buffer, border, debug bar, palette, view rect, debug overrides). Inside the border,
+      the picture of the output it is plugged into (`ApplePicture`, `video/picture.ts`): the motherboard's
+      (`MotherboardPicture`: the TEXT / GR / HGR / DHGR renderers, moved out of `AppleVideo`) or a video card's
+    - a card has an output with `ISlotCard.createPicture(motherboard, context)`: it draws the //e's modes with the
+      motherboard's picture and adds its own (composition). The `context`: the buffer, its size, the palette (the
+      card's colours in 48-127) and `paletteChanged()`. The picture's size can change with its mode: the border and
+      the view follow
+    - its card type gives its picture's size (`SlotCardType.video`): the main thread makes the video buffer large
+      enough for every video card in the slots (`videoConfigFor`, `slots.lib.ts`), so switching outputs needs no
+      rebuild. Unplugged (a power cycle), the monitor is back on the motherboard
+    - the monitor's output: `VirtualMachine.monitor` / `setMonitor(output)` (live; the worker's `setMonitor` →
+      `Video.setMonitor`), 0 the motherboard, n the card in slot n. Saved per machine (`useSlots`: `vm6502_monitor`);
+      by default the first video card's; video cards plugged in or out: back to the default (`resolveMonitor`).
+      UI: Video settings → Monitor, shown with a video card
+    - a card type's debug options (`SlotCardType.debug`), shown while it is in a slot
+      (`VirtualMachine.getDebugOptions`); the "video" ones reach the card's picture (`ApplePicture.setDebugOverrides`)
+    - the first card: `VideoCard` (`slots/videocard/`, "Video card", slots 1-2, 4-7), the motherboard's picture for
+      now, its slot first in the debug bar (`S1 TEXT 40…`; option "Slot in the debug bar")
+    - tests: `videoCard.test.ts` (outputs, sizes, border, live switch, overrides), `slots.lib.test.ts`,
+      `virtualmachine.test.ts` (monitor, card options), `mcpSlots.test.ts`
+- **FIXED** the video settings' border colour ignored: set while a repaint was pending (now at every power on:
+  the monitor plugged in), the override was dropped; and before the options came, a forced repaint painted the
+  border black (the override started at 0, not -1: none)
+
 ### 2026-11-25
 
 Code review of the `VirtualMachine` class (`virtualmachine.class.ts` at `d0f383b`, with what it needed of

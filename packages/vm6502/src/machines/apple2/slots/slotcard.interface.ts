@@ -1,5 +1,6 @@
 import type { Dict } from "@/types/dict.type";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
+import type { ApplePicture, PictureContext } from "../video/picture";
 
 export interface ISlotCard {
 	slot: number;
@@ -26,6 +27,13 @@ export interface ISlotCard {
 	reset?(): void;
 
 	setDebugOverrides?(overrides: Dict): void;
+
+	/**
+	 * A video card: the picture of its output, which the monitor can be plugged into (built once, by the worker's
+	 * video). It draws the //e's modes too: `motherboard` draws them, a card wraps it and adds its own. Its card
+	 * type gives its size (SlotCardType.video).
+	 */
+	createPicture?(motherboard: ApplePicture, context: PictureContext): ApplePicture;
 
 	/** The card's state for a save state (see IBus.snapshot), and putting it back. */
 	snapshot?(): unknown;

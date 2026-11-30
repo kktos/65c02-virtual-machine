@@ -7,6 +7,17 @@
 				</button>
 			</template>
 			<template #extra-content>
+				<label v-if="monitors.length" class="flex flex-col space-y-1">
+					<span class="text-[10px] uppercase text-cyan-400 font-bold tracking-wider">Monitor</span>
+					<select
+						:value="monitor"
+						title="The output the monitor is plugged into"
+						class="w-full bg-gray-900 text-xs text-gray-300 border border-gray-600 rounded px-2 py-1 focus:ring-1 focus:ring-cyan-500 outline-none"
+						@change="selectMonitor(Number(($event.target as HTMLSelectElement).value))"
+					>
+						<option v-for="m in monitors" :key="m.output" :value="m.output">{{ m.label }}</option>
+					</select>
+				</label>
 				<div class="flex flex-col space-y-1 mt-2">
 					<span class="text-[10px] uppercase text-cyan-400 font-bold tracking-wider">Capture</span>
 					<button
@@ -27,9 +38,10 @@
 
 <script lang="ts" setup>
 import { Camera, Monitor } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import DebugOptionsPopover from "@/components/DebugOptionsPopover.vue";
 import { useMachine } from "@/composables/useMachine";
+import { setMonitorFor } from "@/composables/useSlots";
 import { bytesToBase64 } from "@/lib/png.lib";
 
 const debugOptionsPopover = ref<InstanceType<typeof DebugOptionsPopover> | null>(null);
@@ -42,6 +54,19 @@ const activeMode = computed(() => {
 });
 
 const { vm } = useMachine();
+
+// The outputs the monitor can be plugged into: none without a video card
+const monitors = computed(() => vm.value?.monitors ?? []);
+const monitor = ref(0);
+watch(vm, (newVm) => (monitor.value = newVm?.monitor ?? 0), { immediate: true });
+
+const selectMonitor = (output: number) => {
+	const machine = vm.value;
+	if (!machine) return;
+	machine.setMonitor(output);
+	monitor.value = output;
+	setMonitorFor(machine.machineConfig, output);
+};
 
 // The same capture as the MCP `screenshot` tool: the emulator's frame at its resolution, not the canvas
 const saveSnapshot = async () => {

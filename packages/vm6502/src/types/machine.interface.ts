@@ -62,6 +62,8 @@ export interface VideoConfig {
 	buffer?: SharedArrayBuffer;
 	payload?: unknown;
 	hasTests?: boolean;
+	/** The output the monitor is plugged into at power on: 0 the machine's own, n the video card's in slot n. */
+	monitor?: number;
 }
 
 export interface DiskConfig {
@@ -109,6 +111,16 @@ export interface SlotCardType {
 	label: string;
 	/** The slots it can go in (default: all of them). */
 	slots?: number[];
+	/**
+	 * A video card: the size of its picture. The monitor can be plugged into it (see `videoOutputs`, slots.lib.ts),
+	 * the video buffer is made large enough for it. On the //e, the card draws it: `ISlotCard.createPicture`.
+	 */
+	video?: { width: number; height: number };
+	/**
+	 * Its debug options, shown while it is in a slot. The "video" ones go to the machine's video with the others of
+	 * that category (on the //e, to the card's picture: `ApplePicture.setDebugOverrides`): their ids must be its own.
+	 */
+	debug?: DebugGroup[];
 }
 
 /** Which card in which slot: slot number → card id. A slot not in it is empty. */

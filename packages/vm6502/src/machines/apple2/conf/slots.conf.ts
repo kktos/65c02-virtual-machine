@@ -1,4 +1,5 @@
 import type { SlotCardType, SlotsConfig } from "@/types/machine.interface";
+import { videoCardDebugConf } from "../slots/videocard/videocard.debug.conf";
 
 /**
  * Not slot 3: on a //e its $C300 space is the 80-column firmware (a ROM chunk loaded over the slot ROMs, see
@@ -11,6 +12,13 @@ const cards = [
 	{ id: "mouse", label: "AppleMouse", slots: CARD_SLOTS },
 	{ id: "thunderclock", label: "ThunderClock (ProDOS clock)", slots: CARD_SLOTS },
 	{ id: "mockingboard", label: "Mockingboard", slots: CARD_SLOTS },
+	{
+		id: "videocard",
+		label: "Video card",
+		slots: CARD_SLOTS,
+		video: { width: 560, height: 384 },
+		debug: [videoCardDebugConf],
+	},
 ] as const satisfies readonly SlotCardType[];
 
 /** The cards the bus builds (CARD_FACTORIES, apple.bus.ts, has one per id). */

@@ -1,0 +1,51 @@
+// What the //e's monitor shows inside its border: the picture of the output it is plugged into. The
+// motherboard's (MotherboardPicture: TEXT, GR, HGR, DHGR…), or a video card's, which draws the //e's
+// modes too and adds its own (see ISlotCard.createPicture). AppleVideo is the monitor: the buffer, the
+// border, the debug bar, the palette.
+
+import type { Dict } from "@/types/dict.type";
+import type { ScreenLocation } from "@/types/video.interface";
+import type { AppleDisplayMode } from "./screen.locate";
+
+/** The //e's video state for a frame, the debug overrides applied (a forced mode, page, colours…). */
+export interface AppleFrame extends AppleDisplayMode {
+	isAltCharset: boolean;
+	/** The text colours, palette indices (TBCOLOR's, or the overrides') */
+	bgIdx: number;
+	fgIdx: number;
+	isMonochrome: boolean;
+	/** The Video-7 mode register (2 bits) */
+	video7Register: number;
+}
+
+export interface ApplePicture {
+	/**
+	 * Its size in buffer pixels: it is drawn centred in the buffer, the border around it. Read every frame, it
+	 * can change with the mode (the border is then painted again).
+	 */
+	readonly width: number;
+	readonly height: number;
+	/** Draws the frame into the buffer. */
+	draw(frame: AppleFrame): void;
+	/** The mode drawn, for the debug bar ("TEXT 80 FULL P1"). */
+	describe(frame: AppleFrame): string;
+	/** The memory behind the point (x, y) from its top-left corner, as the last frame drew it. */
+	screenToAddress?(x: number, y: number): ScreenLocation | undefined;
+	/** The "video" debug options, the card's own among them (SlotCardType.debug). */
+	setDebugOverrides?(overrides: Dict): void;
+}
+
+/** What a video card draws with (see ISlotCard.createPicture). */
+export interface PictureContext {
+	/** The buffer it draws into, `width` x `height` (a palette index per pixel) */
+	buffer: Uint8Array;
+	width: number;
+	height: number;
+	/**
+	 * The palette, 256 RGBA entries. The motherboard's colours are in 0-15, 17-24 and 32-47; 128-255 are
+	 * the debug bar's blend: a card's own colours go in what is left below 128 (48-127). Call
+	 * `paletteChanged` after changing it.
+	 */
+	palette: Uint8Array;
+	paletteChanged(): void;
+}

@@ -1,3 +1,4 @@
+import type { IBus } from "@/types/bus.interface";
 import type { VideoConfig } from "@/types/machine.interface";
 import type { Video } from "@/types/video.interface";
 
@@ -5,7 +6,8 @@ import type { Video } from "@/types/video.interface";
 const videoModules = import.meta.glob("../../../machines/**/*.video.ts");
 const BASE_PATH = "../../../machines";
 
-export async function loadVideo(videoConfig: VideoConfig, registers: DataView, mainMemory: Uint8Array) {
+/** `bus`: the machine's, built (its cards in): a video can take its picture from a card's (the //e's AppleVideo). */
+export async function loadVideo(videoConfig: VideoConfig, registers: DataView, mainMemory: Uint8Array, bus: IBus) {
 	if (!(videoConfig.buffer instanceof SharedArrayBuffer)) {
 		console.error("Worker: Did not receive a video SharedArrayBuffer.");
 		return null;
@@ -33,6 +35,7 @@ export async function loadVideo(videoConfig: VideoConfig, registers: DataView, m
 			registers: DataView,
 			mainMemory: Uint8Array,
 			payload?: unknown,
+			bus?: IBus,
 		) => Video,
 	] = exportedVideoEntry;
 
@@ -45,5 +48,6 @@ export async function loadVideo(videoConfig: VideoConfig, registers: DataView, m
 		registers,
 		mainMemory,
 		videoConfig.payload,
+		bus,
 	);
 }
