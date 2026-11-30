@@ -13,14 +13,16 @@ import type { AppleBus } from "../apple.bus";
 import type { ISlotCard } from "../slots/slotcard.interface";
 import { APPLE_80COL_MASK, APPLE_TEXT_MASK, RAM_OFFSET } from "../shared-memory.consts";
 import {
+	BACKGROUND_COLOR,
 	BITMAP_WIDTH,
+	COLL_IRQ_ENABLED,
+	COLL_IRQ_PENDING,
 	CYCLE_BACKWARD,
 	CYCLES_PER_FRAME,
 	STATUS_ERROR,
 	VBL_ACTIVE,
 	VBL_IRQ_ENABLED,
 	VBL_IRQ_PENDING,
-	BACKGROUND_COLOR,
 	SPRITE_COUNT,
 	SPRITE_ENTRY_SIZE,
 	SpriteFlag,
@@ -1459,6 +1461,117 @@ describe("VideoCard: its sprites", () => {
 		expect(shown(0, 0, 6)).toEqual([1, 1, 7, 1, 3, 3]);
 	});
 
+	/** The collision masks, COLL_DATA's 8 bytes from 0 (reading clears them) */
+	const collisions = (card: VideoCard) => {
+		card.writeIo(VideoCardReg.COLL_INDEX, 0);
+		return Array.from({ length: 8 }, () => card.readIo(VideoCardReg.COLL_DATA));
+	};
+	/** The table shown from a VBL, its frame's collisions found at the next */
+	const showFrame = (card: VideoCard) => {
+		nextVbl(card);
+		nextVbl(card);
+	};
+
+	it("collisions, sprite with sprite: a bit each, found at the VBL after the frame; reading clears them", () => {
+		const table = Array.from({ length: SPRITE_COUNT }, (_, id) => entry(id * 20, 100, 0, 300, 4, 4));
+		table[31] = entry(2, 102, 0, 300, 4, 4); // over sprite 0
+		table[9] = entry(41, 100, 0, 300, 4, 4); // over sprite 2
+		const { card, go } = setup(table);
+		card.vram.fill(1, 300 * BITMAP_WIDTH, 304 * BITMAP_WIDTH);
+		go(sprites(0, SPRITE_COUNT));
+		nextVbl(card);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+		nextVbl(card);
+		expect(collisions(card)).toEqual([0b101, 0b10, 0, 0x80, 0, 0, 0, 0]);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
+	it("collisions: only the pixels shown (not of the key colour, on the screen, of the visible sprites)", () => {
+		const { card, go } = setup([
+			entry(0, 10, 0, 300, 4, 1, 9),
+			entry(2, 10, 0, 300, 4, 1, 9), // their overlap, x 2-3: sprite 0's key colour
+			entry(-4, 20, 0, 300, 2, 1),
+			entry(-3, 20, 0, 300, 2, 1), // their overlap, x -3: off the screen
+			entry(0, 30, 0, 300, 2, 1),
+			entry(0, 30, 0, 300, 2, 1, 0, 0), // hidden
+		]);
+		card.vram.set([1, 1, 9, 9], 300 * BITMAP_WIDTH);
+		go(sprites(0, 6));
+		showFrame(card);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
+	it("collisions with the bitmap: over its pixels not of the background colour, behind it too", () => {
+		const { card, go } = setup([
+			entry(0, 0, 0, 300, 2, 1),
+			entry(10, 0, 0, 300, 2, 1, 0, SpriteFlag.VISIBLE | SpriteFlag.BEHIND),
+			entry(20, 0, 0, 300, 2, 1),
+		]);
+		card.vram.fill(1, 300 * BITMAP_WIDTH, 300 * BITMAP_WIDTH + 2);
+		card.vram[1] = 5;
+		card.vram[10] = 5;
+		go(sprites(0, 3));
+		showFrame(card);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0b11, 0, 0, 0]);
+	});
+
+	it("collisions with the bitmap as shown: from the display start", () => {
+		const { card, go } = setup([entry(0, 0, 0, 300, 1, 1)]);
+		card.vram[300 * BITMAP_WIDTH] = 1;
+		card.vram[200 * BITMAP_WIDTH + 8] = 5; // shown at (0, 0)
+		go([...sprites(0, 1), VideoCardCmd.DISPLAY, ...w16(200), ...w16(8)]);
+		showFrame(card);
+		expect(collisions(card)[4]).toBe(1);
+	});
+
+	it("collisions add up until read; COLL_INDEX read back, COLL_DATA moving on, wrapping", () => {
+		const { card, go } = setup([entry(0, 0, 0, 300, 1, 1), entry(0, 0, 0, 300, 1, 1)]);
+		card.vram[300 * BITMAP_WIDTH] = 1;
+		go(sprites(0, 2));
+		showFrame(card);
+		go(sprites(0, 1, TABLE + 2 * SPRITE_ENTRY_SIZE)); // sprite 0 hidden: no more collisions
+		nextVbl(card);
+		nextVbl(card);
+		card.writeIo(VideoCardReg.COLL_INDEX, 7);
+		expect(card.readIo(VideoCardReg.COLL_INDEX)).toBe(7);
+		expect(card.readIo(VideoCardReg.COLL_DATA)).toBe(0);
+		expect(card.readIo(VideoCardReg.COLL_INDEX)).toBe(0);
+		expect(card.readIo(VideoCardReg.COLL_DATA)).toBe(0b11);
+		expect(card.readIo(VideoCardReg.COLL_INDEX)).toBe(1);
+	});
+
+	it("COLL: its interrupt pending after a frame with collisions, on the IRQ line once enabled, until cleared", () => {
+		const { card, bus, go } = setup([entry(0, 0, 0, 300, 1, 1), entry(0, 0, 0, 300, 1, 1)]);
+		card.vram[300 * BITMAP_WIDTH] = 1;
+		card.writeIo(VideoCardReg.COLL, COLL_IRQ_ENABLED);
+		go(sprites(0, 2));
+		nextVbl(card);
+		expect(card.readIo(VideoCardReg.COLL)).toBe(COLL_IRQ_ENABLED);
+		expect([card.irq, bus.updateIrq.mock.calls.length]).toEqual([false, 0]);
+		nextVbl(card);
+		expect(card.readIo(VideoCardReg.COLL)).toBe(COLL_IRQ_PENDING | COLL_IRQ_ENABLED);
+		expect([card.irq, bus.updateIrq.mock.calls.length]).toEqual([true, 1]);
+		card.writeIo(VideoCardReg.COLL, COLL_IRQ_PENDING | COLL_IRQ_ENABLED);
+		expect([card.irq, bus.updateIrq.mock.calls.length]).toEqual([false, 2]);
+		// The VBL's interrupt, on the same line
+		card.writeIo(VideoCardReg.VBL, VBL_IRQ_PENDING | VBL_IRQ_ENABLED);
+		nextVbl(card);
+		expect(card.irq).toBe(true);
+		card.writeIo(VideoCardReg.VBL, VBL_IRQ_PENDING | VBL_IRQ_ENABLED);
+		expect(card.irq).toBe(true); // the collisions' still pending
+		card.writeIo(VideoCardReg.COLL, COLL_IRQ_PENDING);
+		expect(card.irq).toBe(false);
+	});
+
+	it("collisions: none found in the //e's modes (no sprites shown there)", () => {
+		const { card, go } = setup([entry(0, 0, 0, 300, 1, 1), entry(0, 0, 0, 300, 1, 1)]);
+		card.vram[300 * BITMAP_WIDTH] = 1;
+		card.setMode(VideoCardMode.APPLE);
+		go(sprites(0, 2));
+		showFrame(card);
+		expect([card.collIrqPending, ...collisions(card)]).toEqual([false, 0, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
 	it("RESET hides them, the pending ones too", () => {
 		const { card, go } = setup([entry(0, 0, 0, 0, 1, 1)]);
 		go(sprites(0, 1));
@@ -1467,6 +1580,29 @@ describe("VideoCard: its sprites", () => {
 		card.reset();
 		nextVbl(card);
 		expect(card.sprites.every((sprite) => sprite.flags === 0)).toBe(true);
+	});
+
+	it("RESET: the collisions cleared, their interrupt off", () => {
+		const { card, go } = setup([entry(0, 0, 0, 300, 1, 1), entry(0, 0, 0, 300, 1, 1)]);
+		card.vram[300 * BITMAP_WIDTH] = 1;
+		card.writeIo(VideoCardReg.COLL, COLL_IRQ_ENABLED);
+		go(sprites(0, 2));
+		showFrame(card);
+		card.writeIo(VideoCardReg.COLL_INDEX, 3);
+		card.reset();
+		expect([card.irq, card.readIo(VideoCardReg.COLL), card.collIndex, ...card.collisions]).toEqual([
+			false,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+		]);
 	});
 
 	it("a save state: the sprites shown and the pending ones; one from before: hidden", () => {
@@ -1485,5 +1621,22 @@ describe("VideoCard: its sprites", () => {
 		const { sprites: _, ...old } = state;
 		card.restoreSnapshot(old);
 		expect(card.sprites[0]!.flags).toBe(0);
+	});
+
+	it("a save state: the collisions, their index, their interrupt; one from before: none", () => {
+		const { card, go } = setup([entry(0, 0, 0, 300, 1, 1), entry(0, 0, 0, 300, 1, 1)]);
+		card.vram[300 * BITMAP_WIDTH] = 1;
+		card.writeIo(VideoCardReg.COLL, COLL_IRQ_ENABLED);
+		go(sprites(0, 2));
+		showFrame(card);
+		card.writeIo(VideoCardReg.COLL_INDEX, 2);
+		const state = card.snapshot();
+		card.reset();
+		card.restoreSnapshot(state);
+		expect([card.irq, card.collIndex, ...card.collisions]).toEqual([true, 2, 0b11, 0, 0, 0, 0, 0, 0, 0]);
+
+		const { collisions: _, ...old } = state;
+		card.restoreSnapshot(old);
+		expect([card.irq, card.collisions[0]]).toEqual([false, 0]);
 	});
 });

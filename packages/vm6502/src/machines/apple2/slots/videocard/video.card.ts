@@ -4,14 +4,15 @@
 // palette. The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
 // the //e's memory, read by DMA (video.card.commands.ts). Its own frame, timed in the 6502's cycles: a VBL flag and
 // interrupt, the display start and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
-// hardware sprites over the bitmap, set at the VBL too (video.card.sprites.ts). No ROM yet.
+// hardware sprites over the bitmap, set at the VBL too, their collisions found there (video.card.sprites.ts). No ROM
+// yet.
 
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
 import type { ISlotCard } from "../slotcard.interface";
 import { VideoCardPicture } from "./video.card.picture";
 import { defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
-import { type CommandTarget, runCommandList } from "./video.card.commands";
+import { type CommandTarget, runCommandList, VRAM_ROWS } from "./video.card.commands";
 import {
 	CYCLE_RANGES,
 	CYCLES_PER_FRAME,
@@ -24,7 +25,14 @@ import {
 	VBL_START,
 } from "./video.card.display";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
-import { hiddenSprites, type Sprite } from "./video.card.sprites";
+import {
+	COLL_BYTES,
+	COLL_IRQ_ENABLED,
+	COLL_IRQ_PENDING,
+	findCollisions,
+	hiddenSprites,
+	type Sprite,
+} from "./video.card.sprites";
 
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 export { VideoCardCmd, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
@@ -37,7 +45,16 @@ export {
 	VBL_IRQ_PENDING,
 	VBL_START,
 } from "./video.card.display";
-export { BACKGROUND_COLOR, SPRITE_COUNT, SPRITE_ENTRY_SIZE, type Sprite, SpriteFlag } from "./video.card.sprites";
+export {
+	BACKGROUND_COLOR,
+	COLL_BYTES,
+	COLL_IRQ_ENABLED,
+	COLL_IRQ_PENDING,
+	SPRITE_COUNT,
+	SPRITE_ENTRY_SIZE,
+	type Sprite,
+	SpriteFlag,
+} from "./video.card.sprites";
 
 /**
  * What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes),
@@ -81,6 +98,12 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	/** The sprites shown, and the ones SPRITES set, shown from the next VBL */
 	public readonly sprites: Sprite[] = hiddenSprites();
 	private readonly nextSprites: Sprite[] = hiddenSprites();
+	/** The collisions found since read (COLL_DATA): the sprite-sprite mask (bytes 0-3), the sprite-bitmap one (4-7) */
+	public readonly collisions = new Uint8Array(COLL_BYTES);
+	/** The byte COLL_DATA reads next */
+	public collIndex = 0;
+	public collIrqEnabled = false;
+	public collIrqPending = false;
 
 	constructor(
 		public slot: number,
@@ -112,11 +135,15 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		for (let range = 0; range < CYCLE_RANGES; range++) this.cycles[range] = stoppedRange();
 		this.sprites.splice(0, Infinity, ...hiddenSprites());
 		this.nextSprites.splice(0, Infinity, ...hiddenSprites());
+		this.collisions.fill(0);
+		this.collIndex = 0;
+		this.collIrqEnabled = false;
+		this.collIrqPending = false;
 	}
 
-	/** Its IRQ line: the VBL's interrupt, pending and enabled */
+	/** Its IRQ line: the VBL's interrupt or the collisions', pending and enabled */
 	public get irq() {
-		return this.irqPending && this.irqEnabled;
+		return (this.irqPending && this.irqEnabled) || (this.collIrqPending && this.collIrqEnabled);
 	}
 
 	public tick(cycles: number) {
@@ -142,10 +169,12 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	}
 
 	/**
-	 * The VBL's start: the display start set by DISPLAY and the sprites set by SPRITES shown, the palette's ranges
-	 * cycled, the interrupt raised
+	 * The VBL's start: the collisions of the frame shown found; the display start set by DISPLAY and the sprites set by
+	 * SPRITES shown, the palette's ranges cycled, the interrupts raised
 	 */
 	private startVbl() {
+		const irq = this.irq;
+		this.addCollisions();
 		this.dispRow = this.nextRow;
 		this.dispX = this.nextX;
 		this.sprites.splice(0, Infinity, ...this.nextSprites);
@@ -156,7 +185,19 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			this.paletteDirty = true;
 		}
 		this.irqPending = true;
-		if (this.irqEnabled) this.bus?.updateIrq();
+		if (this.irq !== irq) this.bus?.updateIrq();
+	}
+
+	/** The frame shown's collisions (in 320x200x8: the sprites show there only), added to the masks not yet read */
+	private addCollisions() {
+		if (this.mode !== VideoCardMode.BITMAP_320X200X8) return;
+		const found = findCollisions(this.vram, this.sprites, this.dispRow, this.dispX, VRAM_ROWS);
+		if (!found.sprites && !found.bitmap) return;
+		for (let byte = 0; byte < 4; byte++) {
+			this.collisions[byte]! |= found.sprites >>> (byte * 8);
+			this.collisions[byte + 4]! |= found.bitmap >>> (byte * 8);
+		}
+		this.collIrqPending = true;
 	}
 
 	/** DISPLAY: shown from the next VBL */
@@ -223,6 +264,16 @@ export class VideoCard implements ISlotCard, CommandTarget {
 				return this.cmdPtr >> 8;
 			case VideoCardReg.GO:
 				return this.status;
+			case VideoCardReg.COLL_INDEX:
+				return this.collIndex;
+			case VideoCardReg.COLL_DATA: {
+				const value = this.collisions[this.collIndex]!;
+				this.collisions[this.collIndex] = 0;
+				this.collIndex = (this.collIndex + 1) % COLL_BYTES;
+				return value;
+			}
+			case VideoCardReg.COLL:
+				return (this.collIrqPending ? COLL_IRQ_PENDING : 0) | (this.collIrqEnabled ? COLL_IRQ_ENABLED : 0);
 			case VideoCardReg.VBL:
 				return (
 					(this.irqPending ? VBL_IRQ_PENDING : 0) |
@@ -283,6 +334,16 @@ export class VideoCard implements ISlotCard, CommandTarget {
 				if (this.irq !== irq) this.bus?.updateIrq();
 				break;
 			}
+			case VideoCardReg.COLL_INDEX:
+				this.collIndex = value % COLL_BYTES;
+				break;
+			case VideoCardReg.COLL: {
+				const irq = this.irq;
+				if (value & COLL_IRQ_PENDING) this.collIrqPending = false;
+				this.collIrqEnabled = (value & COLL_IRQ_ENABLED) !== 0;
+				if (this.irq !== irq) this.bus?.updateIrq();
+				break;
+			}
 		}
 	}
 
@@ -328,15 +389,23 @@ export class VideoCard implements ISlotCard, CommandTarget {
 				cycles: this.cycles.map((range) => ({ ...range })),
 			},
 			sprites: { shown: this.sprites.slice(), next: this.nextSprites.slice() },
+			collisions: {
+				masks: this.collisions.slice(),
+				collIndex: this.collIndex,
+				collIrqEnabled: this.collIrqEnabled,
+				collIrqPending: this.collIrqPending,
+			},
 		};
 	}
 
 	/**
-	 * A state from before the registers, the display or the sprites (or its 64000-byte VRAM): them at their power-on
-	 * values
+	 * A state from before the registers, the display, the sprites or their collisions (or its 64000-byte VRAM): them at
+	 * their power-on values
 	 */
 	public restoreSnapshot(state: unknown) {
-		const { mode, vram, palette, regs, display, sprites } = state as Partial<ReturnType<VideoCard["snapshot"]>> &
+		const { mode, vram, palette, regs, display, sprites, collisions } = state as Partial<
+			ReturnType<VideoCard["snapshot"]>
+		> &
 			Pick<ReturnType<VideoCard["snapshot"]>, "mode" | "vram" | "palette">;
 		this.reset();
 		this.mode = mode;
@@ -353,6 +422,11 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		if (sprites) {
 			this.sprites.splice(0, Infinity, ...sprites.shown.map((sprite) => ({ ...sprite })));
 			this.nextSprites.splice(0, Infinity, ...sprites.next.map((sprite) => ({ ...sprite })));
+		}
+		if (collisions) {
+			const { masks, ...rest } = collisions;
+			this.collisions.set(masks);
+			Object.assign(this, rest);
 		}
 	}
 }
