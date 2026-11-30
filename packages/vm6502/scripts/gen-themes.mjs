@@ -10,6 +10,7 @@ const CYAN_L = [98.4, 95.6, 91.7, 86.5, 78.9, 71.5, 60.9, 52, 45, 39.8, 30.2];
 const CYAN_C = [0.019, 0.045, 0.08, 0.127, 0.154, 0.143, 0.126, 0.105, 0.085, 0.07, 0.056];
 
 // neutral.c: the chroma per step (50 -> 950); accent.k: a factor on cyan's chroma
+// The light steps (50 -> 400) are the text: keep them near neutral, a tinted text reads like through colored plastic
 // The floating windows' title bars (--titlebar, --titlebar-focused) are tinted with the neutral / accent hue
 const THEMES = {
 	slate: {
@@ -19,12 +20,12 @@ const THEMES = {
 	},
 	amber: {
 		label: "Amber phosphor",
-		neutral: { h: 70, c: [0.02, 0.035, 0.05, 0.065, 0.07, 0.055, 0.04, 0.032, 0.024, 0.018, 0.012] },
+		neutral: { h: 70, c: [0.003, 0.005, 0.008, 0.012, 0.022, 0.03, 0.032, 0.03, 0.024, 0.018, 0.012] },
 		accent: { h: 72, k: 1.2 },
 	},
 	green: {
 		label: "Green phosphor",
-		neutral: { h: 150, c: [0.02, 0.035, 0.055, 0.075, 0.08, 0.06, 0.042, 0.034, 0.026, 0.02, 0.014] },
+		neutral: { h: 150, c: [0.003, 0.005, 0.008, 0.012, 0.022, 0.032, 0.034, 0.032, 0.026, 0.02, 0.014] },
 		accent: { h: 145, k: 1.35 },
 	},
 };
