@@ -141,14 +141,20 @@ export function installSoftSwitches(bus: AppleBus) {
 	onWrite(SoftSwitches.CLOCKCTL, (v) => (bus.brdrColor = v));
 
 	// R/W switches that trigger state changes
-	onAccess(SoftSwitches.TEXTOFF, () => (bus.text = false));
-	onAccess(SoftSwitches.TEXTON, () => (bus.text = true));
+	// The mode switches, seen by the cards too (ISlotCard.videoSwitch); not MIXED, nor PAGE2 (with 80STORE, aux memory)
+	const videoSwitch = (address: number, handler: () => void) =>
+		onAccess(address, () => {
+			handler();
+			for (const card of bus.slots) card?.videoSwitch?.(address);
+		});
+	videoSwitch(SoftSwitches.TEXTOFF, () => (bus.text = false));
+	videoSwitch(SoftSwitches.TEXTON, () => (bus.text = true));
 	onAccess(SoftSwitches.MIXEDOFF, () => (bus.mixed = false));
 	onAccess(SoftSwitches.MIXEDON, () => (bus.mixed = true));
 	onAccess(SoftSwitches.PAGE2OFF, () => (bus.page2 = false));
 	onAccess(SoftSwitches.PAGE2ON, () => (bus.page2 = true));
-	onAccess(SoftSwitches.HIRESOFF, () => (bus.hires = false));
-	onAccess(SoftSwitches.HIRESON, () => (bus.hires = true));
+	videoSwitch(SoftSwitches.HIRESOFF, () => (bus.hires = false));
+	videoSwitch(SoftSwitches.HIRESON, () => (bus.hires = true));
 
 	// --- Memory Management ---
 	onRead(SoftSwitches.RAMRD, () => flagWithLatch(bus.ramRdAux));

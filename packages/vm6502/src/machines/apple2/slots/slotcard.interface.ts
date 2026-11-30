@@ -25,6 +25,11 @@ export interface ISlotCard {
 	readonly irq?: boolean;
 	/** The Apple's RESET line. */
 	reset?(): void;
+	/**
+	 * The //e's video mode switches hit, read or written: TEXTOFF, TEXTON, LORES, HIRES ($C050, $C051, $C056, $C057).
+	 * The address bus reaches every slot: a card can decode them as well as its own (a video card watches them).
+	 */
+	videoSwitch?(address: number): void;
 
 	setDebugOverrides?(overrides: Dict): void;
 
