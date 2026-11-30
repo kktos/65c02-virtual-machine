@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's sprites, flipped and behind the bitmap: FLIP_H (mirrored), FLIP_V (upside down), BEHIND
+  (shown only where the bitmap is colour 0, its background). The screen in layers: the sprites behind, the bitmap's
+  pixels not of colour 0, the sprites in front; a lower id on top in each (no NES quirk)
+    - `video.card.sprites.ts` (`SpriteFlag`, `BACKGROUND_COLOR`; `drawSprites` from the bitmap's row into the
+      screen's); `docs/VIDEOCARD.md`
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's hardware sprites: 32 over the 320x200x8 bitmap, each a VRAM rect (its image) at a
   signed screen position (clipped; the display start does not move them), its key colour left out, a lower id on
   top. SPRITES ($09): entries (12 bytes) from a table in the //e's memory, by DMA, shown from the next VBL; a bad

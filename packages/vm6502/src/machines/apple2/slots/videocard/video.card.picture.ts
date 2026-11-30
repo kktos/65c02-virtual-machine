@@ -42,6 +42,8 @@ export class VideoCardPicture implements ApplePicture {
 	private readonly textPixels = new Uint8Array(TEXT_WIDTH * TEXT_HEIGHT);
 	// A bitmap row as shown: from the display start's column
 	private readonly bitmapRow = new Uint8Array(BITMAP_WIDTH);
+	// The same, the sprites drawn in
+	private readonly screenRow = new Uint8Array(BITMAP_WIDTH);
 	private flashFrames = 0;
 	private flashOn = false;
 	// The text page the last frame showed, for screenToAddress
@@ -121,12 +123,13 @@ export class VideoCardPicture implements ApplePicture {
 	private drawBitmap() {
 		const { buffer, width, height } = this.context;
 		const { vram, dispRow, dispX, sprites } = this.card;
-		const pixels = this.bitmapRow;
+		const bitmap = this.bitmapRow;
+		const pixels = this.screenRow;
 		const left = Math.floor((width - BITMAP_VIEW_WIDTH) / 2);
 		const top = Math.floor((height - BITMAP_VIEW_HEIGHT) / 2);
 		for (let y = 0; y < BITMAP_HEIGHT; y++) {
-			displayedRow(vram, y, dispRow, dispX, VRAM_ROWS, pixels);
-			drawSprites(vram, sprites, y, pixels);
+			displayedRow(vram, y, dispRow, dispX, VRAM_ROWS, bitmap);
+			drawSprites(vram, sprites, y, bitmap, pixels);
 			const dst = (top + y * SCALE) * width + left;
 			for (let x = 0; x < BITMAP_WIDTH; x++) {
 				const color = pixels[x]!;
