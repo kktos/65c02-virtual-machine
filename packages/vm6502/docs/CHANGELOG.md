@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's registers: the 6502 drives it (before, only its video tests did). Its 16 I/O bytes,
+  `$C080 + slot * $10`: MODE, a 17-bit VRAM address (ADDR), a signed 16-bit step (STEP) the address moves by after
+  each DATA access, DATA (read / write), the palette's PAL_INDEX and PAL_DATA (red, green, blue in turn). The VRAM
+  grows to 128K: the bitmap at its start, the rest off screen
+    - `video.card.regs.ts` (`VideoCardReg`, `VRAM_SIZE`), `VideoCard.readIo` / `writeIo`; RESET puts the registers
+      back to their power-on values; the save state keeps them (one from before: their power-on values)
+    - `docs/VIDEOCARD.md`: why the card must draw (the 6502's budget), the plan step by step, the registers
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card draws the //e's text itself: in the //e's modes, its full-screen text is drawn by the card
   with an 8x8 font, through its palette, instead of the motherboard's 14x16 glyphs. TEXT320x200 in 40 columns,
   TEXT640x200 in 80 (a dot half as wide, as on the //e; aux then main, page 1 only). 192 lines, 4 of background above
