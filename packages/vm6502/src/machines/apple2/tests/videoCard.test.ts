@@ -2,6 +2,7 @@
 // the card drawing the //e's modes with the motherboard's picture, the border around whatever size it has.
 // And the video card itself (VideoCard): the motherboard's picture, its slot in the debug bar, its own
 // 320x200 modes (320x200x8, the //e's text in its 8x8 font) and palette, its video tests.
+// Its registers: the 6502 driving it (mode, VRAM address and step, data, palette).
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { IBus } from "@/types/bus.interface";
@@ -10,7 +11,7 @@ import { MACHINE_STATE_OFFSET2, MEMORY_OFFSET, REG_BORDERCOLOR_OFFSET } from "@/
 import type { AppleBus } from "../apple.bus";
 import type { ISlotCard } from "../slots/slotcard.interface";
 import { APPLE_80COL_MASK, APPLE_TEXT_MASK, RAM_OFFSET } from "../shared-memory.consts";
-import { BITMAP_WIDTH, VideoCard, VideoCardMode } from "../slots/videocard/video.card";
+import { BITMAP_WIDTH, VideoCard, VideoCardMode, VideoCardReg, VRAM_SIZE } from "../slots/videocard/video.card";
 import { FONT_8X8 } from "../slots/videocard/video.card.font";
 import { GLYPH_COUNT } from "../video/charset";
 import { AppleVideo } from "../video/apple.video";
@@ -602,5 +603,125 @@ describe("AppleVideo with a VideoCard in 320x200x8", () => {
 		video.setMonitor(0);
 		video.tick();
 		expect(lastPalette()).not.toBe(card.palette);
+	});
+});
+
+describe("VideoCard: its registers", () => {
+	const write = (card: VideoCard, ...pairs: [number, number][]) => {
+		for (const [reg, value] of pairs) card.writeIo(reg, value);
+	};
+	const setAddress = (card: VideoCard, address: number) =>
+		write(
+			card,
+			[VideoCardReg.ADDR_LO, address & 0xff],
+			[VideoCardReg.ADDR_MID, (address >> 8) & 0xff],
+			[VideoCardReg.ADDR_HI, address >> 16],
+		);
+
+	it("MODE: the mode, read back; an unknown one ignored", () => {
+		const card = new VideoCard(4);
+		write(card, [VideoCardReg.MODE, VideoCardMode.BITMAP_320X200X8]);
+		expect(card.mode).toBe(VideoCardMode.BITMAP_320X200X8);
+		write(card, [VideoCardReg.MODE, 0x42]);
+		expect(card.readIo(VideoCardReg.MODE)).toBe(VideoCardMode.BITMAP_320X200X8);
+		write(card, [VideoCardReg.MODE, VideoCardMode.APPLE]);
+		expect(card.mode).toBe(VideoCardMode.APPLE);
+	});
+
+	it("128K of VRAM; the address, 17 bits, read back", () => {
+		const card = new VideoCard(4);
+		expect(card.vram.length).toBe(VRAM_SIZE);
+		setAddress(card, 0x1abcd);
+		expect(card.address).toBe(0x1abcd);
+		expect([1, 2, 3].map((reg) => card.readIo(reg))).toEqual([0xcd, 0xab, 0x01]);
+		write(card, [VideoCardReg.ADDR_HI, 0xff]);
+		expect(card.address).toBe(0x1abcd);
+		write(card, [VideoCardReg.ADDR_HI, 0x00], [VideoCardReg.ADDR_LO, 0x11]);
+		expect(card.address).toBe(0x0ab11);
+	});
+
+	it("DATA: writes then moves by 1 at power on", () => {
+		const card = new VideoCard(4);
+		setAddress(card, BITMAP_WIDTH);
+		for (const value of [1, 2, 3]) write(card, [VideoCardReg.DATA, value]);
+		expect([...card.vram.subarray(BITMAP_WIDTH, BITMAP_WIDTH + 3)]).toEqual([1, 2, 3]);
+		expect(card.address).toBe(BITMAP_WIDTH + 3);
+	});
+
+	it("DATA: reads then moves by the step", () => {
+		const card = new VideoCard(4);
+		card.vram.set([10, 0, 20, 0, 30], 100);
+		setAddress(card, 100);
+		write(card, [VideoCardReg.STEP_LO, 2]);
+		expect([0, 1, 2].map(() => card.readIo(VideoCardReg.DATA))).toEqual([10, 20, 30]);
+		expect(card.address).toBe(106);
+	});
+
+	it("STEP: signed 16 bits, a column with BITMAP_WIDTH, up with -BITMAP_WIDTH", () => {
+		const card = new VideoCard(4);
+		write(card, [VideoCardReg.STEP_LO, BITMAP_WIDTH & 0xff], [VideoCardReg.STEP_HI, BITMAP_WIDTH >> 8]);
+		expect(card.step).toBe(BITMAP_WIDTH);
+		setAddress(card, 5);
+		for (let y = 0; y < 3; y++) write(card, [VideoCardReg.DATA, 9]);
+		expect([0, 1, 2].map((y) => card.vram[y * BITMAP_WIDTH + 5])).toEqual([9, 9, 9]);
+
+		const up = -BITMAP_WIDTH & 0xffff;
+		write(card, [VideoCardReg.STEP_LO, up & 0xff], [VideoCardReg.STEP_HI, up >> 8]);
+		expect(card.step).toBe(-BITMAP_WIDTH);
+		expect([card.readIo(VideoCardReg.STEP_LO), card.readIo(VideoCardReg.STEP_HI)]).toEqual([up & 0xff, up >> 8]);
+		write(card, [VideoCardReg.DATA, 1]);
+		expect(card.address).toBe(2 * BITMAP_WIDTH + 5);
+	});
+
+	it("the address wraps around the 128K", () => {
+		const card = new VideoCard(4);
+		setAddress(card, VRAM_SIZE - 1);
+		write(card, [VideoCardReg.DATA, 7], [VideoCardReg.DATA, 8]);
+		expect([card.vram[VRAM_SIZE - 1], card.vram[0]]).toEqual([7, 8]);
+		write(card, [VideoCardReg.STEP_LO, 0xff], [VideoCardReg.STEP_HI, 0xff]); // -1
+		write(card, [VideoCardReg.DATA, 9], [VideoCardReg.DATA, 6]);
+		expect([card.vram[1], card.vram[0], card.address]).toEqual([9, 6, VRAM_SIZE - 1]);
+	});
+
+	it("the palette: red, green, blue in turn, then the next entry; read back the same way", () => {
+		const card = new VideoCard(4);
+		card.paletteDirty = false;
+		write(card, [VideoCardReg.PAL_INDEX, 255]);
+		for (const value of [1, 2, 3, 4, 5, 6]) write(card, [VideoCardReg.PAL_DATA, value]);
+		expect([...card.palette.subarray(255 * 4, 256 * 4)]).toEqual([1, 2, 3, 0xff]);
+		expect([...card.palette.subarray(0, 4)]).toEqual([4, 5, 6, 0xff]);
+		expect(card.paletteDirty).toBe(true);
+		expect(card.readIo(VideoCardReg.PAL_INDEX)).toBe(1);
+
+		write(card, [VideoCardReg.PAL_INDEX, 255], [VideoCardReg.PAL_DATA, 0x10]);
+		write(card, [VideoCardReg.PAL_INDEX, 255]); // back to its red
+		expect([0, 1, 2, 3].map(() => card.readIo(VideoCardReg.PAL_DATA))).toEqual([0x10, 2, 3, 4]);
+	});
+
+	it("RESET: the registers back to their power-on values, the VRAM kept", () => {
+		const card = new VideoCard(4);
+		setAddress(card, 0x10000);
+		write(card, [VideoCardReg.STEP_LO, 4], [VideoCardReg.DATA, 3], [VideoCardReg.PAL_INDEX, 9]);
+		card.reset();
+		expect([card.address, card.step, card.readIo(VideoCardReg.PAL_INDEX)]).toEqual([0, 1, 0]);
+		expect(card.vram[0x10000]).toBe(3);
+	});
+
+	it("a save state: the registers; one from before them (64000 bytes of VRAM), their power-on values", () => {
+		const card = new VideoCard(4);
+		setAddress(card, 0x12345);
+		write(card, [VideoCardReg.STEP_LO, 0xff], [VideoCardReg.STEP_HI, 0xff], [VideoCardReg.PAL_INDEX, 7]);
+		write(card, [VideoCardReg.PAL_DATA, 1]);
+		const state = card.snapshot();
+		card.reset();
+		card.restoreSnapshot(state);
+		expect([card.address, card.step]).toEqual([0x12345, -1]);
+		write(card, [VideoCardReg.PAL_DATA, 2]);
+		expect(card.palette[7 * 4 + 1]).toBe(2);
+
+		const { regs: _, ...old } = state;
+		card.vram[0x10000] = 5;
+		card.restoreSnapshot({ ...old, vram: old.vram.subarray(0, 64000) });
+		expect([card.address, card.step, card.vram[0x10000]]).toEqual([0, 1, 0]);
 	});
 });
