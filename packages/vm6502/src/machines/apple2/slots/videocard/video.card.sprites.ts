@@ -2,8 +2,10 @@
 // shown at a screen position over the bitmap, its pixels of a key colour left out. SPRITES sets a pending table, shown
 // from the next VBL (like DISPLAY); the picture draws them over each row shown, flipped or not, in layers: the sprites
 // behind the bitmap, the bitmap's pixels not of its background colour (0), the sprites in front; a lower id on top.
+// At each VBL, the card finds the collisions of the frame shown: sprite with sprite, sprite with the bitmap.
 
-import { BITMAP_WIDTH } from "./video.card.modes";
+import { displayedRow } from "./video.card.display";
+import { BITMAP_HEIGHT, BITMAP_WIDTH } from "./video.card.modes";
 
 export const SPRITE_COUNT = 32;
 /** An entry in the //e's memory: x, y (signed), the image's x, y (16 bits each), w, h, key, flags (a byte each) */
@@ -24,8 +26,15 @@ export const SpriteFlag = {
 /** The flags known; the others must be 0 */
 export const SPRITE_FLAGS = Object.values(SpriteFlag).reduce((flags, flag) => flags | flag, 0);
 
-/** The bitmap's background colour: sprites behind it show there */
+/** The bitmap's background colour: sprites behind it show there, they collide with the others */
 export const BACKGROUND_COLOR = 0;
+
+/** COLL register: a collision's interrupt is pending (set at a VBL after a frame with one; written 1: cleared) */
+export const COLL_IRQ_PENDING = 0x80;
+/** COLL register: the interrupt enabled */
+export const COLL_IRQ_ENABLED = 0x40;
+/** The collision masks' bytes (COLL_DATA): the sprites that hit another (0-3), that hit the bitmap (4-7) */
+export const COLL_BYTES = 8;
 
 export interface Sprite {
 	/** Where it is on the screen (signed: off its edges), whatever the display start */
@@ -78,13 +87,15 @@ export function drawSprites(
 	for (const behind of [SpriteFlag.BEHIND, 0])
 		for (let id = sprites.length - 1; id >= 0; id--) {
 			const sprite = sprites[id]!;
-			if ((sprite.flags & (SpriteFlag.VISIBLE | SpriteFlag.BEHIND)) === (SpriteFlag.VISIBLE | behind))
-				drawSprite(vram, sprite, y, row, behind ? bitmap : undefined);
+			if ((sprite.flags & (SpriteFlag.VISIBLE | SpriteFlag.BEHIND)) !== (SpriteFlag.VISIBLE | behind)) continue;
+			forEachPixel(vram, sprite, y, (x, pixel) => {
+				if (!behind || bitmap[x] === BACKGROUND_COLOR) row[x] = pixel;
+			});
 		}
 }
 
-/** Its pixels on row `y`, flipped or not; under `bitmap`: only where its pixel is the background colour */
-function drawSprite(vram: Uint8Array, sprite: Sprite, y: number, row: Uint8Array, bitmap?: Uint8Array) {
+/** Its pixels on row `y` of the screen, flipped or not: on the screen and not of its key colour */
+function forEachPixel(vram: Uint8Array, sprite: Sprite, y: number, visit: (x: number, pixel: number) => void) {
 	const { x: left, imageX, imageY, w, h, key, flags } = sprite;
 	const line = y - sprite.y;
 	if (line < 0 || line >= h) return;
@@ -93,7 +104,47 @@ function drawSprite(vram: Uint8Array, sprite: Sprite, y: number, row: Uint8Array
 	const end = Math.min(left + w, BITMAP_WIDTH);
 	for (let x = Math.max(left, 0); x < end; x++) {
 		const pixel = vram[src + (flipH ? left + w - 1 - x : x - left)]!;
-		if (pixel === key || (bitmap && bitmap[x] !== BACKGROUND_COLOR)) continue;
-		row[x] = pixel;
+		if (pixel !== key) visit(x, pixel);
 	}
+}
+
+/** A frame's collisions: a bit per sprite (bit n, sprite n) */
+export interface Collisions {
+	/** Its pixels over another sprite's */
+	sprites: number;
+	/** Its pixels over the bitmap's not of the background colour (in front or behind) */
+	bitmap: number;
+}
+
+/**
+ * The collisions of the frame shown: the visible sprites' pixels on the screen (not of their key colour), over each
+ * other's or over the bitmap's (shown from the display start `row`, `x`, its rows wrapping at `rows`)
+ */
+export function findCollisions(
+	vram: Uint8Array,
+	sprites: readonly Sprite[],
+	row: number,
+	x: number,
+	rows: number,
+): Collisions {
+	const found: Collisions = { sprites: 0, bitmap: 0 };
+	const shown = sprites.flatMap((sprite, id) => (sprite.flags & SpriteFlag.VISIBLE ? [{ sprite, id }] : []));
+	if (!shown.length) return found;
+	const bitmap = new Uint8Array(BITMAP_WIDTH);
+	// The sprite with a pixel there first, on the row being looked at
+	const owner = new Int8Array(BITMAP_WIDTH);
+	for (let y = 0; y < BITMAP_HEIGHT; y++) {
+		const onRow = shown.filter(({ sprite }) => y >= sprite.y && y < sprite.y + sprite.h);
+		if (!onRow.length) continue;
+		displayedRow(vram, y, row, x, rows, bitmap);
+		owner.fill(-1);
+		for (const { sprite, id } of onRow)
+			forEachPixel(vram, sprite, y, (at) => {
+				if (bitmap[at] !== BACKGROUND_COLOR) found.bitmap |= 1 << id;
+				const other = owner[at]!;
+				if (other < 0) owner[at] = id;
+				else found.sprites |= (1 << id) | (1 << other);
+			});
+	}
+	return { sprites: found.sprites >>> 0, bitmap: found.bitmap >>> 0 };
 }

@@ -24,7 +24,7 @@ commands and the card draws, as on the MSX2's V9938.
 6. **Sprites**: hardware ones, 32, over the bitmap.
     - 6a (done): their table, SPRITES (from the //e's memory, at the next VBL), position, image, key colour, order.
     - 6b (done): flips, behind the bitmap.
-    - 6c: collisions, read back through the registers.
+    - 6c (done): collisions, read back through the registers, their interrupt.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -36,17 +36,20 @@ STATUS register has a BUSY bit from the start, though the card works at once for
 `$C080 + slot * $10 + offset` (`video.card.regs.ts`). RESET puts them back to their power-on values, keeps the VRAM
 and the palette.
 
-| Offset | Name      | Read / write                                                                                                          |
-| ------ | --------- | --------------------------------------------------------------------------------------------------------------------- |
-| $0     | MODE      | 0 the //e's modes, 1 320x200x8; another value is ignored                                                              |
-| $1-$3  | ADDR      | The VRAM address, 17 bits (low, middle, high's bit 0); read back where the next goes                                  |
-| $4-$5  | STEP      | Added to the address after each DATA access: signed 16 bits, 1 at power on                                            |
-| $6     | DATA      | The VRAM byte at the address, then the address moves by the step (wraps at 128K)                                      |
-| $7     | VBL       | Read: bit 7 IRQ pending, bit 6 IRQ enabled, bit 0 in the VBL. Written: bit 7 clears the pending IRQ, bit 6 enables it |
-| $8     | PAL_INDEX | The palette entry PAL_DATA is at; setting it starts at its red                                                        |
-| $9     | PAL_DATA  | Red, green, blue in turn, then the next entry                                                                         |
-| $A-$B  | CMD       | The command list's address in the //e's memory                                                                        |
-| $C     | GO        | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR                                      |
+| Offset | Name       | Read / write                                                                                                          |
+| ------ | ---------- | --------------------------------------------------------------------------------------------------------------------- |
+| $0     | MODE       | 0 the //e's modes, 1 320x200x8; another value is ignored                                                              |
+| $1-$3  | ADDR       | The VRAM address, 17 bits (low, middle, high's bit 0); read back where the next goes                                  |
+| $4-$5  | STEP       | Added to the address after each DATA access: signed 16 bits, 1 at power on                                            |
+| $6     | DATA       | The VRAM byte at the address, then the address moves by the step (wraps at 128K)                                      |
+| $7     | VBL        | Read: bit 7 IRQ pending, bit 6 IRQ enabled, bit 0 in the VBL. Written: bit 7 clears the pending IRQ, bit 6 enables it |
+| $8     | PAL_INDEX  | The palette entry PAL_DATA is at; setting it starts at its red                                                        |
+| $9     | PAL_DATA   | Red, green, blue in turn, then the next entry                                                                         |
+| $A-$B  | CMD        | The command list's address in the //e's memory                                                                        |
+| $C     | GO         | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR                                      |
+| $D     | COLL_INDEX | The sprites' collision masks' byte COLL_DATA reads (0-7)                                                              |
+| $E     | COLL_DATA  | Read: the masks' byte at COLL_INDEX, then cleared, COLL_INDEX moving on (wraps at 8)                                  |
+| $F     | COLL       | Read: bit 7 IRQ pending, bit 6 IRQ enabled. Written: bit 7 clears the pending IRQ, bit 6 enables it                   |
 
 The bitmap is VRAM $00000-$0F9FF, row after row (320 bytes); the rest is off screen. A column: STEP = 320; up:
 STEP = -320 ($FEC0).
@@ -202,9 +205,11 @@ mirrors the image, FLIP_V turns it upside down (both: a half turn): one image fo
 The screen is drawn in layers: the sprites BEHIND the bitmap, the bitmap's pixels not of colour 0 (its background),
 the sprites in front. A sprite behind shows only where the bitmap is colour 0: a character walking behind a tree, a
 window's frame. In each layer, a lower id is on top; a sprite in front is always over one behind, whatever their ids
-(not the NES's quirk, where a sprite behind with a lower id hides the ones in front under it). They show in 320x200x8 only. A shown sprite's image must lie on the VRAM's surface (not wrapped) and
-not be empty; a hidden one's fields are not checked, so a table of zeros hides them all. A bad entry is an ERROR, and
-SPRITES then sets none: the entries are all read and checked first. RESET hides them all.
+(not the NES's quirk, where a sprite behind with a lower id hides the ones in front under it).
+
+They show in 320x200x8 only. A shown sprite's image must lie on the VRAM's surface (not wrapped) and not be empty; a
+hidden one's fields are not checked, so a table of zeros hides them all. A bad entry is an ERROR, and SPRITES then
+sets none: the entries are all read and checked first. RESET hides them all.
 
 ```asm
 ; slot 1: sprite 0, a 16x16 image at VRAM (0, 200), at x, y; called at each VBL (the IRQ handler)
@@ -227,4 +232,34 @@ table   .dw 0, 0        ; x, y
         .db 16, 16      ; 16x16
         .db 0           ; colour 0 left out
         .db $80         ; VISIBLE
+```
+
+### Collisions
+
+At each VBL's start, the card finds the collisions of the frame just shown (the table, the display start and the VRAM
+it was shown with), as the C64's VIC-II does: two masks, a bit per sprite (bit n, sprite n), 32 bits each.
+
+- sprite with sprite (COLL_DATA's bytes 0-3, low byte first): its pixels over another sprite's;
+- sprite with the bitmap (bytes 4-7): its pixels over the bitmap's not of colour 0, the sprite in front or behind.
+
+Only the pixels shown count: the visible sprites', on the screen, not of their key colour. A mask says which sprites
+hit something, not which pair: two sprites' bounding boxes then tell. The masks add up from frame to frame until read:
+reading a byte (COLL_DATA, at COLL_INDEX, which then moves on) clears it, so a collision is never missed between two
+reads. In the //e's modes, no sprite is shown: none is found.
+
+COLL ($F) is the collisions' interrupt, as VBL is the VBL's: pending at a VBL after a frame with a collision (enabled
+or not), on the card's IRQ line while enabled too (shared with the VBL's: the handler reads both); written, bit 7
+clears it, bit 6 enables it. RESET clears the masks, disables the interrupt.
+
+```asm
+; slot 1: did the player (sprite 0) hit anything?
+        STZ $C09D       ; COLL_INDEX: byte 0, sprites 0-7 with a sprite
+        LDA $C09E       ; COLL_DATA, cleared
+        AND #$01        ; sprite 0
+        BNE hit
+        LDA #4          ; byte 4: sprites 0-7 with the bitmap
+        STA $C09D
+        LDA $C09E
+        AND #$01
+        BNE wall
 ```

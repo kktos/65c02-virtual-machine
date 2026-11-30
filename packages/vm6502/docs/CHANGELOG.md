@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's sprites' collisions: at each VBL, those of the frame shown, sprite with sprite and sprite
+  with the bitmap (its pixels not of colour 0, in front or behind), a bit per sprite; only the pixels shown count.
+  They add up until read: COLL_INDEX ($D), COLL_DATA ($E, a byte, cleared, then the next). COLL ($F): their
+  interrupt, pending after a frame with one, on the card's IRQ line with the VBL's
+    - `video.card.sprites.ts` (`findCollisions`; the sprites' pixels walked once for drawing and collisions);
+      `VideoCardReg.COLL_*`; RESET and the save state
+    - `docs/VIDEOCARD.md`: the registers, the collisions
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's sprites, flipped and behind the bitmap: FLIP_H (mirrored), FLIP_V (upside down), BEHIND
   (shown only where the bitmap is colour 0, its background). The screen in layers: the sprites behind, the bitmap's
   pixels not of colour 0, the sprites in front; a lower id on top in each (no NES quirk)
