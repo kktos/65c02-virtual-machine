@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, shallowRef } from "vue";
 import type { MachineConfig, SlotLayout } from "@/types/machine.interface";
+import { resolveMonitor, videoOutputs } from "@/lib/slots.lib";
 import { fakeRegisters } from "@/lib/tests/fakeRegisters";
 
 const store = new Map<string, string>();
@@ -16,6 +17,7 @@ const apple = {
 		cards: [
 			{ id: "mouse", label: "AppleMouse", slots: [1, 2, 4, 5, 6, 7] },
 			{ id: "mockingboard", label: "Mockingboard", slots: [1, 2, 4, 5, 6, 7] },
+			{ id: "videocard", label: "Video card", slots: [1, 2], video: { width: 560, height: 384 } },
 		],
 		builtin: { 3: "80-column card" },
 		default: { 4: "mouse", 7: "mockingboard" },
@@ -23,12 +25,25 @@ const apple = {
 } as unknown as MachineConfig;
 const pet = { name: "Commodore PET 3032" } as MachineConfig;
 
-const makeVm = (machineConfig: MachineConfig, slots?: SlotLayout) => ({
-	ready: Promise.resolve(),
-	machineConfig,
-	busOptions: { slots },
-	...fakeRegisters(),
-});
+// The monitor as VirtualMachine has it: on the first video card unless the user chose (the saved setting)
+const makeVm = (machineConfig: MachineConfig, slots?: SlotLayout) => {
+	const outputs = videoOutputs(machineConfig.slots, slots);
+	const saved = JSON.parse(store.get("vm6502_monitor") ?? "{}")[machineConfig.name];
+	return {
+		ready: Promise.resolve(),
+		machineConfig,
+		busOptions: { slots },
+		monitor: resolveMonitor(machineConfig.slots, slots, saved),
+		monitors: outputs.length
+			? [{ output: 0, label: "Motherboard" }, ...outputs.map((o) => ({ output: o.slot, label: o.label }))]
+			: [],
+		setMonitor(output: number) {
+			this.monitor = output;
+		},
+		refreshVideo: async () => {},
+		...fakeRegisters(),
+	};
+};
 
 const isRunning = ref(false);
 const vm = shallowRef(makeVm(apple));
@@ -114,5 +129,37 @@ describe("get_slots / set_slots", () => {
 		await expect(call("set_slots", { slots: { 4: "mouse" } })).rejects.toThrow(/has no slots/);
 		expect(loadMachine).not.toHaveBeenCalled();
 		expect(store.size).toBe(0);
+	});
+
+	it("get_slots: the monitor and its outputs, with a video card only", async () => {
+		expect(await call("get_slots")).not.toHaveProperty("monitor");
+		vm.value = makeVm(apple, { 2: "videocard", 4: "mouse" });
+		expect(await call("get_slots")).toMatchObject({
+			monitor: 2,
+			monitors: [
+				{ output: 0, label: "Motherboard" },
+				{ output: 2, label: "Video card" },
+			],
+		});
+	});
+
+	it("set_monitor: switches it, saves it", async () => {
+		vm.value = makeVm(apple, { 2: "videocard" });
+		expect(await call("set_monitor", { output: 0 })).toMatchObject({ monitor: 0 });
+		expect(JSON.parse(store.get("vm6502_monitor")!)).toEqual({ "Apple //e": 0 });
+		expect(loadMachine).not.toHaveBeenCalled();
+	});
+
+	it("set_slots: a video card plugged in or out, the monitor back to its default", async () => {
+		await call("set_slots", { slots: { 2: "videocard" } });
+		expect(vm.value.monitor).toBe(2);
+		await call("set_monitor", { output: 0 });
+		await call("set_slots", { slots: { 4: null } }); // not a video card: kept
+		expect(vm.value.monitor).toBe(0);
+		expect(JSON.parse(store.get("vm6502_monitor")!)).toEqual({ "Apple //e": 0 });
+		const result = await call("set_slots", { slots: { 1: "videocard", 2: null } });
+		expect(JSON.parse(store.get("vm6502_monitor")!)).toEqual({});
+		expect(result).toMatchObject({ result: "restarted" });
+		expect(vm.value.monitor).toBe(1);
 	});
 });

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { applySlotChanges, resolveSlotLayout, sameSlotLayout, slotError } from "@/lib/slots.lib";
-import type { SlotsConfig } from "@/types/machine.interface";
+import {
+	applySlotChanges,
+	resolveMonitor,
+	resolveSlotLayout,
+	sameSlotLayout,
+	sameVideoOutputs,
+	slotError,
+	videoConfigFor,
+	videoOutputs,
+} from "@/lib/slots.lib";
+import type { SlotsConfig, VideoConfig } from "@/types/machine.interface";
 
 const config: SlotsConfig = {
 	count: 7,
@@ -46,5 +55,54 @@ describe("slots.lib", () => {
 		expect(sameSlotLayout({ 4: "a" }, { 4: "a" })).toBe(true);
 		expect(sameSlotLayout({ 4: "a" }, { 4: "a", 5: "b" })).toBe(false);
 		expect(sameSlotLayout({ 4: "a" }, { 4: "b" })).toBe(false);
+	});
+
+	describe("the video card", () => {
+		const withVideo: SlotsConfig = {
+			...config,
+			cards: [
+				...config.cards,
+				{ id: "rgb", label: "RGB", video: { width: 560, height: 384 } },
+				{ id: "vga", label: "VGA", video: { width: 800, height: 400 } },
+			],
+		};
+		const video: VideoConfig = { width: 640, height: 480, class: "V", path: "v" };
+
+		it("videoOutputs: the video cards, by slot", () => {
+			expect(videoOutputs(withVideo, { 4: "sound", 5: "disk" })).toEqual([]);
+			expect(videoOutputs(withVideo, { 7: "vga", 3: "rgb", 1: "sound" })).toEqual([
+				{ slot: 3, cardId: "rgb", label: "RGB", width: 560, height: 384 },
+				{ slot: 7, cardId: "vga", label: "VGA", width: 800, height: 400 },
+			]);
+			expect(videoOutputs(withVideo, undefined)).toEqual([]);
+			expect(videoOutputs(undefined, { 3: "rgb" })).toEqual([]);
+		});
+
+		it("resolveMonitor: the saved output while it is there, else the first card's, else the motherboard", () => {
+			const layout = { 3: "rgb", 7: "vga" };
+			expect(resolveMonitor(withVideo, layout)).toBe(3);
+			expect(resolveMonitor(withVideo, layout, 7)).toBe(7);
+			expect(resolveMonitor(withVideo, layout, 0)).toBe(0);
+			expect(resolveMonitor(withVideo, layout, 5)).toBe(3); // no video card there
+			expect(resolveMonitor(withVideo, { 4: "sound" }, 3)).toBe(0);
+		});
+
+		it("sameVideoOutputs: the video cards only", () => {
+			expect(sameVideoOutputs(withVideo, { 3: "rgb", 4: "sound" }, { 3: "rgb" })).toBe(true);
+			expect(sameVideoOutputs(withVideo, { 3: "rgb" }, { 4: "rgb" })).toBe(false);
+			expect(sameVideoOutputs(withVideo, { 3: "rgb" }, { 3: "vga" })).toBe(false);
+			expect(sameVideoOutputs(withVideo, {}, { 3: "rgb" })).toBe(false);
+		});
+
+		it("videoConfigFor: the buffer large enough for every card's picture", () => {
+			expect(videoConfigFor(video, withVideo, { 4: "sound" })).toBe(video);
+			expect(videoConfigFor(video, withVideo, { 3: "rgb" })).toBe(video);
+			expect(videoConfigFor(video, withVideo, { 2: "vga" })).toMatchObject({
+				width: 800,
+				height: 480,
+				class: "V",
+			});
+			expect(videoConfigFor(video, withVideo, { 2: "rgb", 6: "vga" })).toMatchObject({ width: 800, height: 480 });
+		});
 	});
 });

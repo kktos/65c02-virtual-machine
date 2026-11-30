@@ -65,6 +65,7 @@ import { MouseCard } from "./slots/mouse.card";
 import type { ISlotCard } from "./slots/slotcard.interface";
 import { SmartPortCard } from "./slots/smartport.card";
 import { ThunderClockCard } from "./slots/thunderclock.card";
+import { VideoCard } from "./slots/videocard/video.card";
 import { type AudioSource, Speaker } from "./speaker";
 import { readTextScreen } from "./video/text.screen";
 import { PWREDUP, SOFTEV_HI } from "./bus/symbols.consts";
@@ -101,6 +102,7 @@ const CARD_FACTORIES: Record<AppleCardId, (bus: AppleBus, slot: number, rom: Uin
 	mouse: (bus, slot, rom) => new MouseCard(bus, slot, rom),
 	thunderclock: (bus, slot, rom) => new ThunderClockCard(bus, slot, rom),
 	mockingboard: (bus, slot) => new MockingboardCard(bus, slot),
+	videocard: (_bus, slot) => new VideoCard(slot),
 };
 
 const isCardId = (id: string): id is AppleCardId => Object.hasOwn(CARD_FACTORIES, id);
@@ -361,6 +363,11 @@ export class AppleBus implements IBus {
 			this.ioSync.fill(SYNC_ALL, card.slot * 0x100, (card.slot + 1) * 0x100);
 		}
 		if (isAudioSource(card)) this.speaker.addSource(card);
+	}
+
+	/** The video cards (they have an output the monitor can be plugged into: `createPicture`), by slot. */
+	public get videoCards(): ISlotCard[] {
+		return this.slots.filter((card): card is ISlotCard => !!card?.createPicture);
 	}
 
 	/**

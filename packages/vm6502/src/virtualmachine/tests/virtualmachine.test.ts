@@ -232,3 +232,54 @@ describe("VirtualMachine state callbacks", () => {
 		expect(onHypercall).toHaveBeenCalledWith(call);
 	});
 });
+
+describe("VirtualMachine monitor", () => {
+	const cardGroup = { label: "Card", category: "video", rows: [] };
+	const withSlots = (slots: Record<number, string>): MachineConfig =>
+		({
+			...machine(),
+			debug: { options: [{ label: "Own", category: "video", rows: [] }] },
+			slots: {
+				count: 7,
+				cards: [
+					{ id: "vc", label: "Video card", video: { width: 16, height: 8 }, debug: [cardGroup] },
+					{ id: "other", label: "Other" },
+				],
+				default: slots,
+			},
+		}) as unknown as MachineConfig;
+
+	it("no video card: no outputs, the card types' options not there", () => {
+		const vm = new VirtualMachine(withSlots({ 2: "other" }));
+		expect(vm.monitors).toEqual([]);
+		expect(vm.monitor).toBe(0);
+		expect(vm.getDebugOptions().map((g) => g.label)).toEqual(["Own"]);
+	});
+
+	it("a video card: the monitor on it, its options, the buffer sized for it", async () => {
+		const vm = new VirtualMachine(withSlots({ 3: "vc", 5: "vc" }));
+		expect(vm.monitors).toEqual([
+			{ output: 0, label: "Motherboard" },
+			{ output: 3, label: "Slot 3: Video card" },
+			{ output: 5, label: "Slot 5: Video card" },
+		]);
+		expect(vm.monitor).toBe(3);
+		// One set per card type
+		expect(vm.getDebugOptions().map((g) => g.label)).toEqual(["Own", "Card"]);
+		expect(vm.videoAspect).toBe(2);
+		await FakeWorker.last.waitFor("init");
+		const init = FakeWorker.last.posted.find((m) => m.command === "init") as { machine: { video: object } };
+		expect(init.machine.video).toMatchObject({ width: 16, height: 8, monitor: 3 });
+	});
+
+	it("the saved output while there is a card there; setMonitor switches it live", () => {
+		expect(new VirtualMachine(withSlots({ 3: "vc" }), {}, { monitor: 0 }).monitor).toBe(0);
+		expect(new VirtualMachine(withSlots({ 3: "vc" }), {}, { monitor: 6 }).monitor).toBe(3);
+
+		const vm = new VirtualMachine(withSlots({ 3: "vc" }));
+		vm.setMonitor(0);
+		expect(vm.monitor).toBe(0);
+		expect(FakeWorker.last.posted).toContainEqual({ command: "setMonitor", output: 0 });
+		expect(() => vm.setMonitor(4)).toThrow(/no output 4 \(0, 3\)/);
+	});
+});

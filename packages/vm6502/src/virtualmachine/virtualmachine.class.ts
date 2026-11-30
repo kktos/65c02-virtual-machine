@@ -1,7 +1,14 @@
 import { INSTRUCTION_TRACE_DEFAULT_SIZE, type TraceSnapshot } from "./cpu/instructionTrace";
 import type { SaveStateInfo, SaveStateMeta } from "./cpu/saveStates";
 import type { Dict } from "@/types/dict.type";
-import type { BusOptions, MachineConfig, MemoryChunk } from "@/types/machine.interface";
+import type {
+	BusOptions,
+	DebugGroup,
+	MachineConfig,
+	MemoryChunk,
+	SlotLayout,
+	VideoConfig,
+} from "@/types/machine.interface";
 import type { IBus, KeyboardState } from "@/types/bus.interface";
 import type { ScreenLocation } from "@/types/video.interface";
 import {
@@ -35,6 +42,7 @@ import {
 	saveKeyboardJoystickConfig,
 } from "./keyboardJoystick";
 import { encodeIndexedPng } from "@/lib/png.lib";
+import { resolveMonitor, videoConfigFor, videoOutputs } from "@/lib/slots.lib";
 import type { InterruptsState } from "@/types/interrupts.interface";
 import { WorkerClient } from "./workerClient.class";
 import { AudioSink } from "./audioSink.class";
@@ -71,6 +79,12 @@ export class VirtualMachine {
 	private readonly sharedRegisters: DataView;
 	public readonly sharedStackMetadata: Uint8Array;
 	public readonly sharedMemory: Uint8Array;
+	/** The cards in the slots, as the bus has them */
+	private readonly slotLayout?: SlotLayout;
+	/** The output the monitor is plugged into: 0 the machine's own, n the video card's in slot n */
+	private _monitor: number;
+	/** The machine's video, its buffer large enough for the pictures of its video cards (if any). */
+	private readonly video?: VideoConfig;
 	private readonly videoBuffer?: SharedArrayBuffer;
 	private readonly videoMemory?: Uint8Array;
 	private videoOutput?: VideoOutput;
@@ -114,14 +128,21 @@ export class VirtualMachine {
 
 	private stateStack: EmulatorRegisters[] = [];
 
-	/** `busOptions`: the machine as the user set it up (its slots…), for its bus on both threads. */
+	/**
+	 * `busOptions`: the machine as the user set it up (its slots…), for its bus on both threads. `options.monitor`: the
+	 * output the monitor is plugged into, as the user left it (see `setMonitor`; not there any more: the default).
+	 */
 	constructor(
 		machineConfig: MachineConfig,
 		public readonly busOptions: BusOptions = {},
+		options: { monitor?: number } = {},
 	) {
 		this.machineConfig = machineConfig;
 		this.input.joystick.configure(this.joystickControls(), loadKeyboardJoystickConfig(machineConfig.name));
-		if (machineConfig.video) this._videoAspect = machineConfig.video.width / machineConfig.video.height;
+		this.slotLayout = busOptions.slots ?? machineConfig.slots?.default;
+		this._monitor = resolveMonitor(machineConfig.slots, this.slotLayout, options.monitor);
+		this.video = machineConfig.video && videoConfigFor(machineConfig.video, machineConfig.slots, this.slotLayout);
+		if (this.video) this._videoAspect = this.video.width / this.video.height;
 
 		this.client = new WorkerClient((event) => this.handleWorkerMessage(event));
 
@@ -133,8 +154,8 @@ export class VirtualMachine {
 		this.sharedStackMetadata = new Uint8Array(this.sharedBuffer, STACK_METADATA_OFFSET, 256);
 		this.sharedMemory = new Uint8Array(this.sharedBuffer, MEMORY_OFFSET, this.machineConfig.memory.size);
 
-		if (this.machineConfig.video) {
-			const videoSize = this.machineConfig.video.width * this.machineConfig.video.height;
+		if (this.video) {
+			const videoSize = this.video.width * this.video.height;
 			this.videoBuffer = new SharedArrayBuffer(videoSize);
 			this.videoMemory = new Uint8Array(this.videoBuffer, 0, videoSize);
 		}
@@ -248,13 +269,14 @@ export class VirtualMachine {
 				// Plain values (the config is reactive): the worker loads their classes itself
 				devices: JSON.parse(JSON.stringify(this.machineConfig.devices ?? [])),
 				video: {
-					width: this.machineConfig.video?.width,
-					height: this.machineConfig.video?.height,
-					path: this.machineConfig.video?.path,
-					class: this.machineConfig.video?.class,
+					width: this.video?.width,
+					height: this.video?.height,
+					path: this.video?.path,
+					class: this.video?.class,
 					buffer: this.videoBuffer,
 					payload: payloads.video,
-					hasTests: this.machineConfig.video?.hasTests,
+					hasTests: this.video?.hasTests,
+					monitor: this._monitor,
 				},
 				memory: { buffer: this.sharedBuffer, size: this.machineConfig.memory.size, chunks },
 				// Only plain values: the config is reactive (a proxy, which postMessage can't clone)
@@ -315,17 +337,12 @@ export class VirtualMachine {
 	}
 
 	public initVideo(canvas: HTMLCanvasElement) {
-		if (!this.machineConfig.video || !this.videoMemory) {
+		if (!this.video || !this.videoMemory) {
 			console.warn("This machine does not have video output.");
 			return;
 		}
 		this.videoOutput?.destroy();
-		this.videoOutput = new VideoOutput(
-			canvas,
-			this.videoMemory,
-			this.machineConfig.video.width,
-			this.machineConfig.video.height,
-		);
+		this.videoOutput = new VideoOutput(canvas, this.videoMemory, this.video.width, this.video.height);
 
 		if (this.palette) this.videoOutput.setPalette(this.palette);
 		if (this.viewRect) this.videoOutput.setViewRect(this.viewRect);
@@ -576,7 +593,7 @@ export class VirtualMachine {
 	 * Used by the toolbar's Save Screenshot and the MCP `screenshot` tool. Undefined if the machine has no video.
 	 */
 	public async screenshot(): Promise<Screenshot | undefined> {
-		const video = this.machineConfig.video;
+		const video = this.video;
 		if (!video || !this.videoMemory) return undefined;
 		if (!this._isRunning) await this.refreshVideo();
 		const { width, height, ...rect } = this.viewRect ?? { x: 0, y: 0, width: video.width, height: video.height };
@@ -729,8 +746,35 @@ export class VirtualMachine {
 		this.sharedRegisters.setUint16(INPUT_DIGITAL_OFFSET, newValue, true);
 	}
 
-	public getDebugOptions() {
-		return this.machineConfig.debug?.options ?? [];
+	/** The machine's debug options, then those of the cards in its slots (one set per card type). */
+	public getDebugOptions(): DebugGroup[] {
+		const cardIds = new Set(Object.values(this.slotLayout ?? {}));
+		const cards = this.machineConfig.slots?.cards.filter((card) => cardIds.has(card.id)) ?? [];
+		return [...(this.machineConfig.debug?.options ?? []), ...cards.flatMap((card) => card.debug ?? [])];
+	}
+
+	/** The outputs the monitor can be plugged into: the machine's own (0), then its video cards' (their slot). */
+	public get monitors(): { output: number; label: string }[] {
+		const cards = videoOutputs(this.machineConfig.slots, this.slotLayout);
+		if (!cards.length) return [];
+		return [
+			{ output: 0, label: "Motherboard" },
+			...cards.map((card) => ({ output: card.slot, label: `Slot ${card.slot}: ${card.label}` })),
+		];
+	}
+
+	public get monitor() {
+		return this._monitor;
+	}
+
+	/** Plugs the monitor into an output (see `monitors`), live: the machine keeps running. */
+	public setMonitor(output: number) {
+		if (!this.monitors.some((monitor) => monitor.output === output))
+			throw new Error(
+				`monitor: no output ${output} (${this.monitors.map((m) => m.output).join(", ") || "none"})`,
+			);
+		this._monitor = output;
+		this.client.post({ command: "setMonitor", output });
 	}
 
 	public getMachineStateSpecs() {

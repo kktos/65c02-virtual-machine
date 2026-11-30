@@ -88,9 +88,10 @@ async function init(machine: MachineConfig): Promise<boolean> {
 	}
 
 	if (machine.video) {
-		video = await loadVideo(machine.video, registersView, memoryView);
+		video = await loadVideo(machine.video, registersView, memoryView, bus);
 		if (!video) return false;
 		if (machine.video.hasTests) video.setupTests?.(bus);
+		if (machine.video.monitor !== undefined) video.setMonitor?.(machine.video.monitor);
 	}
 
 	initCPU(bus, registersView, video, memoryView, stackMetadataView);
@@ -316,6 +317,10 @@ async function handleMessage(event: MessageEvent) {
 			break;
 		case "getInterrupts":
 			reply(event, { state: bus?.getInterrupts?.() ?? null });
+			break;
+		case "setMonitor":
+			video?.setMonitor?.(event.data.output);
+			video?.tick();
 			break;
 		case "refreshVideo":
 			if (video) video.tick();

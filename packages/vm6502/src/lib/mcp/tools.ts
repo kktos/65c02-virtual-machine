@@ -36,7 +36,7 @@ import { describeTraceEntries } from "@/lib/instructionTrace.lib";
 import { availableMachines } from "@/machines";
 import type { MachineConfig, SlotLayout } from "@/types/machine.interface";
 import { applySlotChanges, resolveSlotLayout, sameSlotLayout } from "@/lib/slots.lib";
-import { setSlotLayout } from "@/composables/useSlots";
+import { setMonitorFor, setSlotLayout } from "@/composables/useSlots";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -426,6 +426,10 @@ const describeSlots = (config: MachineConfig, layout: SlotLayout | undefined) =>
 		cards: slots.cards.map((c) => ({ id: c.id, label: c.label, slots: c.slots ?? "any" })),
 	};
 };
+
+/** The output the monitor is plugged into and the others, with a video card only. */
+const describeMonitor = (vm: VirtualMachine) =>
+	vm.monitors.length ? { monitor: vm.monitor, monitors: vm.monitors } : {};
 
 // ─── Memory search (memory_snapshot / memory_diff) ────────────────────────────
 
@@ -1165,12 +1169,32 @@ export const MCP_TOOLS: McpTool[] = [
 			"else), each slot with its card (`card`: the card id, null when empty; `builtin`: what the machine itself has there, e.g. " +
 			"the //e's 80-column card in slot 3, no card allowed), whether that's the machine's " +
 			"default layout, and the cards it takes (`cards`: id, label, the slots each can go in). Change them with " +
-			"set_slots.",
+			"set_slots. With a video card: `monitor`, the output the monitor is plugged into (0: the motherboard, n: " +
+			"the card in slot n), and `monitors`, the outputs (set_monitor).",
 		inputSchema: { type: "object", properties: {} },
 		annotations: { readOnlyHint: true },
 		async execute() {
 			const vm = await getVm();
-			return json(describeSlots(vm.machineConfig, vm.busOptions.slots));
+			return json({ ...describeSlots(vm.machineConfig, vm.busOptions.slots), ...describeMonitor(vm) });
+		},
+	},
+	{
+		name: "set_monitor",
+		description:
+			"Plug the monitor into another output, live (no power cycle), like the Video settings' Monitor: 0 the " +
+			"motherboard's, n the video card's in slot n (get_slots lists them in `monitors`; none without a video " +
+			"card). Kept as the user's setting for this machine. Returns `monitor` and `monitors`.",
+		inputSchema: {
+			type: "object",
+			properties: { output: { type: "integer", description: "0: the motherboard; n: the video card in slot n" } },
+			required: ["output"],
+		},
+		async execute(input) {
+			const vm = await getVm();
+			vm.setMonitor(Number(input.output));
+			setMonitorFor(vm.machineConfig, vm.monitor);
+			await vm.refreshVideo();
+			return json(describeMonitor(vm));
 		},
 	},
 	{
