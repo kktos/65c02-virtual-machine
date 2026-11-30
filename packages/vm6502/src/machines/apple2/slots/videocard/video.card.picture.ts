@@ -5,6 +5,7 @@ import type { VideoCard } from "./video.card";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_ROWS } from "./video.card.commands";
 import { displayedRow } from "./video.card.display";
+import { drawSprites } from "./video.card.sprites";
 import {
 	drawTextPage,
 	FLASH_FRAMES,
@@ -114,17 +115,18 @@ export class VideoCardPicture implements ApplePicture {
 	}
 
 	/**
-	 * The VRAM's 320x200 from the display start (its rows and columns wrapping), each byte, a palette index, a 2x2
-	 * block; the picture centred in the buffer
+	 * The VRAM's 320x200 from the display start (its rows and columns wrapping), the sprites over it; each byte, a
+	 * palette index, a 2x2 block; the picture centred in the buffer
 	 */
 	private drawBitmap() {
 		const { buffer, width, height } = this.context;
-		const { vram, dispRow, dispX } = this.card;
+		const { vram, dispRow, dispX, sprites } = this.card;
 		const pixels = this.bitmapRow;
 		const left = Math.floor((width - BITMAP_VIEW_WIDTH) / 2);
 		const top = Math.floor((height - BITMAP_VIEW_HEIGHT) / 2);
 		for (let y = 0; y < BITMAP_HEIGHT; y++) {
 			displayedRow(vram, y, dispRow, dispX, VRAM_ROWS, pixels);
+			drawSprites(vram, sprites, y, pixels);
 			const dst = (top + y * SCALE) * width + left;
 			for (let x = 0; x < BITMAP_WIDTH; x++) {
 				const color = pixels[x]!;

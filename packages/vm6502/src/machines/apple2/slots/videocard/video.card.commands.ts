@@ -4,10 +4,19 @@
 // fills side by side join up. COPY moves a rect within the VRAM, a raster op and a transparent colour on the way.
 // EXPAND and UPLOAD take their pixels from the //e's memory, by DMA too: 1bpp in two colours, or a byte each.
 // DISPLAY and CYCLE set the display (video.card.display.ts): where the picture starts, the palette's cycling.
+// SPRITES sets the sprites (video.card.sprites.ts) from a table in the //e's memory, read by DMA.
 
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { CYCLE_BACKWARD, CYCLE_RANGES } from "./video.card.display";
 import { VRAM_SIZE } from "./video.card.regs";
+import {
+	decodeSprite,
+	SPRITE_COUNT,
+	SPRITE_ENTRY_SIZE,
+	SPRITE_FLAGS,
+	SPRITE_VISIBLE,
+	type Sprite,
+} from "./video.card.sprites";
 
 /** The VRAM's full rows, 320 bytes each */
 export const VRAM_ROWS = Math.floor(VRAM_SIZE / BITMAP_WIDTH);
@@ -35,6 +44,8 @@ export const VideoCardCmd = {
 	DISPLAY: 0x07,
 	/** A palette range cycling: the range (0-3), its first and last entries, frames a step (0: stop), flags */
 	CYCLE: 0x08,
+	/** Sprites from a table in the //e's memory, from the next VBL: the first's id, their count, the table's address */
+	SPRITES: 0x09,
 } as const;
 
 /** What the commands act on: the VRAM, the display */
@@ -42,6 +53,7 @@ export interface CommandTarget {
 	vram: Uint8Array;
 	setDisplay(row: number, x: number): void;
 	setCycle(range: number, first: number, last: number, frames: number, backward: boolean): void;
+	setSprites(first: number, sprites: Sprite[]): void;
 }
 
 /** COPY's op: what a source pixel does to the destination's (bits 0-1) */
@@ -67,6 +79,7 @@ const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.UPLOAD]: 12,
 	[VideoCardCmd.DISPLAY]: 4,
 	[VideoCardCmd.CYCLE]: 5,
+	[VideoCardCmd.SPRITES]: 4,
 };
 
 /**
@@ -167,6 +180,14 @@ function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: numbe
 			card.setCycle(range, first, last, frames, (flags & CYCLE_BACKWARD) !== 0);
 			return true;
 		}
+		case VideoCardCmd.SPRITES: {
+			const [first, count] = params as [number, number];
+			if (first + count > SPRITE_COUNT) return false;
+			const sprites = readSprites(dma, word(params, 2), count);
+			if (!sprites) return false;
+			card.setSprites(first, sprites);
+			return true;
+		}
 	}
 	return false;
 }
@@ -262,4 +283,22 @@ function upload(vram: Uint8Array, dma: Dma, { x, y, w, h }: Rect, address: numbe
 		const line = (y + row) * BITMAP_WIDTH + x;
 		for (let col = 0; col < w; col++) vram[line + col] = dma(address + row * pitch + col);
 	}
+}
+
+/**
+ * `count` entries from `address`, all read before any is set; undefined: one is bad (unknown flags; shown, an empty
+ * image or one off the surface). A hidden one's other fields are not checked: a table of zeros hides them all.
+ */
+function readSprites(dma: Dma, address: number, count: number) {
+	const sprites = Array.from({ length: count }, (_, id) => {
+		const at = address + id * SPRITE_ENTRY_SIZE;
+		return decodeSprite(Array.from({ length: SPRITE_ENTRY_SIZE }, (_, i) => dma(at + i)));
+	});
+	return sprites.every(isValidSprite) ? sprites : undefined;
+}
+
+function isValidSprite({ imageX, imageY, w, h, flags }: Sprite) {
+	if (flags & ~SPRITE_FLAGS) return false;
+	if (!(flags & SPRITE_VISIBLE)) return true;
+	return w > 0 && h > 0 && imageX + w <= BITMAP_WIDTH && imageY + h <= VRAM_ROWS;
 }

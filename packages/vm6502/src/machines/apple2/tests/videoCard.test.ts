@@ -2,7 +2,8 @@
 // the card drawing the //e's modes with the motherboard's picture, the border around whatever size it has.
 // And the video card itself (VideoCard): the motherboard's picture, its slot in the debug bar, its own
 // 320x200 modes (320x200x8, the //e's text in its 8x8 font) and palette, its video tests.
-// Its registers: the 6502 driving it (mode, VRAM address and step, data, palette).
+// Its registers: the 6502 driving it (mode, VRAM address and step, data, palette). Its command lists, its display,
+// its sprites.
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { IBus } from "@/types/bus.interface";
@@ -19,6 +20,9 @@ import {
 	VBL_ACTIVE,
 	VBL_IRQ_ENABLED,
 	VBL_IRQ_PENDING,
+	SPRITE_COUNT,
+	SPRITE_ENTRY_SIZE,
+	SPRITE_VISIBLE,
 	VBL_START,
 	VideoCard,
 	VideoCardCmd,
@@ -1240,5 +1244,177 @@ describe("VideoCard: its display", () => {
 		const { display: _, ...old } = state;
 		card.restoreSnapshot(old);
 		expect([card.irq, card.dispRow]).toEqual([false, 0]);
+	});
+});
+
+describe("VideoCard: its sprites", () => {
+	const LIST = 0x6000;
+	const TABLE = 0x7000;
+	const w16 = (value: number) => [value & 0xff, value >> 8];
+	/** An entry: shown unless flags say otherwise */
+	const entry = (
+		x: number,
+		y: number,
+		imageX: number,
+		imageY: number,
+		w: number,
+		h: number,
+		key = 0,
+		flags = 0x80,
+	) => [...w16(x & 0xffff), ...w16(y & 0xffff), ...w16(imageX), ...w16(imageY), w, h, key, flags];
+	const sprites = (first: number, count: number, at = TABLE) => [VideoCardCmd.SPRITES, first, count, ...w16(at)];
+
+	function setup(table: number[][] = []) {
+		const ram = new Uint8Array(0x10000);
+		ram.set(table.flat(), TABLE);
+		const bus = { read: (address: number) => ram[address]!, tick: vi.fn(), updateIrq: vi.fn() };
+		const card = new VideoCard(4, bus);
+		card.setMode(VideoCardMode.BITMAP_320X200X8);
+		const go = (list: number[]) => {
+			ram.set([...list, VideoCardCmd.END], LIST);
+			card.writeIo(VideoCardReg.CMD_LO, LIST & 0xff);
+			card.writeIo(VideoCardReg.CMD_HI, LIST >> 8);
+			card.writeIo(VideoCardReg.GO, 0);
+		};
+		const context = {
+			buffer: new Uint8Array(WIDTH * HEIGHT),
+			width: WIDTH,
+			height: HEIGHT,
+			palette: new Uint8Array(256 * 4),
+			paletteChanged: vi.fn(),
+			ram,
+			runTest: vi.fn(),
+		};
+		const picture = card.createPicture({} as ApplePicture, context);
+		/** The screen's pixels (x, y) to (x + length, y), as drawn */
+		const shown = (x: number, y: number, length: number) => {
+			picture.draw({ isText: false } as AppleFrame);
+			return Array.from({ length }, (_, i) => context.buffer[(40 + y * 2) * WIDTH + (x + i) * 2]);
+		};
+		return { card, bus, ram, go, shown };
+	}
+	const nextVbl = (card: VideoCard) => card.tick(card.nextEvent());
+	/** An image at (x, y) in VRAM: its rows */
+	const image = (card: VideoCard, x: number, y: number, rows: number[][]) =>
+		rows.forEach((pixels, row) => card.vram.set(pixels, (y + row) * BITMAP_WIDTH + x));
+
+	it("SPRITES: the table read by DMA (a cycle a byte), shown from the next VBL", () => {
+		const { card, bus, go } = setup([entry(10, 20, 0, 300, 2, 1), entry(-5, -6, 4, 300, 8, 8, 3)]);
+		expect(SPRITE_ENTRY_SIZE).toBe(12);
+		go(sprites(30, 2));
+		expect(bus.tick).toHaveBeenCalledWith(5 + 1 + 2 * SPRITE_ENTRY_SIZE);
+		expect(card.status).toBe(0);
+		expect(card.sprites[30]!.flags).toBe(0);
+		nextVbl(card);
+		expect(card.sprites[30]).toEqual({ x: 10, y: 20, imageX: 0, imageY: 300, w: 2, h: 1, key: 0, flags: 0x80 });
+		expect(card.sprites[31]).toMatchObject({ x: -5, y: -6, key: 3 });
+		expect(card.sprites[29]!.flags).toBe(0);
+	});
+
+	it("SPRITES: past the 32nd, unknown flags, a shown one's empty image or off the surface: errors, none set", () => {
+		const ok = entry(0, 0, 0, 0, 1, 1);
+		const bad: [number[], number[][]][] = [
+			[sprites(SPRITE_COUNT - 1, 2), [ok, ok]],
+			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 1, 0, SPRITE_VISIBLE | 0x10)]],
+			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 0, 1)]],
+			[sprites(0, 2), [ok, entry(0, 0, 0, 0, 1, 0)]],
+			[sprites(0, 1), [entry(0, 0, BITMAP_WIDTH - 1, 0, 2, 1)]],
+			[sprites(0, 1), [entry(0, 0, 0, VRAM_ROWS - 1, 1, 2)]],
+		];
+		for (const [list, table] of bad) {
+			const { card, go } = setup(table);
+			go(list);
+			nextVbl(card);
+			expect(card.status).toBe(STATUS_ERROR);
+			expect(card.sprites.every((sprite) => sprite.flags === 0)).toBe(true);
+		}
+		const { card, go } = setup();
+		go(sprites(0, 0));
+		expect(card.status).toBe(0);
+	});
+
+	it("SPRITES: a hidden entry is not checked (a table of zeros hides them all)", () => {
+		const { card, go } = setup([entry(1, 1, 0, 0, 1, 1)]);
+		go(sprites(0, 1));
+		nextVbl(card);
+		expect(card.sprites[0]!.flags).toBe(SPRITE_VISIBLE);
+		go(sprites(0, SPRITE_COUNT, 0x8000));
+		expect(card.status).toBe(0);
+		nextVbl(card);
+		expect(card.sprites[0]!.flags).toBe(0);
+	});
+
+	it("drawn over the bitmap at its position, its key colour left out", () => {
+		const { card, go, shown } = setup([entry(10, 5, 0, 300, 4, 2, 9)]);
+		image(card, 0, 300, [
+			[1, 9, 2, 3],
+			[4, 5, 9, 6],
+		]);
+		card.vram.fill(7, 5 * BITMAP_WIDTH, 7 * BITMAP_WIDTH);
+		go(sprites(0, 1));
+		expect(shown(9, 5, 6)).toEqual([7, 7, 7, 7, 7, 7]);
+		nextVbl(card);
+		expect(shown(9, 5, 6)).toEqual([7, 1, 7, 2, 3, 7]);
+		expect(shown(9, 6, 6)).toEqual([7, 4, 5, 7, 6, 7]);
+		expect(shown(9, 7, 6)).toEqual([0, 0, 0, 0, 0, 0]);
+	});
+
+	it("a lower id on top; hidden ones not drawn", () => {
+		const { card, go, shown } = setup([
+			entry(0, 0, 0, 300, 2, 1),
+			entry(1, 0, 0, 301, 2, 1),
+			entry(0, 0, 0, 302, 4, 1, 0, 0),
+		]);
+		image(card, 0, 300, [
+			[1, 1],
+			[2, 2],
+			[3, 3, 3, 3],
+		]);
+		go(sprites(0, 3));
+		nextVbl(card);
+		expect(shown(0, 0, 4)).toEqual([1, 1, 2, 0]);
+	});
+
+	it("clipped at the screen's edges (signed positions); the display start does not move them", () => {
+		const { card, go, shown } = setup([entry(-1, -1, 0, 300, 2, 2), entry(BITMAP_WIDTH - 1, 199, 0, 300, 2, 2)]);
+		image(card, 0, 300, [
+			[1, 2],
+			[3, 4],
+		]);
+		card.vram.fill(5, 200 * BITMAP_WIDTH, 201 * BITMAP_WIDTH); // VRAM row 200, shown at 0 from the display start
+		go([...sprites(0, 2), VideoCardCmd.DISPLAY, ...w16(200), ...w16(0)]);
+		nextVbl(card);
+		expect(shown(0, 0, 2)).toEqual([4, 5]);
+		expect(shown(BITMAP_WIDTH - 2, 199, 2)).toEqual([0, 1]);
+		// Off the screen's bottom: nothing past the picture
+		expect(shown(BITMAP_WIDTH - 1, 200, 1)).toEqual([0]);
+	});
+
+	it("RESET hides them, the pending ones too", () => {
+		const { card, go } = setup([entry(0, 0, 0, 0, 1, 1)]);
+		go(sprites(0, 1));
+		nextVbl(card);
+		go(sprites(1, 1));
+		card.reset();
+		nextVbl(card);
+		expect(card.sprites.every((sprite) => sprite.flags === 0)).toBe(true);
+	});
+
+	it("a save state: the sprites shown and the pending ones; one from before: hidden", () => {
+		const { card, go } = setup([entry(3, 4, 0, 0, 1, 1)]);
+		go(sprites(0, 1));
+		nextVbl(card);
+		go(sprites(5, 1));
+		const state = card.snapshot();
+		card.reset();
+		card.restoreSnapshot(state);
+		expect(card.sprites[0]).toMatchObject({ x: 3, y: 4, flags: SPRITE_VISIBLE });
+		expect(card.sprites[5]!.flags).toBe(0);
+		nextVbl(card);
+		expect(card.sprites[5]).toMatchObject({ x: 3, y: 4, flags: SPRITE_VISIBLE });
+
+		const { sprites: _, ...old } = state;
+		card.restoreSnapshot(old);
+		expect(card.sprites[0]!.flags).toBe(0);
 	});
 });
