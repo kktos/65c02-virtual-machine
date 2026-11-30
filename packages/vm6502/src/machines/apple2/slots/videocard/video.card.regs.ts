@@ -16,6 +16,11 @@ export const VideoCardReg = {
 	STEP_HI:   0x5,
 	/** The VRAM byte at the address, read or written; then the address moves by the step */
 	DATA:      0x6,
+	/**
+	 * The VBL (video.card.display.ts). Read: VBL_IRQ_PENDING, VBL_IRQ_ENABLED, VBL_ACTIVE. Written: bit 7 clears the
+	 * pending interrupt, bit 6 enables it
+	 */
+	VBL:       0x7,
 	/** The palette entry PAL_DATA reads or writes; setting it starts at its red */
 	PAL_INDEX: 0x8,
 	/** Red, green, blue in turn; after blue, the next entry */

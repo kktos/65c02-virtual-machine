@@ -13,7 +13,13 @@ import type { ISlotCard } from "../slots/slotcard.interface";
 import { APPLE_80COL_MASK, APPLE_TEXT_MASK, RAM_OFFSET } from "../shared-memory.consts";
 import {
 	BITMAP_WIDTH,
+	CYCLE_BACKWARD,
+	CYCLES_PER_FRAME,
 	STATUS_ERROR,
+	VBL_ACTIVE,
+	VBL_IRQ_ENABLED,
+	VBL_IRQ_PENDING,
+	VBL_START,
 	VideoCard,
 	VideoCardCmd,
 	VideoCardMode,
@@ -1033,5 +1039,206 @@ describe("VideoCard: its command lists", () => {
 		expect([card.cmdPtr, card.status]).toEqual([0, 0]);
 		card.restoreSnapshot(state);
 		expect([card.cmdPtr, card.status]).toEqual([LIST, STATUS_ERROR]);
+	});
+});
+
+describe("VideoCard: its display", () => {
+	const LIST = 0x6000;
+	const w16 = (value: number) => [value & 0xff, value >> 8];
+
+	function setup(list: number[] = [VideoCardCmd.END]) {
+		const ram = new Uint8Array(0x10000);
+		ram.set(list, LIST);
+		const bus = { read: (address: number) => ram[address]!, tick: vi.fn(), updateIrq: vi.fn() };
+		const card = new VideoCard(4, bus);
+		const go = () => {
+			card.writeIo(VideoCardReg.CMD_LO, LIST & 0xff);
+			card.writeIo(VideoCardReg.CMD_HI, LIST >> 8);
+			card.writeIo(VideoCardReg.GO, 0);
+		};
+		return { card, bus, ram, go };
+	}
+	const vbl = (card: VideoCard) => card.readIo(VideoCardReg.VBL);
+	/** To the next VBL's start */
+	const nextVbl = (card: VideoCard) => card.tick(card.nextEvent());
+	const color = (card: VideoCard, index: number) => [...card.palette.subarray(index * 4, index * 4 + 3)];
+
+	it("its frame: 262 lines of 65 cycles, the VBL from line 200; the next event, the VBL's start", () => {
+		const { card } = setup();
+		expect(CYCLES_PER_FRAME).toBe(17030);
+		expect(card.nextEvent()).toBe(VBL_START);
+		card.tick(VBL_START - 1);
+		expect(vbl(card)).toBe(0);
+		card.tick(1);
+		expect(vbl(card)).toBe(VBL_IRQ_PENDING | VBL_ACTIVE);
+		expect(card.nextEvent()).toBe(CYCLES_PER_FRAME);
+		card.tick(CYCLES_PER_FRAME - VBL_START);
+		expect(vbl(card) & VBL_ACTIVE).toBe(0);
+		expect(card.nextEvent()).toBe(VBL_START);
+	});
+
+	it("the VBL interrupt: pending at each VBL, on the IRQ line once enabled, until cleared", () => {
+		const { card, bus } = setup();
+		nextVbl(card);
+		expect(card.irq).toBe(false);
+		expect(bus.updateIrq).not.toHaveBeenCalled();
+		card.writeIo(VideoCardReg.VBL, VBL_IRQ_ENABLED);
+		expect(card.irq).toBe(true);
+		expect(bus.updateIrq).toHaveBeenCalledTimes(1);
+		card.writeIo(VideoCardReg.VBL, VBL_IRQ_PENDING | VBL_IRQ_ENABLED);
+		expect(card.irq).toBe(false);
+		expect(vbl(card)).toBe(VBL_IRQ_ENABLED | VBL_ACTIVE);
+		expect(bus.updateIrq).toHaveBeenCalledTimes(2);
+		nextVbl(card);
+		expect(card.irq).toBe(true);
+		expect(bus.updateIrq).toHaveBeenCalledTimes(3);
+		card.writeIo(VideoCardReg.VBL, 0);
+		expect([card.irq, card.irqPending]).toEqual([false, true]);
+	});
+
+	it("a tick over several frames: a VBL in each", () => {
+		const { card, ram, go } = setup();
+		ram.set([VideoCardCmd.CYCLE, 0, 10, 12, 1, 0, VideoCardCmd.END], LIST);
+		card.palette.set([1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255], 40);
+		go();
+		card.tick(VBL_START + CYCLES_PER_FRAME); // two VBLs: two steps up
+		expect([10, 11, 12].map((i) => color(card, i)[0])).toEqual([2, 3, 1]);
+	});
+
+	it("DISPLAY: the start shown from the next VBL; a row or a column off the VRAM is an error", () => {
+		const { card, ram, go } = setup([VideoCardCmd.DISPLAY, ...w16(200), ...w16(8), VideoCardCmd.END]);
+		go();
+		expect([card.dispRow, card.dispX]).toEqual([0, 0]);
+		nextVbl(card);
+		expect([card.dispRow, card.dispX]).toEqual([200, 8]);
+		ram.set([VideoCardCmd.DISPLAY, ...w16(VRAM_ROWS), ...w16(0), VideoCardCmd.END], LIST);
+		go();
+		expect(card.status).toBe(STATUS_ERROR);
+		ram.set([VideoCardCmd.DISPLAY, ...w16(0), ...w16(BITMAP_WIDTH), VideoCardCmd.END], LIST);
+		go();
+		expect(card.status).toBe(STATUS_ERROR);
+	});
+
+	it("the picture from the display start, its rows and columns wrapping", () => {
+		const { card, ram, go } = setup([
+			VideoCardCmd.DISPLAY,
+			...w16(VRAM_ROWS - 1),
+			...w16(BITMAP_WIDTH - 1),
+			VideoCardCmd.END,
+		]);
+		card.setMode(VideoCardMode.BITMAP_320X200X8);
+		card.vram[(VRAM_ROWS - 1) * BITMAP_WIDTH + BITMAP_WIDTH - 1] = 7; // the last row's last pixel: shown at (0, 0)
+		card.vram[(VRAM_ROWS - 1) * BITMAP_WIDTH] = 8; // its first: at (1, 0)
+		card.vram[0] = 9; // the VRAM's first row: the second shown, at (1, 1)
+		go();
+		nextVbl(card);
+		const context = {
+			buffer: new Uint8Array(WIDTH * HEIGHT),
+			width: WIDTH,
+			height: HEIGHT,
+			palette: new Uint8Array(256 * 4),
+			paletteChanged: vi.fn(),
+			ram,
+			runTest: vi.fn(),
+		};
+		const picture = card.createPicture({} as ApplePicture, context);
+		picture.draw({ isText: false } as AppleFrame);
+		const at = (x: number, y: number) => context.buffer[(40 + y * 2) * WIDTH + x * 2];
+		expect([at(0, 0), at(1, 0), at(1, 1), at(0, 1)]).toEqual([7, 8, 9, 0]);
+	});
+
+	it("CYCLE: a range turning a step every n frames, up or backward; 0 stops it", () => {
+		const { card, ram, go } = setup([VideoCardCmd.CYCLE, 1, 20, 22, 2, 0, VideoCardCmd.END]);
+		card.palette.set([1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255], 20 * 4);
+		go();
+		nextVbl(card);
+		expect([20, 21, 22].map((i) => color(card, i)[0])).toEqual([1, 2, 3]);
+		card.paletteDirty = false;
+		nextVbl(card);
+		expect([20, 21, 22].map((i) => color(card, i)[0])).toEqual([3, 1, 2]); // up: each gets the one before's
+		expect(card.paletteDirty).toBe(true);
+		expect(card.palette[21 * 4 + 3]).toBe(255);
+
+		ram.set([VideoCardCmd.CYCLE, 1, 20, 22, 1, CYCLE_BACKWARD, VideoCardCmd.END], LIST);
+		go();
+		nextVbl(card);
+		expect([20, 21, 22].map((i) => color(card, i)[0])).toEqual([1, 2, 3]);
+
+		ram[LIST + 4] = 0;
+		go();
+		nextVbl(card);
+		expect([20, 21, 22].map((i) => color(card, i)[0])).toEqual([1, 2, 3]);
+	});
+
+	it("CYCLE: a bad range, an empty one, unknown flags are errors", () => {
+		const { card, ram, go } = setup();
+		for (const params of [
+			[4, 0, 5, 1, 0],
+			[0, 5, 5, 1, 0],
+			[0, 0, 5, 1, 2],
+		]) {
+			ram.set([VideoCardCmd.CYCLE, ...params, VideoCardCmd.END], LIST);
+			go();
+			expect(card.status).toBe(STATUS_ERROR);
+		}
+	});
+
+	it("RESET: the interrupt off, the display start at 0, the cycling stopped", () => {
+		const { card, go } = setup([
+			VideoCardCmd.DISPLAY,
+			...w16(5),
+			...w16(5),
+			VideoCardCmd.CYCLE,
+			0,
+			1,
+			2,
+			1,
+			0,
+			VideoCardCmd.END,
+		]);
+		card.writeIo(VideoCardReg.VBL, VBL_IRQ_ENABLED);
+		go();
+		nextVbl(card);
+		card.reset();
+		expect([card.irq, card.irqEnabled, card.dispRow, card.dispX, card.cycles[0]!.frames]).toEqual([
+			false,
+			false,
+			0,
+			0,
+			0,
+		]);
+		nextVbl(card);
+		expect(card.dispRow).toBe(0);
+	});
+
+	it("a save state: the frame, the interrupt, the display start, the cycling", () => {
+		const { card, go } = setup([
+			VideoCardCmd.DISPLAY,
+			...w16(5),
+			...w16(6),
+			VideoCardCmd.CYCLE,
+			3,
+			1,
+			2,
+			7,
+			1,
+			VideoCardCmd.END,
+		]);
+		card.writeIo(VideoCardReg.VBL, VBL_IRQ_ENABLED);
+		go();
+		nextVbl(card);
+		card.tick(100);
+		card.setDisplay(9, 9);
+		const state = card.snapshot();
+		card.reset();
+		card.restoreSnapshot(state);
+		expect([card.frameCycle, card.irq, card.dispRow, card.dispX]).toEqual([VBL_START + 100, true, 5, 6]);
+		expect(card.cycles[3]).toEqual({ first: 1, last: 2, frames: 7, backward: true, count: 1 });
+		nextVbl(card);
+		expect(card.dispRow).toBe(9);
+
+		const { display: _, ...old } = state;
+		card.restoreSnapshot(old);
+		expect([card.irq, card.dispRow]).toEqual([false, 0]);
 	});
 });

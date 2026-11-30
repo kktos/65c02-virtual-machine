@@ -3,8 +3,10 @@
 // its first 200 rows, the rest off screen. A rect is clipped to it; a pattern is anchored to it (to its 0, 0), so
 // fills side by side join up. COPY moves a rect within the VRAM, a raster op and a transparent colour on the way.
 // EXPAND and UPLOAD take their pixels from the //e's memory, by DMA too: 1bpp in two colours, or a byte each.
+// DISPLAY and CYCLE set the display (video.card.display.ts): where the picture starts, the palette's cycling.
 
 import { BITMAP_WIDTH } from "./video.card.modes";
+import { CYCLE_BACKWARD, CYCLE_RANGES } from "./video.card.display";
 import { VRAM_SIZE } from "./video.card.regs";
 
 /** The VRAM's full rows, 320 bytes each */
@@ -29,7 +31,18 @@ export const VideoCardCmd = {
 	EXPAND: 0x05,
 	/** A rect from bytes in the //e's memory: x, y, w, h, their address, their pitch (16 bits each) */
 	UPLOAD: 0x06,
+	/** The display start, from the next VBL: its row (0-408), its column (0-319), 16 bits each */
+	DISPLAY: 0x07,
+	/** A palette range cycling: the range (0-3), its first and last entries, frames a step (0: stop), flags */
+	CYCLE: 0x08,
 } as const;
+
+/** What the commands act on: the VRAM, the display */
+export interface CommandTarget {
+	vram: Uint8Array;
+	setDisplay(row: number, x: number): void;
+	setCycle(range: number, first: number, last: number, frames: number, backward: boolean): void;
+}
 
 /** COPY's op: what a source pixel does to the destination's (bits 0-1) */
 // oxfmt-ignore
@@ -52,6 +65,8 @@ const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.COPY]: 14,
 	[VideoCardCmd.EXPAND]: 15,
 	[VideoCardCmd.UPLOAD]: 12,
+	[VideoCardCmd.DISPLAY]: 4,
+	[VideoCardCmd.CYCLE]: 5,
 };
 
 /**
@@ -74,7 +89,7 @@ interface Rect {
 type Dma = (address: number) => number;
 
 /** `read`: a byte of the //e's memory (the DMA); the list from `address` */
-export function runCommandList(vram: Uint8Array, read: (address: number) => number, address: number): ListResult {
+export function runCommandList(card: CommandTarget, read: (address: number) => number, address: number): ListResult {
 	let bytesRead = 0;
 	const dma: Dma = (at) => {
 		bytesRead++;
@@ -89,7 +104,7 @@ export function runCommandList(vram: Uint8Array, read: (address: number) => numb
 		const size = PARAMS_SIZE[opcode];
 		if (size === undefined) return { bytesRead, error: true };
 		const params = Array.from({ length: size }, next);
-		if (!runCommand(vram, dma, opcode, params)) return { bytesRead, error: true };
+		if (!runCommand(card, dma, opcode, params)) return { bytesRead, error: true };
 	}
 	return { bytesRead, error: true };
 }
@@ -106,7 +121,8 @@ function clippedRect(params: number[]): Rect | undefined {
 }
 
 /** false: a bad parameter */
-function runCommand(vram: Uint8Array, dma: Dma, opcode: number, params: number[]) {
+function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: number[]) {
+	const { vram } = card;
 	const rect = clippedRect(params);
 	switch (opcode) {
 		case VideoCardCmd.FILL:
@@ -138,6 +154,19 @@ function runCommand(vram: Uint8Array, dma: Dma, opcode: number, params: number[]
 		case VideoCardCmd.UPLOAD:
 			if (rect) upload(vram, dma, rect, word(params, 8), word(params, 10));
 			return true;
+		case VideoCardCmd.DISPLAY: {
+			const row = word(params, 0);
+			const x = word(params, 2);
+			if (row >= VRAM_ROWS || x >= BITMAP_WIDTH) return false;
+			card.setDisplay(row, x);
+			return true;
+		}
+		case VideoCardCmd.CYCLE: {
+			const [range, first, last, frames, flags] = params as [number, number, number, number, number];
+			if (range >= CYCLE_RANGES || first >= last || flags & ~CYCLE_BACKWARD) return false;
+			card.setCycle(range, first, last, frames, (flags & CYCLE_BACKWARD) !== 0);
+			return true;
+		}
 	}
 	return false;
 }
@@ -146,7 +175,7 @@ function fill(vram: Uint8Array, { x, y, w, h }: Rect, colour: number) {
 	for (let row = y; row < y + h; row++) vram.fill(colour, row * BITMAP_WIDTH + x, row * BITMAP_WIDTH + x + w);
 }
 
-/** The tile's pixel at (col mod w, row mod h) for each of the rect's (col, row); the tile read first (it may overlap) */
+/** The tile's pixel at (col mod w, row mod h) for each of the rect's (col, row); the tile read first (may overlap) */
 function fillTile(vram: Uint8Array, { x, y, w, h }: Rect, tile: Rect) {
 	const pixels = new Uint8Array(tile.w * tile.h);
 	for (let row = 0; row < tile.h; row++) {
