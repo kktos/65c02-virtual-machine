@@ -15,8 +15,8 @@ commands and the card draws, as on the MSX2's V9938.
 1. **Access** (done): 128K of VRAM, a 17-bit address, a data port moving by a signed step, the palette's ports.
 2. **Fill** (done): command lists read by DMA; FILL (a colour), TILE (a VRAM tile repeated, anchored to the VRAM's
    0, 0: seamless neighbours), PAT8 (an 8x8 1bpp pattern, foreground and background colours).
-3. **Copy**: a VRAM rect to another, a transparent colour, raster ops (copy, XOR, OR, AND): scrolling, sprites from
-   off screen, an XOR cursor.
+3. **Copy** (done): COPY, a VRAM rect to another, a transparent colour, raster ops (copy, XOR, OR, AND): scrolling,
+   sprites from off screen, an XOR cursor.
 4. **Colour expansion**: 1bpp from the 6502, 8bpp in VRAM (foreground / background): 8 pixels per byte sent; text.
 5. **Display**: a display start (hardware scrolling, page flipping), a VBL status bit or IRQ, palette cycling.
 6. **Sprites**: hardware ones.
@@ -81,8 +81,15 @@ fills side by side join up.
 | $01    | FILL    | x, y, w, h, colour                                                                              | 10    |
 | $02    | TILE    | x, y, w, h, the tile's x, y (in VRAM), w, h (a byte each, 1-255): the tile's (x mod w, y mod h) | 15    |
 | $03    | PAT8    | x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), foreground, background colours         | 19    |
+| $04    | COPY    | x, y, w, h, the source's x, y, the op, the transparent colour                                   | 15    |
 
 A solid colour is also a 1x1 TILE. A TILE's source may overlap its rect: the tile is read first.
+
+COPY's op (`VideoCardRop`): bits 0-1 what a source pixel does to the destination's, 0 COPY, 1 XOR, 2 OR, 3 AND;
+bit 7 TRANSPARENT, the source's pixels of the transparent colour left out (a sprite's background); the other bits
+must be 0. The rect is clipped by its source too. The source is read first, so they may overlap: a scroll up by 8
+rows is a COPY of (0, 0, 320, 192) from (0, 8). The ops work on the colours' indexes, not their RGB: XOR twice gives
+the picture back (a cursor, a rubber band), but what it shows in between depends on the palette.
 
 ```asm
 ; slot 1: the screen in grey, then a brick wall

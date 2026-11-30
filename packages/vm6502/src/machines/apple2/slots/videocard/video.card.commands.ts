@@ -1,7 +1,7 @@
 // The video card's command list (docs/VIDEOCARD.md): commands in the //e's memory, read by DMA from CMD_PTR when the
 // 6502 writes GO, run one after the other until END. The VRAM is a 320-wide surface (VRAM_ROWS rows): the bitmap is
 // its first 200 rows, the rest off screen. A rect is clipped to it; a pattern is anchored to it (to its 0, 0), so
-// fills side by side join up.
+// fills side by side join up. COPY moves a rect within the VRAM, a raster op and a transparent colour on the way.
 
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
@@ -19,13 +19,29 @@ export const VideoCardCmd = {
 	TILE:  0x02,
 	/** A rect, an 8x8 1bpp pattern over it: x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), fg, bg colours */
 	PAT8:  0x03,
+	/** A rect from another: x, y, w, h, the source's x, y (16 bits each), the op (VideoCardRop), the transparent colour */
+	COPY:  0x04,
 } as const;
+
+/** COPY's op: what a source pixel does to the destination's (bits 0-1) */
+// oxfmt-ignore
+export const VideoCardRop = {
+	COPY: 0,
+	XOR:  1,
+	OR:   2,
+	AND:  3,
+	/** Or'd in: the source pixels of the transparent colour are left out */
+	TRANSPARENT: 0x80,
+} as const;
+
+const ROP_OP = 0x03;
 
 /** The parameters' size of each command, its opcode excluded */
 const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.FILL]: 9,
 	[VideoCardCmd.TILE]: 14,
 	[VideoCardCmd.PAT8]: 18,
+	[VideoCardCmd.COPY]: 14,
 };
 
 /** What the list did: the bytes read (the cycles taken from the 6502), and whether it stopped on a bad command */
@@ -85,6 +101,12 @@ function runCommand(vram: Uint8Array, opcode: number, params: number[]) {
 		case VideoCardCmd.PAT8:
 			if (rect) fillPattern(vram, rect, params.slice(8, 16), params[16]!, params[17]!);
 			return true;
+		case VideoCardCmd.COPY: {
+			const rop = params[12]!;
+			if (rop & ~(ROP_OP | VideoCardRop.TRANSPARENT)) return false;
+			if (rect) copy(vram, rect, word(params, 8), word(params, 10), rop, params[13]!);
+			return true;
+		}
 	}
 	return false;
 }
@@ -112,5 +134,39 @@ function fillPattern(vram: Uint8Array, { x, y, w, h }: Rect, pattern: number[], 
 		const bits = pattern[row & 7]!;
 		const dst = row * BITMAP_WIDTH;
 		for (let col = x; col < x + w; col++) vram[dst + col] = bits & (0x80 >> (col & 7)) ? fg : bg;
+	}
+}
+
+/**
+ * The rect from (srcX, srcY), clipped to the surface on both sides; the source read first (they may overlap: a
+ * scroll). `rop`: the op, and the transparent colour `key` left out with VideoCardRop.TRANSPARENT.
+ */
+function copy(vram: Uint8Array, dst: Rect, srcX: number, srcY: number, rop: number, key: number) {
+	const w = Math.min(dst.w, BITMAP_WIDTH - srcX);
+	const h = Math.min(dst.h, VRAM_ROWS - srcY);
+	if (w <= 0 || h <= 0) return;
+	const pixels = new Uint8Array(w * h);
+	for (let row = 0; row < h; row++) {
+		const src = (srcY + row) * BITMAP_WIDTH + srcX;
+		pixels.set(vram.subarray(src, src + w), row * w);
+	}
+	const op = rop & ROP_OP;
+	const transparent = (rop & VideoCardRop.TRANSPARENT) !== 0;
+	if (op === VideoCardRop.COPY && !transparent) {
+		for (let row = 0; row < h; row++)
+			vram.set(pixels.subarray(row * w, (row + 1) * w), (dst.y + row) * BITMAP_WIDTH + dst.x);
+		return;
+	}
+	for (let row = 0; row < h; row++) {
+		const line = (dst.y + row) * BITMAP_WIDTH + dst.x;
+		for (let col = 0; col < w; col++) {
+			const pixel = pixels[row * w + col]!;
+			if (transparent && pixel === key) continue;
+			const at = line + col;
+			if (op === VideoCardRop.COPY) vram[at] = pixel;
+			else if (op === VideoCardRop.XOR) vram[at]! ^= pixel;
+			else if (op === VideoCardRop.OR) vram[at]! |= pixel;
+			else vram[at]! &= pixel;
+		}
 	}
 }
