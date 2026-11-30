@@ -68,7 +68,7 @@ export class VideoCard implements ISlotCard {
 	}
 
 	/**
-	 * GO: the list at CMD, read by DMA; the 6502 halted a cycle per byte read (the rest of the machine goes on). The
+	 * GO: the list at CMD, read by DMA with its commands' data; the 6502 halted a cycle per byte read (the rest of the machine goes on). The
 	 * commands run at once.
 	 */
 	private runList() {

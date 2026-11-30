@@ -17,7 +17,8 @@ commands and the card draws, as on the MSX2's V9938.
    0, 0: seamless neighbours), PAT8 (an 8x8 1bpp pattern, foreground and background colours).
 3. **Copy** (done): COPY, a VRAM rect to another, a transparent colour, raster ops (copy, XOR, OR, AND): scrolling,
    sprites from off screen, an XOR cursor.
-4. **Colour expansion**: 1bpp from the 6502, 8bpp in VRAM (foreground / background): 8 pixels per byte sent; text.
+4. **Colour expansion** (done): EXPAND, 1bpp from the //e's memory, 8bpp in VRAM (foreground / background, or a
+   transparent background): 8 pixels per byte; text. UPLOAD, bytes from the //e's memory: sprites, tiles.
 5. **Display**: a display start (hardware scrolling, page flipping), a VBL status bit or IRQ, palette cycling.
 6. **Sprites**: hardware ones.
 
@@ -82,6 +83,8 @@ fills side by side join up.
 | $02    | TILE    | x, y, w, h, the tile's x, y (in VRAM), w, h (a byte each, 1-255): the tile's (x mod w, y mod h) | 15    |
 | $03    | PAT8    | x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), foreground, background colours         | 19    |
 | $04    | COPY    | x, y, w, h, the source's x, y, the op, the transparent colour                                   | 15    |
+| $05    | EXPAND  | x, y, w, h, the //e's address, pitch, foreground, background colours, flags                     | 16    |
+| $06    | UPLOAD  | x, y, w, h, the //e's address, pitch                                                            | 13    |
 
 A solid colour is also a 1x1 TILE. A TILE's source may overlap its rect: the tile is read first.
 
@@ -90,6 +93,13 @@ bit 7 TRANSPARENT, the source's pixels of the transparent colour left out (a spr
 must be 0. The rect is clipped by its source too. The source is read first, so they may overlap: a scroll up by 8
 rows is a COPY of (0, 0, 320, 192) from (0, 8). The ops work on the colours' indexes, not their RGB: XOR twice gives
 the picture back (a cursor, a rubber band), but what it shows in between depends on the palette.
+
+EXPAND and UPLOAD read their pixels from the //e's memory by DMA, like the list: a row every `pitch` bytes (from a
+row's first byte to the next's), addresses wrapping at $FFFF, a cycle taken from the 6502 per byte. Only the bytes of
+the clipped rect are read. EXPAND: 1bpp, bit 7 the left pixel, the foreground where set, the background where not;
+its flags, bit 7 TRANSPARENT, the background left out (text over a picture), the other bits 0. A line of text is
+one EXPAND: its glyphs' rows side by side, pitch the line's length. UPLOAD: a byte a pixel; a sprite goes off
+screen with it, then on screen with COPY.
 
 ```asm
 ; slot 1: the screen in grey, then a brick wall

@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's EXPAND and UPLOAD commands: pixels from the //e's memory, by DMA (a cycle taken from the
+  6502 per byte, as for the list; only the clipped rect's bytes read). EXPAND: 1bpp in a foreground and a background
+  colour, or a transparent background (text: 8 pixels per byte). UPLOAD: a byte a pixel (sprites, tiles)
+    - `video.card.commands.ts` (`VideoCardCmd.EXPAND`, `UPLOAD`; `runCommandList` counts the commands' DMA too);
+      `docs/VIDEOCARD.md`
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's COPY command: a VRAM rect to another (off screen to screen: sprites; overlapping: a
   scroll, the source read first), clipped by both. Its op: COPY, XOR, OR or AND (on the colours' indexes), and
   TRANSPARENT, the source's pixels of a colour left out
