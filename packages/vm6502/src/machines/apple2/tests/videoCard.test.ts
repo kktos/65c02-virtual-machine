@@ -8,10 +8,22 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { IBus } from "@/types/bus.interface";
 import type { Dict } from "@/types/dict.type";
-import { MACHINE_STATE_OFFSET2, MEMORY_OFFSET, REG_BORDERCOLOR_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import {
+	MACHINE_STATE_OFFSET1,
+	MACHINE_STATE_OFFSET2,
+	MEMORY_OFFSET,
+	REG_BORDERCOLOR_OFFSET,
+} from "@/virtualmachine/cpu/shared-memory";
 import type { AppleBus } from "../apple.bus";
 import type { ISlotCard } from "../slots/slotcard.interface";
-import { APPLE_80COL_MASK, APPLE_TEXT_MASK, RAM_OFFSET } from "../shared-memory.consts";
+import {
+	APPLE_80COL_MASK,
+	APPLE_HIRES_MASK,
+	APPLE_PAGE2_MASK,
+	APPLE_STORE80_MASK,
+	APPLE_TEXT_MASK,
+	RAM_OFFSET,
+} from "../shared-memory.consts";
 import {
 	BACKGROUND_COLOR,
 	BITMAP_WIDTH,
@@ -130,7 +142,16 @@ function setup(withCard: boolean, monitor = 3) {
 	if (withCard) video.setMonitor(monitor);
 	const viewRects = () => postMessage.mock.calls.filter(([m]) => m.type === "setViewRect").map(([m]) => m.rect);
 	const palettes = () => postMessage.mock.calls.filter(([m]) => m.type === "setPalette").length;
-	return { video, screen, postMessage, viewRects, palettes, picture: () => picture!, context: () => context! };
+	return {
+		video,
+		screen,
+		registers,
+		postMessage,
+		viewRects,
+		palettes,
+		picture: () => picture!,
+		context: () => context!,
+	};
 }
 
 const pixel = (screen: Uint8Array, x: number, y: number) => screen[y * WIDTH + x];
@@ -143,6 +164,36 @@ describe("AppleVideo with a video card", () => {
 		expect(video.screenToAddress(40, 48)?.address).toBe(0x400);
 		expect(pixel(screen, 0, 0)).toBe(BORDER);
 		expect(pixel(screen, 39, 100)).toBe(BORDER);
+	});
+
+	it("with 80STORE, PAGE2 doesn't show page 2: it selects main / aux memory", () => {
+		const { video, picture, registers } = setup(true);
+		const lastFrame = () => picture().frames.at(-1)!;
+		registers.setUint8(MACHINE_STATE_OFFSET2, APPLE_PAGE2_MASK);
+		video.tick();
+		expect(lastFrame().isPage2).toBe(true);
+		registers.setUint8(MACHINE_STATE_OFFSET1, APPLE_STORE80_MASK);
+		video.tick();
+		expect(lastFrame().isPage2).toBe(false);
+		// The VIEW command / the Video panel still shows it
+		video.setDebugOverrides({ ...NO_OVERRIDES, videoPage: "PAGE2" });
+		expect(lastFrame().isPage2).toBe(true);
+	});
+
+	it("the Video panel's Mode: what is shown, whatever the switches", () => {
+		const { video, picture, registers } = setup(true);
+		const lastFrame = () => picture().frames.at(-1)!;
+		registers.setUint8(MACHINE_STATE_OFFSET2, APPLE_TEXT_MASK | APPLE_HIRES_MASK);
+		video.setDebugOverrides({ ...NO_OVERRIDES, videoMode: "GR", videoMixed: "MIXED" });
+		expect(lastFrame()).toMatchObject({ isText: false, isHgr: false, isDblRes: false, isMixed: true });
+		video.setDebugOverrides({ ...NO_OVERRIDES, videoMode: "DHGR", videoMixed: "FULL" });
+		expect(lastFrame()).toMatchObject({
+			isText: false,
+			isHgr: true,
+			isDblRes: true,
+			is80Col: true,
+			isMixed: false,
+		});
 	});
 
 	it("gives the card the motherboard's picture and the buffer", () => {

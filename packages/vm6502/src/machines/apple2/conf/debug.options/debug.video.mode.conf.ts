@@ -14,6 +14,7 @@ export const debugVideoModeConf: DebugGroup = {
 					{ label: "Text", value: "TEXT" },
 					{ label: "GR", value: "GR" },
 					{ label: "HGR", value: "HGR" },
+					{ label: "DHGR", value: "DHGR" },
 				],
 			},
 		],
@@ -26,6 +27,18 @@ export const debugVideoModeConf: DebugGroup = {
 					{ label: "Auto", value: "AUTO" },
 					{ label: "Page 1", value: "PAGE1" },
 					{ label: "Page 2", value: "PAGE2" },
+				],
+			},
+		],
+		[
+			{
+				id: "videoMixed",
+				label: "Text Lines",
+				type: "select",
+				options: [
+					{ label: "Auto", value: "AUTO" },
+					{ label: "Mixed (4 lines)", value: "MIXED" },
+					{ label: "Full screen", value: "FULL" },
 				],
 			},
 		],

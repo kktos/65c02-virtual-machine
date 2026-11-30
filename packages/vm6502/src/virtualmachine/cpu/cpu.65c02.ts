@@ -251,6 +251,8 @@ export function initCPU(
 }
 
 /** `stop` (why it stopped) is only meaningful when `running` is false. */
+export const isCpuRunning = () => isRunning;
+
 export function setRunning(running: boolean, stop?: StopInfo) {
 	isRunning = running;
 	if (running) stoppedOnAccessAt = null;

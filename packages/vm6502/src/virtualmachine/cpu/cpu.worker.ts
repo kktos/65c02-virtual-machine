@@ -9,6 +9,7 @@ import {
 	getTrace,
 	getTraceTotal,
 	initCPU,
+	isCpuRunning,
 	isStoppedOnBrk,
 	isStoppedOnAccess,
 	prepareForRestore,
@@ -344,6 +345,9 @@ async function handleMessage(event: MessageEvent) {
 			break;
 		case "ioWrite":
 			bus?.write(event.data.address, event.data.value);
+			// Paused, nothing shares the switches it set: the main thread (and the video, on its next refresh) would
+			// see the old ones. Running, the next frame shares them.
+			if (!isCpuRunning()) bus?.syncState?.();
 			break;
 	}
 }

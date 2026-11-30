@@ -764,9 +764,14 @@ export class VirtualMachine {
 		return [...(this.machineConfig.debug?.options ?? []), ...cardOptions, ...tests];
 	}
 
+	/** The video cards plugged in (they have an output of their own), by slot */
+	public get videoCards() {
+		return videoOutputs(this.machineConfig.slots, this.slotLayout);
+	}
+
 	/** The outputs the monitor can be plugged into: the machine's own (0), then its video cards' (their slot). */
 	public get monitors(): { output: number; label: string }[] {
-		const cards = videoOutputs(this.machineConfig.slots, this.slotLayout);
+		const cards = this.videoCards;
 		if (!cards.length) return [];
 		return [
 			{ output: 0, label: "Motherboard" },
