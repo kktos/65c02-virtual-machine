@@ -1,10 +1,10 @@
 // The video card's sprite tests: their flags and layers (still), their collisions (animated).
 
-import type { VideoCard } from "./video.card";
-import { VideoCardReg } from "./video.card.regs";
-import { FONT_8X8, FONT_CELL } from "./video.card.font";
-import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
-import { COLL_BYTES, type Sprite, SpriteFlag } from "./video.card.sprites";
+import type { VideoCard } from "../video.card";
+import { VideoCardReg } from "../video.card.regs";
+import { FONT_8X8, FONT_CELL } from "../video.card.font";
+import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "../video.card.modes";
+import { COLL_BYTES, type Sprite, SpriteFlag } from "../video.card.sprites";
 import { Color, centred, cube, image, startTest, type TestAnimation } from "./video.card.tester.list";
 
 /** The images' row, off screen */

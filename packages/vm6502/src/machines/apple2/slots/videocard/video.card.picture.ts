@@ -1,7 +1,7 @@
 import type { Dict } from "@/types/dict.type";
 import type { AppleFrame, ApplePicture, PictureContext } from "../../video/picture";
-import { runVideoCardTest } from "./video.card.tester";
-import type { TestAnimation } from "./video.card.tester.list";
+import { runVideoCardTest } from "./tester/video.card.tester";
+import type { TestAnimation } from "./tester/video.card.tester.list";
 import type { VideoCard } from "./video.card";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_ROWS } from "./video.card.commands";

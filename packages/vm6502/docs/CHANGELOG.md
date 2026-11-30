@@ -4,6 +4,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **CHANGED** the video card's tester in its own directory: `slots/videocard/tester/` (`video.card.tester.ts`,
+  `.tester.list.ts`, `.tester.display.ts`, `.tester.sprites.ts`)
 - **ADDED** the video card's video tests for its new features ("Video card → Video Tests"): `FILL, TILE, PAT8`,
   `COPY` (each raster op, the transparent colour), `EXPAND, UPLOAD` (the font, opaque and transparent; an image and
   its pitch), `CYCLE` (4 ranges at their pace, up and down), `DISPLAY` (the whole VRAM scrolled diagonally,

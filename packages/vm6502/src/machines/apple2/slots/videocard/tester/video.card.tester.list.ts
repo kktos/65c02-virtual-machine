@@ -1,12 +1,12 @@
 // The video card's tests draw as a program would: a command list (video.card.commands.ts) and its data in a 64K
 // memory of their own, standing in for the //e's, run by the card's own runCommandList (its DMA reads that memory).
 
-import type { VideoCard } from "./video.card";
-import { type CommandTarget, runCommandList, VideoCardCmd, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
-import { CYCLE_RANGES } from "./video.card.display";
-import { FONT_8X8, FONT_CELL } from "./video.card.font";
-import { BITMAP_WIDTH, defaultVideoCardPalette, type VideoCardMode } from "./video.card.modes";
-import { hiddenSprites, type Sprite, SPRITE_ENTRY_SIZE } from "./video.card.sprites";
+import type { VideoCard } from "../video.card";
+import { type CommandTarget, runCommandList, VideoCardCmd, VideoCardRop, VRAM_ROWS } from "../video.card.commands";
+import { CYCLE_RANGES } from "../video.card.display";
+import { FONT_8X8, FONT_CELL } from "../video.card.font";
+import { BITMAP_WIDTH, defaultVideoCardPalette, type VideoCardMode } from "../video.card.modes";
+import { hiddenSprites, type Sprite, SPRITE_ENTRY_SIZE } from "../video.card.sprites";
 
 /** Called at each frame the card shows while its test is on: an animated test */
 export type TestAnimation = () => void;
