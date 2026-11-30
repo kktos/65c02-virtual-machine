@@ -2,7 +2,8 @@ import type { CommandSegment, ParamList } from "@/types/command";
 import { ExpressionParser, TokenType } from "./expressionParser/expressionParser";
 import type { QueueItem } from "@/types/queueitem";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
-import { type COMMANDS, COMMAND_LIST } from "@/commands";
+import type { COMMANDS } from "@/commands";
+import { findCommand } from "@/commands/machine-commands";
 
 export function splitTokensByPipe(tokens: CommandSegment): {
 	first: CommandSegment;
@@ -97,7 +98,7 @@ export function parseUserCommand(cmdParser: ExpressionParser) {
 			cmdParser.consume();
 		} else cmd = tok.text.toUpperCase() as COMMANDS;
 
-		isValidCmd = !!COMMAND_LIST[cmd];
+		isValidCmd = !!findCommand(cmd);
 	}
 
 	return { cmd, paramIndex, userParams, isValidCmd };

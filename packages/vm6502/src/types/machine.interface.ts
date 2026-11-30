@@ -1,6 +1,7 @@
 import type { DataBlock } from "@/composables/useDataFormattings";
 import type { SymbolDict } from "@/composables/useSymbols";
 import type { Dict } from "@/types/dict.type";
+import type { CommandDef } from "@/types/command";
 
 export interface DebugOption {
 	id: string;
@@ -207,4 +208,9 @@ export interface MachineConfig {
 		dataBlocks?: Record<number, Record<string, DataBlock>>;
 	};
 	routines?: Record<string, string>;
+	/**
+	 * The machine's own console commands (or aliases: the name of another of them), in a HELP group of their own:
+	 * the machine's name. Upper case names; a built-in command's name is not allowed (see machine-commands.ts).
+	 */
+	commands?: Record<string, CommandDef | string>;
 }
