@@ -35,8 +35,8 @@ import {
 } from "./video.card.sprites";
 
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
-export { VideoCardCmd, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
-export { STATUS_BUSY, STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
+export { VideoCardCmd, VideoCardError, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
+export { STATUS_BUSY, STATUS_ERROR, STATUS_ERROR_CODE, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 export {
 	CYCLE_BACKWARD,
 	CYCLES_PER_FRAME,
@@ -223,8 +223,10 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	private runList() {
 		const bus = this.bus;
 		if (!bus) return;
-		const { bytesRead, error } = runCommandList(this, (address) => bus.read(address), this.cmdPtr);
-		this.status = error ? STATUS_ERROR : 0;
+		const { bytesRead, error, at } = runCommandList(this, (address) => bus.read(address), this.cmdPtr);
+		this.status = error ? STATUS_ERROR | error : 0;
+		// On a bad command, CMD at it: its opcode tells what its error code means
+		if (error) this.cmdPtr = at;
 		bus.tick(bytesRead);
 	}
 

@@ -45,8 +45,8 @@ and the palette.
 | $7     | VBL        | Read: bit 7 IRQ pending, bit 6 IRQ enabled, bit 0 in the VBL. Written: bit 7 clears the pending IRQ, bit 6 enables it |
 | $8     | PAL_INDEX  | The palette entry PAL_DATA is at; setting it starts at its red                                                        |
 | $9     | PAL_DATA   | Red, green, blue in turn, then the next entry                                                                         |
-| $A-$B  | CMD        | The command list's address in the //e's memory                                                                        |
-| $C     | GO         | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR                                      |
+| $A-$B  | CMD        | The command list's address in the //e's memory; after an error, the bad command's                                     |
+| $C     | GO         | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR, bits 0-3 why ([STATUS](#status))    |
 | $D     | COLL_INDEX | The sprites' collision masks' byte COLL_DATA reads (0-7)                                                              |
 | $E     | COLL_DATA  | Read: the masks' byte at COLL_INDEX, then cleared, COLL_INDEX moving on (wraps at 8)                                  |
 | $F     | COLL       | Read: bit 7 IRQ pending, bit 6 IRQ enabled. Written: bit 7 clears the pending IRQ, bit 6 enables it                   |
@@ -73,64 +73,230 @@ loop    STA $C096
         BNE loop
 ```
 
+### STATUS
+
+GO read is STATUS: bit 7 BUSY, never set yet (the card runs a list at once); bit 6 ERROR, set by the last list run
+when it stopped on a bad command, its bits 0-3 then saying why (`VideoCardError`), CMD at the bad command. The codes
+are each command's own, from $1: the opcode at CMD tells what they mean. $E and $F are the list's own, whatever the
+command. A list that runs to END clears them all, and so does RESET. The commands before the bad one have run.
+
+| Command | Code | The error                                                           |
+| ------- | ---- | ------------------------------------------------------------------- |
+| any     | $F   | an unknown opcode (above $09)                                       |
+| any     | $E   | no END in 64K bytes; CMD at the list's start, where it came back to |
+| TILE    | $1   | the tile's w or h 0                                                 |
+|         | $2   | the tile off the surface (x + w > 320, y + h > 409)                 |
+| COPY    | $1   | the op's bits other than 0-1 and 7 set                              |
+| EXPAND  | $1   | the flags' bits other than 7 (TRANSPARENT) set                      |
+| DISPLAY | $1   | the row 409 or more                                                 |
+|         | $2   | the column 320 or more                                              |
+| CYCLE   | $1   | the range 4 or more                                                 |
+|         | $2   | the first entry not below the last                                  |
+|         | $3   | the flags' bits other than 0 (BACKWARD) set                         |
+| SPRITES | $1   | first + count over 32                                               |
+|         | $2   | an entry's unknown flags                                            |
+|         | $3   | a shown entry's image empty (w or h 0)                              |
+|         | $4   | a shown entry's image off the surface                               |
+
+A bad sprite entry sets none of them. Never an error: FILL, PAT8, UPLOAD (no parameter can be wrong), a rect off the
+surface or empty (clipped to nothing), a hidden sprite's fields (not checked).
+
+```asm
+; slot 1: after GO
+        BIT $C09C        ; STATUS: V = bit 6, ERROR
+        BVC ok
+        LDA $C09C
+        AND #$0F         ; the code, the bad command's own
+        STA code
+        LDA $C09A        ; CMD: the bad command
+        STA ptr          ; ptr: a zero page pointer
+        LDA $C09B
+        STA ptr+1
+        LDA (ptr)        ; its opcode
+```
+
 ## Command lists
 
 Writing GO runs the list at CMD: commands one after the other until END. The card reads it by DMA, as the 6502 sees
 the memory (RAMRD, 80STORE…), and halts the 6502 a cycle per byte read; the commands themselves run at once. CMD
-stays, so the same list can run again. An unknown opcode or a bad parameter stops the list and sets ERROR; a list
-that runs to END clears it (`video.card.commands.ts`).
+stays, so the same list can run again. An unknown opcode or a bad parameter stops the list, sets ERROR and leaves CMD
+at the bad command; a list that runs to END clears ERROR ([STATUS](#status), `video.card.commands.ts`).
 
 The VRAM is a 320-wide surface of 409 rows: the bitmap is its first 200, the rest off screen. Coordinates and sizes
-are 16 bits, low byte first. A rect is clipped to the surface (not wrapped); a pattern is anchored to its 0, 0, so
-fills side by side join up.
+are 16 bits, low byte first. A rect is clipped to the surface (not wrapped).
 
-| Opcode | Command | Parameters                                                                                      | Bytes |
-| ------ | ------- | ----------------------------------------------------------------------------------------------- | ----- |
-| $00    | END     |                                                                                                 | 1     |
-| $01    | FILL    | x, y, w, h, colour                                                                              | 10    |
-| $02    | TILE    | x, y, w, h, the tile's x, y (in VRAM), w, h (a byte each, 1-255): the tile's (x mod w, y mod h) | 15    |
-| $03    | PAT8    | x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), foreground, background colours         | 19    |
-| $04    | COPY    | x, y, w, h, the source's x, y, the op, the transparent colour                                   | 15    |
-| $05    | EXPAND  | x, y, w, h, the //e's address, pitch, foreground, background colours, flags                     | 16    |
-| $06    | UPLOAD  | x, y, w, h, the //e's address, pitch                                                            | 13    |
-| $07    | DISPLAY | the display start's row (0-408), column (0-319)                                                 | 5     |
-| $08    | CYCLE   | a byte each: the range (0-3), its first and last entries, frames a step (0: stop), flags        | 6     |
-| $09    | SPRITES | a byte each: the first sprite (0-31), the count; the table's address in the //e's memory        | 5     |
+| Opcode | Command | Parameters                                                                               | Bytes |
+| ------ | ------- | ---------------------------------------------------------------------------------------- | ----- |
+| $00    | END     |                                                                                          | 1     |
+| $01    | FILL    | x, y, w, h, colour                                                                       | 10    |
+| $02    | TILE    | x, y, w, h, the tile's x, y (in VRAM), w, h (a byte each, 1-255)                         | 15    |
+| $03    | PAT8    | x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), foreground, background colours  | 19    |
+| $04    | COPY    | x, y, w, h, the source's x, y, the op, the transparent colour                            | 15    |
+| $05    | EXPAND  | x, y, w, h, the //e's address, pitch, foreground, background colours, flags              | 16    |
+| $06    | UPLOAD  | x, y, w, h, the //e's address, pitch                                                     | 13    |
+| $07    | DISPLAY | the display start's row (0-408), column (0-319)                                          | 5     |
+| $08    | CYCLE   | a byte each: the range (0-3), its first and last entries, frames a step (0: stop), flags | 6     |
+| $09    | SPRITES | a byte each: the first sprite (0-31), the count; the table's address in the //e's memory | 5     |
 
-A solid colour is also a 1x1 TILE. A TILE's source may overlap its rect: the tile is read first.
-
-COPY's op (`VideoCardRop`): bits 0-1 what a source pixel does to the destination's, 0 COPY, 1 XOR, 2 OR, 3 AND;
-bit 7 TRANSPARENT, the source's pixels of the transparent colour left out (a sprite's background); the other bits
-must be 0. The rect is clipped by its source too. The source is read first, so they may overlap: a scroll up by 8
-rows is a COPY of (0, 0, 320, 192) from (0, 8). The ops work on the colours' indexes, not their RGB: XOR twice gives
-the picture back (a cursor, a rubber band), but what it shows in between depends on the palette.
-
-EXPAND and UPLOAD read their pixels from the //e's memory by DMA, like the list: a row every `pitch` bytes (from a
-row's first byte to the next's), addresses wrapping at $FFFF, a cycle taken from the 6502 per byte. Only the bytes of
-the clipped rect are read. EXPAND: 1bpp, bit 7 the left pixel, the foreground where set, the background where not;
-its flags, bit 7 TRANSPARENT, the background left out (text over a picture), the other bits 0. A line of text is
-one EXPAND: its glyphs' rows side by side, pitch the line's length. UPLOAD: a byte a pixel; a sprite goes off
-screen with it, then on screen with COPY.
-
-DISPLAY and CYCLE act on the display (next section), SPRITES on the sprites (the one after): they take effect at
-the next VBL.
+A list is run this way; the examples below are lists only.
 
 ```asm
-; slot 1: the screen in grey, then a brick wall
+; slot 1: run the list at `list`
         LDA #<list
-        STA $C09A
+        STA $C09A        ; CMD
         LDA #>list
         STA $C09B
         STA $C09C        ; GO
         LDA $C09C        ; STATUS: 0, done
-        ...
-list    .db 1            ; FILL
-        .dw 0, 0, 320, 200
+```
+
+### FILL ($01)
+
+A rect in a colour: x, y, w, h, the colour.
+
+```asm
+list    .db 1              ; FILL: the screen in grey
+        .dw 0, 0, 320, 200 ; x, y, w, h: the whole screen
         .db 20
-        .db 3            ; PAT8
-        .dw 16, 16, 136, 80
-        .db $FF, $80, $80, $80, $FF, $08, $08, $08
-        .db 15, 37       ; white on blue
+        .db 0              ; END
+```
+
+### TILE ($02)
+
+A VRAM tile repeated over a rect: x, y, w, h, then the tile's x, y in VRAM, its w, h (a byte each, 1-255). Each of
+the rect's pixels (x, y) gets the tile's (x mod w, y mod h): the tile is anchored to the VRAM's 0, 0, so fills side
+by side join up seamlessly. The tile is read first, so it may overlap the rect. A tile of size 0 or off the surface
+is an ERROR. A solid colour is also a 1x1 tile.
+
+```asm
+list    .db 2              ; TILE: the screen tiled with a 16x16 tile
+        .dw 0, 0, 320, 200 ; x, y, w, h: the whole screen
+        .dw 0, 200         ; the tile at VRAM (0, 200), off screen
+        .db 16, 16
+        .db 0              ; END
+```
+
+### PAT8 ($03)
+
+An 8x8 1bpp pattern over a rect: x, y, w, h, the pattern's 8 rows (bit 7 the left pixel), the foreground colour
+where a bit is set, the background where not. Anchored to the VRAM's 0, 0 like TILE: a pixel (x, y) is the bit
+x mod 8 of the row y mod 8.
+
+```asm
+list    .db 3               ; PAT8: a brick wall
+        .dw 16, 16, 136, 80 ; x, y, w, h
+        .db %11111111       ; the pattern: row 0, a bit a pixel
+        .db %10000000
+        .db %10000000
+        .db %10000000
+        .db %11111111
+        .db %00001000
+        .db %00001000
+        .db %00001000       ; row 7
+        .db 15, 37          ; white on blue
+        .db 0               ; END
+```
+
+### COPY ($04)
+
+A VRAM rect to another: x, y, w, h, the source's x, y, the op, the transparent colour. The rect is clipped by its
+source too. The source is read first, so they may overlap: a scroll.
+
+The op (`VideoCardRop`): bits 0-1 what a source pixel does to the destination's, 0 COPY, 1 XOR, 2 OR, 3 AND; bit 7
+TRANSPARENT, the source's pixels of the transparent colour left out (a sprite's background); the other bits must be
+zero. The ops work on the colours' indexes, not their RGB: XOR twice gives the picture back (a cursor, a rubber
+band), but what it shows in between depends on the palette.
+
+```asm
+list    .db 4               ; COPY: the screen up 8 rows
+        .dw 0, 0, 320, 192  ; x, y, w, h: the destination, all but the last 8 rows
+        .dw 0, 8            ; the source's x, y: 8 rows down
+        .db 0, 0            ; COPY; the transparent colour, unused
+        .db 4               ; COPY: a 16x16 sprite from off screen, in the middle
+        .dw 152, 92, 16, 16 ; x, y, w, h: centred on the screen
+        .dw 0, 200          ; the source's x, y: off screen
+        .db $80, 0          ; COPY + TRANSPARENT: its colour 0 left out
+        .db 0               ; END
+```
+
+### EXPAND ($05)
+
+1bpp pixels from the //e's memory to a rect: x, y, w, h, their address, the pitch, the foreground and background
+colours, the flags. They are read by DMA, like the list: a row every `pitch` bytes (from a row's first byte to the
+next's), (w + 7) / 8 bytes a row, addresses wrapping at $FFFF, a cycle taken from the 6502 per byte; only the bytes
+of the clipped rect are read. Bit 7 is the left pixel: the foreground where set, the background where not. The flags:
+bit 7 TRANSPARENT, the background left out (text over a picture); the other bits must be 0.
+
+A line of text is one EXPAND: its glyphs' rows side by side, the pitch the line's length.
+
+```asm
+list    .db 5              ; EXPAND: "HI" in white over the picture, two 8x8 glyphs side by side
+        .dw 152, 96, 16, 8 ; x, y, w, h: centred on the screen
+        .dw glyphs         ; the //e's address
+        .dw 2              ; pitch: a row every 2 bytes
+        .db 15, 0          ; white; the background, unused
+        .db $80            ; TRANSPARENT: the background left out
+        .db 0              ; END
+glyphs  .db %01100110, %00111100 ; H, I: row 0, a bit a pixel
+        .db %01100110, %00011000
+        .db %01100110, %00011000
+        .db %01111110, %00011000
+        .db %01100110, %00011000
+        .db %01100110, %00011000
+        .db %01100110, %00111100
+        .db %00000000, %00000000 ; row 7
+```
+
+### UPLOAD ($06)
+
+Bytes from the //e's memory to a rect, a byte a pixel: x, y, w, h, their address, the pitch. Read as EXPAND's are:
+a row every `pitch` bytes, w bytes a row. A sprite's image or a tile goes off screen with it, then on screen with
+COPY or TILE, or is shown as a hardware sprite.
+
+```asm
+list    .db 6              ; UPLOAD: the 2nd 16x16 frame of a 64x16 sheet, off screen
+        .dw 0, 200, 16, 16 ; x, y, w, h: off screen, below the bitmap
+        .dw sheet+16       ; its first pixel
+        .dw 64             ; pitch: the sheet's width
+        .db 0              ; END
+```
+
+### DISPLAY ($07)
+
+The display start: its row (0-408), its column (0-319); out of range, an ERROR. It takes effect at the next VBL:
+hardware scrolling, page flipping (see [The display](#the-display)).
+
+```asm
+list    .db 7            ; DISPLAY: the second screen, at row 200
+        .dw 200, 0       ; row, column
+        .db 0            ; END
+```
+
+### CYCLE ($08)
+
+A range of the palette cycling, a byte each: the range (0-3), its first and last entries (first below last), the
+frames a step (0: stopped), the flags, bit 0 BACKWARD (the colours moving down), the other bits 0. It takes effect at
+the next VBL, then steps on its own (see [The display](#the-display)).
+
+```asm
+list    .db 8            ; CYCLE: water, entries 32-47 moving up every 4 frames
+        .db 0            ; range 0
+        .db 32, 47       ; first, last
+        .db 4            ; frames a step
+        .db 0            ; flags: up
+        .db 0            ; END
+```
+
+### SPRITES ($09)
+
+Sprites from a table in the //e's memory: the first sprite (0-31) and the count, a byte each (first + count at most
+32), then the table's address. The entries are read by DMA and all checked first: a bad one is an ERROR and none is
+set. They are shown from the next VBL; the entries and their use: [Sprites](#sprites).
+
+```asm
+list    .db 9            ; SPRITES: hide them all
+        .db 0, 32        ; from sprite 0, 32 of them
+        .dw zeros        ; 384 bytes of 0: hidden
         .db 0            ; END
 ```
 

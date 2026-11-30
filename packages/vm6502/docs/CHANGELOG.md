@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **ADDED** the video card's error codes: with ERROR, STATUS's bits 0-3 say why the list stopped and CMD is left at
+  the bad command, whose opcode tells what the code means: each command its own codes from $1 (`VideoCardError.TILE`,
+  `.COPY`, `.EXPAND`, `.DISPLAY`, `.CYCLE`, `.SPRITES`), the list's own $F (an unknown opcode) and $E (no END)
+    - `video.card.commands.ts` (`ListResult.at`), `video.card.ts`, `STATUS_ERROR_CODE`
+    - `docs/VIDEOCARD.md`: STATUS and its codes; the command lists, a section per command with its example
+    - tests: `videoCard.test.ts`
 - **ADDED** the video card's video tests for its new features ("Video card → Video Tests"): `FILL, TILE, PAT8`,
   `COPY` (each raster op, the transparent colour), `EXPAND, UPLOAD` (the font, opaque and transparent; an image and
   its pitch), `CYCLE` (4 ranges at their pace, up and down), `DISPLAY` (the whole VRAM scrolled diagonally,
