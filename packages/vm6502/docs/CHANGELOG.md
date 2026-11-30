@@ -5,11 +5,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 ### 2026-11-30
 
 - **ADDED** the //e's console commands for its display (HELP group "Apple //e"):
-    - `TEXT`, `GR`, `HGR`, `DHGR` (and `TEXT2`… for page 2), `MIXED [on|off]` set the //e's soft switches, as a
+    - `TEXT`, `GR`, `HGR` (and `TEXT2`… for page 2), `DHGR` (page 1 only), `MIXED [on|off]` set the //e's soft switches, as a
       program would. Only the switches: unlike Applesoft's, HGR doesn't clear the page nor set MIXED. DHGR turns 80COL
       on too; AN3 is touched only when it changes (a Video-7 card counts its sequences). With 80STORE on, PAGE2
       switches main / aux memory: the page 1 commands leave it alone, the page 2 ones refuse
-    - `VIEW <mode>[2] [MIXED|FULL]` / `VIEW AUTO` shows a mode and page without touching the switches: the Video
+    - `VIEW <mode> [MIXED|FULL]` / `VIEW AUTO` shows a mode and page without touching the switches: the Video
       panel's Mode options, which it sets (the panel shows them)
     - `video.commands.ts`, `debug-overrides.lib.ts` (a panel's options set by a command), `useDebugOptions.ts`
     - tests: `videoCommands.test.ts`

@@ -1,5 +1,5 @@
 // The //e's console commands (MachineConfig.commands) for its display:
-// - TEXT, GR, HGR, DHGR (a 2 for page 2) and MIXED set the //e's soft switches, as a program would: the program sees
+// - TEXT, GR, HGR (a 2 for page 2), DHGR and MIXED set the //e's soft switches, as a program would: the program sees
 //   them, and may set them back. Only the switches: unlike Applesoft's, HGR doesn't clear the page, nor sets MIXED.
 // - VIEW shows a mode / page without touching them (the Video panel's Mode options): the program runs as it was.
 // No import of the debugger's composables: the machine config is loaded by the tests and the benches too.
@@ -14,10 +14,11 @@ const GROUP = "Apple //e";
 type Mode = "TEXT" | "GR" | "HGR" | "DHGR";
 type Display = { mode: Mode; page2: boolean };
 
-/** TEXT, GR2, HGR… : the mode and its page */
+/** TEXT, GR2, HGR… : the mode and its page. DHGR has no page 2: its page is main and aux memory's page 1. */
 function parseDisplay(word: string): Display | undefined {
-	const m = /^(TEXT|GR|HGR|DHGR)(2?)$/.exec(word.toUpperCase());
-	return m ? { mode: m[1] as Mode, page2: m[2] === "2" } : undefined;
+	const m = /^(?:(TEXT|GR|HGR)(2?)|(DHGR))$/.exec(word.toUpperCase());
+	if (!m) return undefined;
+	return m[3] ? { mode: "DHGR", page2: false } : { mode: m[1] as Mode, page2: m[2] === "2" };
 }
 
 const describe = ({ mode, page2 }: Display) => `${mode} page ${page2 ? 2 : 1}`;
@@ -107,11 +108,11 @@ function describeView(values: Record<string, unknown>) {
 
 const viewCmd: CommandDef = {
 	description:
-		"Shows a mode and page without touching the //e's switches (the Video panel's Mode): TEXT, GR, HGR, DHGR " +
-		"(a 2 for page 2), then MIXED or FULL (else as the //e's). AUTO: the //e's own display. No argument: what " +
+		"Shows a mode and page without touching the //e's switches (the Video panel's Mode): TEXT, GR, HGR (a 2 " +
+		"for page 2), DHGR, then MIXED or FULL (else as the //e's). AUTO: the //e's own display. No argument: what " +
 		"is shown.",
 	paramDef: ["name?", "name?"],
-	paramHelp: "[TEXT|GR|HGR|DHGR[2] [MIXED|FULL] | AUTO]",
+	paramHelp: "[TEXT[2]|GR[2]|HGR[2]|DHGR [MIXED|FULL] | AUTO]",
 	group: GROUP,
 	fn: ({ params }: CommandContext) => {
 		const current = getDebugOverrides("video");
@@ -126,7 +127,7 @@ const viewCmd: CommandDef = {
 			values = AUTO_VIEW;
 		} else {
 			const display = parseDisplay(word);
-			if (!display) throw new Error(`Unknown mode '${word}': TEXT, GR, HGR, DHGR (a 2 for page 2), or AUTO.`);
+			if (!display) throw new Error(`Unknown mode '${word}': TEXT, GR, HGR (a 2 for page 2), DHGR, or AUTO.`);
 			const mixed = wordOf(params[1]) ?? "AUTO";
 			if (mixed !== "MIXED" && mixed !== "FULL" && mixed !== "AUTO") throw new Error("Expected MIXED or FULL.");
 			values = { videoMode: display.mode, videoPage: display.page2 ? "PAGE2" : "PAGE1", videoMixed: mixed };
@@ -139,11 +140,12 @@ const viewCmd: CommandDef = {
 
 export const appleCommands: Record<string, CommandDef> = {
 	...Object.fromEntries(
-		(["TEXT", "GR", "HGR", "DHGR"] as const).flatMap((mode) => [
+		(["TEXT", "GR", "HGR"] as const).flatMap((mode) => [
 			[mode, displayCommand({ mode, page2: false })],
 			[`${mode}2`, displayCommand({ mode, page2: true })],
 		]),
 	),
+	DHGR: displayCommand({ mode: "DHGR", page2: false }),
 	MIXED: mixedCmd,
 	VIEW: viewCmd,
 };

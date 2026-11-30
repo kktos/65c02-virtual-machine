@@ -47,8 +47,13 @@ describe("the //e's display commands", () => {
 		expect(written()).toEqual([SS.TEXTOFF, SS.HIRESON, SS.COL80ON, SS.CLRAN3, SS.PAGE2OFF]);
 		vm.writeIO.mockClear();
 		vm.busState = { dblRes: true };
-		await run("DHGR2");
-		expect(written()).toEqual([SS.TEXTOFF, SS.HIRESON, SS.COL80ON, SS.PAGE2ON]);
+		await run("DHGR");
+		expect(written()).toEqual([SS.TEXTOFF, SS.HIRESON, SS.COL80ON, SS.PAGE2OFF]);
+	});
+
+	it("DHGR has no page 2 (its page is main and aux memory's page 1)", async () => {
+		expect(appleCommands.DHGR2).toBeUndefined();
+		await expect(run("VIEW", id("DHGR2"))).rejects.toThrow("Unknown mode 'DHGR2'");
 	});
 
 	it("leave double res for HGR and GR, not for TEXT", async () => {
