@@ -42,8 +42,11 @@ const shouldClose = ref(false);
 const multiLineSession = ref<MultiLineRequest | null>(null);
 const isMultiLine = computed(() => multiLineSession.value !== null);
 const multiLinePrompt = computed(() => multiLineSession.value?.prompt ?? "");
-/** Who ran a command: typed or clicked in the console, sent over MCP, a breakpoint's command, the machine init */
-export type HistorySource = "user" | "mcp" | "bp" | "init";
+/**
+ * Who ran a command: typed or clicked in the console, sent over MCP, a breakpoint's command, the machine init,
+ * a file dropped on the app (an .asm listing)
+ */
+export type HistorySource = "user" | "mcp" | "bp" | "init" | "file";
 /** `time` (ms since epoch) is missing on the entries saved before it was recorded */
 export type HistoryEntry = { cmd: string; source: HistorySource; time?: number };
 

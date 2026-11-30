@@ -50,12 +50,24 @@ send COUT and RDKEY, gives the hook pointing at the card back to the screen (CSW
 (KSW = KEYIN, $FD1B), which then serves the call; through DOS 3.3's or BASIC.SYSTEM's own vectors, neither points at
 it, and the character is printed.
 
-A program finds the card's slot rather than assuming one (the slots' ROMs showing: INTCXROM off):
+A program finds the card's slot rather than assuming one. The slots' ROMs show with INTCXROM off: findCard turns it
+off for its scan and puts it back as it was. It can be on: the //e's 80-column firmware runs in the internal ROM, its
+keyboard loop too, where the debugger's G interrupts it at the BASIC prompt.
 
 ```asm
 ; Finds the video card: X its slot (1-7), carry clear; carry set without one.
-; ($06) left at its ROM ($Cn00), $08 used.
+; ($06) left at its ROM ($Cn00), $08 used; INTCXROM as it was.
 findCard:
+        lda $C015           ; RDCXROM: bit 7 set, the internal ROM showing
+        pha
+        sta $C006           ; the slots' ROMs
+        jsr scan
+        pla
+        bpl done
+        sta $C007           ; the internal ROM back
+done:
+        rts
+scan:
         ldx #7              ; from slot 7 down
 nextSlot:
         txa
@@ -87,7 +99,7 @@ idValues:
         .db $38, $18, $01, $A1, $56, $43
 ```
 
-Then its version, `LDY #$F2 / LDA ($06),Y`, and its registers, `slot * $10` in X (`TXA / ASL / ASL / ASL / ASL /
+Then its version, `LDY #$F2 / LDA ($06),Y` (INTCXROM off), and its registers, `slot * $10` in X (`TXA / ASL / ASL / ASL / ASL /
 TAX`): `STA $C080+offset,X`. The examples below assume slot 1.
 
 ## Registers

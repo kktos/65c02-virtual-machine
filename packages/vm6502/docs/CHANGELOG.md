@@ -4,6 +4,17 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-11-30
 
+- **FIXED** `docs/VIDEOCARD.md`'s findCard with INTCXROM on (the //e's 80-column firmware interrupted by the
+  debugger's G at the BASIC prompt): it read the internal ROM, found no card; it now turns INTCXROM off for its scan,
+  then puts it back as it was
+    - tests: `videoCardRom.test.ts`, INTCXROM on and off
+- **ADDED** `examples/videocard-expand.asm`: the video card's EXPAND, a blue frame then white text in it, the card's
+  slot found by its ID
+- **ADDED** a mini-assembler listing (`.asm`) dropped anywhere on the app runs in the debugger console, as if pasted
+  there; it must start with `ASM <address>` (blank lines and comments before it skipped), or a toast refuses it. A
+  drop a disk drive handles is left to it; another file dropped is ignored, instead of the browser leaving the app
+    - `useAsmFileDrop.ts` (mounted by `App.vue`), `asm-listing.utils.ts`; the history's source `file`
+    - tests: `asm-listing.test.ts`
 - **ADDED** the video card's ROM, which identifies it: the Pascal 1.1 protocol's signature ($Cn05 = $38, $Cn07 =
   $18, $Cn0B = $01), its device signature $A1 at $Cn0C (class $A, special purpose; ID 1), "VC" and the version of
   its registers and commands at $CnF0-$CnF2. Its Pascal entry points return IORESULT 3; $Cn00 (PR#n / IN#n) gives

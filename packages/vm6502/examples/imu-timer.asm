@@ -3,9 +3,9 @@ asm $300
 ; The built-in timer (IMU ID 8, AppleTimer, $C0B8) pulses every second; its handler counts
 ; the seconds in BCD at the top right of the 40-column text screen.
 ;
-; Paste this file in the debugger console (it assembles at $300 with the mini-assembler),
-; then 300G in the console, CALL 768 from BASIC or 300G from the Monitor. It returns at once,
-; the counter runs on.
+; Drop this file on the emulator or paste it in the debugger console (it assembles at $300
+; with the mini-assembler), then 300G in the console, CALL 768 from BASIC or 300G from the
+; Monitor. It returns at once, the counter runs on.
 ; A reset stops the timer and turns vectoring off.
 ;
 ; Mini-assembler: comments on lines of their own, labels local (":") so none is saved

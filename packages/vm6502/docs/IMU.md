@@ -341,10 +341,10 @@ handler on ID 8, turns vectoring and the timer on, and returns. Every second the
 counts in BCD at the top right of the 40-column text screen, and sends its EOI. It goes straight from the IRQ to the
 handler: no `$FFFE/F`, no `$3FE`.
 
-It's written for the debugger's mini-assembler: paste the file in the debugger console (it assembles at `$300`),
-then `300G` in the console, `CALL 768` from BASIC or `300G` from the Apple Monitor. Its `CLI` matters: the //e starts
-with I set and nothing clears it, so without it the timer's line stays pending, eligible but never taken (the console's
-`G` puts the registers back when the routine returns, all but the I flag). A reset stops it (timer stopped, vectoring
+It's written for the debugger's mini-assembler: drop the file on the emulator or paste it in the debugger console (it
+assembles at `$300`), then `300G` in the console, `CALL 768` from BASIC or `300G` from the Apple Monitor. Its `CLI`
+matters: the //e starts with I set and nothing clears it, so without it the timer's line stays pending, eligible but
+never taken (the console's `G` puts the registers back when the routine returns, all but the I flag). A reset stops it (timer stopped, vectoring
 off). The same program runs in `src/machines/apple2/tests/timer.test.ts`.
 
 ## //e devices

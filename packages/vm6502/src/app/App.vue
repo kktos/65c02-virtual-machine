@@ -136,6 +136,7 @@ import SpeedControl from "./machine/SpeedControl.vue";
 import VideoControl from "./machine/VideoControl.vue";
 import CmdConsole from "./debugger/CmdConsole.vue";
 import { useCmdConsole } from "@/composables/useCmdConsole";
+import { useAsmFileDrop } from "@/composables/useAsmFileDrop";
 import { useLogWindows } from "@/composables/useLogWindows";
 import LogWindow from "@/components/LogWindow.vue";
 import RoutineEditor from "@/app/debugger/RoutineEditor.vue";
@@ -170,6 +171,9 @@ const handleGlobalKeydown = (e: KeyboardEvent) => {
 
 onMounted(() => window.addEventListener("keydown", handleGlobalKeydown));
 onUnmounted(() => window.removeEventListener("keydown", handleGlobalKeydown));
+
+// An .asm listing dropped anywhere runs in the console
+useAsmFileDrop(vm);
 
 const { activeTab: activeDebuggerTab, setActiveTab } = useDebuggerNav();
 /** The debugger tabs component only knows "tab1" (disassembly) and "tab2" (memory) */
