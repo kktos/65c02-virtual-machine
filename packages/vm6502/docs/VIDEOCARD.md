@@ -451,6 +451,11 @@ never shows a half-updated table. An entry, 12 bytes:
 Their position is the screen's, whatever the display start: a scrolling background, the sprites staying put. FLIP_H
 mirrors the image, FLIP_V turns it upside down (both: a half turn): one image for a character facing either way.
 
+An animation is a sheet of frames in VRAM, UPLOADed once: the program changes the entry's image (its x, y in VRAM) as
+it changes its position, and SPRITES sends both at the VBL (`examples/videocard-walk.asm`: a character walking, an
+8-pose cycle, the next pose every 3 VBLs, FLIP_H for the other way, BEHIND a tree and a rock). A frame bigger than
+255x255, or parts animated apart (a character's arm), takes several sprites moved together.
+
 The screen is drawn in layers: the sprites BEHIND the bitmap, the bitmap's pixels not of colour 0 (its background),
 the sprites in front. A sprite behind shows only where the bitmap is colour 0: a character walking behind a tree, a
 window's frame. In each layer, a lower id is on top; a sprite in front is always over one behind, whatever their ids
