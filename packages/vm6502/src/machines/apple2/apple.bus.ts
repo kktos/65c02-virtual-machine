@@ -1,4 +1,4 @@
-import { type PatternMatch, searchPattern } from "@/lib/patternSearch.lib";
+import { type PatternMatch, type SearchRegion, searchPattern } from "@/lib/patternSearch.lib";
 import type { Dict } from "@/types/dict.type";
 import type { BusOptions, DeviceConfig, LoadedDevice } from "@/types/machine.interface";
 import type {
@@ -25,7 +25,7 @@ import type { InterruptsState } from "@/types/interrupts.interface";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 import { IMU, IMU_IDS } from "../chips/imu";
 import { loadMemoryChunks } from "./bus/apple.loader";
-import { APPLE_SEARCH_REGIONS } from "./bus/apple.search";
+import { appleSearchRegions } from "./bus/apple.search";
 import { installSoftSwitches } from "./bus/apple.switches";
 import { type AppleCardId, slotsConfig } from "./conf/slots.conf";
 import {
@@ -55,10 +55,10 @@ import {
 	APPLE_TEXT_MASK,
 	APPLE_VIDEO7_REG_MASK,
 	APPLE_VIDEO7_REG_SHIFT,
-	LC_AUX_BANK2_OFFSET,
 	LC_MAIN_BANK2_OFFSET,
 	LC_ROM_OFFSET,
 	RAM_OFFSET,
+	lcBank2Offset,
 } from "./shared-memory.consts";
 import { MockingboardCard } from "./slots/mockingboard/mockingboard.card";
 import { MouseCard } from "./slots/mouse.card";
@@ -110,8 +110,27 @@ const isCardId = (id: string): id is AppleCardId => Object.hasOwn(CARD_FACTORIES
 const isAudioSource = (card: ISlotCard): card is ISlotCard & AudioSource =>
 	typeof (card as Partial<AudioSource>).render === "function";
 
+/** A bank the memory doesn't have: reads 0, takes no writes. */
+const NO_MEMORY = new Uint8Array(0);
+
 const MEM_SCOPES = ["main", "aux", "io", "int_rom", "slot_rom", "rom", "lc_bank1", "lc_bank2"];
-type MemScopeOverride = { lcView: "BANK2" | "BANK1" | "ROM" | "AUTO"; lcAux: "MAIN" | "AUX"; cxView: "INT" | "SLOT" };
+/**
+ * The inspector's views (the memory viewer's settings) of what a bank-0 address shows: `ramView` main or aux RAM at
+ * $0000-$BFFF, `lcView` / `lcAux` the language card (ROM or RAM bank, main or aux: AUTO as the soft switches),
+ * `cxView` the $C100-$CFFF ROM. Aux is the bank BANKSEL (BR) selects.
+ */
+type MemScopeOverride = {
+	ramView?: "MAIN" | "AUX";
+	lcView?: "AUTO" | "ROM" | "BANK1" | "BANK2";
+	lcAux?: "AUTO" | "MAIN" | "AUX";
+	cxView?: "AUTO" | "INT" | "SLOT";
+};
+
+/** A bare string: the language card and $Cxxx ROM view, aux as ALTZP. */
+const viewOverrides = (overrides?: MemScopeOverride | string): MemScopeOverride =>
+	typeof overrides === "string"
+		? ({ lcView: overrides, lcAux: "AUTO", cxView: overrides } as MemScopeOverride)
+		: (overrides ?? {});
 
 export class AppleBus implements IBus {
 	public memory: Uint8Array;
@@ -122,8 +141,10 @@ export class AppleBus implements IBus {
 	public rom: Uint8Array;
 	// Private storage for Language Card Bank 2 RAM Bank 0 (main) ($D000-$DFFF)
 	public bank2: Uint8Array;
-	// Private storage for Language Card Bank 2 RAM Bank 1 (aux) ($D000-$DFFF)
+	// Language Card Bank 2 RAM ($D000-$DFFF) of the aux bank BANKSEL selects
 	public auxbank2: Uint8Array;
+	/** Each bank's Language Card Bank 2 RAM (see `lcBank2Offset`): [0] main, then the aux banks. */
+	private readonly lcBank2s: Uint8Array[];
 
 	// Internal ROM ($C100-$CFFF) mapped to main RAM bank
 	public romC: Uint8Array;
@@ -149,6 +170,8 @@ export class AppleBus implements IBus {
 	public auxMemBank = 1;
 	/** The last aux bank the memory has: 1 on a 128K //e. */
 	public readonly lastAuxBank: number;
+	/** The `search` command's regions: every aux bank's RAM. */
+	private readonly searchRegions: SearchRegion[];
 
 	// Slot ROM State
 	public intCxRom = false; // false = Slot, true = Internal
@@ -229,12 +252,16 @@ export class AppleBus implements IBus {
 
 		if (memory.length % 0x10000 < RAM_OFFSET) throw new Error("Not enough memory for Apple Bus");
 		this.lastAuxBank = Math.max(1, Math.floor((memory.length - RAM_OFFSET) / 0x10000) - 1);
+		this.searchRegions = appleSearchRegions(this.lastAuxBank);
 
 		// Map Bank 2 and ROM to the beginning of shared memory
 		// Main Bank 2: 0x0000 - 0x0FFF (4KB)
 		this.bank2 = this.memory.subarray(LC_MAIN_BANK2_OFFSET, LC_MAIN_BANK2_OFFSET + 0x1000);
-		// Aux Bank 2: 0x0000 - 0x0FFF (4KB)
-		this.auxbank2 = this.memory.subarray(LC_AUX_BANK2_OFFSET, LC_AUX_BANK2_OFFSET + 0x1000);
+		// Aux Bank 2: the first aux bank's at 0x1000 - 0x1FFF (4KB), the others' in their $C000-$CFFF
+		this.lcBank2s = Array.from({ length: this.lastAuxBank + 1 }, (_, bank) =>
+			this.memory.subarray(lcBank2Offset(bank), lcBank2Offset(bank) + 0x1000),
+		);
+		this.auxbank2 = this.lcBank2s[1]!;
 		// ROM: 0x1000 - 0x3FFF (12KB)
 		this.rom = this.memory.subarray(LC_ROM_OFFSET, LC_ROM_OFFSET + 0x3000);
 
@@ -603,7 +630,7 @@ export class AppleBus implements IBus {
 		this.ramRdAux = false;
 		this.ramWrAux = false;
 		this.altZp = false;
-		this.auxMemBank = 1;
+		this.selectAuxBank(1);
 
 		this.intCxRom = false;
 		this.intC8Rom = false;
@@ -713,7 +740,7 @@ export class AppleBus implements IBus {
 
 		// $0000:01FF
 		if (address < 0x0200) {
-			if (this.altZp) bankOffset = 0x10000;
+			if (this.altZp) bankOffset = this.auxMemBank << 16;
 			return this.memory[RAM_OFFSET + address + bankOffset] ?? 0;
 		}
 
@@ -724,7 +751,7 @@ export class AppleBus implements IBus {
 				if (address >= 0x0400 && address <= 0x07ff) aux = this.page2;
 				else if (this.hires && address >= 0x2000 && address <= 0x3fff) aux = this.page2;
 			}
-			if (aux) bankOffset = 0x10000;
+			if (aux) bankOffset = this.auxMemBank << 16;
 			return this.memory[RAM_OFFSET + address + bankOffset] ?? 0;
 		}
 
@@ -734,7 +761,7 @@ export class AppleBus implements IBus {
 				const bank = this.altZp ? this.auxbank2 : this.bank2;
 				return bank[address - 0xd000] ?? 0;
 			}
-			if (this.altZp) bankOffset = 0x10000;
+			if (this.altZp) bankOffset = this.auxMemBank << 16;
 			return this.memory[RAM_OFFSET + address + bankOffset] ?? 0;
 		}
 
@@ -815,45 +842,18 @@ export class AppleBus implements IBus {
 	}
 
 	readPhysical(address: number, overrides?: MemScopeOverride | string): number {
-		const bank = address >> 16;
+		const view = viewOverrides(overrides);
 		const addr16 = address & 0xffff;
-		const lcView = typeof overrides === "object" ? overrides?.lcView : overrides;
-		const lcAux = typeof overrides === "object" ? overrides?.lcAux : "AUTO";
-		if (addr16 >= 0xd000) {
-			const offset = addr16 - 0xd000;
-			switch (lcView) {
-				case "ROM":
-					return this.rom[offset] ?? 0;
-				case "BANK2":
-					if (addr16 < 0xe000) {
-						let sourceArray: Uint8Array;
-						if (bank || lcAux === "AUX") sourceArray = this.auxbank2;
-						else if (lcAux === "MAIN") sourceArray = this.bank2;
-						else sourceArray = this.altZp ? this.auxbank2 : this.bank2;
-						return sourceArray[offset] ?? 0;
-					} else return this.memory[RAM_OFFSET + address] ?? 0;
-				case "BANK1":
-					return this.memory[RAM_OFFSET + address] ?? 0;
-			}
-			if (!this.lcReadRam) return this.rom[offset] ?? 0;
-			if (this.lcBank2 && addr16 < 0xe000) {
-				return (bank ? this.auxbank2[offset] : this.bank2[offset]) ?? 0;
-			}
-			return this.memory[RAM_OFFSET + address] ?? 0;
+		if (addr16 < 0xc000 || addr16 >= 0xd000) {
+			const [source, index] = this.physicalLocation(address, view);
+			return source[index] ?? 0;
 		}
-
-		// if (address > 0xffff) return this.memory[RAM_OFFSET + address] ?? 0;
-
-		if (addr16 < 0xc000) return this.memory[RAM_OFFSET + address] ?? 0;
 
 		if (addr16 >= 0xc100 && addr16 <= 0xcfff) {
 			const offset = addr16 - 0xc100;
 
-			const cxView = typeof overrides === "object" ? overrides?.cxView : overrides;
-			if (cxView) {
-				if (cxView === "INT") return this.romC[offset] ?? 0;
-				if (cxView === "SLOT") return this.slotRoms[offset] ?? 0;
-			}
+			if (view.cxView === "INT") return this.romC[offset] ?? 0;
+			if (view.cxView === "SLOT") return this.slotRoms[offset] ?? 0;
 
 			// intC8Rom forces Internal
 			if (addr16 >= 0xc7ff && this.intC8Rom) return this.romC[offset] ?? 0;
@@ -889,89 +889,54 @@ export class AppleBus implements IBus {
 	}
 
 	public readPhysicalRange(address: number, length: number, overrides?: MemScopeOverride | string): Uint8Array {
+		const view = viewOverrides(overrides);
 		const result = new Uint8Array(length);
-		let resultOffset = 0;
-		let currentAddress = address;
-		const bank = address >> 16;
-		const lcView = typeof overrides === "object" ? overrides?.lcView : overrides;
-		const lcAux = typeof overrides === "object" ? overrides?.lcAux : "AUTO";
-		const isLcBank2 = lcView && lcView !== "AUTO" ? lcView === "BANK2" : this.lcBank2;
-		const readLcRom = lcView && lcView !== "AUTO" ? lcView === "ROM" : !this.lcReadRam;
-
-		while (resultOffset < length) {
-			const addr16 = currentAddress & 0xffff;
-			const remainingInRequest = length - resultOffset;
-
-			// 1. Determine the end of the current contiguous block based on memory map boundaries
-			let blockEnd = currentAddress + remainingInRequest;
-			if (addr16 < 0xc000) {
-				blockEnd = Math.min(blockEnd, (currentAddress & 0xffff0000) | 0xc000);
-			} else if (addr16 < 0xd000) {
-				blockEnd = Math.min(blockEnd, (currentAddress & 0xffff0000) | 0xd000);
+		let done = 0;
+		while (done < length) {
+			const current = address + done;
+			const addr16 = current & 0xffff;
+			// The blocks that are contiguous in one array: RAM, the $Cxxx I/O and ROMs, LC bank 2, the rest of the LC
+			const top = addr16 < 0xc000 ? 0xc000 : addr16 < 0xd000 ? 0xd000 : addr16 < 0xe000 ? 0xe000 : 0x10000;
+			const count = Math.min(length - done, top - addr16);
+			if (addr16 >= 0xc000 && addr16 < 0xd000) {
+				for (let i = 0; i < count; i++) result[done + i] = this.readPhysical(current + i, view);
 			} else {
-				// >= 0xd000
-				if (isLcBank2 && addr16 < 0xe000) blockEnd = Math.min(blockEnd, (currentAddress & 0xffff0000) | 0xe000);
+				const [source, index] = this.physicalLocation(current, view);
+				result.set(source.subarray(index, index + count), done);
 			}
-
-			const chunkLength = blockEnd - currentAddress;
-
-			// 2. Read the chunk
-			let isSimple = false;
-			let sourceArray: Uint8Array | null = null;
-			let sourceOffset = 0;
-
-			if (addr16 < 0xc000) {
-				isSimple = true;
-				sourceArray = this.memory;
-				sourceOffset = RAM_OFFSET + (currentAddress & 0xff0000); // Bank is part of the 24-bit address
-			} else if (addr16 >= 0xd000) {
-				if (readLcRom) {
-					isSimple = true;
-					sourceArray = this.rom;
-					sourceOffset = -0xd000;
-				} else {
-					if (isLcBank2 && addr16 < 0xe000) {
-						isSimple = true;
-						if (bank === 0) {
-							switch (lcAux) {
-								case "AUX":
-									sourceArray = this.auxbank2;
-									break;
-								case "MAIN":
-									sourceArray = this.bank2;
-									break;
-								default:
-									sourceArray = this.altZp ? this.auxbank2 : this.bank2;
-							}
-						} else sourceArray = this.auxbank2;
-						sourceOffset = -0xd000;
-					} else {
-						// Bank 1 RAM
-						isSimple = true;
-						sourceArray = this.memory;
-						sourceOffset = RAM_OFFSET + (currentAddress & 0xff0000);
-						if (lcAux === "AUX" || (lcAux === "AUTO" && this.altZp)) sourceOffset += 0x10000;
-					}
-				}
-			}
-			// For C000-CFFF, isSimple remains false, forcing byte-by-byte read.
-
-			if (isSimple && sourceArray) {
-				const start = (currentAddress & 0xffff) + sourceOffset;
-				const chunk = sourceArray.subarray(start, start + chunkLength);
-				result.set(chunk, resultOffset);
-			} else {
-				// Fallback for complex regions (I/O, slots)
-				for (let i = 0; i < chunkLength; i++)
-					result[resultOffset + i] = this.readPhysical(currentAddress + i, overrides);
-			}
-
-			// 3. Advance to the next block
-			resultOffset += chunkLength;
-			currentAddress += chunkLength;
+			done += count;
 		}
-
 		return result;
+	}
+
+	/**
+	 * The bank the inspector shows at `address`: the one in it ($2:2000), else, for a bank-0 address, main or the aux
+	 * bank BANKSEL selects, as `ramView` ($0000-$BFFF) or `lcAux` ($D000-$FFFF, AUTO: as ALTZP) pick.
+	 */
+	private viewBank(address: number, view: MemScopeOverride): number {
+		if (address > 0xffff) return address >> 16;
+		const aux =
+			address < 0xc000 ? view.ramView === "AUX" : view.lcAux === "AUX" || (view.lcAux === "AUTO" && this.altZp);
+		return aux ? this.auxMemBank : 0;
+	}
+
+	/** Where the inspector's byte at `address` is (outside $C000-$CFFF): its array and index there. */
+	private physicalLocation(address: number, view: MemScopeOverride): [Uint8Array, number] {
+		const addr16 = address & 0xffff;
+		const bank = this.viewBank(address, view);
+		if (addr16 >= 0xd000) {
+			const lc =
+				view.lcView && view.lcView !== "AUTO"
+					? view.lcView
+					: !this.lcReadRam
+						? "ROM"
+						: this.lcBank2
+							? "BANK2"
+							: "BANK1";
+			if (lc === "ROM") return [this.rom, addr16 - 0xd000];
+			if (lc === "BANK2" && addr16 < 0xe000) return [this.lcBank2s[bank] ?? NO_MEMORY, addr16 - 0xd000];
+		}
+		return [this.memory, RAM_OFFSET + (bank << 16) + addr16];
 	}
 
 	ioWrite(address: number, value: number, worker: Worker): void {
@@ -990,7 +955,7 @@ export class AppleBus implements IBus {
 
 		// $0000:01FF
 		if (address < 0x0200) {
-			if (this.altZp) bankOffset = 0x10000;
+			if (this.altZp) bankOffset = this.auxMemBank << 16;
 			this.memory[RAM_OFFSET + address + bankOffset] = value & 0xff;
 			return;
 		}
@@ -1002,7 +967,7 @@ export class AppleBus implements IBus {
 				if (address >= 0x0400 && address <= 0x07ff) aux = this.page2;
 				else if (this.hires && address >= 0x2000 && address <= 0x3fff) aux = this.page2;
 			}
-			if (aux) bankOffset = 0x10000;
+			if (aux) bankOffset = this.auxMemBank << 16;
 			this.memory[RAM_OFFSET + address + bankOffset] = value & 0xff;
 			return;
 		}
@@ -1015,7 +980,7 @@ export class AppleBus implements IBus {
 				bank[address - 0xd000] = value & 0xff;
 				return;
 			}
-			if (this.altZp) bankOffset = 0x10000;
+			if (this.altZp) bankOffset = this.auxMemBank << 16;
 			this.memory[RAM_OFFSET + address + bankOffset] = value & 0xff;
 			return;
 		}
@@ -1069,53 +1034,19 @@ export class AppleBus implements IBus {
 		throw new Error(`Unknown write address ${address.toString(16).padStart(4, "0")}`);
 	}
 
-	writePhysical(address: number, value: number, overrides?: Record<string, unknown>): void {
-		const bank = address >> 16;
+	writePhysical(address: number, value: number, overrides?: MemScopeOverride | string): void {
+		const view = viewOverrides(overrides);
 		const addr16 = address & 0xffff;
-
-		if (addr16 >= 0xd000) {
-			switch (overrides?.lcView) {
-				case "ROM":
-					this.rom[addr16 - 0xd000] = value & 0xff;
-					return;
-				case "BANK2":
-					if (addr16 < 0xe000) {
-						const bank2 = bank ? this.auxbank2 : this.bank2;
-						bank2[addr16 - 0xd000] = value & 0xff;
-						return;
-					}
-					this.memory[RAM_OFFSET + addr16] = value & 0xff;
-					return;
-				case "BANK1":
-					this.memory[RAM_OFFSET + address] = value & 0xff;
-					return;
-			}
-
-			if (!this.lcReadRam) {
-				this.rom[addr16 - 0xd000] = value & 0xff;
-				return;
-			}
-
-			if (this.lcBank2 && addr16 < 0xe000) {
-				const bank2 = bank ? this.auxbank2 : this.bank2;
-				bank2[addr16 - 0xd000] = value & 0xff;
-				return;
-			}
-
-			this.memory[RAM_OFFSET + address] = value & 0xff;
+		if (addr16 < 0xc000 || addr16 >= 0xd000) {
+			const [target, index] = this.physicalLocation(address, view);
+			target[index] = value & 0xff;
 			return;
 		}
 
 		if (addr16 >= 0xc100 && addr16 <= 0xcfff) {
-			const view = overrides?.cxView;
-			if (view === "INT") this.romC[addr16 - 0xc100] = value & 0xff;
-			if (view === "SLOT") this.slotRoms[addr16 - 0xc100] = value & 0xff;
-			return;
+			if (view.cxView === "INT") this.romC[addr16 - 0xc100] = value & 0xff;
+			if (view.cxView === "SLOT") this.slotRoms[addr16 - 0xc100] = value & 0xff;
 		}
-
-		if (addr16 >= 0xc000 && addr16 <= 0xc0ff) return;
-
-		this.memory[RAM_OFFSET + address] = value & 0xff;
 	}
 
 	load(address: number, data: Uint8Array, bank: number = 0, tag?: string): void {
@@ -1163,7 +1094,7 @@ export class AppleBus implements IBus {
 		is7Bit = false,
 		candidates?: number[][],
 	): PatternMatch[] {
-		return searchPattern(this.memory, APPLE_SEARCH_REGIONS, pattern, startAddress, endAddress, is7Bit, candidates);
+		return searchPattern(this.memory, this.searchRegions, pattern, startAddress, endAddress, is7Bit, candidates);
 	}
 
 	getMachineStateSpecs(): (MachineStateSpec | [MachineStateSpec, MachineStateSpec])[] {
@@ -1330,6 +1261,7 @@ export class AppleBus implements IBus {
 	/** Aux memory to `bank`, kept within the banks there are (1 to `lastAuxBank`): 0 is main, never aux. */
 	public selectAuxBank(bank: number) {
 		this.auxMemBank = Math.min(Math.max(bank, 1), this.lastAuxBank);
+		this.auxbank2 = this.lcBank2s[this.auxMemBank]!;
 	}
 
 	public getBank?(address: number): number {

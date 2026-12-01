@@ -4,7 +4,11 @@ import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
 import type { LoadedDevice } from "@/types/machine.interface";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
+import { RAM_OFFSET } from "../shared-memory.consts";
 import { VideoCardReg } from "../slots/videocard/video.card.regs";
+
+/** A 128K //e: main and one aux bank. */
+const MEMORY_128K = RAM_OFFSET + 2 * 0x10000;
 
 let devices: LoadedDevice[] = [];
 beforeAll(async () => {
@@ -98,7 +102,7 @@ describe("AppleBus: the soft switches, read without side effects", () => {
 	beforeEach(() => {
 		vi.stubGlobal("self", { postMessage: () => undefined });
 		vi.stubGlobal("performance", { now: () => 0 });
-		bus = new AppleBus(new Uint8Array(apple2e.memory.size), { slots: { 1: "videocard" } });
+		bus = new AppleBus(new Uint8Array(MEMORY_128K), { slots: { 1: "videocard" } });
 		bus.installDevices(devices);
 	});
 
@@ -112,7 +116,7 @@ describe("AppleBus: the soft switches, read without side effects", () => {
 	});
 
 	it("keeps BANKSEL within the aux banks the memory has", () => {
-		const big = new AppleBus(new Uint8Array(apple2e.memory.size + 0x20000), { slots: { 1: "videocard" } });
+		const big = new AppleBus(new Uint8Array(MEMORY_128K + 0x20000), { slots: { 1: "videocard" } });
 		expect(big.lastAuxBank).toBe(3);
 		big.selectAuxBank(2);
 		expect(big.auxMemBank).toBe(2);

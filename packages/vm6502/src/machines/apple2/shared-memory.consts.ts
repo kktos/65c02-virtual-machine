@@ -3,6 +3,13 @@ export const LC_AUX_BANK2_OFFSET = 0x1000; // 4KB
 export const LC_ROM_OFFSET = 0x2000; // 12KB
 export const RAM_OFFSET = 0x5000; // 20KB reserved for Bank2 (4KB) + Bank2 (4KB) + ROM (12KB) at the beginning
 
+/**
+ * Where a bank's language card bank 2 ($D000-$DFFF, 4KB) is: main's and the first aux bank's at the beginning, the
+ * other aux banks' (BANKSEL) in their own $C000-$CFFF, which only banks 0 and 1 use (the $Cx ROMs).
+ */
+export const lcBank2Offset = (bank: number) =>
+	bank === 0 ? LC_MAIN_BANK2_OFFSET : bank === 1 ? LC_AUX_BANK2_OFFSET : RAM_OFFSET + bank * 0x10000 + 0xc000;
+
 // Apple II specific flags (packed into the MACHINE_STATE bytes)
 // Byte at MACHINE_STATE_OFFSET1
 export const APPLE_LC_BANK2_MASK = 0b0000_0001;
