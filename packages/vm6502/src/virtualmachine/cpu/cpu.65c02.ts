@@ -53,6 +53,11 @@ const MAX_SPEED_SLICE_MS = 8;
 const MAX_SPEED_SLICE_CYCLES = 4_000_000;
 // The clock is read every this many cycles
 const MAX_SPEED_CLOCK_CHECK = 20_000;
+// At max speed, the clock measured over this long at least: the bus's devices keep their real pace from it...
+const MAX_SPEED_MEASURE_MS = 100;
+// ...over this long the first time, at the switch to max speed, twice as long each time after up to the above: the
+// first ones, the code not yet warm, are rough
+const MAX_SPEED_FIRST_MEASURE_MS = 1;
 // No frame drawn for this long (the frame callback starved by the slices): the run loop draws one itself
 const FRAME_FALLBACK_MS = 50;
 
@@ -68,6 +73,11 @@ let lastPerfTime = 0;
 let cyclesSinceLastPerf = 0;
 let lastRunTime = 0;
 let cycleAccumulator = 0;
+// At max speed: since when the clock is measured, the cycles run since, over how long; the last clock measured
+let measureStart = 0;
+let measuredCycles = 0;
+let measureWindow = MAX_SPEED_FIRST_MEASURE_MS;
+let maxSpeedMhz = 0;
 
 // --- Trace State ---
 let traceEnabled = false;
@@ -267,6 +277,7 @@ export function setRunning(running: boolean, stop?: StopInfo) {
 		lastRunTime = performance.now();
 		lastFrameTime = lastRunTime;
 		cycleAccumulator = 0;
+		restartMeasure();
 		const generation = ++runGeneration;
 		run(generation);
 		vblrun(generation);
@@ -302,9 +313,33 @@ const breakpointStop = (breakpointType: string, address: number): StopInfo => ({
 	...(stepThrough && { stepThrough: true }),
 });
 
+/** The clock measured afresh (at max speed). */
+function restartMeasure() {
+	measureStart = performance.now();
+	measuredCycles = 0;
+}
+
+/** At max speed, `cycles` more run: the clock measured, given to the bus at the end of a window. Returns the time. */
+function measureClock(cycles: number) {
+	measuredCycles += cycles;
+	const now = performance.now();
+	const elapsed = now - measureStart;
+	if (elapsed < measureWindow) return now;
+	maxSpeedMhz = measuredCycles / elapsed / 1000;
+	bus?.setMeasuredClock?.(maxSpeedMhz);
+	measureWindow = Math.min(measureWindow * 2, MAX_SPEED_MEASURE_MS);
+	measureStart = now;
+	measuredCycles = 0;
+	return now;
+}
+
 export function setClockSpeed(speed: number) {
 	if (speed >= 0) {
 		clockSpeedMhz = speed;
+		restartMeasure();
+		measureWindow = MAX_SPEED_FIRST_MEASURE_MS;
+		// Back to max speed: its last clock measured, until measured again
+		if (speed === 0 && maxSpeedMhz > 0) bus?.setMeasuredClock?.(maxSpeedMhz);
 		if (clockSpeedMhz > 0) registersView?.setFloat64(REG_SPEED_OFFSET, clockSpeedMhz, true);
 	}
 }
@@ -537,8 +572,12 @@ function run(generation: number) {
 		executed = runCycles(cyclesThisSlice);
 	} else {
 		// As many as fit in the slice's time
-		do executed += runCycles(MAX_SPEED_CLOCK_CHECK);
-		while (isRunning && executed < MAX_SPEED_SLICE_CYCLES && performance.now() - start < MAX_SPEED_SLICE_MS);
+		let now = start;
+		do {
+			const cycles = runCycles(MAX_SPEED_CLOCK_CHECK);
+			executed += cycles;
+			now = measureClock(cycles);
+		} while (isRunning && executed < MAX_SPEED_SLICE_CYCLES && now - start < MAX_SPEED_SLICE_MS);
 	}
 
 	const now = performance.now();

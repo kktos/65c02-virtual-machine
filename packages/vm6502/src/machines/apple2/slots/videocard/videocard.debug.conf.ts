@@ -25,7 +25,7 @@ export const videoCardDebugConf: DebugGroup = {
 					{ value: "DRAW", label: "FILL, TILE, PAT8: rects, tiles, patterns" },
 					{ value: "COPY", label: "COPY: raster ops, a transparent colour" },
 					{ value: "EXPAND", label: "EXPAND, UPLOAD: from the //e's memory" },
-					// The card's frame is timed in the 6502's cycles: what changes at its VBL needs the machine running
+					// The card's frame is timed in the bus clock's cycles: what changes at its VBL needs the machine running
 					{ value: "CYCLE", label: "CYCLE: palette cycling", running: true },
 					{ value: "SCROLL", label: "DISPLAY: hardware scrolling (animated)", running: true },
 					{ value: "SPRITES", label: "Sprites: flips, layers, priority, key", running: true },

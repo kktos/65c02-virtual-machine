@@ -382,10 +382,13 @@ list    .db 9            ; SPRITES: hide them all
 
 ## The display
 
-The card has its own frame, timed in the 6502's cycles like the //e's: 262 lines of 65 cycles (17,030 cycles, 60 Hz
-at 1 MHz), the bitmap's 200 lines first, then the vertical blank (VBL), lines 200-261 (`video.card.display.ts`). The
-//e's own VBL ($C019) is not tied to it. The emulator draws a whole frame at once, so nothing tears; the VBL is for
-the program's timing. At each VBL's start:
+The card has its own frame, timed like the //e's: 262 lines of 65 cycles (17,030 cycles, 60 Hz), the bitmap's 200
+lines first, then the vertical blank (VBL), lines 200-261 (`video.card.display.ts`). Its cycles are the bus clock's,
+the //e's own 1.02 MHz, not the CPU's: at 20 MHz, or at Max, the VBL still comes 60 times a second, as with a
+ZipChip or a TransWarp, so a program waiting for it animates at the same pace whatever the CPU's speed (`BUS_MHZ` in
+`apple.bus.ts`; at Max, from the CPU's speed measured). The //e's own VBL ($C019) is timed the same way, its frame
+not tied to the card's. The emulator draws a whole frame at once, so nothing tears; the VBL is for the program's
+timing. At each VBL's start:
 
 - the display start set by DISPLAY takes effect: the picture's first row (0-408) and first column (0-319), the rows
   wrapping at the VRAM's 409th, each row's columns at its 320th. Changing it is hardware scrolling, both ways, at no

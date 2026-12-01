@@ -4,6 +4,18 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-01
 
+- **ADDED** the bus clock: the cards and the devices count the //e's own 1.02 MHz (`BUS_MHZ`), not the CPU's cycles,
+  as with a ZipChip or a TransWarp. At 20 MHz, or at Max, the video card's VBL still comes 60 times a second (an
+  animation waiting for it keeps its pace), the Mockingboard's VIA timers (the music's tempo) and the //e's timer
+  device theirs. At Max, the run loop measures the CPU's speed (over 1 ms, then windows doubling up to 100 ms; the
+  last one taken back at the next switch to Max). The speaker, the paddles and the keyboard keep the CPU's cycles
+    - `apple.bus.ts`: `registerTickHandler(…, bus)`, the cycles scaled by `busRatio` (a fraction carried per
+      handler), their `nextEvent` converted back; `setClockSpeed`, `setMeasuredClock` (`bus.interface.ts`)
+    - `cpu.65c02.ts`: `measureClock` in the max speed slices; tests: `busClock.test.ts`
+- **FIXED** the //e's VBL ($C019, RDVBLBAR) was a flag toggled at each of the emulator's frames: it follows the //e's
+  frame now (262 lines of 65 cycles of the bus clock, the VBL in the last 70), bit 7 clear in the VBL as on the //e.
+  `videoCycle` in the saved states, in place of `fakingVBL` (dropped from the older ones)
+
 - **ADDED** `examples/videocard-collisions.asm`: the video tests' COLLISIONS in 6502, 8 balls (sprites 0-7)
   bouncing across blocks of the bitmap. At each VBL it reads the collision masks, lights their bits in a panel,
   moves the balls, recolours the ones hit, and sends one list (16 FILLs, SPRITES): about 1,900 cycles a frame by

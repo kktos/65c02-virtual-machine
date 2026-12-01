@@ -1,6 +1,7 @@
-// The video card's display (docs/VIDEOCARD.md): its own frame, timed in the 6502's cycles like the //e's (262 lines
-// of 65 cycles), the bitmap shown in lines 0-199, the vertical blank (VBL) in lines 200-261. At the VBL's start: the
-// display start set by DISPLAY takes effect (no tearing), the palette's ranges cycle, and the VBL interrupt is raised.
+// The video card's display (docs/VIDEOCARD.md): its own frame, timed like the //e's (262 lines of 65 cycles of the
+// bus clock, not the CPU's: 60 Hz whatever the CPU's speed, see BUS_MHZ), the bitmap shown in lines 0-199, the
+// vertical blank (VBL) in lines 200-261. At the VBL's start: the display start set by DISPLAY takes effect (no
+// tearing), the palette's ranges cycle, and the VBL interrupt is raised.
 
 import { BITMAP_HEIGHT, BITMAP_WIDTH } from "./video.card.modes";
 
