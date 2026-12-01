@@ -1,7 +1,7 @@
 // The //e's memory for the `search` command, as regions of the bus's buffer (see shared-memory.consts): main RAM
 // is bank 0, aux RAM banks 1 and up (BANKSEL); the ROMs aren't banked.
 import type { SearchRegion } from "@/lib/patternSearch.lib";
-import { LC_AUX_BANK2_OFFSET, LC_MAIN_BANK2_OFFSET, LC_ROM_OFFSET, RAM_OFFSET } from "../shared-memory.consts";
+import { LC_ROM_OFFSET, lcBank2Offset, RAM_OFFSET } from "../shared-memory.consts";
 
 const AUX = 0x10000;
 
@@ -23,8 +23,8 @@ export function appleSearchRegions(lastAuxBank: number): SearchRegion[] {
 		{ name: "SLOT", base: RAM_OFFSET + AUX, start: 0xc100, end: 0xcfff },
 		{ name: "ROM", base: LC_ROM_OFFSET - 0xd000, start: 0xd000, end: 0xffff },
 
-		// The language card: bank 1 ($D000-$DFFF) and $E000-$FFFF in the RAM's $D000-$FFFF, bank 2 apart. The aux
-		// banks share one bank 2: reported in bank 1 only.
+		// The language card: bank 1 ($D000-$DFFF) and $E000-$FFFF in the RAM's $D000-$FFFF, bank 2 apart (see
+		// lcBank2Offset).
 		{ name: "BANK1", base: RAM_OFFSET, start: 0xd000, end: 0xffff, banks: [0] },
 		...auxBanks.map((bank) => ({
 			name: "BANK1",
@@ -33,7 +33,12 @@ export function appleSearchRegions(lastAuxBank: number): SearchRegion[] {
 			end: 0xffff,
 			banks: [bank],
 		})),
-		{ name: "BANK2", base: LC_MAIN_BANK2_OFFSET - 0xd000, start: 0xd000, end: 0xdfff, banks: [0] },
-		{ name: "BANK2", base: LC_AUX_BANK2_OFFSET - 0xd000, start: 0xd000, end: 0xdfff, banks: [1] },
+		...[0, ...auxBanks].map((bank) => ({
+			name: "BANK2",
+			base: lcBank2Offset(bank) - 0xd000,
+			start: 0xd000,
+			end: 0xdfff,
+			banks: [bank],
+		})),
 	];
 }

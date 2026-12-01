@@ -54,7 +54,10 @@ describe("AppleBus inspector views", () => {
 		bus.altZp = true;
 		expect(bus.readPhysical(0xe000, { lcAux: "AUTO" })).toBe(0x13);
 		expect(bus.readPhysical(0xe000, { lcAux: "MAIN" })).toBe(0x10);
-		expect(bus.readPhysical(0xd000, { lcView: "BANK2", lcAux: "AUTO" })).toBe(0x21);
+		// Bank 3's own LC bank 2, in its $C000-$CFFF
+		expect(bus.readPhysical(0xd000, { lcView: "BANK2", lcAux: "AUTO" })).toBe(0x13);
+		expect(bus.readPhysical(0x1_d000, { lcView: "BANK2" })).toBe(0x21);
+		expect(bus.readPhysical(0x9_d000, { lcView: "BANK2" })).toBe(0);
 	});
 
 	it("reads a range as byte by byte, across RAM, I/O and the language card", () => {
@@ -111,5 +114,25 @@ describe("AppleBus CPU access to aux", () => {
 		expect(bus.memory[at(2, 0x01ff)]).toBe(0xbb);
 		expect(bus.memory[at(2, 0xe000)]).toBe(0xcc);
 		expect(bus.getBank(0x0080)).toBe(2);
+	});
+
+	it("gives each aux bank its own language card bank 2", () => {
+		bus.altZp = true;
+		bus.lcReadRam = true;
+		bus.lcWriteRam = true;
+		bus.lcBank2 = true;
+		bus.selectAuxBank(1);
+		bus.write(0xd000, 0xa1);
+		bus.selectAuxBank(3);
+		bus.write(0xd000, 0xa3);
+		expect(bus.read(0xd000)).toBe(0xa3);
+		bus.selectAuxBank(2);
+		expect(bus.read(0xd000)).toBe(0x12); // untouched: its $C000-$CFFF fill
+		bus.selectAuxBank(1);
+		expect(bus.read(0xd000)).toBe(0xa1);
+		expect(bus.memory[at(3, 0xc000)]).toBe(0xa3);
+		expect(bus.readPhysical(0x3_d000, { lcView: "BANK2" })).toBe(0xa3);
+		bus.reset();
+		expect(bus.auxbank2[0]).toBe(0xa1);
 	});
 });

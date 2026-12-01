@@ -38,9 +38,11 @@ describe("AppleBus.search", () => {
 		const big = new AppleBus(new Uint8Array(RAM_OFFSET + 4 * 0x10000));
 		for (const address of [0x1_0300, 0x2_0300, 0x3_e000])
 			PATTERN.forEach((b, i) => big.writePhysical(address + i, b, { lcView: "BANK1" }));
+		PATTERN.forEach((b, i) => big.writePhysical(0x2_d800 + i, b, { lcView: "BANK2" }));
 		expect(big.search(PATTERN, 0, 0xffffff)).toEqual([
 			{ address: 0x1_0300, location: "MAIN" },
 			{ address: 0x2_0300, location: "MAIN" },
+			{ address: 0x2_d800, location: "BANK2" },
 			{ address: 0x3_e000, location: "BANK1" },
 		]);
 	});

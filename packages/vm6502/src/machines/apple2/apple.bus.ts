@@ -55,10 +55,10 @@ import {
 	APPLE_TEXT_MASK,
 	APPLE_VIDEO7_REG_MASK,
 	APPLE_VIDEO7_REG_SHIFT,
-	LC_AUX_BANK2_OFFSET,
 	LC_MAIN_BANK2_OFFSET,
 	LC_ROM_OFFSET,
 	RAM_OFFSET,
+	lcBank2Offset,
 } from "./shared-memory.consts";
 import { MockingboardCard } from "./slots/mockingboard/mockingboard.card";
 import { MouseCard } from "./slots/mouse.card";
@@ -110,6 +110,9 @@ const isCardId = (id: string): id is AppleCardId => Object.hasOwn(CARD_FACTORIES
 const isAudioSource = (card: ISlotCard): card is ISlotCard & AudioSource =>
 	typeof (card as Partial<AudioSource>).render === "function";
 
+/** A bank the memory doesn't have: reads 0, takes no writes. */
+const NO_MEMORY = new Uint8Array(0);
+
 const MEM_SCOPES = ["main", "aux", "io", "int_rom", "slot_rom", "rom", "lc_bank1", "lc_bank2"];
 /**
  * The inspector's views (the memory viewer's settings) of what a bank-0 address shows: `ramView` main or aux RAM at
@@ -138,8 +141,10 @@ export class AppleBus implements IBus {
 	public rom: Uint8Array;
 	// Private storage for Language Card Bank 2 RAM Bank 0 (main) ($D000-$DFFF)
 	public bank2: Uint8Array;
-	// Private storage for Language Card Bank 2 RAM Bank 1 (aux) ($D000-$DFFF)
+	// Language Card Bank 2 RAM ($D000-$DFFF) of the aux bank BANKSEL selects
 	public auxbank2: Uint8Array;
+	/** Each bank's Language Card Bank 2 RAM (see `lcBank2Offset`): [0] main, then the aux banks. */
+	private readonly lcBank2s: Uint8Array[];
 
 	// Internal ROM ($C100-$CFFF) mapped to main RAM bank
 	public romC: Uint8Array;
@@ -252,8 +257,11 @@ export class AppleBus implements IBus {
 		// Map Bank 2 and ROM to the beginning of shared memory
 		// Main Bank 2: 0x0000 - 0x0FFF (4KB)
 		this.bank2 = this.memory.subarray(LC_MAIN_BANK2_OFFSET, LC_MAIN_BANK2_OFFSET + 0x1000);
-		// Aux Bank 2: 0x0000 - 0x0FFF (4KB)
-		this.auxbank2 = this.memory.subarray(LC_AUX_BANK2_OFFSET, LC_AUX_BANK2_OFFSET + 0x1000);
+		// Aux Bank 2: the first aux bank's at 0x1000 - 0x1FFF (4KB), the others' in their $C000-$CFFF
+		this.lcBank2s = Array.from({ length: this.lastAuxBank + 1 }, (_, bank) =>
+			this.memory.subarray(lcBank2Offset(bank), lcBank2Offset(bank) + 0x1000),
+		);
+		this.auxbank2 = this.lcBank2s[1]!;
 		// ROM: 0x1000 - 0x3FFF (12KB)
 		this.rom = this.memory.subarray(LC_ROM_OFFSET, LC_ROM_OFFSET + 0x3000);
 
@@ -622,7 +630,7 @@ export class AppleBus implements IBus {
 		this.ramRdAux = false;
 		this.ramWrAux = false;
 		this.altZp = false;
-		this.auxMemBank = 1;
+		this.selectAuxBank(1);
 
 		this.intCxRom = false;
 		this.intC8Rom = false;
@@ -926,7 +934,7 @@ export class AppleBus implements IBus {
 							? "BANK2"
 							: "BANK1";
 			if (lc === "ROM") return [this.rom, addr16 - 0xd000];
-			if (lc === "BANK2" && addr16 < 0xe000) return [bank ? this.auxbank2 : this.bank2, addr16 - 0xd000];
+			if (lc === "BANK2" && addr16 < 0xe000) return [this.lcBank2s[bank] ?? NO_MEMORY, addr16 - 0xd000];
 		}
 		return [this.memory, RAM_OFFSET + (bank << 16) + addr16];
 	}
@@ -1253,6 +1261,7 @@ export class AppleBus implements IBus {
 	/** Aux memory to `bank`, kept within the banks there are (1 to `lastAuxBank`): 0 is main, never aux. */
 	public selectAuxBank(bank: number) {
 		this.auxMemBank = Math.min(Math.max(bank, 1), this.lastAuxBank);
+		this.auxbank2 = this.lcBank2s[this.auxMemBank]!;
 	}
 
 	public getBank?(address: number): number {
