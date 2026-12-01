@@ -16,6 +16,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   frame now (262 lines of 65 cycles of the bus clock, the VBL in the last 70), bit 7 clear in the VBL as on the //e.
   `videoCycle` in the saved states, in place of `fakingVBL` (dropped from the older ones)
 
+- **ADDED** `examples/videocard-walk.asm`: a character walking, one sprite animated. Its 9 frames (standing, an
+  8-pose walk cycle), 21x33, in one sheet UPLOADed off screen; at each VBL the 6502 moves it, picks the frame (the
+  entry's image x, the next pose every 3 VBLs), turns it with FLIP_H and sends its entry. It walks BEHIND the bitmap:
+  a tree and a rock (UPLOADed off screen, COPYed on the bitmap with a transparent colour) hide it, the sky where it
+  walks being colour 0. The pictures are ASCII art (`.STR`), their letters' and digits' palette entries set to their
+  colours, '.' the key colour. <- / -> held (AKD) to walk, Esc stops it. At $4000 (about 14K)
+
 - **ADDED** `examples/videocard-collisions.asm`: the video tests' COLLISIONS in 6502, 8 balls (sprites 0-7)
   bouncing across blocks of the bitmap. At each VBL it reads the collision masks, lights their bits in a panel,
   moves the balls, recolours the ones hit, and sends one list (16 FILLs, SPRITES): about 1,900 cycles a frame by
