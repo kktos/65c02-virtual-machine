@@ -149,6 +149,9 @@ export class VirtualMachine {
 		this.client = new WorkerClient((event) => this.handleWorkerMessage(event));
 
 		// 1. Initialize memory on the main thread
+		const { size, banks = 1 } = this.machineConfig.memory;
+		if (banks * 0x10000 > size)
+			throw new Error(`${machineConfig.name}: ${banks} banks of 64K don't fit in ${size} bytes of memory`);
 		const bufferSize = MEMORY_OFFSET + this.machineConfig.memory.size;
 
 		this.sharedBuffer = new SharedArrayBuffer(bufferSize);
