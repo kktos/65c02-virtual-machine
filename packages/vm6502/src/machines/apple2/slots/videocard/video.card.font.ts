@@ -7,7 +7,7 @@
 // next cell's; for the others only where the 6th and 7th are both lit (a line going on: the underscore, mouse text).
 //
 // The glyphs are numbered as charset.ts's (GLYPH_MAPS gives a screen code's): 0-255 the primary charset's, 256-287
-// the alt charset's $40-$5F (mouse text).
+// the alt charset's $40-$5F (mouse text), 288-319 its $60-$7F (inverse lowercase, made from the normal ones below).
 
 export const FONT_CELL = 8;
 
@@ -303,5 +303,14 @@ const GLYPHS = [
 	0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, // alt $5F mouse text
 ];
 
+/** An inverse glyph's row from the normal one's: the dots swapped, the 8th column the 7th's */
+function inverseRow(bits: number) {
+	const inverse = ~bits & 0xfe;
+	return inverse | ((inverse >> 1) & 1);
+}
+
+// Alt $60-$7F: inverse lowercase, from the normal lowercase ($E0-$FF)
+const INVERSE_LOWERCASE = GLYPHS.slice(0xe0 * FONT_CELL, 0x100 * FONT_CELL).map(inverseRow);
+
 /** GLYPH_COUNT glyphs, 8 bytes each (see above) */
-export const FONT_8X8 = Uint8Array.from(GLYPHS);
+export const FONT_8X8 = Uint8Array.from([...GLYPHS, ...INVERSE_LOWERCASE]);

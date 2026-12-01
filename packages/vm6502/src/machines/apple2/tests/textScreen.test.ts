@@ -9,11 +9,16 @@ const put = (mem: Uint8Array, address: number, text: string) =>
 
 describe("decodeTextChar", () => {
 	it("normal characters, lowercase included", () => {
-		expect([0xc1, 0xa0, 0xb1, 0xe1, 0xff].map(decodeTextChar).join("")).toBe("A 1a ");
+		expect([0xc1, 0xa0, 0xb1, 0xe1, 0xff].map((c) => decodeTextChar(c)).join("")).toBe("A 1a ");
 	});
 
 	it("inverse ($00-$3F) and flashing ($40-$7F) are shown as normal characters", () => {
-		expect([0x01, 0x20, 0x31, 0x41, 0x60].map(decodeTextChar).join("")).toBe("A 1A ");
+		expect([0x01, 0x20, 0x31, 0x41, 0x60].map((c) => decodeTextChar(c)).join("")).toBe("A 1A ");
+	});
+
+	it("with the alt charset, $60-$7F are inverse lowercase", () => {
+		expect([0x17, 0x6f, 0x72, 0x6b].map((c) => decodeTextChar(c, true)).join("")).toBe("Work");
+		expect(decodeTextChar(0x6f)).toBe("/");
 	});
 
 	it("$FF (DEL) is a space; $7F is a flashing `?`", () => {

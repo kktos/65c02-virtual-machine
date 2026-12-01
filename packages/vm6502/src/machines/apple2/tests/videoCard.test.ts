@@ -510,6 +510,23 @@ describe("VideoCard: the //e's text in 320x200", () => {
 		expect(p.describe({ ...textFrame, is80Col: true })).toBe("S4 TEXT640x200");
 	});
 
+	it("the alt charset's $60-$7F: inverse lowercase, not flashing", () => {
+		const { context, picture: p } = setup();
+		context.ram[0x400] = 0x61; // inverse a
+		const lowerA = [...FONT_8X8.subarray(0xe1 * 8, 0xe2 * 8)];
+		for (let i = 0; i < 16; i++) p.draw({ ...textFrame, isAltCharset: true });
+		expect(cell(context.buffer, 0, 0)).toEqual(lowerA.map((bits) => bits ^ 0xff));
+	});
+
+	it("the primary charset's flashing $60-$7F: symbols, not lowercase", () => {
+		const { context, picture: p } = setup();
+		context.ram[0x400] = 0x61; // a flashing !
+		p.draw(textFrame);
+		expect(cell(context.buffer, 0, 0)).toEqual([...FONT_8X8.subarray(0xa1 * 8, 0xa2 * 8)]);
+		for (let i = 0; i < 16; i++) p.draw(textFrame);
+		expect(cell(context.buffer, 0, 0)).toEqual([...FONT_8X8.subarray(0x21 * 8, 0x22 * 8)]);
+	});
+
 	it("the flashing characters: normal, inverse after 16 frames, normal again after 16 more", () => {
 		const { context, picture: p } = setup();
 		context.ram[0x400] = 0x41; // a flashing A

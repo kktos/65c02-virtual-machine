@@ -185,7 +185,7 @@ export type KeyboardState = {
 export type InterruptLines = { irq(active: boolean): void; nmi(): void };
 
 /** Which text screen `getTextScreen` reads. */
-export type TextScreenOptions = { page?: 1 | 2; cols?: 40 | 80 };
+export type TextScreenOptions = { page?: 1 | 2; cols?: 40 | 80; altCharset?: boolean };
 
 /**
  * The displayed text screen. `shown`: "full" in text mode, "mixed" when graphics leave only the
