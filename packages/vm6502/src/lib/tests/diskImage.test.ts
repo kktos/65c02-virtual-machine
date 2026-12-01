@@ -4,6 +4,7 @@ import { apple2Format } from "@/lib/disk/formats/apple2/apple2.format";
 import { DiskImage, FLOPPY_SIZE, type SectorOrder } from "@/lib/disk/formats/apple2/diskImage";
 import { readFile as readDosFile, sectorOwners } from "@/lib/disk/formats/apple2/dos33";
 import { blockOwners, readBitmap, readDirectory, readFile as readProdosFile } from "@/lib/disk/formats/apple2/prodos";
+import { isPascalVolume, pascalBlockOwners, readPascalFile, readPascalVolume } from "@/lib/disk/formats/apple2/pascal";
 
 const writeSector = (image: DiskImage, track: number, sector: number, bytes: ArrayLike<number>, at = 0) =>
 	image.data.set(bytes, image.sectorOffset(track, sector) + at);
@@ -105,6 +106,51 @@ function prodosDisk(order: SectorOrder) {
 	sub.set([0x27, 0x0d, 1, 0], 0x1f);
 	writeBlock(image, 11, dir(sub, [entry("INNER", 1, 0xff, 12, 1, 3)]));
 	writeBlock(image, 12, [0x4c, 0x00, 0x20]);
+	return image;
+}
+
+/**
+ * An Apple Pascal volume PAS: (280 blocks): SYS.CODE (blocks 6-8, 2 segments), NOTES.TEXT (9-12, 300 bytes in
+ * the last), a hole (13-19), DATA (20). Dates 3-Sep-85.
+ */
+function pascalDisk(order: SectorOrder) {
+	const image = new DiskImage(new Uint8Array(FLOPPY_SIZE), order);
+	const DATE = [0x39, 0xaa];
+	const name = (n: string, length: number) => [
+		n.length,
+		...Array.from(n.padEnd(length, "\0"), (c) => c.charCodeAt(0)),
+	];
+	const entry = (first: number, next: number, kind: number, n: string, lastBytes: number) => [
+		first & 0xff,
+		first >> 8,
+		next & 0xff,
+		next >> 8,
+		kind,
+		0,
+		...name(n, 15),
+		lastBytes & 0xff,
+		lastBytes >> 8,
+		...DATE,
+	];
+	const dir = new Uint8Array(2048);
+	dir.set([0, 0, 6, 0, 0, 0, ...name("PAS", 7), 0x18, 0x01, 3, 0, 0, 0, ...DATE]);
+	dir.set(entry(6, 9, 2, "SYS.CODE", 512), 26);
+	dir.set(entry(9, 13, 3, "NOTES.TEXT", 300), 52);
+	dir.set(entry(20, 21, 5, "DATA", 4), 78);
+	for (let i = 0; i < 4; i++) writeBlock(image, 2 + i, dir.subarray(i * 512, (i + 1) * 512));
+
+	// Segment dictionary: PASCALSY (P-code, block +1, 600 bytes), ASM (6502, block +2, 100 bytes), a comment
+	const dict = new Uint8Array(512);
+	dict.set([1, 0, 0x58, 0x02, 2, 0, 100, 0]);
+	dict.set(
+		Array.from("PASCALSYASM     ", (c) => c.charCodeAt(0)),
+		64,
+	);
+	dict.set([0x00, 0xc2, 0x01, 0xc7], 256); // segment number, machine type << 8, version << 13
+	dict.set([5, ...Array.from("(C)85", (c) => c.charCodeAt(0))], 432);
+	writeBlock(image, 6, dict);
+	writeBlock(image, 12, new Uint8Array(512).fill(0x54));
+	writeBlock(image, 20, [1, 2, 3, 4, 5]);
 	return image;
 }
 
@@ -246,6 +292,65 @@ describe("ProDOS", () => {
 	});
 });
 
+describe("Apple Pascal", () => {
+	it.each([
+		["pas.dsk", "dos"],
+		["pas.po", "prodos"],
+	] as const)("finds the volume in %s (%s order)", (name, order) => {
+		const disk = analyzeDisk(pascalDisk(order).data, name);
+		expect(disk.format).toBe("pascal");
+		expect(disk.image.order).toBe(order);
+		const vol = disk.pascal!;
+		expect([vol.name, vol.dirEnd, vol.totalBlocks, vol.date, vol.error]).toEqual([
+			"PAS",
+			6,
+			280,
+			"3-Sep-85",
+			undefined,
+		]);
+		expect(vol.entries.map((e) => [e.name, e.kind, e.firstBlock, e.nextBlock, e.lastBytes])).toEqual([
+			["SYS.CODE", 2, 6, 9, 512],
+			["NOTES.TEXT", 3, 9, 13, 300],
+			["DATA", 5, 20, 21, 4],
+		]);
+	});
+
+	it("isn't a DOS 3.3 or ProDOS disk, nor an empty one", () => {
+		expect(isPascalVolume(dos33Disk("dos"))).toBe(false);
+		expect(isPascalVolume(prodosDisk("prodos"))).toBe(false);
+		expect(isPascalVolume(new DiskImage(new Uint8Array(FLOPPY_SIZE), "prodos"))).toBe(false);
+	});
+
+	it("reads a file: its blocks, the last one cut to the bytes it uses", () => {
+		const image = pascalDisk("prodos");
+		const vol = readPascalVolume(image);
+		const notes = readPascalFile(image, vol.entries[1]);
+		expect(notes.data.length).toBe(3 * 512 + 300);
+		expect(notes.data[3 * 512 + 299]).toBe(0x54);
+		expect(Array.from(readPascalFile(image, vol.entries[2]).data)).toEqual([1, 2, 3, 4]);
+		const owners = pascalBlockOwners(vol);
+		expect([0, 2, 5, 8, 12, 13, 20].map((b) => owners.get(b))).toEqual([
+			"Boot",
+			"Directory",
+			"Directory",
+			"SYS.CODE",
+			"NOTES.TEXT",
+			undefined,
+			"DATA",
+		]);
+	});
+
+	it("stops on an entry overlapping the one before", () => {
+		const image = pascalDisk("prodos");
+		const dir = image.readBlock(2);
+		dir.set([7, 0], 52); // NOTES.TEXT starts in SYS.CODE
+		writeBlock(image, 2, dir);
+		const vol = readPascalVolume(image);
+		expect(vol.entries.map((e) => e.name)).toEqual(["SYS.CODE"]);
+		expect(vol.error).toBe("Directory entry 2: not a file entry");
+	});
+});
+
 describe("apple2 format", () => {
 	const open = (image: DiskImage, name: string, reading: string | null = null) => {
 		const disk = apple2Format.open(image.data, name, reading);
@@ -309,6 +414,44 @@ describe("apple2 format", () => {
 		expect(disk.readFile("/TEST/NOPE")).toBeNull();
 		expect(disk.readDir("/OTHER").error).toBe("No such directory");
 		expect(disk.ownerOfBlock(12)).toBe("/SUB/INNER");
+	});
+
+	it("Apple Pascal: one directory, files by index, the code file's segments, copied as PCD / PTX / PDA", () => {
+		const disk = open(pascalDisk("dos"), "pas.dsk");
+		expect(disk.badge.label).toBe("Apple Pascal");
+		expect(disk.root).toEqual({ id: "PAS:", label: "PAS:" });
+		const dir = disk.readDir("PAS:");
+		expect(dir.title).toBe("PAS: · 3 files");
+		expect(dir.where.links.map((l) => l.label)).toEqual(["2", "3", "4", "5"]);
+		expect(dir.entries.map((e) => e.cells)).toEqual([
+			["SYS.CODE", "CODE", "3", "1,536", "3-Sep-85", "6"],
+			["NOTES.TEXT", "TEXT", "4", "1,836", "3-Sep-85", "9"],
+			["DATA", "DATA", "1", "4", "3-Sep-85", "20"],
+		]);
+		const code = disk.readFile("1");
+		expect(code?.fields.slice(3)).toEqual([
+			["Segment 0", "PASCALSY · Linked · P-code · block +1 · 600 bytes"],
+			["Segment 1", "ASM · Linked · 6502 · block +2 · 100 bytes"],
+			["Comment", "(C)85"],
+		]);
+		expect(code?.groups[0].items.map((i) => i.label)).toEqual(["6", "7", "8"]);
+		expect(disk.readFile("9")).toBeNull();
+		expect(disk.ownerOfSector(0, 0)).toBe("Boot");
+
+		const volume = disk.volume!.read();
+		expect(volume.fields.find((f) => f.label === "Free")?.value).toBe("266 blocks, 259 in the largest area");
+		const map = volume.map;
+		if (map?.kind !== "blocks") throw new Error("no block map");
+		expect([12, 13, 20].map((b) => map.free(b))).toEqual([false, true, false]);
+		expect([1, 2, 3].map((n) => disk.exportFile?.(String(n))?.fileType)).toEqual([0x02, 0x03, 0x05]);
+		expect(disk.exportFile?.("3")).toEqual({
+			name: "DATA",
+			data: new Uint8Array([1, 2, 3, 4]),
+			fileType: 0x05,
+			auxType: 0,
+			locked: false,
+		});
+		expect(disk.target).toBeUndefined();
 	});
 
 	it("the reading picks the sector order; unknown disks are raw sectors", () => {

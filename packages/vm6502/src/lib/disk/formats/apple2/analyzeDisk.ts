@@ -1,11 +1,12 @@
 // What a disk image is: its sector order (from the .2mg header, from what is found on it, or from its extension)
-// and its file system (DOS 3.3, ProDOS, or none: a custom DOS / a game, raw tracks and sectors only).
+// and its file system (DOS 3.3, ProDOS, Apple Pascal, or none: a custom DOS / a game, raw tracks and sectors only).
 
 import { BLOCK_SIZE, DiskImage, FLOPPY_SIZE, parse2mgHeader, type Header2mg, type SectorOrder } from "./diskImage";
 import { type Dos33Catalog, readCatalog, readVtoc } from "./dos33";
+import { isPascalVolume, type PascalVolume, readPascalVolume } from "./pascal";
 import { isProdosVolume, type ProdosDirectory, readDirectory } from "./prodos";
 
-export type DiskFormat = "dos33" | "prodos" | "unknown";
+export type DiskFormat = "dos33" | "prodos" | "pascal" | "unknown";
 
 export type DiskAnalysis = {
 	image: DiskImage;
@@ -15,6 +16,7 @@ export type DiskAnalysis = {
 	header2mg: Header2mg | null;
 	dos33?: Dos33Catalog;
 	prodos?: ProdosDirectory;
+	pascal?: PascalVolume;
 	/** The image size isn't a whole number of blocks / a floppy, or other oddities */
 	warnings: string[];
 };
@@ -28,6 +30,7 @@ export const orderFromExtension = (name: string): SectorOrder =>
 const detect = (image: DiskImage): DiskFormat => {
 	if (readVtoc(image)) return "dos33";
 	if (isProdosVolume(image)) return "prodos";
+	if (isPascalVolume(image)) return "pascal";
 	return "unknown";
 };
 
@@ -36,7 +39,7 @@ export function openDisk(
 	file: Uint8Array,
 	name: string,
 	forcedOrder?: SectorOrder,
-): Omit<DiskAnalysis, "dos33" | "prodos"> {
+): Omit<DiskAnalysis, "dos33" | "prodos" | "pascal"> {
 	const warnings: string[] = [];
 	const header2mg = extension(name) === "2mg" || file.length % 256 !== 0 ? parse2mgHeader(file) : null;
 	let data = file;
@@ -91,6 +94,7 @@ export function analyzeDisk(file: Uint8Array, name: string, forcedOrder?: Sector
 		const vtoc = readVtoc(image);
 		if (vtoc) analysis.dos33 = readCatalog(image, vtoc);
 	} else if (format === "prodos") analysis.prodos = readDirectory(image);
+	else if (format === "pascal") analysis.pascal = readPascalVolume(image);
 	return analysis;
 }
 

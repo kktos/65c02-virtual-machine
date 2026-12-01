@@ -19,7 +19,10 @@ export const STORAGE_TYPES: Record<number, string> = {
 export const FILE_TYPES: Record<number, string> = {
 	0x00: "UNK",
 	0x01: "BAD",
+	0x02: "PCD",
+	0x03: "PTX",
 	0x04: "TXT",
+	0x05: "PDA",
 	0x06: "BIN",
 	0x08: "FOT",
 	0x0f: "DIR",
