@@ -885,6 +885,7 @@ export class AppleBus implements IBus {
 		return readTextScreen((address, length) => this.readPhysicalRange(address, length), {
 			page: options.page ?? page,
 			cols: options.cols ?? cols,
+			altCharset: options.altCharset ?? this.altChar,
 		});
 	}
 

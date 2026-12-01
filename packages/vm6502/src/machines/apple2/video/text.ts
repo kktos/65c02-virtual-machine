@@ -1,4 +1,4 @@
-import { appleCharCodeToUnicode, GLYPH_MAPS, type GlyphSet } from "./charset";
+import { appleCharCodeToUnicode, flashingToNormal, GLYPH_MAPS, type GlyphSet } from "./charset";
 import { IIgsPaletteRGB, NATIVE_VIEW_HEIGHT, NATIVE_VIEW_WIDTH, textScreenLineOffsets } from "./constants";
 
 const TEXT_ROWS = 24;
@@ -264,7 +264,7 @@ export class TextRenderer {
 				this.ctx.fillStyle = bgColorStr;
 				this.ctx.fillRect(drawX, drawY, font40Width, fontHeight);
 
-				if (wantNormal && charCode >= 0x40 && charCode <= 0x7f) charCode += 0x80;
+				if (wantNormal && charCode >= 0x40 && charCode <= 0x7f) charCode = flashingToNormal(charCode);
 
 				if (charCode === 0xa0) continue;
 
@@ -308,12 +308,12 @@ export class TextRenderer {
 
 				// Aux char (Even column)
 				let auxVal = this.ram[AUX_BANK_OFFSET + lineBase + x] ?? 0;
-				if (wantNormal && auxVal >= 0x40 && auxVal <= 0x7f) auxVal += 0x80;
+				if (wantNormal && auxVal >= 0x40 && auxVal <= 0x7f) auxVal = flashingToNormal(auxVal);
 				if (auxVal !== 0xa0) this.ctx.fillText(appleCharCodeToUnicode(auxVal, isAltCharset), evenCharX, drawY);
 
 				// Main char (Odd column)
 				let mainVal = this.ram[lineBase + x] ?? 0;
-				if (wantNormal && mainVal >= 0x40 && mainVal <= 0x7f) mainVal += 0x80;
+				if (wantNormal && mainVal >= 0x40 && mainVal <= 0x7f) mainVal = flashingToNormal(mainVal);
 				if (mainVal !== 0xa0) this.ctx.fillText(appleCharCodeToUnicode(mainVal, isAltCharset), oddCharX, drawY);
 			}
 		}
