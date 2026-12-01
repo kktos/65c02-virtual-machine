@@ -22,8 +22,8 @@ const vm = {
 	...fakeRegisters(),
 	syncBusState: vi.fn(),
 	getScope: () => "main",
-	readDebug: (address: number) => memory[address] ?? 0,
-	readDebugRange: (address: number, length: number) => memory.slice(address, address + length),
+	readPhysical: (address: number) => memory[address] ?? 0,
+	readPhysicalRange: (address: number, length: number) => memory.slice(address, address + length),
 };
 
 const LABELS: Record<number, string> = { 0x300: "START", 0x305: "LOOP", 0xfded: "COUT" };

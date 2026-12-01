@@ -24,8 +24,9 @@ export const disasmCmd = defineCommand({
 			start = val;
 		}
 
-		const readByte = (address: number, debug = true) => (debug ? vm.readDebug(address) : vm.peek(address)) ?? 0;
-		vm.syncBusState(); // `peek` follows the banking soft switches: have them current
+		const readByte = (address: number, debug = true) =>
+			(debug ? vm.readPhysical(address) : vm.readAsCpu(address)) ?? 0;
+		vm.syncBusState(); // `readAsCpu` follows the banking soft switches: have them current
 
 		let lines: DisassemblyLine[];
 		if (end !== undefined) {

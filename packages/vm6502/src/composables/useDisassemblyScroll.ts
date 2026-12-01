@@ -24,7 +24,7 @@ export function useDisassemblyScroll(
 	});
 
 	const readByte = (address: number) => {
-		return vm.value.readDebug(address) ?? 0;
+		return vm.value.readPhysical(address) ?? 0;
 	};
 
 	const findPreviousInstructionAddress = async (startAddr: number) => {

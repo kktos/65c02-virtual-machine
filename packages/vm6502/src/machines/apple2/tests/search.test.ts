@@ -18,7 +18,7 @@ describe("AppleBus.search", () => {
 		["main RAM", 0x00300, "MAIN"],
 		["aux RAM", 0x10300, "MAIN"],
 	])("finds it in %s", (_, address, location) => {
-		PATTERN.forEach((b, i) => bus.writeDebug(address + i, b));
+		PATTERN.forEach((b, i) => bus.writePhysical(address + i, b));
 		expect(found()).toEqual([{ address, location }]);
 	});
 

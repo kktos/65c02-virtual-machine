@@ -197,29 +197,29 @@ describe("CPU 65C02 - BRK", () => {
 
 		it("reads the call with the bus's side-effect-free read when it has one", () => {
 			const bus = createMockBus(memory);
-			const readDebug = vi.fn((address: number) => memory[address] ?? 0);
-			initCPU({ ...bus, readDebug }, registersView, null, memory, new Uint8Array(256));
+			const readPhysical = vi.fn((address: number) => memory[address] ?? 0);
+			initCPU({ ...bus, readPhysical }, registersView, null, memory, new Uint8Array(256));
 			setRunning(false);
 			memory.set([0x00, 0x81, 0x00, 0x20], 0x300);
 			memory.set([0xc8, 0xc9, 0x00], 0x2000); // "HI"
 			runFrom(0x300);
 			expect(hypercallMessages()[0].call.message).toBe("HI");
-			expect(readDebug).toHaveBeenCalledWith(0x2000);
+			expect(readPhysical).toHaveBeenCalledWith(0x2000);
 			expect(bus.read).not.toHaveBeenCalledWith(0x2000);
 		});
 
-		it("prefers the bus's `peek` (the CPU's current view of memory) over `readDebug`", () => {
+		it("prefers the bus's `readAsCpu` (the CPU's current view of memory) over `readPhysical`", () => {
 			const bus = createMockBus(memory);
 			const peek = vi.fn((address: number) => memory[address] ?? 0);
-			const readDebug = vi.fn(() => 0);
-			initCPU({ ...bus, peek, readDebug }, registersView, null, memory, new Uint8Array(256));
+			const readPhysical = vi.fn(() => 0);
+			initCPU({ ...bus, readAsCpu: peek, readPhysical }, registersView, null, memory, new Uint8Array(256));
 			setRunning(false);
 			memory.set([0x00, 0x81, 0x00, 0x20], 0x300);
 			memory.set([0xc8, 0xc9, 0x00], 0x2000); // "HI"
 			runFrom(0x300);
 			expect(hypercallMessages()[0].call.message).toBe("HI");
 			expect(peek).toHaveBeenCalledWith(0x2000);
-			expect(readDebug).not.toHaveBeenCalled();
+			expect(readPhysical).not.toHaveBeenCalled();
 		});
 
 		it("BRK followed by another byte is a normal BRK, stop bit or not", () => {

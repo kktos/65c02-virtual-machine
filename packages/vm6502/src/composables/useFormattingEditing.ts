@@ -35,7 +35,7 @@ export function useFormattingEditing() {
 			case "byte": {
 				const bytes: string[] = [];
 				for (let i = 0; i < maxLen; i++) {
-					const byte = vm.value.readDebug(addr + i) ?? 0;
+					const byte = vm.value.readPhysical(addr + i) ?? 0;
 					bytes.push(`$${toHex(byte, 2)}`);
 				}
 				result = bytes.join(" ");
@@ -44,8 +44,8 @@ export function useFormattingEditing() {
 			case "word": {
 				const bytes: string[] = [];
 				for (let i = 0; i < maxLen; i++) {
-					const byte1 = vm.value.readDebug(addr + i++) ?? 0;
-					const byte2 = vm.value.readDebug(addr + i) ?? 0;
+					const byte1 = vm.value.readPhysical(addr + i++) ?? 0;
+					const byte2 = vm.value.readPhysical(addr + i) ?? 0;
 					bytes.push(`$${toHex((byte2 << 8) | byte1, 4)}`);
 				}
 				result = bytes.join(" ");
@@ -54,7 +54,7 @@ export function useFormattingEditing() {
 			case "string": {
 				let str = "";
 				for (let i = 0; i < maxLen; i++) {
-					const byte = vm.value.readDebug(addr + i) ?? 0;
+					const byte = vm.value.readPhysical(addr + i) ?? 0;
 					str += byte >= 32 ? String.fromCharCode(byte & 0x7f) : ".";
 				}
 				result = `"${str}"`;

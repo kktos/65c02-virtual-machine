@@ -19,7 +19,7 @@ const vm = {
 	play: vi.fn(() => {
 		vm.isRunningOrStarting = true;
 	}),
-	writeDebug: vi.fn(),
+	writePhysical: vi.fn(),
 };
 
 // Commands first: they use defineCommand, which useCommands only has once it is through its own imports.
@@ -67,7 +67,7 @@ describe("SET", () => {
 
 	it("mem[$300] = $12 writes memory", async () => {
 		expect(await run("mem[$300] = $12")).toMatchObject({ ok: true });
-		expect(vm.writeDebug).toHaveBeenCalledWith(0x300, 0x12);
+		expect(vm.writePhysical).toHaveBeenCalledWith(0x300, 0x12);
 	});
 
 	it("rejects an unknown register and an out of range value", async () => {

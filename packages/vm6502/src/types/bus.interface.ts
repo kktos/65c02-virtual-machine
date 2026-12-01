@@ -91,17 +91,23 @@ export interface IBus {
 
 	getKeyboardState?(): KeyboardState;
 
-	/** Reads memory with optional overrides for debugging/inspection. */
-	readDebug?(address: number, overrides?: Dict | string): number;
+	/**
+	 * The inspector's view (memory viewer, hexdump): the byte at a physical address, without side effects. The bank
+	 * is in the address (`$1:2000` the Apple's aux RAM), not taken from the banking soft switches; `overrides` pick
+	 * the views the address alone doesn't (language card bank, $Cxxx ROM). I/O reads what the CPU would, without
+	 * triggering anything (the Apple's `peekHandlers`).
+	 */
+	readPhysical?(address: number, overrides?: Dict | string): number;
 
 	/**
-	 * What the CPU would read at `address` with the current banking (ALTZP, RAMRD, 80STORE, language card…),
-	 * without side effects: no soft switch, no slot ROM switching. For the disassembler's operand values.
+	 * The CPU's view: what it would read at `address` now, with the current banking (ALTZP, RAMRD, 80STORE, language
+	 * card…), without side effects: no soft switch flipped, no slot ROM switched. For the disassembler's operand
+	 * values, expressions, virtual registers.
 	 */
-	peek?(address: number): number;
+	readAsCpu?(address: number): number;
 
-	/** Reads a range of memory with optional overrides for debugging/inspection. */
-	readDebugRange?(address: number, length: number, overrides?: Dict | string): Uint8Array;
+	/** `readPhysical` over `length` bytes. */
+	readPhysicalRange?(address: number, length: number, overrides?: Dict | string): Uint8Array;
 
 	/**
 	 * The text screen as plain text, one string per row (debug read: no side effects).
@@ -113,7 +119,7 @@ export interface IBus {
 	getTextMode?(): TextMode;
 
 	/** Writes memory with optional overrides, bypassing side effects if possible. */
-	writeDebug?(address: number, value: number, overrides?: Dict): void;
+	writePhysical?(address: number, value: number, overrides?: Dict): void;
 
 	/** Returns a list of available debug options for the UI. */
 	setDebugOverrides?(overrides: Dict): void;

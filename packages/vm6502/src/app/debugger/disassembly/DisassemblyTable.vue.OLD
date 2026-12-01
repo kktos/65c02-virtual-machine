@@ -536,7 +536,7 @@ const commitEdit = () => {
 	}
 	if (vm?.value) {
 		for (let i = 0; i < result.bytes.length; i++)
-			vm.value.writeDebug(editingAddress.value + i, result.bytes[i] as number);
+			vm.value.writePhysical(editingAddress.value + i, result.bytes[i] as number);
 	}
 
 	// fake mod to trigger watch for disassembly update

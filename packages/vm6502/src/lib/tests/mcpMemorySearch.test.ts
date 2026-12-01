@@ -9,7 +9,7 @@ const vm = {
 	ready: Promise.resolve(),
 	...fakeRegisters(),
 	syncBusState: vi.fn(),
-	readDebugRange: vi.fn((address: number, length: number) => memory.slice(address, address + length)),
+	readPhysicalRange: vi.fn((address: number, length: number) => memory.slice(address, address + length)),
 };
 
 vi.mock("@/composables/useMachine", () => ({ useMachine: () => ({ vm: shallowRef(vm), isRunning: ref(false) }) }));
@@ -31,7 +31,7 @@ describe("memory_snapshot / memory_diff tools", () => {
 	beforeEach(() => {
 		memory.fill(0);
 		resetMemorySearch();
-		vm.readDebugRange.mockClear();
+		vm.readPhysicalRange.mockClear();
 	});
 
 	it("finds a lives counter in main RAM by default", async () => {
@@ -42,7 +42,7 @@ describe("memory_snapshot / memory_diff tools", () => {
 			candidates: 0xc000,
 		});
 		expect(vm.syncBusState).toHaveBeenCalled();
-		expect(vm.readDebugRange).toHaveBeenCalledWith(0, 0xc000);
+		expect(vm.readPhysicalRange).toHaveBeenCalledWith(0, 0xc000);
 
 		expect(await call("memory_diff", { filter: "equals", value: "$03" })).toMatchObject({
 			filter: "equals",

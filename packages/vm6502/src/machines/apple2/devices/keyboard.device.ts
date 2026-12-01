@@ -90,6 +90,10 @@ export class AppleKeyboard implements AppleKeyboardDevice {
 	}
 
 	/** $C000 */
+	/** $C000-$C00F / $C010 as read, without latching the next typed key nor clearing the strobe. */
+	peekSwitch(address: number): number {
+		return this.latch | (((address & 0xf0) === 0x10 ? this.anyKeyDown : this.strobe) ? 0x80 : 0x00);
+	}
 	readData(): number {
 		if (!this.strobe) this.feed();
 		return this.latch | (this.strobe ? 0x80 : 0x00);

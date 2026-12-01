@@ -145,7 +145,10 @@ export class AppleBus implements IBus {
 	public ramRdAux = false; // Read from Aux memory ($0200-$BFFF)
 	public ramWrAux = false; // Write to Aux memory ($0200-$BFFF)
 	public altZp = false; // Use Aux for ZP/Stack and LC area
+	/** The bank aux memory is (BANKSEL, the BR virtual register): 1 to `lastAuxBank`, bank 0 being main. */
 	public auxMemBank = 1;
+	/** The last aux bank the memory has: 1 on a 128K //e. */
+	public readonly lastAuxBank: number;
 
 	// Slot ROM State
 	public intCxRom = false; // false = Slot, true = Internal
@@ -217,12 +220,15 @@ export class AppleBus implements IBus {
 	// Soft Switch Dispatch Tables (0xC000 - 0xC0FF)
 	private readHandlers: Array<() => number>;
 	private writeHandlers: Array<(val: number) => void>;
+	/** What each read gives, without its side effects (see installSoftSwitches). */
+	private peekHandlers: Array<() => number>;
 
 	/** `options.slots`: the cards, by slot (default: slotsConfig's). */
 	constructor(memory: Uint8Array, options: BusOptions = {}) {
 		this.memory = memory;
 
 		if (memory.length % 0x10000 < RAM_OFFSET) throw new Error("Not enough memory for Apple Bus");
+		this.lastAuxBank = Math.max(1, Math.floor((memory.length - RAM_OFFSET) / 0x10000) - 1);
 
 		// Map Bank 2 and ROM to the beginning of shared memory
 		// Main Bank 2: 0x0000 - 0x0FFF (4KB)
@@ -254,6 +260,7 @@ export class AppleBus implements IBus {
 		const handlers = installSoftSwitches(this);
 		this.readHandlers = handlers.readHandlers;
 		this.writeHandlers = handlers.writeHandlers;
+		this.peekHandlers = handlers.peekHandlers;
 
 		// The speaker's level, the joystick's buttons and paddles (polled by the handler below), the IMU's registers
 		this.ioSync.fill(SYNC_SPEAKER, 0x030, 0x040);
@@ -405,11 +412,14 @@ export class AppleBus implements IBus {
 				for (let offset = 0; offset < io.size; offset++) {
 					const index = (io.address + offset) & 0xff;
 					this.readHandlers[index] = () => device.read?.(offset) ?? 0;
+					this.peekHandlers[index] = () => device.peek?.(offset) ?? 0;
 					this.writeHandlers[index] = (value) => device.write?.(offset, value);
 				}
 			}
-			for (const address of switches?.read ?? [])
+			for (const address of switches?.read ?? []) {
 				this.readHandlers[address & 0xff] = () => device.readSwitch?.(address) ?? 0;
+				this.peekHandlers[address & 0xff] = () => device.peekSwitch?.(address) ?? 0;
+			}
 			for (const address of switches?.write ?? [])
 				this.writeHandlers[address & 0xff] = (value) => device.writeSwitch?.(address, value);
 			if (device.tick) {
@@ -684,7 +694,7 @@ export class AppleBus implements IBus {
 
 		this.tbColor = view.getUint8(REG_TBCOLOR_OFFSET);
 		this.brdrColor = view.getUint8(REG_BORDERCOLOR_OFFSET);
-		this.auxMemBank = view.getUint8(REG_BANKSEL_OFFSET);
+		this.selectAuxBank(view.getUint8(REG_BANKSEL_OFFSET));
 
 		return {
 			...state,
@@ -797,14 +807,14 @@ export class AppleBus implements IBus {
 		// return this.memory[RAM_OFFSET + address] ?? 0;
 	}
 
-	peek(address: number): number {
+	readAsCpu(address: number): number {
 		// `read` has side effects only on $C000-$CFFF (soft switches, $CFFF, slot ROM selection, cards);
-		// `readDebug` gives the same bytes there (0 for I/O) without them. Banked addresses are physical.
-		if (address > 0xffff || (address >= 0xc000 && address <= 0xcfff)) return this.readDebug(address);
+		// `readPhysical` gives the same bytes there without them. Banked addresses are physical.
+		if (address > 0xffff || (address >= 0xc000 && address <= 0xcfff)) return this.readPhysical(address);
 		return this.read(address);
 	}
 
-	readDebug(address: number, overrides?: MemScopeOverride | string): number {
+	readPhysical(address: number, overrides?: MemScopeOverride | string): number {
 		const bank = address >> 16;
 		const addr16 = address & 0xffff;
 		const lcView = typeof overrides === "object" ? overrides?.lcView : overrides;
@@ -855,8 +865,9 @@ export class AppleBus implements IBus {
 			return this.slotRoms[offset] ?? 0;
 		}
 
-		// Softswitches - return 0 to avoid side effects
-		return 0;
+		// The soft switches and I/O: what a read gives, without its side effects
+		// biome-ignore lint/style/noNonNullAssertion: all handlers are defined
+		return this.peekHandlers[addr16 & 0xff]!();
 	}
 
 	public getTextMode(): TextMode {
@@ -871,13 +882,13 @@ export class AppleBus implements IBus {
 	/** Options left out: those of the displayed screen. */
 	public getTextScreen(options: TextScreenOptions = {}): string[] {
 		const { page, cols } = this.getTextMode();
-		return readTextScreen((address, length) => this.readDebugRange(address, length), {
+		return readTextScreen((address, length) => this.readPhysicalRange(address, length), {
 			page: options.page ?? page,
 			cols: options.cols ?? cols,
 		});
 	}
 
-	public readDebugRange(address: number, length: number, overrides?: MemScopeOverride | string): Uint8Array {
+	public readPhysicalRange(address: number, length: number, overrides?: MemScopeOverride | string): Uint8Array {
 		const result = new Uint8Array(length);
 		let resultOffset = 0;
 		let currentAddress = address;
@@ -952,7 +963,7 @@ export class AppleBus implements IBus {
 			} else {
 				// Fallback for complex regions (I/O, slots)
 				for (let i = 0; i < chunkLength; i++)
-					result[resultOffset + i] = this.readDebug(currentAddress + i, overrides);
+					result[resultOffset + i] = this.readPhysical(currentAddress + i, overrides);
 			}
 
 			// 3. Advance to the next block
@@ -1058,7 +1069,7 @@ export class AppleBus implements IBus {
 		throw new Error(`Unknown write address ${address.toString(16).padStart(4, "0")}`);
 	}
 
-	writeDebug(address: number, value: number, overrides?: Record<string, unknown>): void {
+	writePhysical(address: number, value: number, overrides?: Record<string, unknown>): void {
 		const bank = address >> 16;
 		const addr16 = address & 0xffff;
 
@@ -1231,6 +1242,7 @@ export class AppleBus implements IBus {
 		// The states saved before the keyboard device had its latch, strobe and Apple keys in the bus's fields
 		const { lastKey, keyStrobe, kbd_pb0, kbd_pb1, ...busFields } = fields;
 		Object.assign(this, busFields);
+		this.selectAuxBank(this.auxMemBank);
 		this.paddleTimers = [...paddleTimers];
 		this.slots.forEach((card, slot) => {
 			if (cards[slot] !== undefined) card?.restoreSnapshot?.(cards[slot]);
@@ -1313,6 +1325,11 @@ export class AppleBus implements IBus {
 
 	public getScopes?() {
 		return MEM_SCOPES;
+	}
+
+	/** Aux memory to `bank`, kept within the banks there are (1 to `lastAuxBank`): 0 is main, never aux. */
+	public selectAuxBank(bank: number) {
+		this.auxMemBank = Math.min(Math.max(bank, 1), this.lastAuxBank);
 	}
 
 	public getBank?(address: number): number {

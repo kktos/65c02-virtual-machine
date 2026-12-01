@@ -1,5 +1,5 @@
 import { defineCommand, isParamListItemIdentifier } from "@/composables/useCommands";
-import { useVirtualRegisters } from "@/composables/useVirtualRegisters";
+import { registerValue, useVirtualRegisters } from "@/composables/useVirtualRegisters";
 import { toHex } from "@/lib/hex.utils";
 import type { CommandContext } from "@/types/command";
 import type { EmulatorRegisters } from "@/types/emulatorstate.interface";
@@ -33,7 +33,7 @@ export const setCmd = defineCommand({
 
 		if (/^[0-9]+$/.test(dest)) {
 			const addr = parseInt(dest);
-			vm.writeDebug(addr, val);
+			vm.writePhysical(addr, val);
 			return `$${toHex(addr)} = $${toHex(val)}`;
 		}
 
@@ -57,7 +57,8 @@ export const setCmd = defineCommand({
 			const max = vr.size > 1 ? 0xffff : 0xff;
 			if (val > max || val < 0) throw new Error(`Value out of range [0-${max}]`);
 			vr.write(val);
-			return `Register ${vr.key} set to $${toHex(val, vr.size * 2)}`;
+			// What it reads now: the machine may keep it in range (the //e's BR, BANKSEL, gives 1 for a 0)
+			return `Register ${vr.key} set to $${toHex(registerValue(vr), vr.size * 2)}`;
 		}
 
 		throw new Error(`Invalid register: ${reg}`);

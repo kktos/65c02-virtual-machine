@@ -8,6 +8,8 @@ export interface ISlotCard {
 	readRom(offset: number): number;
 	writeRom?(offset: number, value: number): void;
 	readIo(offset: number): number;
+	/** What `readIo` would give, without its side effects (the debugger's reads). None: 0. */
+	peekIo?(offset: number): number;
 	writeIo(offset: number, value: number): void;
 	readExpansion(offset: number): number;
 	writeExpansion?(offset: number, value: number): void;

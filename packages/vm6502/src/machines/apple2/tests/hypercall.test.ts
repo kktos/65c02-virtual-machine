@@ -40,13 +40,13 @@ describe("Apple //e hypercalls", () => {
 		bus.lcBank2 = true;
 		bus.altZp = true;
 		// main LC holds something else at the same address: no hypercall there
-		bus.writeDebug(0xd1f9, 0xea);
-		bus.writeDebug(0xd1fa, 0xea);
+		bus.writePhysical(0xd1f9, 0xea);
+		bus.writePhysical(0xd1fa, 0xea);
 		// aux LC: BRK $01 <$2000> (LOG_STRING)
-		[0x00, 0x01, 0x00, 0x20].forEach((byte, i) => bus.writeDebug(0x1d1f9 + i, byte));
+		[0x00, 0x01, 0x00, 0x20].forEach((byte, i) => bus.writePhysical(0x1d1f9 + i, byte));
 		// "HI" in main RAM (RAMRD off), "NO" in aux
-		[0xc8, 0xc9, 0x00].forEach((byte, i) => bus.writeDebug(0x2000 + i, byte));
-		[0xce, 0xcf, 0x00].forEach((byte, i) => bus.writeDebug(0x12000 + i, byte));
+		[0xc8, 0xc9, 0x00].forEach((byte, i) => bus.writePhysical(0x2000 + i, byte));
+		[0xce, 0xcf, 0x00].forEach((byte, i) => bus.writePhysical(0x12000 + i, byte));
 
 		registersView.setUint16(REG_PC_OFFSET, 0xd1f9, true);
 		stepInstruction();

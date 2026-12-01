@@ -45,7 +45,7 @@ const pc = (m: Machine) => m.regs.getUint16(REG_PC_OFFSET, true);
 const runUntil = (m: Machine, until: () => boolean, maxSteps = 3_000_000) => {
 	for (let i = 0; i < maxSteps; i++) {
 		if (until()) return;
-		if (m.bus.readDebug(pc(m)) === 0x00) throw new Error(`BRK at $${pc(m).toString(16).toUpperCase()}`);
+		if (m.bus.readPhysical(pc(m)) === 0x00) throw new Error(`BRK at $${pc(m).toString(16).toUpperCase()}`);
 		stepInstruction();
 		m.messages.length = 0;
 	}

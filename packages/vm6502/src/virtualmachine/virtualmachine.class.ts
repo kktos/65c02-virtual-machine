@@ -629,32 +629,32 @@ export class VirtualMachine {
 	}
 
 	// No `read`: the bus here is a copy, its I/O reads ($C0xx on the Apple) would flip this copy's soft switches and
-	// skew the reads after them (banking resynced at the next frame only). Look with `readDebug` or `peek`.
+	// skew the reads after them (banking resynced at the next frame only). Look with `readPhysical` or `readAsCpu`.
 
 	/** The byte at `address` without side effects; banked addresses (`$1:2000`) and `overrides` per the bus. */
-	public readDebug(address: number, overrides?: Dict | string): number {
-		if (this.bus?.readDebug) return this.bus.readDebug(address, overrides);
+	public readPhysical(address: number, overrides?: Dict | string): number {
+		if (this.bus?.readPhysical) return this.bus.readPhysical(address, overrides);
 		return this.bus ? this.bus.read(address) : (this.sharedMemory[address] ?? 0);
 	}
 
 	/** What the CPU would read at `address` (current banking), without I/O side effects. */
-	public peek(address: number): number {
-		return this.bus?.peek ? this.bus.peek(address) : this.readDebug(address);
+	public readAsCpu(address: number): number {
+		return this.bus?.readAsCpu ? this.bus.readAsCpu(address) : this.readPhysical(address);
 	}
 
-	public readDebugRange(address: number, length: number, overrides?: Dict | string): Uint8Array {
-		if (this.bus?.readDebugRange) return this.bus.readDebugRange(address, length, overrides);
+	public readPhysicalRange(address: number, length: number, overrides?: Dict | string): Uint8Array {
+		if (this.bus?.readPhysicalRange) return this.bus.readPhysicalRange(address, length, overrides);
 
 		// Fallback if bus doesn't implement it
 		const data = new Uint8Array(length);
 		for (let i = 0; i < length; i++) {
-			data[i] = this.readDebug(address + i, overrides);
+			data[i] = this.readPhysical(address + i, overrides);
 		}
 		return data;
 	}
 
-	public writeDebug(address: number, value: number, overrides?: Dict) {
-		if (this.bus?.writeDebug) this.bus.writeDebug(address, value, overrides);
+	public writePhysical(address: number, value: number, overrides?: Dict) {
+		if (this.bus?.writePhysical) this.bus.writePhysical(address, value, overrides);
 		else this.updateMemory(address, value);
 	}
 

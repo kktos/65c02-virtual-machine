@@ -63,7 +63,7 @@ export async function minimonitor(input: string, vm: VirtualMachine): Promise<Mi
 				const str = String(token.value);
 				const isHighAscii = token.raw.startsWith('"');
 				for (let i = 0; i < str.length; i++)
-					vm.writeDebug(currentAddr++, str.charCodeAt(i) | (isHighAscii ? 0x80 : 0));
+					vm.writePhysical(currentAddr++, str.charCodeAt(i) | (isHighAscii ? 0x80 : 0));
 			} else {
 				// Number or Hex Identifier
 				let val: number;
@@ -74,14 +74,14 @@ export async function minimonitor(input: string, vm: VirtualMachine): Promise<Mi
 
 				// Determine width: > 255 -> 2 bytes, else 1 byte (Little Endian)
 				if (val > 0xff) {
-					vm.writeDebug(currentAddr++, val & 0xff);
-					vm.writeDebug(currentAddr++, (val >> 8) & 0xff);
+					vm.writePhysical(currentAddr++, val & 0xff);
+					vm.writePhysical(currentAddr++, (val >> 8) & 0xff);
 				} else {
-					vm.writeDebug(currentAddr++, val & 0xff);
+					vm.writePhysical(currentAddr++, val & 0xff);
 				}
 			}
 		}
-		const bytes = vm.readDebugRange(startAddr, currentAddr - startAddr);
+		const bytes = vm.readPhysicalRange(startAddr, currentAddr - startAddr);
 		const output = hexDump(startAddr, bytes, { formatAddr: (addr) => formatAddress(addr, "/") });
 		return { content: output, format: "markdown" };
 	}

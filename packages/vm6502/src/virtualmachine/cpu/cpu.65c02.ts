@@ -738,13 +738,17 @@ function execute(): number {
 				stoppedOnBrkAt = null;
 
 				// Hypercall: run it here (decode, PC past it) and let the main thread apply its effect.
-				// The call is read as the CPU sees memory now (`peek`: ALTZP, RAMRD, 80STORE…, so a call in the
+				// The call is read as the CPU sees memory now (`readAsCpu`: ALTZP, RAMRD, 80STORE…, so a call in the
 				// aux language card decodes), without side effects (no soft switch triggered by a read).
-				// `readDebug` with a 16-bit address would read the main bank.
+				// `readPhysical` with a 16-bit address would read the main bank.
 				if (hypercallsEnabled) {
 					const b = bus;
 					const peek = (address: number) =>
-						(b.peek ? b.peek(address) : b.readDebug ? b.readDebug(address) : b.read(address)) & 0xff;
+						(b.readAsCpu
+							? b.readAsCpu(address)
+							: b.readPhysical
+								? b.readPhysical(address)
+								: b.read(address)) & 0xff;
 					// Its arguments can be registers: read from the view
 					if (registersView) storeRegisters(registersView);
 					const call = decodeHypercall(peek, pc - 1, registersView ?? undefined);

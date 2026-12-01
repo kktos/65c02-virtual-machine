@@ -42,11 +42,11 @@ export const virtualRegisterCmd = defineCommand({
 			key: name.text,
 			label: name.text,
 			size,
-			read: readWith((addr) => vm.value?.readDebug(addr) ?? 0),
+			read: readWith((addr) => vm.value?.readPhysical(addr) ?? 0),
 			isVirtual: true,
 		};
 
-		if (am === "r" || am === "rw") vr.read = readWith((addr) => vm.value?.peek(addr) ?? 0);
+		if (am === "r" || am === "rw") vr.read = readWith((addr) => vm.value?.readAsCpu(addr) ?? 0);
 		if (am === "w" || am === "rw")
 			vr.write = (value: number) => {
 				vm.value?.writeIO(address, value & 0xff);

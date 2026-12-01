@@ -163,7 +163,7 @@ const handleLoadBinary = async (key: IDBValidKey) => {
 	if (bin && vm?.value) {
 		const data = new Uint8Array(bin.data);
 		for (let i = 0; i < data.length; i++)
-			vm.value.writeDebug(props.address + i, data[i]!, props.debugOverrides || {});
+			vm.value.writePhysical(props.address + i, data[i]!, props.debugOverrides || {});
 		isLibraryOpen.value = false;
 	}
 };

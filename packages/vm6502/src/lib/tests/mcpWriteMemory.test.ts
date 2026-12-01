@@ -10,8 +10,8 @@ const vm = {
 	ready: Promise.resolve(),
 	...fakeRegisters(),
 	syncBusState: vi.fn(),
-	readDebugRange: (address: number, length: number) => memory.slice(address, address + length),
-	writeDebug: vi.fn((address: number, value: number) => {
+	readPhysicalRange: (address: number, length: number) => memory.slice(address, address + length),
+	writePhysical: vi.fn((address: number, value: number) => {
 		if ((address & 0xffff) >= 0xc000 && (address & 0xffff) <= 0xc0ff) return;
 		memory[address] = value;
 	}),
@@ -73,7 +73,7 @@ describe("write_memory tool", () => {
 	});
 
 	it("rejects bad input without writing", async () => {
-		vm.writeDebug.mockClear();
+		vm.writePhysical.mockClear();
 		await expect(call({ address: 0x300, bytes: [256] })).rejects.toThrow(/bytes\[0\]/);
 		await expect(call({ address: 0x300, bytes: "ABC" })).rejects.toThrow(/odd/);
 		await expect(call({ address: 0x300, bytes: "zz" })).rejects.toThrow(/not hex/);
@@ -82,6 +82,6 @@ describe("write_memory tool", () => {
 			/at most 4096/,
 		);
 		await expect(call({ address: 0x300 })).rejects.toThrow(/bytes/);
-		expect(vm.writeDebug).not.toHaveBeenCalled();
+		expect(vm.writePhysical).not.toHaveBeenCalled();
 	});
 });

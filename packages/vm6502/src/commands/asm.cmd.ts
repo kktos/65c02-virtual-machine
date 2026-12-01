@@ -76,7 +76,7 @@ export const asmCmd = defineCommand({
 			// const bytes = result.bytes;
 			// if (bytes && bytes.length > 0) {
 			// 	// Write bytes to VM
-			// 	for (let i = 0; i < bytes.length; i++) vm.writeDebug(currentAddr + i, bytes[i] as number);
+			// 	for (let i = 0; i < bytes.length; i++) vm.writePhysical(currentAddr + i, bytes[i] as number);
 
 			// 	let res: ResultOnLinePayload = {};
 			// 	if (showBytes) {
@@ -107,7 +107,7 @@ export const asmCmd = defineCommand({
 				let totalBytes = 0;
 				for (const segment of result.segments) {
 					for (let i = 0; i < segment.bytes.length; i++) {
-						vm.writeDebug(segment.address + i, segment.bytes[i]);
+						vm.writePhysical(segment.address + i, segment.bytes[i]);
 						totalBytes++;
 					}
 				}

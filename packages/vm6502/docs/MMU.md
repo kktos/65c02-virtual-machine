@@ -9,13 +9,14 @@ read / write / execute rights on each page.
 
 ## Background: what the bus does today
 
-- **The mapping is worked out on every access.** `read`, `write`, `readDebug`, `readDebugRange`, `getScope` and
+- **The mapping is worked out on every access.** `read`, `write`, `readPhysical`, `readPhysicalRange`, `getScope` and
   `getBank` in `apple.bus.ts` each have their own `if` chains for the //e banking rules, and they have drifted apart
-  (`readDebug` tests INTC8ROM from `$C7FF`, `read` from `$C800`).
+  (`readPhysical` tests INTC8ROM from `$C7FF`, `read` from `$C800`).
 - **The layout of the shared memory is ad hoc**: `[LC bank 2 main 4K][LC bank 2 aux 4K][ROM 12K][main 64K][aux
   64K]`, the internal Cx ROM stored in main's `$C100-$CFFF` hole and the slot ROMs in aux's.
 - **BANKSEL (`$C073`, RamWorks) does nothing**: `auxMemBank` is stored, synced and saved, but `read` / `write`
-  always add `$10000`.
+  always add `$10000`. `selectAuxBank` keeps it within the aux banks the memory has (1 to `lastAuxBank`): always 1
+  on the 128K //e, so BR tells the bank aux really is.
 - **The video knows the layout**: `RAM_OFFSET` in `apple.video.ts`, `AUX_BANK_OFFSET = 0x10000` in `hgr.ts`, and
   `gr.ts` / `text.ts`.
 - **The debugger can't name every location**: LC bank 2 or the slot ROMs are reached through override strings
@@ -63,7 +64,7 @@ read / write / execute rights on each page.
 - The virtual and physical forms have the same length (8 characters), and the leading `$` keeps them apart from
   labels (`ns::label`).
 - `$0400` always means "what the CPU would read now"; `$00:0400` always means main, whatever the switches say.
-  (Today `readDebug` reads `$0400` as main whatever RAMRD says, but `$D000` through the live LC state.)
+  (Today `readPhysical` reads `$0400` as main whatever RAMRD says, but `$D000` through the live LC state.)
 - Output (MCP tools, trace, logs) always prints the bank with two digits. Input accepts one or two.
 - A JSON number is a 24-bit virtual address: `0x10400` is `$01:0400`.
 - The old form `$1C000` is still accepted as virtual, but not printed any more.
@@ -114,7 +115,7 @@ write(a, v) { const p = this.wr[a >> 8]; if (p >= 0) mem[p | (a & 0xff)] = v; el
 They are rebuilt when a soft switch that changes the mapping is hit, when the current context's table is written,
 and on BANKSEL: only the CPU pages of the regions that changed. A context switch rebuilds all 256 entries.
 
-`readDebug`, `readDebugRange`, `getScope` and `getBank` all go through the same translation (the region gives the
+`readPhysical`, `readPhysicalRange`, `getScope` and `getBank` all go through the same translation (the region gives the
 scope's name). A debugger view such as "show LC bank 2" composes a table from a modified copy of the switches.
 
 ### New MMU table entry
@@ -251,7 +252,7 @@ The Cx ROMs keep 4K each (`$C000-$CFFF`) so their pages stay aligned; `$C0xx` is
 
 - `shared-memory.consts.ts`: the new layout, in place of `LC_*_OFFSET` / `RAM_OFFSET`.
 - `apple.bus.ts`: the tables, `remap`, the fast path; `bank2` / `auxbank2` gone; `romC` / `slotRoms` in the ROM area.
-  `readDebug*`, `getScope`, `getBank` through the translation.
+  `readPhysical*`, `getScope`, `getBank` through the translation.
 - `apple.switches.ts`: the switches that change the mapping call `remap` for their regions; BANKSEL rewrites `$01`.
 - `bus/apple.loader.ts`: `bank` is a virtual bank; `lgcard.bank2` loads at `$bb:D000`, `lgcard.rom` / `int.rom.cx` /
   `slot(s).rom` into the ROM area.

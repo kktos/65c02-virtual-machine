@@ -110,12 +110,12 @@ describe("save states on the //e", () => {
 		m.bus.write(0x300, 0x22);
 
 		restoreMachineState("a", m.views);
-		expect(m.bus.readDebug(0x300)).toBe(0x00);
+		expect(m.bus.readPhysical(0x300)).toBe(0x00);
 		m.bus.write(0x300, 0x33); // changing memory doesn't change the state
 		restoreMachineState("a", m.views);
-		expect(m.bus.readDebug(0x300)).toBe(0x00);
+		expect(m.bus.readPhysical(0x300)).toBe(0x00);
 		restoreMachineState("b", m.views);
-		expect(m.bus.readDebug(0x300)).toBe(0x11);
+		expect(m.bus.readPhysical(0x300)).toBe(0x11);
 	});
 
 	it("prepareForRestore stops a running machine, reporting a pause", () => {

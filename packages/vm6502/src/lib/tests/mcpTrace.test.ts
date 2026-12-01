@@ -20,7 +20,7 @@ const vm = {
 	ready: Promise.resolve(),
 	...fakeRegisters(),
 	getScope: () => "main",
-	readDebug: (a: number) => memory[a] ?? 0,
+	readPhysical: (a: number) => memory[a] ?? 0,
 	setInstructionTrace: vi.fn(async (enabled: boolean, size?: number): Promise<TraceSnapshot> => {
 		setInstructionTrace(enabled, size);
 		return readInstructionTrace(0);

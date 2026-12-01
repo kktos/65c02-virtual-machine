@@ -2,6 +2,32 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-01
+
+- **FIXED** the //e's `BR` (BANKSEL $C073) took any bank: `BR=5` read back 5 and the debugger labelled aux `$5:xxxx`,
+  a bank the 128K //e hasn't, while aux stayed bank 1. BANKSEL now keeps aux within the banks there are, 1 (0 is
+  main) to `lastAuxBank` (from the memory size: 1 on the //e). Writing 0, 3 or $FF gives 1
+    - `apple.bus.ts`: `selectAuxBank`, `lastAuxBank`, also on the shared registers' sync and a state's restore
+    - `apple.switches.ts`: BANKSEL's write; tests: `readAsCpu.test.ts`
+    - `set.cmd.ts`: SET (and `name=`) on a virtual register tells the value it reads after the write, not the one
+      asked (`BR=0` said `$00`); tests: `regs.cmd.test.ts`
+- **RENAMED** the bus's and `VirtualMachine`'s side-effect-free reads and writes, after the view each gives (the
+  entries below this one keep the old names):
+    - `readDebug` → `readPhysical`, `readDebugRange` → `readPhysicalRange`, `writeDebug` → `writePhysical`: the
+      inspector's view, the bank in the address (`$1:2000` the //e's aux RAM), `overrides` for the language card and
+      $Cxxx ROM views
+    - `peek` → `readAsCpu`: what the CPU would read now, through the current banking (ALTZP, RAMRD, 80STORE, LC)
+    - `bus.interface.ts` documents the two views; the chips' `peek` (VIA, PIA) keeps its name
+- **FIXED** a virtual register on a soft switch always read 0 (the //e's `BR`, on BANKSEL $C073: `SET BR 3` worked,
+  REGS showed `BR=00`): `readPhysical` / `readAsCpu` read every $C0xx as 0. They now read what a read gives, without
+  its side effects: the value where reading only reads, 0 where reading acts (a toggle, the language card, the
+  strobe, a card's data port). The memory viewer shows the soft switches' values at $C000-$C0FF
+    - `apple.switches.ts`: `peekHandlers`, filled by `onPureRead` (the status reads $C011-$C01F, BANKSEL, buttons,
+      paddles, colors, the IMU); `apple.bus.ts` (`readPhysical`)
+    - a device's `peek` / `peekSwitch`, a card's `peekIo` (optional, 0 without): the keyboard (latch and AKD, the key
+      not taken nor the strobe cleared), the timer, the video card (DATA, PAL_DATA, COLL_DATA, their address not moved)
+    - tests: `readAsCpu.test.ts` (was `peek.test.ts`)
+
 ### 2026-11-30
 
 - **ADDED** the //e's console commands for its display (HELP group "Apple //e"):

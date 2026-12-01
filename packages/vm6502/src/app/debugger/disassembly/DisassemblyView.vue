@@ -170,8 +170,8 @@ const handleOpcodeClick = (line: DisassemblyLine) => {
 const getJumpTarget = (line: DisassemblyLine): number => {
 	if (!vm?.value || (line.mode !== "IND" && line.mode !== "IAX")) return line.oprn;
 	const pointerAddr = line.mode === "IAX" ? (line.oprn + registers.X) & 0xffff : line.oprn;
-	const lo = vm.value.readDebug(pointerAddr);
-	const hi = vm.value.readDebug((pointerAddr + 1) & 0xffff);
+	const lo = vm.value.readPhysical(pointerAddr);
+	const hi = vm.value.readPhysical((pointerAddr + 1) & 0xffff);
 	return (hi << 8) | lo;
 };
 
@@ -184,23 +184,23 @@ const getEffectiveAddress = (line: DisassemblyLine): number | null => {
 		}
 
 		case "ZPI": {
-			const lo = vm.value.readDebug(line.oprn);
-			const hi = vm.value.readDebug((line.oprn + 1) & 0xff);
+			const lo = vm.value.readPhysical(line.oprn);
+			const hi = vm.value.readPhysical((line.oprn + 1) & 0xff);
 			return (hi << 8) | lo;
 		}
 
 		case "IDX": {
 			const zpAddr = line.oprn;
 			const pointerAddr = (zpAddr + registers.X) & 0xff;
-			const lo = vm.value.readDebug(pointerAddr);
-			const hi = vm.value.readDebug((pointerAddr + 1) & 0xff);
+			const lo = vm.value.readPhysical(pointerAddr);
+			const hi = vm.value.readPhysical((pointerAddr + 1) & 0xff);
 			return (hi << 8) | lo;
 		}
 
 		case "IDY": {
 			const zpAddr = line.oprn;
-			const lo = vm.value.readDebug(zpAddr);
-			const hi = vm.value.readDebug((zpAddr + 1) & 0xff);
+			const lo = vm.value.readPhysical(zpAddr);
+			const hi = vm.value.readPhysical((zpAddr + 1) & 0xff);
 			const baseAddr = (hi << 8) | lo;
 			return (baseAddr + registers.Y) & 0xffff;
 		}
@@ -320,7 +320,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
 scrollContainer;
 
 const readByte = (address: number, debug = true) => {
-	return (debug ? vm?.value.readDebug(address) : vm?.value.peek(address)) ?? 0;
+	return (debug ? vm?.value.readPhysical(address) : vm?.value.readAsCpu(address)) ?? 0;
 };
 
 watch(
