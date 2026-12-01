@@ -4,7 +4,7 @@ import { C1_C7_INTROM, C8_CF_INTROM, LG_CARD_ROM } from "../rom/C1_FF";
 import { romSlot3 } from "../rom/slot3.rom";
 import { RAM_OFFSET } from "../shared-memory.consts";
 
-const BANKS = 2; // main + aux
+const BANKS = 4; // main + 3 aux banks (BANKSEL)
 
 export const memoryConfig: MachineConfig["memory"] = {
 	size: RAM_OFFSET + BANKS * 0x10000, // LC bank2 main/aux + ROM, then 64K per bank
