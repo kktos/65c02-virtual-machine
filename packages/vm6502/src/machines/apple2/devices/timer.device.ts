@@ -65,6 +65,10 @@ export class AppleTimer implements AppleDevice {
 		this.setFired(true);
 	}
 
+	/** Its registers only read: the same values. */
+	peek(offset: number): number {
+		return this.read(offset);
+	}
 	read(offset: number): number {
 		switch (offset) {
 			case TIMER_PORT_CTRL:

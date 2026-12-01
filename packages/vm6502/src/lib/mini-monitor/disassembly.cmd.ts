@@ -2,8 +2,8 @@ import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import { disassembleRange, disassemble, formatDisassemblyAsText } from "../disassembler";
 
 export async function runDisassembly(start: number, end: number | undefined, vm: VirtualMachine) {
-	const readByte = (address: number, debug = true) => (debug ? vm.readDebug(address) : vm.peek(address)) ?? 0;
-	vm.syncBusState(); // `peek` follows the banking soft switches: have them current
+	const readByte = (address: number, debug = true) => (debug ? vm.readPhysical(address) : vm.readAsCpu(address)) ?? 0;
+	vm.syncBusState(); // `readAsCpu` follows the banking soft switches: have them current
 	const registers = vm.getRegisters();
 
 	let lines = [];

@@ -212,7 +212,7 @@ export class PetBus implements IBus {
 		}
 	}
 
-	readDebug(address: number): number {
+	readPhysical(address: number): number {
 		address &= 0xffff;
 		if (address >= IO && address < 0xe900) {
 			if (address & 0x10) return this.pia1.peek(address);
@@ -223,18 +223,18 @@ export class PetBus implements IBus {
 		return this.read(address);
 	}
 
-	peek(address: number): number {
-		return this.readDebug(address);
+	readAsCpu(address: number): number {
+		return this.readPhysical(address);
 	}
 
-	readDebugRange(address: number, length: number): Uint8Array {
+	readPhysicalRange(address: number, length: number): Uint8Array {
 		const bytes = new Uint8Array(length);
-		for (let i = 0; i < length; i++) bytes[i] = this.readDebug(address + i);
+		for (let i = 0; i < length; i++) bytes[i] = this.readPhysical(address + i);
 		return bytes;
 	}
 
 	/** RAM, screen, and the ROMs too (patching them); not the I/O page. */
-	writeDebug(address: number, value: number): void {
+	writePhysical(address: number, value: number): void {
 		address &= 0xffff;
 		if (address >= IO && address < 0xe900) return;
 		if (address >= SCREEN && address < 0x9000) address = SCREEN | (address & 0x3ff);
@@ -283,7 +283,7 @@ export class PetBus implements IBus {
 		for (let address = Math.max(0, startAddress); address <= end; address++) {
 			let wildcard = 0;
 			const match = pattern.every((expected, i) => {
-				const byte = this.readDebug(address + i) & (is7Bit ? 0x7f : 0xff);
+				const byte = this.readPhysical(address + i) & (is7Bit ? 0x7f : 0xff);
 				if (expected === null) {
 					const allowed = candidates?.[wildcard++];
 					return allowed === undefined || allowed.includes(byte);

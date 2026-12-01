@@ -251,6 +251,20 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		return this.rom[offset] ?? 0;
 	}
 
+	/** `readIo` without its side effects: the data ports don't advance, the collision byte isn't cleared. */
+	peekIo(offset: number): number {
+		switch (offset) {
+			case VideoCardReg.DATA:
+				return this.vram[this.address]!;
+			case VideoCardReg.PAL_DATA:
+				return this.palette[this.palIndex * 4 + this.palComponent]!;
+			case VideoCardReg.COLL_DATA:
+				return this.collisions[this.collIndex]!;
+			default:
+				return this.readIo(offset);
+		}
+	}
+
 	readIo(offset: number): number {
 		switch (offset) {
 			case VideoCardReg.MODE:

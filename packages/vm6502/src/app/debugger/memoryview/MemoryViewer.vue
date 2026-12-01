@@ -337,7 +337,7 @@ const refreshMemory = () => {
 	const start = startAddress.value;
 	const length = visibleRowCount.value * bytesPerLine.value;
 
-	if (vm?.value) currentMemorySlice.value = vm.value.readDebugRange(start, length, debugOverrides.value);
+	if (vm?.value) currentMemorySlice.value = vm.value.readPhysicalRange(start, length, debugOverrides.value);
 	else currentMemorySlice.value = new Uint8Array(length);
 };
 
@@ -758,7 +758,7 @@ const handleHexChange = (index: number, event: Event) => {
 	if (editingIndex.value === index && editingMode.value === "hex") editingValue.value = target.value;
 	const value = parseInt(target.value, 16);
 	if (!Number.isNaN(value) && value >= 0 && value <= 0xff && debugOverrides.value) {
-		vm?.value.writeDebug(startAddress.value + index, value, debugOverrides.value);
+		vm?.value.writePhysical(startAddress.value + index, value, debugOverrides.value);
 		if (!isLive.value) refreshMemory();
 	}
 
@@ -781,7 +781,7 @@ const handleAsciiChange = (index: number, event: Event) => {
 		let code = val.charCodeAt(0);
 		if (highBitEnabled.value) code |= 0x80;
 		if (debugOverrides.value) {
-			vm?.value.writeDebug(startAddress.value + index, code, debugOverrides.value);
+			vm?.value.writePhysical(startAddress.value + index, code, debugOverrides.value);
 			if (!isLive.value) refreshMemory();
 		}
 		const nextIndex = index + 1;

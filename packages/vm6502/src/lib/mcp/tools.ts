@@ -135,9 +135,9 @@ const hexBytes = (bytes: Uint8Array) =>
  */
 const writeAndVerify = (vm: VirtualMachine, address: number, bytes: Uint8Array) => {
 	vm.syncBusState(); // language card banking decides where $D000-$FFFF goes
-	const previous = vm.readDebugRange(address, bytes.length);
-	bytes.forEach((b, i) => vm.writeDebug(address + i, b));
-	const after = vm.readDebugRange(address, bytes.length);
+	const previous = vm.readPhysicalRange(address, bytes.length);
+	bytes.forEach((b, i) => vm.writePhysical(address + i, b));
+	const after = vm.readPhysicalRange(address, bytes.length);
 
 	const notWritten: { address: string; end_address?: string }[] = [];
 	let written = 0;
@@ -279,7 +279,7 @@ const DISASM_BYTES_MAX = 16;
 
 /** A disassembled line for the agent; `length` comes from the next line's address (data lines truncate `bytes`). */
 const describeLine = (vm: VirtualMachine, line: DisassemblyLine, length: number) => {
-	const shown = vm.readDebugRange(line.addr, Math.min(length, DISASM_BYTES_MAX));
+	const shown = vm.readPhysicalRange(line.addr, Math.min(length, DISASM_BYTES_MAX));
 	// The operand shows a label: give its value too.
 	const symbolic = line.opr && !/^\(?\$/.test(line.opr) && !["IMP", "ACC", "IMM"].includes(line.mode);
 	return {
@@ -579,7 +579,7 @@ export const MCP_TOOLS: McpTool[] = [
 			const address = toAddress(input.address, "address");
 			const length = toInt(input.length, "length", 256, 1, 4096);
 			vm.syncBusState(); // language card banking as it is now, even when the screen isn't rendering
-			return hexdump(address, vm.readDebugRange(address, length));
+			return hexdump(address, vm.readPhysicalRange(address, length));
 		},
 	},
 	{
@@ -648,7 +648,7 @@ export const MCP_TOOLS: McpTool[] = [
 			vm.syncBusState(); // language card banking decides what $D000-$FFFF holds
 			// One line more than asked: its address ends the last line and starts the next page.
 			const lines = await disassemble({
-				readByte: (a) => vm.readDebug(a) ?? 0,
+				readByte: (a) => vm.readPhysical(a) ?? 0,
 				scope: vm.getScope(address),
 				fromAddress: address,
 				lineCount: count + 1,
@@ -783,7 +783,7 @@ export const MCP_TOOLS: McpTool[] = [
 			const vm = await getVm();
 			const ranges = toSearchRanges(input);
 			vm.syncBusState(); // language card banking decides what $D000-$FFFF holds
-			memorySearch = new MemorySearch(ranges, (a, n) => vm.readDebugRange(a, n));
+			memorySearch = new MemorySearch(ranges, (a, n) => vm.readPhysicalRange(a, n));
 			return json({
 				ranges: ranges.map(describeRange),
 				candidates: memorySearch.count,
@@ -828,7 +828,7 @@ export const MCP_TOOLS: McpTool[] = [
 			const count = toInt(input.count, "count", 50, 1, 500);
 			const filter = input.filter === undefined ? undefined : toMemoryFilter(input);
 			vm.syncBusState();
-			const read = (a: number, n: number) => vm.readDebugRange(a, n);
+			const read = (a: number, n: number) => vm.readPhysicalRange(a, n);
 			const before = search.count;
 			const candidates = filter ? search.filter(filter, read, count) : search.list(read, count);
 			const head = {

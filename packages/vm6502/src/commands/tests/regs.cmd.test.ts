@@ -40,7 +40,7 @@ const fake = {
 	restoreRegisters: VM.prototype.restoreRegisters,
 	updateRegister: VM.prototype.updateRegister,
 	assertPaused: (VM.prototype as unknown as { assertPaused: unknown }).assertPaused,
-	writeDebug: (address: number, value: number) => (memory[address] = value),
+	writePhysical: (address: number, value: number) => (memory[address] = value),
 };
 const vm = fake as unknown as VirtualMachine;
 
@@ -138,8 +138,8 @@ describe("virtual registers", () => {
 	beforeAll(async () => {
 		// The VR command reads and writes the machine's memory: here the fake's
 		Object.assign(fake, {
-			peek: (addr: number) => memory[addr],
-			readDebug: (addr: number) => memory[addr],
+			readAsCpu: (addr: number) => memory[addr],
+			readPhysical: (addr: number) => memory[addr],
 			writeIO: (addr: number, value: number) => (memory[addr] = value),
 		});
 		useMachine().vm.value = vm;
@@ -174,5 +174,15 @@ describe("virtual registers", () => {
 		memory[0x06] = 0x00;
 		memory[0x07] = 0x03;
 		expect((await output("regs")).split("\n")[1]).toBe("kbd=C1 ptr=0300");
+	});
+
+	// Last: its register would show in REGS above
+	it("tells the value it took, as the machine keeps it", async () => {
+		const io = fake as unknown as { writeIO: (addr: number, value: number) => void };
+		const writeIO = io.writeIO;
+		io.writeIO = (addr, value) => (memory[addr] = Math.max(value, 1)); // as BANKSEL keeps aux off bank 0
+		await output("vr br $c073 byte rw");
+		expect(await output("br = 0")).toBe("Register br set to $01");
+		io.writeIO = writeIO;
 	});
 });

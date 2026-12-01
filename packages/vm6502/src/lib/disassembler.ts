@@ -8,8 +8,8 @@ import { runHypercall } from "./hypercalls.lib";
 import { BRANCH_OPCODES, opcodeMap } from "./opcodes";
 
 /**
- * `debug` true (default): the byte at that physical address (`readDebug`, banks above $FFFF).
- * `debug` false: what the CPU would read there now (`peek`). Either way: no I/O side effects.
+ * `debug` true (default): the byte at that physical address (`readPhysical`, banks above $FFFF).
+ * `debug` false: what the CPU would read there now (`readAsCpu`). Either way: no I/O side effects.
  */
 type FunctionReadByte = (address: number, debug?: boolean) => number;
 type FunctionGetScope = (address: number) => string;

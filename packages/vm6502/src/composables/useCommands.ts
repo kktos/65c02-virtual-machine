@@ -138,8 +138,8 @@ async function handleJsrOutput(output: any, vm: VirtualMachine, result: CommandR
 	addBreakpoint({ ...hook, isTemporary: true, command: lines.join(";") }, vm);
 
 	vm.updateRegister("SP", sp - 2);
-	vm.writeDebug(0x0100 + sp, fakeReturnAddress >> 8);
-	vm.writeDebug(0x0100 + sp - 1, fakeReturnAddress & 0xff);
+	vm.writePhysical(0x0100 + sp, fakeReturnAddress >> 8);
+	vm.writePhysical(0x0100 + sp - 1, fakeReturnAddress & 0xff);
 	vm.updateRegister("PC", jsrAddress);
 	vm.play();
 }

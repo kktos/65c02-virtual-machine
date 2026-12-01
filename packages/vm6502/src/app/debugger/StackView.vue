@@ -165,7 +165,7 @@ const visibleStackSlice = computed(() => {
 	}[] = [];
 	for (let i = startSP; i < endSP; i++) {
 		const address = stackBase + i;
-		const value = vm?.value?.readDebug(address) ?? 0;
+		const value = vm?.value?.readPhysical(address) ?? 0;
 		slice.push({ address, value, isReturnAddr: false });
 	}
 
@@ -295,7 +295,7 @@ const cancelEdit = () => {
 const commitEdit = (addr: number, val: string, target: HTMLElement | null) => {
 	const value = parseInt(val, 16);
 	if (!Number.isNaN(value) && !isRunning.value) {
-		vm?.value.writeDebug(addr, value);
+		vm?.value.writePhysical(addr, value);
 	}
 	target?.blur();
 };

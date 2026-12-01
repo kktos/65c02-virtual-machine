@@ -15,9 +15,9 @@ vi.mock("@/lib/mini-monitor/disassembly.cmd", () => ({
 const { minimonitor } = await import("@/lib/mini-monitor/mini-monitor");
 
 const vm = {
-	readDebug: (addr: number) => addr & 0xff,
-	readDebugRange: (addr: number, len: number) => Uint8Array.from({ length: len }, (_, i) => (addr + i) & 0xff),
-	writeDebug: vi.fn(),
+	readPhysical: (addr: number) => addr & 0xff,
+	readPhysicalRange: (addr: number, len: number) => Uint8Array.from({ length: len }, (_, i) => (addr + i) & 0xff),
+	writePhysical: vi.fn(),
 	...fakeRegisters(),
 } as unknown as VirtualMachine;
 

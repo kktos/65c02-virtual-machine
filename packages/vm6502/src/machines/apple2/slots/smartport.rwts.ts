@@ -39,7 +39,8 @@ const ENTRY_SIGNATURE = [0x84, 0x48, 0x85, 0x49];
 /** A call of the RWTS found on the stack: its `entry`, the stack offset of the return address its caller pushed. */
 export type RwtsCall = { entry: number; frame: number; iob: number };
 
-const peek = (bus: IBus, address: number) => (bus.peek ? bus.peek(address & 0xffff) : bus.read(address & 0xffff));
+const peek = (bus: IBus, address: number) =>
+	bus.readAsCpu ? bus.readAsCpu(address & 0xffff) : bus.read(address & 0xffff);
 const peekWord = (bus: IBus, address: number) => peek(bus, address) | (peek(bus, address + 1) << 8);
 
 /** An IOB's fields look like one: table type 1, drive 1 or 2, a command RWTS knows. */

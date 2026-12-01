@@ -13,6 +13,9 @@ const IMU_SIZE = 8;
 export function installSoftSwitches(bus: AppleBus) {
 	const readHandlers: Array<() => number> = Array.from({ length: 256 });
 	const writeHandlers: Array<(val: number) => void> = Array.from({ length: 256 });
+	// What a read would return, without its side effects (readPhysical / readAsCpu): 0 where reading is the action
+	// (a toggle, the strobe, a card's data port), the value where reading only reads (`onPureRead`)
+	const peekHandlers: Array<() => number> = Array.from({ length: 256 }, () => () => 0);
 
 	// Initialize with default no-op/error handlers
 	readHandlers.fill(() => 0);
@@ -29,7 +32,13 @@ export function installSoftSwitches(bus: AppleBus) {
 		};
 	});
 
+	/** A read that may act (flip a switch, clear a latch…): a peek there gives 0. */
 	const onRead = (address: number, handler: () => number) => (readHandlers[address & 0xff] = handler);
+	/** A read that only reads: a peek gives the same value. */
+	const onPureRead = (address: number, handler: () => number) => {
+		readHandlers[address & 0xff] = handler;
+		peekHandlers[address & 0xff] = handler;
+	};
 	const onWrite = (address: number, handler: (val: number) => void) => (writeHandlers[address & 0xff] = handler);
 	const onAccess = (address: number, handler: () => void) => {
 		onRead(address, () => {
@@ -71,7 +80,7 @@ export function installSoftSwitches(bus: AppleBus) {
 
 	// --- Keyboard ---
 	// A device (devices/keyboard.device.ts) takes over $C000-$C00F reads and $C010. Without one: nothing typed.
-	for (let addr = SoftSwitches.KBD; addr <= SoftSwitches.KBDSTRB; addr++) onRead(addr, () => 0);
+	for (let addr = SoftSwitches.KBD; addr <= SoftSwitches.KBDSTRB; addr++) onPureRead(addr, () => 0);
 	onWrite(SoftSwitches.KBDSTRB, () => {});
 
 	// The //e's status reads ($C011-$C01F): the flag in bit 7, the keyboard latch in bits 0-6 (the strobe untouched)
@@ -118,17 +127,17 @@ export function installSoftSwitches(bus: AppleBus) {
 	});
 
 	// --- Video State Reads ---
-	onRead(SoftSwitches.STORE80, () => flagWithLatch(bus.store80));
-	onRead(SoftSwitches.COL80, () => flagWithLatch(bus.col80));
-	onRead(SoftSwitches.ALTCHARSET, () => flagWithLatch(bus.altChar));
-	onRead(SoftSwitches.TEXT, () => flagWithLatch(bus.text));
-	onRead(SoftSwitches.MIXED, () => flagWithLatch(bus.mixed));
-	onRead(SoftSwitches.PAGE2, () => flagWithLatch(bus.page2));
-	onRead(SoftSwitches.HIRES, () => flagWithLatch(bus.hires));
-	onRead(SoftSwitches.TBCOLOR, () => bus.tbColor);
-	onRead(SoftSwitches.CLOCKCTL, () => bus.brdrColor);
+	onPureRead(SoftSwitches.STORE80, () => flagWithLatch(bus.store80));
+	onPureRead(SoftSwitches.COL80, () => flagWithLatch(bus.col80));
+	onPureRead(SoftSwitches.ALTCHARSET, () => flagWithLatch(bus.altChar));
+	onPureRead(SoftSwitches.TEXT, () => flagWithLatch(bus.text));
+	onPureRead(SoftSwitches.MIXED, () => flagWithLatch(bus.mixed));
+	onPureRead(SoftSwitches.PAGE2, () => flagWithLatch(bus.page2));
+	onPureRead(SoftSwitches.HIRES, () => flagWithLatch(bus.hires));
+	onPureRead(SoftSwitches.TBCOLOR, () => bus.tbColor);
+	onPureRead(SoftSwitches.CLOCKCTL, () => bus.brdrColor);
 
-	onRead(SoftSwitches.RDVBLBAR, () => flagWithLatch(bus.fakingVBL));
+	onPureRead(SoftSwitches.RDVBLBAR, () => flagWithLatch(bus.fakingVBL));
 
 	// --- Video State Writes ---
 	onWrite(SoftSwitches.STORE80OFF, () => (bus.store80 = false));
@@ -157,13 +166,13 @@ export function installSoftSwitches(bus: AppleBus) {
 	videoSwitch(SoftSwitches.HIRESON, () => (bus.hires = true));
 
 	// --- Memory Management ---
-	onRead(SoftSwitches.RAMRD, () => flagWithLatch(bus.ramRdAux));
-	onRead(SoftSwitches.RAMWRT, () => flagWithLatch(bus.ramWrAux));
-	onRead(SoftSwitches.ALTZP, () => flagWithLatch(bus.altZp));
-	onRead(SoftSwitches.INTCXROM, () => flagWithLatch(bus.intCxRom));
-	onRead(SoftSwitches.SLOTC3ROM, () => flagWithLatch(bus.slotC3Rom));
-	onRead(SoftSwitches.RDLCBNK2, () => flagWithLatch(bus.lcBank2));
-	onRead(SoftSwitches.RDLCRAM, () => flagWithLatch(bus.lcReadRam));
+	onPureRead(SoftSwitches.RAMRD, () => flagWithLatch(bus.ramRdAux));
+	onPureRead(SoftSwitches.RAMWRT, () => flagWithLatch(bus.ramWrAux));
+	onPureRead(SoftSwitches.ALTZP, () => flagWithLatch(bus.altZp));
+	onPureRead(SoftSwitches.INTCXROM, () => flagWithLatch(bus.intCxRom));
+	onPureRead(SoftSwitches.SLOTC3ROM, () => flagWithLatch(bus.slotC3Rom));
+	onPureRead(SoftSwitches.RDLCBNK2, () => flagWithLatch(bus.lcBank2));
+	onPureRead(SoftSwitches.RDLCRAM, () => flagWithLatch(bus.lcReadRam));
 
 	onWrite(SoftSwitches.RAMRDOFF, () => (bus.ramRdAux = false));
 	onWrite(SoftSwitches.RAMRDON, () => (bus.ramRdAux = true));
@@ -177,14 +186,14 @@ export function installSoftSwitches(bus: AppleBus) {
 	onWrite(SoftSwitches.SLOTC3ROMON, () => (bus.slotC3Rom = true));
 
 	// --- Memory Bank Selection ---
-	onWrite(SoftSwitches.BANKSEL, (v) => (bus.auxMemBank = v > 0 ? v : 1));
-	onRead(SoftSwitches.BANKSEL, () => bus.auxMemBank);
+	onWrite(SoftSwitches.BANKSEL, (v) => bus.selectAuxBank(v));
+	onPureRead(SoftSwitches.BANKSEL, () => bus.auxMemBank);
 
 	// --- Game I/O ---
-	onRead(SoftSwitches.PB0, () => (bus.pb0 ? 0x80 : 0x00));
-	onRead(SoftSwitches.PB1, () => (bus.pb1 ? 0x80 : 0x00));
-	onRead(SoftSwitches.PB2, () => (bus.joy_pb2 ? 0x80 : 0x00));
-	onRead(SoftSwitches.PB3, () => (bus.joy_pb3 ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PB0, () => (bus.pb0 ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PB1, () => (bus.pb1 ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PB2, () => (bus.joy_pb2 ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PB3, () => (bus.joy_pb3 ? 0x80 : 0x00));
 
 	onAccess(SoftSwitches.PTRIG, () => {
 		bus.paddleTimers[0] = bus.totalCycles + (bus.paddleValues[0] as number) * PADDLE_TIMEOUT_MULTIPLIER;
@@ -192,10 +201,10 @@ export function installSoftSwitches(bus: AppleBus) {
 		bus.paddleTimers[2] = bus.totalCycles + (bus.paddleValues[2] as number) * PADDLE_TIMEOUT_MULTIPLIER;
 		bus.paddleTimers[3] = bus.totalCycles + (bus.paddleValues[3] as number) * PADDLE_TIMEOUT_MULTIPLIER;
 	});
-	onRead(SoftSwitches.PADDL0, () => (bus.totalCycles < bus.paddleTimers[0] ? 0x80 : 0x00));
-	onRead(SoftSwitches.PADDL1, () => (bus.totalCycles < bus.paddleTimers[1] ? 0x80 : 0x00));
-	onRead(SoftSwitches.PADDL2, () => (bus.totalCycles < bus.paddleTimers[2] ? 0x80 : 0x00));
-	onRead(SoftSwitches.PADDL3, () => (bus.totalCycles < bus.paddleTimers[3] ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PADDL0, () => (bus.totalCycles < bus.paddleTimers[0] ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PADDL1, () => (bus.totalCycles < bus.paddleTimers[1] ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PADDL2, () => (bus.totalCycles < bus.paddleTimers[2] ? 0x80 : 0x00));
+	onPureRead(SoftSwitches.PADDL3, () => (bus.totalCycles < bus.paddleTimers[3] ? 0x80 : 0x00));
 
 	// --- Speaker ---
 	onAccess(SoftSwitches.SPEAKER, () => bus.speaker.toggle());
@@ -216,19 +225,20 @@ export function installSoftSwitches(bus: AppleBus) {
 		if (slot === IMU_SLOT) {
 			// Slot 3's I/O (no card in slot 3, see docs/IMU.md): the IMU's registers, then nothing until a device takes it
 			if (offset < IMU_SIZE) {
-				onRead(addr, () => bus.imu.read(offset));
+				onPureRead(addr, () => bus.imu.read(offset));
 				onWrite(addr, (v) => bus.imu.write(offset, v));
 			} else {
-				onRead(addr, () => 0);
+				onPureRead(addr, () => 0);
 				onWrite(addr, () => {});
 			}
 			continue;
 		}
 		onRead(addr, () => bus.slots[slot]?.readIo(offset) ?? 0);
+		peekHandlers[addr & 0xff] = () => bus.slots[slot]?.peekIo?.(offset) ?? 0;
 		onWrite(addr, (v) => bus.slots[slot]?.writeIo(offset, v));
 	}
 
-	return { readHandlers, writeHandlers };
+	return { readHandlers, writeHandlers, peekHandlers };
 }
 
 function updateLcState(bus: AppleBus, address: number) {

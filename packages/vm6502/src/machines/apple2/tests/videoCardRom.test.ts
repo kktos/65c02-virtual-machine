@@ -80,8 +80,8 @@ describe("VideoCard: its ROM", () => {
 	});
 
 	it("the debugger sees it too (the bus's slot ROM space)", () => {
-		expect(bus.peek(CN + 0x0c)).toBe(VIDEOCARD_PASCAL_ID);
-		expect(bus.peek(CN + VIDEOCARD_ID_OFFSET)).toBe(0x56);
+		expect(bus.readAsCpu(CN + 0x0c)).toBe(VIDEOCARD_PASCAL_ID);
+		expect(bus.readAsCpu(CN + VIDEOCARD_ID_OFFSET)).toBe(0x56);
 	});
 
 	it("not a disk controller to the autostart ROM or ProDOS ($Cn01 = $20, $Cn03 = $00, $Cn05 = $03)", () => {

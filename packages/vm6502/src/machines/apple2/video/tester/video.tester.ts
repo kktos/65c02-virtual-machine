@@ -373,7 +373,7 @@ export class VideoTester {
 
 		// Clear HGR Page 1 (0x2000 - 0x4000) on both main and aux
 		this.fillPage1(0x2000, 0x4000, () => 0x00);
-		for (let i = 0x12000; i < 0x14000; i++) this.bus.writeDebug(i, 0);
+		for (let i = 0x12000; i < 0x14000; i++) this.bus.writePhysical(i, 0);
 
 		const auxLine = new Uint8Array(40);
 		const mainLine = new Uint8Array(40);
@@ -409,7 +409,7 @@ export class VideoTester {
 			const lineBase = this.getHgrLineOffset(y);
 			for (let x = 0; x < 40; x++) {
 				if (mainLine[x] !== 0) this.bus.write(lineBase + x, mainLine[x]);
-				if (auxLine[x] !== 0) this.bus.writeDebug(0x10000 + lineBase + x, auxLine[x]);
+				if (auxLine[x] !== 0) this.bus.writePhysical(0x10000 + lineBase + x, auxLine[x]);
 			}
 		}
 	}

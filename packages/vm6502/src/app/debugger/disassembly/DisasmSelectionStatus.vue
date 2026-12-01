@@ -123,7 +123,7 @@ const setDataRegion = (type: "byte" | "word" | "string" | "code") => {
 };
 
 // const readByte = (address: number, debug = true) => {
-// 	return (debug ? vm?.value.readDebug(address) : vm?.value.read(address)) ?? 0;
+// 	return (debug ? vm?.value.readPhysical(address) : vm?.value.read(address)) ?? 0;
 // };
 
 // const handleGenerateLabels = async () => {

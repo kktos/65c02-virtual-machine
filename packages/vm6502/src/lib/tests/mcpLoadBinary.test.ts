@@ -13,8 +13,8 @@ const vm = {
 	ready: Promise.resolve(),
 	...registers,
 	syncBusState: vi.fn(),
-	readDebugRange: (address: number, length: number) => memory.slice(address, address + length),
-	writeDebug: vi.fn((address: number, value: number) => {
+	readPhysicalRange: (address: number, length: number) => memory.slice(address, address + length),
+	writePhysical: vi.fn((address: number, value: number) => {
 		if ((address & 0xffff) >= 0xc000 && (address & 0xffff) <= 0xc0ff) return;
 		memory[address] = value;
 	}),
@@ -104,6 +104,6 @@ describe("load_binary tool", () => {
 		await expect(call({ path: hostFile("big.bin", [1, 2, 3]), address: "$FFFE" })).rejects.toThrow(
 			/doesn't fit in the bank/,
 		);
-		expect(vm.writeDebug).not.toHaveBeenCalled();
+		expect(vm.writePhysical).not.toHaveBeenCalled();
 	});
 });

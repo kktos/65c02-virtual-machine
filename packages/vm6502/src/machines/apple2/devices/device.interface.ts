@@ -29,8 +29,12 @@ export interface AppleDevice {
 	/** A register at `offset` in its I/O range. */
 	read?(offset: number): number;
 	write?(offset: number, value: number): void;
+	/** What `read` would give, without its side effects (the debugger's reads). None: 0. */
+	peek?(offset: number): number;
 	/** One of the soft switches it takes over (`switches`), at its address. */
 	readSwitch?(address: number): number;
+	/** What `readSwitch` would give, without its side effects. None: 0. */
+	peekSwitch?(address: number): number;
 	writeSwitch?(address: number, value: number): void;
 	/** The cycles gone by since its last tick: batched, and before any access to its registers or switches. */
 	tick?(cycles: number): void;

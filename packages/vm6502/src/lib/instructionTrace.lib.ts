@@ -4,7 +4,7 @@ import { type TraceEntry, unpackTraceEntries } from "@/virtualmachine/cpu/instru
 
 /** What the disassembly needs from the VM: its memory (debug reads) and the label scope of an address. */
 export type TraceMemory = {
-	readDebug: (address: number) => number | undefined;
+	readPhysical: (address: number) => number | undefined;
 	getScope: (address: number) => string;
 };
 
@@ -18,7 +18,7 @@ export async function describeTraceEntries(vm: TraceMemory, words: Uint32Array):
 	for (const e of unpackTraceEntries(words)) {
 		if (!lines.has(e.address)) {
 			const [line] = await disassemble({
-				readByte: (a) => vm.readDebug(a) ?? 0,
+				readByte: (a) => vm.readPhysical(a) ?? 0,
 				scope: vm.getScope(e.address & 0xffff),
 				fromAddress: e.address,
 				lineCount: 1,

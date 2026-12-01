@@ -228,7 +228,7 @@ export function useCrossReferences() {
 		range?: { start: number; end: number },
 	): XrefResult[] => {
 		const results: XrefResult[] = [];
-		const read = (a: number) => vm.readDebug(a) ?? 0;
+		const read = (a: number) => vm.readPhysical(a) ?? 0;
 
 		const searchStart = range?.start ?? 0;
 		const searchEnd = range?.end ?? 0xffff;
