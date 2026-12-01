@@ -94,8 +94,8 @@ export interface IBus {
 	/**
 	 * The inspector's view (memory viewer, hexdump): the byte at a physical address, without side effects. The bank
 	 * is in the address (`$1:2000` the Apple's aux RAM), not taken from the banking soft switches; `overrides` pick
-	 * the views the address alone doesn't (language card bank, $Cxxx ROM). I/O reads what the CPU would, without
-	 * triggering anything (the Apple's `peekHandlers`).
+	 * the views the address alone doesn't (main or aux for a bank-0 address, language card bank, $Cxxx ROM). I/O
+	 * reads what the CPU would, without triggering anything (the Apple's `peekHandlers`).
 	 */
 	readPhysical?(address: number, overrides?: Dict | string): number;
 

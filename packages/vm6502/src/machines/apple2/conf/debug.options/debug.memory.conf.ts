@@ -6,6 +6,17 @@ export const debugMemoryConfig: DebugGroup = {
 	rows: [
 		[
 			{
+				id: "ramView",
+				label: "RAM",
+				type: "select",
+				options: [
+					{ label: "Main", value: "MAIN" },
+					{ label: "Aux (BR)", value: "AUX" },
+				],
+			},
+		],
+		[
+			{
 				id: "lcView",
 				label: "LC",
 				type: "select",
@@ -25,7 +36,7 @@ export const debugMemoryConfig: DebugGroup = {
 				options: [
 					{ label: "Auto", value: "AUTO" },
 					{ label: "MAIN", value: "MAIN" },
-					{ label: "AUX", value: "AUX" },
+					{ label: "AUX (BR)", value: "AUX" },
 				],
 			},
 		],

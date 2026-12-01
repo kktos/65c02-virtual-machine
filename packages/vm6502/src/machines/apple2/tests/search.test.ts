@@ -1,7 +1,8 @@
-// AppleBus.search: the regions of APPLE_SEARCH_REGIONS read the bytes of the bus's own views of memory.
+// AppleBus.search: the regions of appleSearchRegions read the bytes of the bus's own views of memory.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
+import { RAM_OFFSET } from "../shared-memory.consts";
 
 describe("AppleBus.search", () => {
 	let bus: AppleBus;
@@ -31,5 +32,16 @@ describe("AppleBus.search", () => {
 	])("finds it in %s", (_, view, origin, address, location) => {
 		view().set(PATTERN, (address & 0xffff) - origin);
 		expect(found()).toEqual([{ address, location }]);
+	});
+
+	it("finds it in every aux bank BANKSEL can select", () => {
+		const big = new AppleBus(new Uint8Array(RAM_OFFSET + 4 * 0x10000));
+		for (const address of [0x1_0300, 0x2_0300, 0x3_e000])
+			PATTERN.forEach((b, i) => big.writePhysical(address + i, b, { lcView: "BANK1" }));
+		expect(big.search(PATTERN, 0, 0xffffff)).toEqual([
+			{ address: 0x1_0300, location: "MAIN" },
+			{ address: 0x2_0300, location: "MAIN" },
+			{ address: 0x3_e000, location: "BANK1" },
+		]);
 	});
 });
