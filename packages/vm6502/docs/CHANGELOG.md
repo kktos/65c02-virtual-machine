@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-01
 
+- **ADDED** `examples/videocard-collisions.asm`: the video tests' COLLISIONS in 6502, 8 balls (sprites 0-7)
+  bouncing across blocks of the bitmap. At each VBL it reads the collision masks, lights their bits in a panel,
+  moves the balls, recolours the ones hit, and sends one list (16 FILLs, SPRITES): about 1,900 cycles a frame by
+  count, DMA included (11% of it). A key stops it
+- **FIXED** the mini-assembler sized a `.DB` / `.DW` naming a label defined later 2 bytes short in pass 1 (1 for a
+  `.DB`): `parseExpressions` dropped the value it could not resolve yet, and what followed it on the line (`&$FF`, the
+  other items) too, so every label after it was off. It keeps a NaN in its place, and skips the rest of the item;
+  pass 2 refuses one still unknown
+    - `asm.cmd.ts`, `mini-assembler.ts`; tests: `asm.cmd.test.ts`
 - **FIXED** the //e's `BR` (BANKSEL $C073) took any bank: `BR=5` read back 5 and the debugger labelled aux `$5:xxxx`,
   a bank the 128K //e hasn't, while aux stayed bank 1. BANKSEL now keeps aux within the banks there are, 1 (0 is
   main) to `lastAuxBank` (from the memory size: 1 on the //e). Writing 0, 3 or $FF gives 1
