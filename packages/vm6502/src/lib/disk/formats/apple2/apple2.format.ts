@@ -1,6 +1,6 @@
 // Apple II disks (.dsk / .do / .po / .2mg / .hdv): a 5.25" floppy (35 tracks x 16 sectors, in DOS or ProDOS
-// order) or a bigger image (blocks only), with DOS 3.3, ProDOS or no file system found (a custom DOS: raw
-// sectors only). `analyzeDisk` finds out which; this shows it to the editor.
+// order) or a bigger image (blocks only), with DOS 3.3, ProDOS, Apple Pascal or no file system found (a custom
+// DOS: raw sectors only). `analyzeDisk` finds out which; this shows it to the editor.
 
 import { toHex } from "@/lib/hex.utils";
 import type {
@@ -27,6 +27,20 @@ import {
 	toProdosFile,
 	VTOC,
 } from "./dos33";
+import {
+	fileBlocks,
+	fileSize,
+	PASCAL_CODE,
+	PASCAL_DATA,
+	PASCAL_DIR_BLOCK,
+	PASCAL_FOTO,
+	PASCAL_KINDS,
+	PASCAL_TEXT,
+	type PascalVolume,
+	pascalBlockOwners,
+	readPascalFile,
+	readSegments,
+} from "./pascal";
 import {
 	blockOwners,
 	fileTypeName,
@@ -391,9 +405,146 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 	};
 }
 
+/** Pascal kinds as ProDOS types (PCD, PTX, PDA, FOT): the bytes as they are, as Pascal 1.3 on ProDOS reads them */
+const PASCAL_TO_PRODOS: Record<number, number> = {
+	[PASCAL_CODE]: 0x02,
+	[PASCAL_TEXT]: 0x03,
+	[PASCAL_DATA]: 0x05,
+	[PASCAL_FOTO]: 0x08,
+};
+
+/** Apple Pascal: one flat directory, files by directory index; each file a run of contiguous blocks */
+function pascal(image: DiskImage, volume: PascalVolume) {
+	const rootId = `${volume.name}:`;
+	const owners = pascalBlockOwners(volume);
+	const ownerOfBlock = (block: number) => owners.get(block);
+	const entryOf = (id: string) => volume.entries.find((e) => String(e.index) === id) ?? null;
+	const kindOf = (kind: number) => PASCAL_KINDS[kind] ?? { short: `$${toHex(kind, 1)}`, name: `Kind ${kind}` };
+	const dirBlocks = Array.from(
+		{ length: Math.max(0, Math.min(volume.dirEnd, image.blockCount) - PASCAL_DIR_BLOCK) },
+		(_, i) => PASCAL_DIR_BLOCK + i,
+	);
+
+	const readDir = (): DiskDirectory => ({
+		title: `${rootId} · ${volume.entries.length} files`,
+		where: { label: "blocks", links: dirBlocks.map(blockLink) },
+		error: volume.error,
+		columns: [
+			{ label: "Name", cls: "font-mono text-gray-100" },
+			{ label: "Kind", cls: "w-12 font-mono" },
+			{ label: "Blocks", cls: "w-12 text-right tabular-nums" },
+			{ label: "Bytes", cls: "w-16 text-right tabular-nums" },
+			{ label: "Date", cls: "w-20 text-gray-400 tabular-nums whitespace-nowrap" },
+			{ label: "Start", cls: "w-12 text-right tabular-nums text-gray-500" },
+		],
+		entries: volume.entries.map((e) => ({
+			id: String(e.index),
+			isDir: false,
+			name: e.name,
+			type: kindOf(e.kind).short,
+			title: `${kindOf(e.kind).name} · ${fileSize(e).toLocaleString()} bytes`,
+			cells: [
+				e.name,
+				kindOf(e.kind).short,
+				String(e.nextBlock - e.firstBlock),
+				fileSize(e).toLocaleString(),
+				e.date ?? "-",
+				String(e.firstBlock),
+			],
+		})),
+	});
+
+	const readFile = (id: string): DiskFile | null => {
+		const e = entryOf(id);
+		if (!e) return null;
+		const { data, error } = readPascalFile(image, e);
+		const fields: [string, string][] = [
+			["Blocks", `${e.nextBlock - e.firstBlock} (${e.firstBlock}-${e.nextBlock - 1})`],
+			["Bytes in last block", String(e.lastBytes)],
+			["Date", e.date ?? "-"],
+		];
+		if (e.kind === PASCAL_CODE && e.nextBlock > e.firstBlock) {
+			const { segments, comment } = readSegments(image.readBlock(e.firstBlock));
+			for (const s of segments)
+				fields.push([
+					`Segment ${s.index}`,
+					[s.name || "(no name)", s.kind, s.machine, `block +${s.block}`, `${s.length} bytes`]
+						.filter(Boolean)
+						.join(" · "),
+				]);
+			if (comment) fields.push(["Comment", comment]);
+		}
+		return {
+			name: e.name,
+			typeLabel: kindOf(e.kind).name,
+			locked: false,
+			deleted: false,
+			fields,
+			error,
+			data,
+			loaded: null,
+			groups: [{ label: "Blocks", kind: "data", items: fileBlocks(e).map(blockLink) }],
+		};
+	};
+
+	const readVolume = (): DiskVolume => {
+		const total = Math.min(volume.totalBlocks, image.blockCount);
+		const free = (block: number) => block < total && !owners.has(block);
+		let freeBlocks = 0;
+		let largest = 0;
+		let run = 0;
+		for (let block = 0; block < total; block++) {
+			run = free(block) ? run + 1 : 0;
+			if (run) freeBlocks++;
+			largest = Math.max(largest, run);
+		}
+		return {
+			title: `Volume ${rootId}`,
+			titleLink: { label: `block ${PASCAL_DIR_BLOCK}`, view: { kind: "block", block: PASCAL_DIR_BLOCK } },
+			fields: [
+				{ label: "Date", value: volume.date ?? "-" },
+				{ label: "Files", value: String(volume.entries.length) },
+				{ label: "Blocks", value: `${volume.totalBlocks} (${(volume.totalBlocks / 2).toFixed(0)} KB)` },
+				{
+					label: "Directory",
+					links: dirBlocks.map((b) => ({ label: `block ${b}`, view: { kind: "block", block: b } })),
+				},
+				// Files are contiguous: the largest free area is the biggest file that still fits
+				{ label: "Free", value: `${freeBlocks} blocks, ${largest} in the largest area` },
+			],
+			map: { kind: "blocks", count: total, columns: total <= 280 ? 16 : 32, free },
+		};
+	};
+
+	const exportFile = (id: string): DiskFileCopy | null => {
+		const e = entryOf(id);
+		if (!e) return null;
+		return {
+			name: e.name,
+			data: readPascalFile(image, e).data,
+			fileType: PASCAL_TO_PRODOS[e.kind] ?? 0x00,
+			auxType: 0,
+			locked: false,
+		};
+	};
+
+	return {
+		root: { id: rootId, label: rootId },
+		volume: { label: "Volume · block map", read: readVolume },
+		home: { kind: "dir", id: rootId } as DiskEditorView,
+		readDir,
+		readFile,
+		ownerOfBlock,
+		ownerOfSector: (track: number, sector: number) => ownerOfBlock(image.sectorBlock(track, sector).block),
+		exportFile,
+		readOnlyReason: "Apple Pascal disks aren't written to: copy to a ProDOS volume",
+	};
+}
+
 const BADGES: Record<DiskAnalysis["format"], OpenedDisk["badge"]> = {
 	dos33: { label: "DOS 3.3", tone: "green" },
 	prodos: { label: "ProDOS", tone: "blue" },
+	pascal: { label: "Apple Pascal", tone: "amber" },
 	unknown: { label: "Unknown format", tone: "gray" },
 };
 
@@ -415,7 +566,9 @@ export const apple2Format: DiskFormat = {
 			? dos33(image, disk.dos33, layout)
 			: disk.prodos
 				? prodos(image, disk.prodos)
-				: null;
+				: disk.pascal
+					? pascal(image, disk.pascal)
+					: null;
 
 		const raw = {
 			home: (image.hasTracks
