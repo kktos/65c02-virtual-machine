@@ -5,7 +5,14 @@
 // then gets its entry replaced by a call to the card, which does the IOB's command on the disk image.
 // The IOB: Beneath Apple DOS, chapter 6.
 
-import { DiskImage, FLOPPY_SIZE, SECTOR_SIZE, SECTORS_PER_TRACK, TRACKS } from "@/lib/disk/formats/apple2/diskImage";
+import {
+	DiskImage,
+	FLOPPY_SIZE,
+	PHYS_TO_PRODOS,
+	SECTOR_SIZE,
+	SECTORS_PER_TRACK,
+	TRACKS,
+} from "@/lib/disk/formats/apple2/diskImage";
 import type { IBus } from "@/types/bus.interface";
 
 /** IOB fields */
@@ -36,12 +43,33 @@ export const RWTS_ERROR = {
 /** The DOS 3.3 RWTS entry: STY $48 / STA $49, keeping the IOB address (Y lo, A hi) */
 const ENTRY_SIGNATURE = [0x84, 0x48, 0x85, 0x49];
 
-/** A call of the RWTS found on the stack: its `entry`, the stack offset of the return address its caller pushed. */
-export type RwtsCall = { entry: number; frame: number; iob: number };
+/** A call found on the stack: the routine's `entry`, the stack offset of the return address its caller pushed. */
+export type StackCall = { entry: number; frame: number };
 
-const peek = (bus: IBus, address: number) =>
+/** A call of the RWTS found on the stack, with the IOB it keeps at $48/$49. */
+export type RwtsCall = StackCall & { iob: number };
+
+export const peek = (bus: IBus, address: number) =>
 	bus.readAsCpu ? bus.readAsCpu(address & 0xffff) : bus.read(address & 0xffff);
-const peekWord = (bus: IBus, address: number) => peek(bus, address) | (peek(bus, address + 1) << 8);
+export const peekWord = (bus: IBus, address: number) => peek(bus, address) | (peek(bus, address + 1) << 8);
+
+/** The code at `address` starts with `signature` (null: any byte, such as an immediate operand). */
+export const matchesSignature = (bus: IBus, address: number, signature: readonly (number | null)[]) =>
+	signature.every((byte, i) => byte === null || peek(bus, address + i) === byte);
+
+/**
+ * From SP up, the first return address after a JSR to code starting with `signature`. Bytes that aren't a
+ * JSR's return address (PHP, PHA) are skipped. Null: no such call in progress.
+ */
+export function findCallOnStack(bus: IBus, sp: number, signature: readonly (number | null)[]): StackCall | null {
+	for (let frame = sp + 1; frame < 0xff; frame++) {
+		const jsr = (peekWord(bus, 0x100 + frame) - 2) & 0xffff;
+		if (peek(bus, jsr) !== 0x20) continue;
+		const entry = peekWord(bus, jsr + 1);
+		if (matchesSignature(bus, entry, signature)) return { entry, frame };
+	}
+	return null;
+}
 
 /** An IOB's fields look like one: table type 1, drive 1 or 2, a command RWTS knows. */
 export function isIob(bus: IBus, iob: number) {
@@ -53,20 +81,25 @@ export function isIob(bus: IBus, iob: number) {
 }
 
 /**
- * The RWTS call in progress, from the stack: from SP up, the first return address after a JSR to code
- * starting with the DOS 3.3 entry signature, with the IOB it keeps at $48/$49. Bytes that aren't a JSR's
- * return address (PHP, PHA) are skipped. Null: not a DOS 3.3-like RWTS.
+ * The RWTS call in progress, from the stack: the first JSR to code starting with the DOS 3.3 entry
+ * signature, with the IOB it keeps at $48/$49. Null: not a DOS 3.3-like RWTS.
  */
 export function findRwtsCall(bus: IBus, sp: number): RwtsCall | null {
-	for (let frame = sp + 1; frame < 0xff; frame++) {
-		const jsr = (peekWord(bus, 0x100 + frame) - 2) & 0xffff;
-		if (peek(bus, jsr) !== 0x20) continue;
-		const entry = peekWord(bus, jsr + 1);
-		if (!ENTRY_SIGNATURE.every((byte, i) => peek(bus, entry + i) === byte)) continue;
-		const iob = peekWord(bus, 0x48);
-		return isIob(bus, iob) ? { entry, frame, iob } : null;
-	}
-	return null;
+	const call = findCallOnStack(bus, sp, ENTRY_SIGNATURE);
+	if (!call) return null;
+	const iob = peekWord(bus, 0x48);
+	return isIob(bus, iob) ? { ...call, iob } : null;
+}
+
+/**
+ * Where physical sector `sector` of `track` is in an image of `size` bytes in ProDOS order:
+ * (track * 16 + PHYS_TO_PRODOS[sector]) * 256 (on a bigger image, as if it had 16-sector tracks). -1: not in it.
+ */
+export function physicalSectorOffset(size: number, track: number, sector: number) {
+	const prodosSector = PHYS_TO_PRODOS[sector];
+	if (prodosSector === undefined) return -1;
+	const offset = (track * SECTORS_PER_TRACK + prodosSector) * SECTOR_SIZE;
+	return offset + SECTOR_SIZE <= size ? offset : -1;
 }
 
 /** The length of an instruction reading an absolute address (what reads $C08C,X): 3, else null. */

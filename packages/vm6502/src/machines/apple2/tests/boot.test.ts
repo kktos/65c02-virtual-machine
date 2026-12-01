@@ -269,6 +269,61 @@ describe("a DOS 3.3 RWTS driving the Disk II in slot 5: found on the stack, patc
 	});
 });
 
+describe("Apple Pascal's boot block ReadSector: found on the stack, patched to call the SmartPort card", () => {
+	const program = [
+		[0x0300, [0x20, 0x00, 0x04, 0x4c, 0x03, 0x03]], // JSR ReadSector, done: JMP *
+		// ReadSector: LDX #$50 / LDA $F0 / ASL / ASL $0478 / JSR RDADR / CLC / RTS
+		[0x0400, [0xa2, 0x50, 0xa5, 0xf0, 0x0a, 0x0e, 0x78, 0x04, 0x20, 0x50, 0x04, 0x18, 0x60]],
+		[0x0450, [0xbd, 0x8c, 0xc0, 0x10, 0xfb, 0x60]], // RDADR: LDA $C08C,X / BPL *-3 / RTS
+	] as const;
+	const DONE = 0x0303;
+	const BUFFER = 0x2000;
+
+	/** A .po: page p filled with p & $FF. Reads physical sector `sector` of `track` into $2000. */
+	const setUp = (track: number, sector: number) => {
+		const m = boot();
+		const disk = new Uint8Array(FLOPPY_SIZE);
+		for (let page = 0; page < FLOPPY_SIZE / 256; page++) disk.fill(page & 0xff, page * 256, (page + 1) * 256);
+		m.bus.insertMedia(disk, { slot: 5, name: "pascal.po" });
+		for (const [address, bytes] of program) bytes.forEach((byte, i) => m.bus.write(address + i, byte));
+		[track, sector].forEach((byte, i) => m.bus.write(0xf0 + i, byte));
+		[BUFFER & 0xff, BUFFER >> 8].forEach((byte, i) => m.bus.write(0x3e + i, byte));
+		m.regs.setUint8(REG_X_OFFSET, 0x00);
+		m.regs.setUint8(REG_SP_OFFSET, 0xff);
+		m.regs.setUint16(REG_PC_OFFSET, 0x0300, true);
+		return m;
+	};
+
+	it("serves the call in progress (ProDOS order: physical 1 is the 9th page), patches the entry, puts the detour back", () => {
+		const m = setUp(3, 1);
+		runUntil(m, () => pc(m) === DONE, 1000);
+		expect(m.regs.getUint8(REG_SP_OFFSET)).toBe(0xff);
+		expect(m.regs.getUint8(REG_X_OFFSET)).toBe(0x50);
+		expect(m.regs.getUint8(REG_STATUS_OFFSET) & FLAG_C_MASK).toBe(0);
+		expect([BUFFER, BUFFER + 255].map((a) => m.bus.read(a))).toEqual([3 * 16 + 8, 3 * 16 + 8]);
+		expect([0x400, 0x401, 0x402].map((a) => m.bus.read(a))).toEqual([0x4c, 0x98, 0xc5]); // JMP $C598
+		expect([0x453, 0x454].map((a) => m.bus.read(a))).toEqual([0x10, 0xfb]); // BPL put back
+	});
+
+	it("next calls go straight to the card through the patched entry", () => {
+		const m = setUp(3, 1);
+		runUntil(m, () => pc(m) === DONE, 1000);
+		m.bus.write(0xf1, 0x0e); // physical $E: the 8th page
+		m.regs.setUint16(REG_PC_OFFSET, 0x0300, true);
+		runUntil(m, () => pc(m) === 0xc598, 10);
+		runUntil(m, () => pc(m) === DONE, 10);
+		expect(m.bus.read(BUFFER)).toBe(3 * 16 + 7);
+		expect(m.regs.getUint8(REG_STATUS_OFFSET) & FLAG_C_MASK).toBe(0);
+	});
+
+	it("a sector the image hasn't (track $40): carry set", () => {
+		const m = setUp(0x40, 0);
+		runUntil(m, () => pc(m) === DONE, 1000);
+		expect(m.regs.getUint8(REG_STATUS_OFFSET) & FLAG_C_MASK).toBe(FLAG_C_MASK);
+		expect(m.bus.read(BUFFER)).toBe(0);
+	});
+});
+
 describe("SmartPort calls ($C50D) report one drive: ProDOS 2.x mirrors any other unit the host announces", () => {
 	const LIST = 0x0400;
 	const DONE = 0x030a;
