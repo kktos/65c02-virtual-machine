@@ -1,14 +1,24 @@
 import { toBlockOrder } from "@/lib/disk/formats/apple2/analyzeDisk";
-import { PHYS_TO_PRODOS } from "@/lib/disk/formats/apple2/diskImage";
 import type { IBus } from "@/types/bus.interface";
 import { type CpuRegisters, viewRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 import { FLAG_C_MASK } from "@/virtualmachine/cpu/shared-memory";
 import type { ISlotCard } from "./slotcard.interface";
-import { absoluteInstructionLength, findRwtsCall, type IobResult, serveIob } from "./smartport.rwts";
+import { findPascalBootCall, type SectorResult, servePascalSector } from "./smartport.pascal";
+import {
+	absoluteInstructionLength,
+	findRwtsCall,
+	type IobResult,
+	physicalSectorOffset,
+	serveIob,
+} from "./smartport.rwts";
 
-/** Where the ROM stubs are: a patched RWTS entry calls RWTS_HLE, the detour of the call in progress RWTS_RESUME. */
+/**
+ * Where the ROM stubs are: a patched RWTS entry calls RWTS_HLE, a patched Apple Pascal boot ReadSector
+ * PASCAL_HLE, the detour of the call in progress (either) RWTS_RESUME.
+ */
 const RWTS_HLE = 0x90;
 const RWTS_RESUME = 0x94;
+const PASCAL_HLE = 0x98;
 /** The Disk II data latch: $C08C,X */
 const DISK2_DATA_LATCH = 0x0c;
 
@@ -20,9 +30,12 @@ export class SmartPortCard implements ISlotCard {
 	private cpuRegisters?: CpuRegisters;
 	private diskData: Uint8Array | null = null;
 	public loggingEnabled = false;
-	/** The RWTS call in progress, sent to RWTS_RESUME by `detourRwts`: the bytes the JMP replaced, its frame. */
-	private detour: { at: number; saved: number[]; frame: number; iob: number } | null = null;
-	/** The PCs of Disk II code already reported as not a DOS 3.3 RWTS */
+	/**
+	 * The loader call in progress, sent to RWTS_RESUME by `detourLoader`: the bytes the JMP replaced, the
+	 * caller's frame, and how to serve it.
+	 */
+	private detour: { at: number; saved: number[]; frame: number; serve: () => void } | null = null;
+	/** The PCs of Disk II code already reported as no loader the card knows */
 	private unknownLoaders = new Set<number>();
 
 	constructor(
@@ -101,7 +114,8 @@ export class SmartPortCard implements ISlotCard {
 		at(BLOCK_HLE, [0x8d, ...io(0), 0x60]); // STA $C0n0 / RTS: params at $42
 		at(SMARTPORT_HLE, [0x8d, ...io(1), 0x60]); // STA $C0n1 / RTS: inline params
 		at(RWTS_HLE, [0x8d, ...io(3), 0x60]); // STA $C0n3 / RTS: a patched RWTS entry, the IOB in A/Y
-		at(RWTS_RESUME, [0x8d, ...io(4), 0x60]); // STA $C0n4 / RTS: the RWTS call caught in progress
+		at(RWTS_RESUME, [0x8d, ...io(4), 0x60]); // STA $C0n4 / RTS: the loader call caught in progress
+		at(PASCAL_HLE, [0x8d, ...io(5), 0x60]); // STA $C0n5 / RTS: a patched Pascal boot ReadSector, params in zp
 
 		// 7.....10 : bit7=extended; bit1=SCSI; bit0=RAMCard
 		at(0xfb, [0x00]); // SP ID type
@@ -200,7 +214,7 @@ export class SmartPortCard implements ISlotCard {
 	}
 
 	readIo(offset: number): number {
-		if (offset === DISK2_DATA_LATCH) this.detourRwts();
+		if (offset === DISK2_DATA_LATCH) this.detourLoader();
 		return 0;
 	}
 
@@ -219,28 +233,58 @@ export class SmartPortCard implements ISlotCard {
 				this.handleRwtsCall();
 				break;
 			case 4:
-				this.resumeRwtsCall();
+				this.resumeLoaderCall();
+				break;
+			case 5:
+				this.handlePascalSector();
 				break;
 		}
 	}
 
 	/**
-	 * Code reading the Disk II data latch: a RWTS (see smartport.rwts.ts). If it is a DOS 3.3-like one, its
-	 * entry becomes JMP RWTS_HLE for the next calls; and the call in progress is served by a detour: the
+	 * The loader call in progress, from the stack: a DOS 3.3-like RWTS (see smartport.rwts.ts) or Apple
+	 * Pascal's boot ReadSector (see smartport.pascal.ts). `hle`: the stub its entry is patched to call.
+	 */
+	private findLoaderCall(sp: number) {
+		const bus = this.bus;
+		const rwts = findRwtsCall(bus, sp);
+		if (rwts)
+			return {
+				...rwts,
+				hle: RWTS_HLE,
+				name: `RWTS at $${hex(rwts.entry, 4)} (IOB $${hex(rwts.iob, 4)})`,
+				serve: () => this.returnRwts(serveIob(bus, rwts.iob, this.diskData, this.slot)),
+			};
+		const pascal = findPascalBootCall(bus, sp);
+		if (pascal)
+			return {
+				...pascal,
+				hle: PASCAL_HLE,
+				name: `Apple Pascal boot ReadSector at $${hex(pascal.entry, 4)}`,
+				serve: () => this.returnPascalSector(servePascalSector(bus, this.diskData)),
+			};
+		return null;
+	}
+
+	/**
+	 * Code reading the Disk II data latch: a loader. If the card knows it (`findLoaderCall`), its entry becomes
+	 * a JMP to its HLE stub for the next calls; and the call in progress is served by a detour: the
 	 * instruction after this one (the CPU finishes this one) becomes JMP RWTS_RESUME, put back once there.
 	 */
-	private detourRwts() {
+	private detourLoader() {
 		const cpu = this.cpu;
 		if (!cpu || this.detour) return;
 		const bus = this.bus;
 		const pc = cpu.pc; // the instruction reading the latch
 		if (pc >= 0xc000) return;
-		const call = findRwtsCall(bus, cpu.sp);
+		const call = this.findLoaderCall(cpu.sp);
 		const length = absoluteInstructionLength(bus.read(pc));
 		if (!call || !length) {
 			if (!this.unknownLoaders.has(pc)) {
 				this.unknownLoaders.add(pc);
-				console.warn(`SmartPort(${this.slot}): Disk II code at $${hex(pc, 4)}, not a DOS 3.3 RWTS call`);
+				console.warn(
+					`SmartPort(${this.slot}): Disk II code at $${hex(pc, 4)}, not a DOS 3.3 RWTS or Apple Pascal boot call`,
+				);
 			}
 			return;
 		}
@@ -257,25 +301,44 @@ export class SmartPortCard implements ISlotCard {
 		const at = pc + length;
 		const saved = patch(at, [0x4c, RWTS_RESUME, cn]);
 		if (!saved) return;
-		if (!patch(call.entry, [0x4c, RWTS_HLE, cn])) {
+		if (!patch(call.entry, [0x4c, call.hle, cn])) {
 			patch(at, saved);
 			return;
 		}
-		this.detour = { at, saved, frame: call.frame, iob: call.iob };
-		console.info(
-			`SmartPort(${this.slot}): RWTS at $${hex(call.entry, 4)} (IOB $${hex(call.iob, 4)}) now calls $${hex(cn, 2)}${hex(RWTS_HLE, 2)}`,
-		);
+		this.detour = { at, saved, frame: call.frame, serve: call.serve };
+		console.info(`SmartPort(${this.slot}): ${call.name} now calls $${hex(cn, 2)}${hex(call.hle, 2)}`);
 	}
 
-	/** RWTS_RESUME: the call caught by `detourRwts`, served; then the stub's RTS returns to its caller. */
-	private resumeRwtsCall() {
+	/** RWTS_RESUME: the call caught by `detourLoader`, served; then the stub's RTS returns to its caller. */
+	private resumeLoaderCall() {
 		const detour = this.detour;
 		const cpu = this.cpu;
 		if (!cpu || !detour) return;
 		this.detour = null;
 		detour.saved.forEach((byte, i) => this.bus.write(detour.at + i, byte));
 		cpu.sp = detour.frame - 1;
-		this.returnRwts(serveIob(this.bus, detour.iob, this.diskData, this.slot));
+		detour.serve();
+	}
+
+	/** PASCAL_HLE: a patched Apple Pascal boot ReadSector, its parameters in zero page. */
+	private handlePascalSector() {
+		this.returnPascalSector(servePascalSector(this.bus, this.diskData));
+	}
+
+	/** As the boot block's ReadSector returns: X = the slot index it loads, carry clear (set: not read). */
+	private returnPascalSector(result: SectorResult) {
+		const cpu = this.cpu;
+		if (!cpu) return;
+		if (this.loggingEnabled && result.ok) {
+			postMessage({
+				type: "log",
+				channel: "disk",
+				text: `PASCAL READ track=$${hex(result.track, 2)} sector=$${hex(result.sector, 2)} address=$${hex(result.buffer, 4)}`,
+				payload: { name: "SP51", type: "READ", block: result.offset >> 9, address: result.buffer },
+			});
+		}
+		cpu.x = this.slot << 4;
+		cpu.p = result.ok ? cpu.p & ~FLAG_C_MASK : cpu.p | FLAG_C_MASK;
 	}
 
 	/** RWTS_HLE: a patched RWTS entry. Like the entry, keeps the IOB address (Y lo, A hi) at $48/$49. */
@@ -309,8 +372,7 @@ export class SmartPortCard implements ISlotCard {
 	/**
 	 * The Disk II ROM's ReadSector ($Cn5C), for a DOS 3.3 BOOT1 (or any boot code) calling it:
 	 * physical sector $3D of track $41 into ($26), then INC $27 and INC $3D. Carry set if the image
-	 * hasn't that sector. The image being in ProDOS order, track t sector s is at
-	 * (t * 16 + PHYS_TO_PRODOS[s]) * 256 (on a bigger image, the same as if it had 16-sector tracks).
+	 * hasn't that sector (see physicalSectorOffset).
 	 */
 	private handleReadSector() {
 		const cpu = this.cpu;
@@ -319,9 +381,8 @@ export class SmartPortCard implements ISlotCard {
 		const track = bus.read(0x41);
 		const sector = bus.read(0x3d);
 		const buffer = (bus.read(0x27) << 8) | bus.read(0x26);
-		const prodosSector = PHYS_TO_PRODOS[sector];
-		const offset = prodosSector === undefined ? -1 : (track * 16 + prodosSector) * 256;
-		const ok = !!this.diskData && offset >= 0 && offset + 256 <= this.diskData.length;
+		const offset = this.diskData ? physicalSectorOffset(this.diskData.length, track, sector) : -1;
+		const ok = offset >= 0;
 
 		// Logged when read: the disk map draws the block the sector is in
 		if (this.loggingEnabled && ok) {
