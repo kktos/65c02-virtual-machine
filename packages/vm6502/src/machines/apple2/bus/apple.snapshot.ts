@@ -24,7 +24,7 @@ export const SNAPSHOT_FIELDS = [
 	"mixed",
 	"page2",
 	"hires",
-	"fakingVBL",
+	"videoCycle",
 	"dblRes",
 	"video7Register",
 	"video7SeqState",
@@ -39,7 +39,7 @@ export type SnapshotField = (typeof SNAPSHOT_FIELDS)[number];
 type OldKeyboardField = "lastKey" | "keyStrobe" | "kbd_pb0" | "kbd_pb1";
 
 export type AppleBusSnapshot = {
-	fields: Record<SnapshotField, number | boolean> & Partial<Record<OldKeyboardField, number | boolean>>;
+	fields: Record<SnapshotField, number | boolean> & Partial<Record<OldKeyboardField | "fakingVBL", number | boolean>>;
 	paddleTimers: [number, number, number, number];
 	cards: unknown[];
 	/** Only in the states saved before the keyboard device (absent before the typed keys queue): now `devices.keyboard`. */

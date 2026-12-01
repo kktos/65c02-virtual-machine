@@ -92,8 +92,29 @@ const MAX_TICK_BATCH = 1024;
 const SYNC_SPEAKER = 1;
 const SYNC_ALL = 2;
 
-/** A tick handler, and the cycle it was last brought up to (`AppleBus.totalCycles`). */
-type TickHandler = { tick: (cycles: number) => void; nextEvent?: () => number; last: number };
+/**
+ * The //e's own clock in MHz (14.318 MHz / 14, a long cycle every 65th): the slots' and the video's. A faster CPU
+ * leaves it as it is, as a ZipChip or a TransWarp does: the cards and the devices count its cycles, not the CPU's, so
+ * that their frames, timers and interrupts keep their real pace whatever the CPU's speed (see `busRatio`).
+ */
+export const BUS_MHZ = 1.0205;
+/** The //e's video frame, in the bus clock's cycles: 262 lines of 65, the VBL in the last 70 (after the 192 shown). */
+export const VIDEO_FRAME_CYCLES = 17_030;
+export const VIDEO_VBL_START = 192 * 65;
+/** The bus clock's cycles are fractions of the CPU's: so much rounding off taken for a whole one */
+const BUS_EPSILON = 1e-9;
+
+/**
+ * A tick handler, and the cycle it was last brought up to (`AppleBus.totalCycles`). `bus`: it counts the bus clock's
+ * cycles, `frac` the fraction of one gone by and not yet given.
+ */
+type TickHandler = {
+	tick: (cycles: number) => void;
+	nextEvent?: () => number;
+	last: number;
+	bus: boolean;
+	frac: number;
+};
 
 const hex4 = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 /** Builds a card for a slot, `rom` being its $Cn00-$CnFF space (in slotRoms). One per card of slotsConfig. */
@@ -185,7 +206,8 @@ export class AppleBus implements IBus {
 	public mixed = false; // Mixed Mode
 	public page2 = false; // Page 2
 	public hires = false; // Hi-Res Mode
-	public fakingVBL = false;
+	/** Where the //e's video frame is, in the bus clock's cycles: VIDEO_VBL_START on, the VBL ($C019) */
+	public videoCycle = 0;
 	public dblRes = false;
 
 	// Video-7 State
@@ -222,6 +244,8 @@ export class AppleBus implements IBus {
 	public speaker: Speaker;
 
 	private tickHandlers: TickHandler[] = [];
+	/** The bus clock's cycles in a CPU's cycle: BUS_MHZ / the CPU's clock, 1 at most (see BUS_MHZ) */
+	private busRatio = 1;
 	/** `totalCycles` at which the handlers are ticked next (see MAX_TICK_BATCH). */
 	private flushAt = 0;
 	/** Per $C000-$CFFF address, what is brought up to date before an access to it: nothing (0), SYNC_SPEAKER / ALL. */
@@ -294,6 +318,7 @@ export class AppleBus implements IBus {
 		this.ioSync.fill(SYNC_ALL, 0x061, 0x064);
 		this.ioSync[0x070] = SYNC_ALL;
 		this.ioSync.fill(SYNC_ALL, IMU_IO_START - 0xc000, IMU_IO_END - 0xc000 + 1);
+		this.ioSync[0x019] = SYNC_ALL; // RDVBLBAR: the video frame
 
 		this.registerTickHandler((_cycles) => {
 			const registers = this.registers as DataView<ArrayBufferLike>;
@@ -316,15 +341,28 @@ export class AppleBus implements IBus {
 			this.joy_pb2 = (digital1 & 0b0000_0100) !== 0;
 			this.joy_pb3 = (digital1 & 0b0000_1000) !== 0;
 		});
+
+		// The //e's video frame, for $C019
+		this.registerTickHandler(
+			(cycles) => (this.videoCycle = (this.videoCycle + cycles) % VIDEO_FRAME_CYCLES),
+			undefined,
+			true,
+		);
+	}
+
+	/** In the //e's vertical blank now ($C019) */
+	public get inVbl() {
+		return this.videoCycle >= VIDEO_VBL_START;
 	}
 
 	/**
 	 * `handler` gets the cycles gone by since its last call: not after every instruction, but in batches (see
 	 * MAX_TICK_BATCH). `nextEvent`: the cycles from then until it must be called (when it raises an interrupt), as
 	 * it is now; Infinity when nothing is coming. An access to its I/O must bring it up to date first (`ioSync`).
+	 * `bus`: its cycles (and its `nextEvent`'s) are the bus clock's, not the CPU's (see BUS_MHZ).
 	 */
-	public registerTickHandler(handler: (cycles: number) => void, nextEvent?: () => number) {
-		this.tickHandlers.push({ tick: handler, nextEvent, last: this.totalCycles });
+	public registerTickHandler(handler: (cycles: number) => void, nextEvent?: () => number, bus = false) {
+		this.tickHandlers.push({ tick: handler, nextEvent, last: this.totalCycles, bus, frac: 0 });
 		this.flushAt = this.totalCycles; // its next event, from the next instruction
 	}
 
@@ -349,16 +387,23 @@ export class AppleBus implements IBus {
 		const cycles = this.totalCycles - handler.last;
 		if (cycles <= 0) return;
 		handler.last = this.totalCycles;
-		handler.tick(cycles);
+		if (!handler.bus) {
+			handler.tick(cycles);
+			return;
+		}
+		const busCycles = handler.frac + cycles * this.busRatio;
+		const whole = Math.floor(busCycles + BUS_EPSILON);
+		handler.frac = busCycles - whole;
+		if (whole > 0) handler.tick(whole);
 	}
 
 	/** The next batch: in MAX_TICK_BATCH cycles at most, at the first handler's event if sooner. */
 	private scheduleTicks() {
 		let at = this.totalCycles + MAX_TICK_BATCH;
 		for (let index = 0; index < this.tickHandlers.length; index++) {
-			const { nextEvent, last } = this.tickHandlers[index]!;
+			const { nextEvent, last, bus, frac } = this.tickHandlers[index]!;
 			if (!nextEvent) continue;
-			const due = last + nextEvent();
+			const due = last + (bus ? Math.ceil((nextEvent() - frac) / this.busRatio - BUS_EPSILON) : nextEvent());
 			if (due < at) at = due;
 		}
 		this.flushAt = at;
@@ -366,7 +411,10 @@ export class AppleBus implements IBus {
 
 	/** `totalCycles` was set (reset, restored state): the handlers count from there, nothing pending. */
 	private restartTicks() {
-		for (const handler of this.tickHandlers) handler.last = this.totalCycles;
+		for (const handler of this.tickHandlers) {
+			handler.last = this.totalCycles;
+			handler.frac = 0;
+		}
 		this.scheduleTicks();
 	}
 
@@ -391,7 +439,7 @@ export class AppleBus implements IBus {
 		if (this.registers && card.setRegisters) card.setRegisters(this.registers);
 		if (this.cpuRegisters) card.setCpuRegisters?.(this.cpuRegisters);
 		if (card.tick) {
-			this.registerTickHandler(card.tick.bind(card), card.nextEvent?.bind(card));
+			this.registerTickHandler(card.tick.bind(card), card.nextEvent?.bind(card), true);
 			// Its I/O ($C0n0-$C0nF) and ROM ($Cn00-$CnFF) spaces
 			this.ioSync.fill(SYNC_ALL, 0x080 + card.slot * 0x10, 0x090 + card.slot * 0x10);
 			this.ioSync.fill(SYNC_ALL, card.slot * 0x100, (card.slot + 1) * 0x100);
@@ -450,7 +498,7 @@ export class AppleBus implements IBus {
 			for (const address of switches?.write ?? [])
 				this.writeHandlers[address & 0xff] = (value) => device.writeSwitch?.(address, value);
 			if (device.tick) {
-				this.registerTickHandler(device.tick.bind(device), device.nextEvent?.bind(device));
+				this.registerTickHandler(device.tick.bind(device), device.nextEvent?.bind(device), true);
 				if (io) this.ioSync.fill(SYNC_ALL, io.address - 0xc000, io.address - 0xc000 + io.size);
 				for (const address of [...(switches?.read ?? []), ...(switches?.write ?? [])])
 					this.ioSync[address & 0xff] = SYNC_ALL;
@@ -547,8 +595,23 @@ export class AppleBus implements IBus {
 		this.speaker.setEnabled(isEnabled);
 	}
 
+	/** 0: "Max", the bus clock's pace then set by `setMeasuredClock`. */
 	public setClockSpeed(mhz: number): void {
 		this.speaker.setClockSpeed(mhz);
+		if (mhz > 0) this.setBusRatio(mhz);
+	}
+
+	/** At "Max": the CPU's clock measured, for the bus clock to keep its real pace. */
+	public setMeasuredClock(mhz: number): void {
+		if (mhz > 0) this.setBusRatio(mhz);
+	}
+
+	private setBusRatio(cpuMhz: number) {
+		const ratio = Math.min(1, BUS_MHZ / cpuMhz);
+		if (ratio === this.busRatio) return;
+		this.flushTicks(); // the cycles so far at the old ratio
+		this.busRatio = ratio;
+		this.scheduleTicks();
 	}
 
 	public setCpuRegisters(registers: CpuRegisters) {
@@ -582,8 +645,6 @@ export class AppleBus implements IBus {
 	public syncState() {
 		if (!this.registers) return;
 		this.flushTicks(); // the devices up to date while the machine is paused
-
-		this.fakingVBL = !this.fakingVBL;
 
 		let byte1 = 0;
 		if (this.lcBank2) byte1 |= APPLE_LC_BANK2_MASK;
@@ -1172,7 +1233,8 @@ export class AppleBus implements IBus {
 	public restoreSnapshot(state: unknown) {
 		const { fields, paddleTimers, cards, keyboard, imu, devices, timer } = state as AppleBusSnapshot;
 		// The states saved before the keyboard device had its latch, strobe and Apple keys in the bus's fields
-		const { lastKey, keyStrobe, kbd_pb0, kbd_pb1, ...busFields } = fields;
+		// and before the video frame, a VBL flag toggled at each of the emulator's frames
+		const { lastKey, keyStrobe, kbd_pb0, kbd_pb1, fakingVBL: _fakingVBL, ...busFields } = fields;
 		Object.assign(this, busFields);
 		this.selectAuxBank(this.auxMemBank);
 		this.paddleTimers = [...paddleTimers];
@@ -1201,7 +1263,6 @@ export class AppleBus implements IBus {
 		this.restartTicks();
 		this.updateIrq();
 		this.syncState(); // the soft switches the main thread and the UI read
-		this.fakingVBL = fields.fakingVBL as boolean; // syncState toggles it (once per frame)
 	}
 
 	/** Into the card of `metadata.slot`, else the first card that takes a disk (the SmartPort's). */

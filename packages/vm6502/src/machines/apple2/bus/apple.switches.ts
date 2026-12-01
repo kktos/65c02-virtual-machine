@@ -137,7 +137,8 @@ export function installSoftSwitches(bus: AppleBus) {
 	onPureRead(SoftSwitches.TBCOLOR, () => bus.tbColor);
 	onPureRead(SoftSwitches.CLOCKCTL, () => bus.brdrColor);
 
-	onPureRead(SoftSwitches.RDVBLBAR, () => flagWithLatch(bus.fakingVBL));
+	// The //e's: bit 7 clear in the VBL (the IIc's and the IIgs's the other way)
+	onPureRead(SoftSwitches.RDVBLBAR, () => flagWithLatch(!bus.inVbl));
 
 	// --- Video State Writes ---
 	onWrite(SoftSwitches.STORE80OFF, () => (bus.store80 = false));
