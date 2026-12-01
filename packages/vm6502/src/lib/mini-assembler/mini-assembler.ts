@@ -91,6 +91,7 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 					const val = res[i];
 					if (typeof val === "string") compileString(val);
 					else {
+						if (Number.isNaN(val) && !options.isPass1) return `".DB: byte ${i + 1}: unknown symbol`;
 						if (val > 0xff) return `".DB: byte $${toHex(val)} value out of range`;
 						bytes.push(val & 0xff);
 					}
@@ -103,6 +104,7 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 				for (let i = 0; i < res.length; i++) {
 					const val = res[i];
 					if (typeof val !== "number") return `".DW: word ${val} is not a number`;
+					if (Number.isNaN(val) && !options.isPass1) return `".DW: word ${i + 1}: unknown symbol`;
 					if (val > 0xffff) return `".DW: word $${toHex(val)} value out of range`;
 					bytes.push(val & 0xff);
 					bytes.push((val >> 8) & 0xff);

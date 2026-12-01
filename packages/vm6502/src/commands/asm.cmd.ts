@@ -32,7 +32,7 @@ export const asmCmd = defineCommand({
 		};
 
 		const parseExpressions = (expr: string): (number | string)[] => {
-			const result: number[] = [];
+			const result: (number | string)[] = [];
 			const parser = new ExpressionParser(expr, vm, miniAssemblerTokenizer);
 			parser.resolveSymbol = (label: string, namespace?: string) => {
 				if (label.startsWith(":")) return localSymbols.get(label);
@@ -40,7 +40,12 @@ export const asmCmd = defineCommand({
 			};
 			while (!parser.eof()) {
 				const res = parser.parse();
-				if (res.value !== undefined) result.push(res.value as number);
+				// A symbol not yet defined (a forward reference, in pass 1): NaN keeps its place, so the line's size
+				// is right and the labels after it too. The parser stops at it: the rest of the item (`&$FF`) skipped
+				if (res.value === undefined) {
+					result.push(NaN);
+					while (!parser.eof() && !parser.is(TokenType.COMMA)) parser.consume();
+				} else result.push(res.value as number | string);
 				if (!parser.match(TokenType.COMMA)) break;
 			}
 			return result;
