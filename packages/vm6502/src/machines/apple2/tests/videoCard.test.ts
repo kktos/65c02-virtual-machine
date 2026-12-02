@@ -3,7 +3,7 @@
 // And the video card itself (VideoCard): the motherboard's picture, its slot in the debug bar, its own
 // 320x200 modes (320x200x8, the //e's text in its 8x8 font) and palette, its video tests.
 // Its registers: the 6502 driving it (mode, VRAM address and step, data, palette). Its command lists, its display,
-// its sprites, its RAM font.
+// its sprites, its RAM font, its colour plane.
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { IBus } from "@/types/bus.interface";
@@ -50,6 +50,9 @@ import {
 	VRAM_SIZE,
 	FONT_FROM_ROM,
 	FONT_SIZE,
+	COLOUR_PLANE_BG,
+	COLOUR_PLANE_SIZE,
+	VideoCardColours,
 } from "../slots/videocard/video.card";
 import { FONT_8X8 } from "../slots/videocard/video.card.font";
 import { videoCardDebugConf } from "../slots/videocard/videocard.debug.conf";
@@ -1899,6 +1902,22 @@ describe("VideoCard: its video tests", () => {
 		expect(card.fontAddress).toBeUndefined();
 	});
 
+	it("COLOURS: the TEXT40 test through a colour plane, by FILL; the next test, the //e's colours again", () => {
+		const { card, context, run } = setup();
+		run("COLOURS");
+		expect(context.runTest).toHaveBeenCalledWith("TEXT40");
+		nextVbl(card);
+		const address = (VRAM_ROWS - 8 - 24) * BITMAP_WIDTH;
+		expect(card.coloursAddress).toBe(address);
+		// Row 0's foreground 1, row 14's 15, row 15's 1 again; the box's background, its corners
+		expect([0, 14, 15].map((row) => card.vram[address + row * BITMAP_WIDTH + 39])).toEqual([1, 15, 1]);
+		const bg = (row: number, col: number) => card.vram[address + row * BITMAP_WIDTH + COLOUR_PLANE_BG + col];
+		expect([bg(8, 10), bg(15, 29), bg(7, 10), bg(8, 30)]).toEqual([2, 2, 0, 0]);
+		run("TEXT320");
+		nextVbl(card);
+		expect(card.coloursAddress).toBeUndefined();
+	});
+
 	it("sprites: flipped, in front and behind, overlapping, keyed, clipped", () => {
 		const { card, run } = setup();
 		run("SPRITES");
@@ -2147,5 +2166,190 @@ describe("VideoCard: its RAM font", () => {
 		card.restoreSnapshot({ ...old, vram: old.vram.subarray(0, 0x20000) });
 		expect(card.fontAddress).toBeUndefined();
 		expect(card.vram[0x3ffff]).toBe(0);
+	});
+});
+
+describe("VideoCard: its colour plane", () => {
+	const LIST = 0x6000;
+	const BG = 2;
+	const FG = 13;
+	const PLANE = 787 * BITMAP_WIDTH;
+	const motherboard = { width: 560, height: 384, draw: vi.fn(), describe: () => "TEXT 40" } as ApplePicture;
+	const textFrame = {
+		isText: true,
+		isHgr: false,
+		isMixed: false,
+		is80Col: false,
+		isPage2: false,
+		isDblRes: false,
+		isAltCharset: false,
+		bgIdx: BG,
+		fgIdx: FG,
+	} as AppleFrame;
+	/** COLOURS: its flags, its 18-bit address */
+	const colours = (flags: number, address = PLANE) => [
+		VideoCardCmd.COLOURS,
+		flags,
+		address & 0xff,
+		(address >> 8) & 0xff,
+		address >> 16,
+	];
+	const A = [0x10, 0x28, 0x44, 0x44, 0x7c, 0x44, 0x44, 0x00];
+
+	/** A card in slot 4 and its picture; the bus's memory with `list` at LIST; the //e's text in `context.ram` */
+	function setup(list: number[] = [VideoCardCmd.END]) {
+		const memory = new Uint8Array(0x10000);
+		memory.set(list, LIST);
+		const bus = { read: vi.fn((address: number) => memory[address]!), tick: vi.fn(), updateIrq: vi.fn() };
+		const card = new VideoCard(4, bus);
+		const context = {
+			buffer: new Uint8Array(WIDTH * HEIGHT),
+			width: WIDTH,
+			height: HEIGHT,
+			palette: new Uint8Array(256 * 4),
+			paletteChanged: vi.fn(),
+			ram: new Uint8Array(0x20000),
+			runTest: vi.fn(),
+		};
+		const go = () => {
+			card.writeIo(VideoCardReg.CMD_LO, LIST & 0xff);
+			card.writeIo(VideoCardReg.CMD_HI, LIST >> 8);
+			card.writeIo(VideoCardReg.GO, 0);
+		};
+		const nextVbl = () => card.tick(card.nextEvent());
+		return { card, bus, memory, context, go, nextVbl, picture: card.createPicture(motherboard, context) };
+	}
+	/** The cell (row, col)'s foreground and background in the plane */
+	const paint = (card: VideoCard, row: number, col: number, fg: number, bg: number) => {
+		card.vram[PLANE + row * BITMAP_WIDTH + col] = fg;
+		card.vram[PLANE + row * BITMAP_WIDTH + COLOUR_PLANE_BG + col] = bg;
+	};
+	/** The 8x8 cell (col, row) as drawn, 40 columns (`cols`: 80), its 8 lines' 8 dots' colours */
+	function cell(buffer: Uint8Array, col: number, row: number, cols = 40) {
+		const dot = 640 / (cols * 8);
+		return Array.from({ length: 8 }, (_, line) => {
+			const y = 40 + (4 + row * 8 + line) * 2;
+			return Array.from({ length: 8 }, (_, x) => buffer[y * WIDTH + (col * 8 + x) * dot]!);
+		});
+	}
+	/** `glyph`'s dots (a byte a line) in `fg` on `bg` */
+	const dots = (glyph: number[], fg: number, bg: number) =>
+		glyph.map((bits) => Array.from({ length: 8 }, (_, x) => (bits & (0x80 >> x) ? fg : bg)));
+
+	it("its size: 24 rows of 320, the last one's 160 (80 foregrounds, 80 backgrounds)", () => {
+		expect(COLOUR_PLANE_SIZE).toBe(23 * 320 + 160);
+	});
+
+	it("COLOURS ON: from the next VBL; flags 0: the //e's colours again; a cycle per byte read", () => {
+		const { card, bus, memory, go, nextVbl } = setup([...colours(VideoCardColours.ON), VideoCardCmd.END]);
+		go();
+		expect([card.status, bus.tick.mock.calls[0]![0]]).toEqual([0, 6]);
+		expect(card.coloursAddress).toBeUndefined();
+		nextVbl();
+		expect(card.coloursAddress).toBe(PLANE);
+		expect(card.colourPlane).toEqual(card.vram.subarray(PLANE, PLANE + COLOUR_PLANE_SIZE));
+		memory.set([...colours(0, 0x3ffff), VideoCardCmd.END], LIST); // the address unused: not checked
+		go();
+		nextVbl();
+		expect([card.status, card.coloursAddress, card.colourPlane]).toEqual([0, undefined, undefined]);
+	});
+
+	it("COLOURS: unknown flags, a plane past the VRAM's end are errors", () => {
+		const { card, memory, go } = setup([...colours(0x80), VideoCardCmd.END]);
+		go();
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.COLOURS.FLAGS);
+		memory.set([...colours(VideoCardColours.ON, VRAM_SIZE - COLOUR_PLANE_SIZE + 1), VideoCardCmd.END], LIST);
+		go();
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.COLOURS.ADDRESS);
+		memory.set([...colours(VideoCardColours.ON, VRAM_SIZE - COLOUR_PLANE_SIZE), VideoCardCmd.END], LIST);
+		go();
+		expect(card.status).toBe(0);
+	});
+
+	it("the text in it: a cell's own colours, read at each frame; above and below the rows, the //e's background", () => {
+		const { card, context, picture: p, go, nextVbl } = setup([...colours(VideoCardColours.ON), VideoCardCmd.END]);
+		go();
+		nextVbl();
+		paint(card, 0, 0, 9, 6);
+		paint(card, 23, 39, 15, 1);
+		context.ram[0x400] = 0xc1;
+		context.ram[0x7d0 + 39] = 0x01; // row 23, its last column: the inverse A
+		p.draw(textFrame);
+		expect(cell(context.buffer, 0, 0)).toEqual(dots(A, 9, 6));
+		expect(cell(context.buffer, 39, 23)).toEqual(dots(A, 1, 15));
+		// An unpainted cell: the plane's 0 and 0, all black whatever its glyph
+		expect(cell(context.buffer, 1, 0)).toEqual(dots(Array(8).fill(0), 0, 0));
+		expect(context.buffer[40 * WIDTH]).toBe(BG);
+		expect(context.buffer[(40 + 199 * 2) * WIDTH]).toBe(BG);
+		paint(card, 0, 0, 12, 2);
+		p.draw(textFrame);
+		expect(cell(context.buffer, 0, 0)).toEqual(dots(A, 12, 2));
+	});
+
+	it("FILL colours a block of text: the plane a rect of the surface", () => {
+		const fill = (x: number, w: number, colour: number) => [
+			VideoCardCmd.FILL,
+			...[x, 787 + 2, w, 3].flatMap((v) => [v & 0xff, v >> 8]),
+			colour,
+		];
+		const {
+			context,
+			picture: p,
+			go,
+			nextVbl,
+		} = setup([
+			...fill(5, 10, 14),
+			...fill(COLOUR_PLANE_BG + 5, 10, 3),
+			...colours(VideoCardColours.ON),
+			VideoCardCmd.END,
+		]);
+		go();
+		nextVbl();
+		context.ram[0x500 + 5] = 0xc1; // row 2, col 5
+		context.ram[0x500 + 15] = 0xc1; // col 15: past the block
+		p.draw(textFrame);
+		expect(cell(context.buffer, 5, 2)).toEqual(dots(A, 14, 3));
+		expect(cell(context.buffer, 15, 2)).toEqual(dots(A, 0, 0));
+	});
+
+	it("80 columns: a cell's colours at its column, 0-79", () => {
+		const { card, context, picture: p, go, nextVbl } = setup([...colours(VideoCardColours.ON), VideoCardCmd.END]);
+		go();
+		nextVbl();
+		paint(card, 0, 0, 9, 6);
+		paint(card, 0, 79, 12, 2);
+		context.ram[0x10400] = 0xc1; // col 0: aux
+		context.ram[0x400 + 39] = 0xc1; // col 79: main
+		p.draw({ ...textFrame, is80Col: true });
+		expect(cell(context.buffer, 0, 0, 80)).toEqual(dots(A, 9, 6));
+		expect(cell(context.buffer, 79, 0, 80)).toEqual(dots(A, 12, 2));
+	});
+
+	it("RESET: the //e's colours; a save state: the plane shown and the one set; one from before: the //e's", () => {
+		const { card, go, nextVbl } = setup([...colours(VideoCardColours.ON), VideoCardCmd.END]);
+		go();
+		nextVbl();
+		card.setColours(0x100);
+		const state = card.snapshot();
+		card.reset();
+		expect(card.coloursAddress).toBeUndefined();
+		nextVbl();
+		expect(card.coloursAddress).toBeUndefined();
+		card.restoreSnapshot(state);
+		expect(card.coloursAddress).toBe(PLANE);
+		nextVbl();
+		expect(card.coloursAddress).toBe(0x100);
+
+		const { colours: _, ...old } = state;
+		card.restoreSnapshot(old);
+		expect(card.coloursAddress).toBeUndefined();
+	});
+
+	it("its panel: the plane's address", () => {
+		const { card, go, nextVbl } = setup([...colours(VideoCardColours.ON), VideoCardCmd.END]);
+		expect(card.info().colours).toBeUndefined();
+		go();
+		nextVbl();
+		expect(card.info().colours).toBe(PLANE);
 	});
 });

@@ -32,8 +32,9 @@ const BITMAP_VIEW_HEIGHT = BITMAP_HEIGHT * SCALE;
 
 /**
  * The video card's output. The //e's modes: its full-screen text drawn by the card, in its 8x8 font, the ROM's or a
- * RAM one (TEXT320x200 in 40 columns, TEXT640x200 in 80), the others (GR, HGR, mixed…) by the motherboard's picture. Or its own 320x200x8
- * (its VRAM). Its own drawings are shown 640x400, through its palette.
+ * RAM one (TEXT320x200 in 40 columns, TEXT640x200 in 80), in the //e's colours or a cell's own (the colour plane);
+ * the others (GR, HGR, mixed…) by the motherboard's picture. Or its own 320x200x8 (its VRAM). Its own drawings are
+ * shown 640x400, through its palette.
  */
 export class VideoCardPicture implements ApplePicture {
 	private showOutput = true;
@@ -120,7 +121,8 @@ export class VideoCardPicture implements ApplePicture {
 		}
 		this.textPage2 = frame.isPage2;
 		this.text80 = frame.is80Col;
-		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn, this.card.ramFont);
+		const { ramFont, colourPlane } = this.card;
+		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn, ramFont, colourPlane);
 	}
 
 	/**

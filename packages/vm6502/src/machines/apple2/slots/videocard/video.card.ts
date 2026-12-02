@@ -5,7 +5,8 @@
 // the //e's memory, read by DMA (video.card.commands.ts). Its own frame, timed in the bus clock's cycles: a VBL flag and
 // interrupt, the display start, the font and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
 // hardware sprites over the bitmap, set at the VBL too, their collisions found there (video.card.sprites.ts). Its
-// ROM only identifies it (video.card.rom.ts).
+// ROM only identifies it (video.card.rom.ts). The //e's text's colours: the //e's or a colour plane in the VRAM, a
+// foreground and a background a cell (COLOURS, video.card.text.ts), taken at the VBL too.
 
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
@@ -27,6 +28,7 @@ import {
 	VBL_START,
 } from "./video.card.display";
 import { FONT_SIZE } from "./video.card.font";
+import { COLOUR_PLANE_SIZE } from "./video.card.text";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 import {
 	COLL_BYTES,
@@ -39,8 +41,16 @@ import {
 
 export type { VideoCardInfo } from "./video.card.info";
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
-export { VideoCardCmd, VideoCardError, VideoCardFont, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
+export {
+	VideoCardCmd,
+	VideoCardColours,
+	VideoCardError,
+	VideoCardFont,
+	VideoCardRop,
+	VRAM_ROWS,
+} from "./video.card.commands";
 export { FONT_FROM_ROM, FONT_SIZE } from "./video.card.font";
+export { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE } from "./video.card.text";
 export {
 	VIDEOCARD_ID,
 	VIDEOCARD_ID_OFFSET,
@@ -114,6 +124,9 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	 * (fontAddress kept, nothing the 6502 sees). Off at RESET; not in the save states
 	 */
 	public romFontShown = false;
+	/** The //e's text's colours: the colour plane's VRAM address, undefined the //e's; and the one COLOURS set */
+	public coloursAddress: number | undefined;
+	private nextColours: number | undefined;
 	public readonly cycles: CycleRange[] = Array.from({ length: CYCLE_RANGES }, stoppedRange);
 	/** The sprites shown, and the ones SPRITES set, shown from the next VBL */
 	public readonly sprites: Sprite[] = hiddenSprites();
@@ -163,6 +176,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.dispX = this.nextX = 0;
 		this.fontAddress = this.nextFont = undefined;
 		this.romFontShown = false;
+		this.coloursAddress = this.nextColours = undefined;
 		for (let range = 0; range < CYCLE_RANGES; range++) this.cycles[range] = stoppedRange();
 		this.sprites.splice(0, Infinity, ...hiddenSprites());
 		this.nextSprites.splice(0, Infinity, ...hiddenSprites());
@@ -201,7 +215,8 @@ export class VideoCard implements ISlotCard, CommandTarget {
 
 	/**
 	 * The VBL's start: the collisions of the frame shown found; the display start set by DISPLAY, the sprites set by
-	 * SPRITES and the font set by FONT shown, the palette's ranges cycled, the interrupts raised
+	 * SPRITES, the font set by FONT and the colours set by COLOURS shown, the palette's ranges cycled, the
+	 * interrupts raised
 	 */
 	private startVbl() {
 		const irq = this.irq;
@@ -209,6 +224,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.dispRow = this.nextRow;
 		this.dispX = this.nextX;
 		this.fontAddress = this.nextFont;
+		this.coloursAddress = this.nextColours;
 		this.sprites.splice(0, Infinity, ...this.nextSprites);
 		for (const range of this.cycles) {
 			if (range.frames === 0 || ++range.count < range.frames) continue;
@@ -252,6 +268,17 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	public get ramFont() {
 		const at = this.fontAddress;
 		return at === undefined || this.romFontShown ? undefined : this.vram.subarray(at, at + FONT_SIZE);
+	}
+
+	/** COLOURS: the colour plane at `address` (undefined: the //e's colours), from the next VBL */
+	public setColours(address: number | undefined) {
+		this.nextColours = address;
+	}
+
+	/** The colour plane's bytes, read live from the VRAM; undefined: the //e's colours */
+	public get colourPlane() {
+		const at = this.coloursAddress;
+		return at === undefined ? undefined : this.vram.subarray(at, at + COLOUR_PLANE_SIZE);
 	}
 
 	/** SPRITES: from `first` on, shown from the next VBL */
@@ -438,6 +465,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			sprites: this.sprites.slice(),
 			font: this.fontAddress,
 			romFontShown: this.romFontShown,
+			colours: this.coloursAddress,
 		};
 	}
 
@@ -466,6 +494,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			},
 			sprites: { shown: this.sprites.slice(), next: this.nextSprites.slice() },
 			font: { shown: this.fontAddress, next: this.nextFont },
+			colours: { shown: this.coloursAddress, next: this.nextColours },
 			collisions: {
 				masks: this.collisions.slice(),
 				collIndex: this.collIndex,
@@ -476,11 +505,11 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	}
 
 	/**
-	 * A state from before the registers, the display, the sprites, their collisions or the font (or its 64000-byte or
-	 * 128K VRAM): them at their power-on values, the VRAM past it 0
+	 * A state from before the registers, the display, the sprites, their collisions, the font or the colours (or its
+	 * 64000-byte or 128K VRAM): them at their power-on values, the VRAM past it 0
 	 */
 	public restoreSnapshot(state: unknown) {
-		const { mode, vram, palette, regs, display, sprites, collisions, font } = state as Partial<
+		const { mode, vram, palette, regs, display, sprites, collisions, font, colours } = state as Partial<
 			ReturnType<VideoCard["snapshot"]>
 		> &
 			Pick<ReturnType<VideoCard["snapshot"]>, "mode" | "vram" | "palette">;
@@ -508,6 +537,10 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		if (font) {
 			this.fontAddress = font.shown;
 			this.nextFont = font.next;
+		}
+		if (colours) {
+			this.coloursAddress = colours.shown;
+			this.nextColours = colours.next;
 		}
 	}
 }
