@@ -44,6 +44,7 @@ import {
 import { encodeIndexedPng } from "@/lib/png.lib";
 import { resolveMonitor, videoConfigFor, videoOutputs } from "@/lib/slots.lib";
 import type { InterruptsState } from "@/types/interrupts.interface";
+import type { PanelTarget } from "@/types/panel.interface";
 import { WorkerClient } from "./workerClient.class";
 import { AudioSink } from "./audioSink.class";
 import { InputController } from "./inputController.class";
@@ -537,6 +538,12 @@ export class VirtualMachine {
 	/** The machine's interrupt controller (IMU), null when it has none. */
 	public async getInterrupts() {
 		return (await this.request<{ state: InterruptsState | null }>("getInterrupts")).state;
+	}
+	/** What the panel of a card or a device shows (its `info()`, `T` its shape), null when there is none there. */
+	public async getPanelInfo<T>(target: PanelTarget) {
+		// Only plain values: a panel's target may be reactive (a proxy, which postMessage can't clone)
+		const plain = "slot" in target ? { slot: target.slot } : { device: target.device };
+		return (await this.request<{ info: T | null }>("getPanelInfo", { target: plain })).info;
 	}
 	/** The last `count` instructions recorded (all if omitted), oldest first. */
 	public getInstructionTrace(count?: number) {

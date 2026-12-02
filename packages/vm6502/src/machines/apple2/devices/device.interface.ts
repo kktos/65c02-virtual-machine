@@ -42,6 +42,8 @@ export interface AppleDevice {
 	nextEvent?(): number;
 	/** On any reset, after the IMU's. */
 	reset?(): void;
+	/** What its panel shows (`DeviceConfig.panel`), as a slot card's (`ISlotCard.info`). */
+	info?(): unknown;
 	/** Its state in a save state (a structured-clonable value). */
 	snapshot?(): unknown;
 	restoreSnapshot?(state: unknown): void;

@@ -19,6 +19,7 @@ const cards = [
 		// The //e's 560x384, its own 320x200 doubled
 		video: { width: 640, height: 400 },
 		debug: [videoCardDebugConf],
+		panel: "apple2/slots/videocard/videocard.panel",
 	},
 ] as const satisfies readonly SlotCardType[];
 

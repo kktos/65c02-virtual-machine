@@ -26,6 +26,22 @@ the video's (`class` + `path`).
 - Save state: `devices: { [id]: state }`; a state from before restores the timer from its old `timer` field.
 - Tests: `tests/timer.test.ts` ("//e devices").
 
+### Panels (2026-12-02)
+
+A slot card or a device can have a panel, a Vue component of its own: `SlotCardType.panel` / `DeviceConfig.panel`,
+its path relative to `src/machines` without `.vue`, the file a `*.panel.vue` (its default export). Loaded on the
+main thread only, when shown (`composables/useCardPanel.ts`, `import.meta.glob`); the worker never imports one.
+
+- The card or the device in the worker gives what its panel shows: `info()` (`ISlotCard`, `AppleDevice`), a
+  structured-clonable value, its shape a type both share (the video card's `video.card.info.ts`).
+- `IBus.getPanelInfo({ slot } | { device })` (the worker's `getPanelInfo`, `VirtualMachine.getPanelInfo`): null
+  for an empty slot, or one without `info()`.
+- The panel gets `target` (`PanelProps`) and calls `useCardPanel<T>(target)`: its `info`, polled every 250 ms while
+  it is shown.
+- Opened from the expansion slots' popover (`SlotsControl.vue`): a button on the slot of a card with one (the card
+  the machine runs with, not one only chosen there), a Devices section for the devices with one.
+- Settings: not yet (a card's own, kept like the slot layout).
+
 ### The keyboard (2026-11-17)
 
 The keyboard was hard-wired in the bus (`bus/apple.keyboard.ts`, `$C000` / `$C010` in `apple.switches.ts`, the host
