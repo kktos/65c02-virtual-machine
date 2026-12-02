@@ -66,6 +66,7 @@ Then run `pnpm dev` and open `http://localhost:5173/?mcp`.
 | `list_disks` | The disk library (images kept in the browser) and what is in the drive |
 | `load_disk` | Insert a library disk by key or name, or an image file from the agent's machine by `path` (added to the library); `boot: true` cold-boots it, `paused: true` with it stays on the reset vector (to catch a breakpoint in the boot) |
 | `load_binary` | Write a file from the agent's machine into memory (address given, or from a `NAME#06AAAA` name); `set_pc: true` sets PC there |
+| `open_file` | Open a file from the agent's machine as if dropped on the emulator: a BASIC listing (`.bas`) typed at the prompt and run, an `.asm` listing run in the console, a disk image put in the drive |
 | `eject_disk` | Empty the drive (stays empty at the next startup) |
 | `set_breakpoint` | Add a PC / read / write / access breakpoint (address or range, optional hook command); idempotent |
 | `remove_breakpoint` | Remove one (same type + address/range), or all with `all: true` |

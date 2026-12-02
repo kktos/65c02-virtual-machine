@@ -26,6 +26,7 @@ import {
 	normalizeRanges,
 } from "@/lib/memorySearch.lib";
 import { useSymbols } from "@/composables/useSymbols";
+import { useFileOpen } from "@/composables/useFileOpen";
 import { SAVE_STATES_MAX, type SaveStateInfo } from "@/virtualmachine/cpu/saveStates";
 import type { DisassemblyLine } from "@/types/disassemblyline.interface";
 import {
@@ -1396,6 +1397,28 @@ export const MCP_TOOLS: McpTool[] = [
 			if (!disk) return json({ result: "already_empty" });
 			await eject(vm);
 			return json({ result: "ejected", disk: describeDisk(disk) });
+		},
+	},
+	{
+		name: "open_file",
+		description:
+			"Open a file from your machine as if dropped on the emulator, by its extension: a kind of file the machine " +
+			"takes (the Apple //e and the PET: a BASIC listing, .bas, typed at the prompt after NEW, then RUN; the " +
+			"machine must be at its prompt, and running for the keys to be read), a mini-assembler listing (.asm, its " +
+			"first command ASM <address>) run in the console, or a disk image put in the drive (added to the library, " +
+			"as load_disk's `path`). The file is read by the vm6502-mcp server (`path`: absolute, or relative to its " +
+			"working directory, `~` allowed). Returns `as` (what took it), `message`, and for a typed file `queued` / " +
+			"`skipped` keys (see type_keys), for a listing the console's `output`.",
+		inputSchema: {
+			type: "object",
+			properties: { path: hostFileSchema("File on the agent's machine") },
+			required: ["path"],
+		},
+		async execute(input) {
+			const vm = await getVm();
+			if (input.path === undefined) throw new Error("path: required");
+			const file = toHostFile(input.path, "path");
+			return json({ path: file.path, ...(await useFileOpen().openFile(vm, file.name, file.bytes)) });
 		},
 	},
 	{

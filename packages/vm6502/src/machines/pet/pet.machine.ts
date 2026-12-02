@@ -26,6 +26,8 @@ export const pet3032: MachineConfig = {
 		formats: ["cbm"],
 		viewers: ["hex", "disasm"],
 	},
+	// A listing typed at the READY. prompt
+	files: [{ extensions: ["bas"], label: "BASIC program", action: { kind: "type", before: "NEW\n", after: "RUN\n" } }],
 	video: { width: 320, height: 200, class: "PetVideo", path: "pet/pet.video" },
 	regions: [
 		{ name: "Stack", start: 0x0100, size: 0x0100, color: "#fb923c", removable: false },
