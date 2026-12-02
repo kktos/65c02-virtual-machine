@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-02
 
+- **ADDED** a machine's own kinds of files: `MachineConfig.files` (`FileHandlerConfig`: its extensions, a label, an
+  action). The //e's and the PET's `.bas`, a BASIC listing typed on the keyboard as if pasted at the prompt, after
+  `NEW`, then `RUN` (the enhanced //e's Applesoft takes its keywords in lower case too). A file dropped anywhere on the
+  app goes to the machine's handler for its extension first, then the app's: an `.asm` listing runs in the console, a
+  disk image goes in the drive (not only when dropped on the drive); another is refused with a toast naming the
+  extensions taken. The MCP's `open_file({ path })` opens one the same way
+    - `lib/file-handlers.lib.ts` (`routeFile`, `acceptedExtensions`, `typedFileText`); `useFileOpen.ts` (`openFile`,
+      shared by the drop and the MCP); `useFileDrop.ts` (was `useAsmFileDrop.ts`); tests: `file-handlers.test.ts`,
+      `mcpOpenFile.test.ts`
 - **FIXED** the mouse stayed (its capture button, `MouseControl`) with no mouse card in a slot: it was in the //e's
   `MachineConfig.inputs`. A card type has its own `inputs` now (`SlotCardType.inputs`, the AppleMouse's in
   `slots.conf.ts`), there while it is in a slot

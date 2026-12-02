@@ -183,6 +183,27 @@ export interface LoadedDevice {
 	Class: new (...args: never[]) => object;
 }
 
+/** A text file typed on the machine's keyboard, as if pasted at its prompt (a BASIC listing). */
+export interface TypeFileAction {
+	kind: "type";
+	/** Typed before the file (`NEW\n`) */
+	before?: string;
+	/** Typed after it (`RUN\n`) */
+	after?: string;
+}
+
+/**
+ * A kind of file the machine takes: dropped on the app, or opened by the MCP's `open_file` (`useFileOpen`). Looked up
+ * before the app's own (an .asm listing runs in the console, a disk image goes in the drive): it may take theirs.
+ */
+export interface FileHandlerConfig {
+	/** Its extensions, without the dot, whatever their case ("bas") */
+	extensions: string[];
+	/** What it is, as the messages name it ("Applesoft BASIC program") */
+	label: string;
+	action: TypeFileAction;
+}
+
 export interface MachineSpeed {
 	label: string;
 	value: number;
@@ -211,6 +232,8 @@ export interface MachineConfig {
 	devices?: DeviceConfig[];
 	video?: VideoConfig;
 	disk?: DiskConfig;
+	/** The files the machine takes (a BASIC listing): see `FileHandlerConfig` */
+	files?: FileHandlerConfig[];
 	css?: string[];
 	/** The input devices the machine always has (the //e's game port); a card's come with it (`SlotCardType.inputs`). */
 	inputs?: MachineInputDevice[];

@@ -30,6 +30,14 @@ export const apple2e: MachineConfig = {
 		formats: ["apple2"],
 		viewers: ["hex", "hgr", "disasm"],
 	},
+	// A listing typed at the ] prompt (the enhanced //e's Applesoft takes its keywords in lower case too)
+	files: [
+		{
+			extensions: ["bas"],
+			label: "Applesoft BASIC program",
+			action: { kind: "type", before: "NEW\n", after: "RUN\n" },
+		},
+	],
 	debug: {
 		options: debugOptionsConfig,
 	},
