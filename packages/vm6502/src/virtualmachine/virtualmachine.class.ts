@@ -5,7 +5,9 @@ import type {
 	BusOptions,
 	DebugGroup,
 	MachineConfig,
+	MachineInputDevice,
 	MemoryChunk,
+	SlotCardType,
 	SlotLayout,
 	VideoConfig,
 } from "@/types/machine.interface";
@@ -141,8 +143,8 @@ export class VirtualMachine {
 		options: { monitor?: number } = {},
 	) {
 		this.machineConfig = machineConfig;
+		this.slotLayout = busOptions.slots ?? machineConfig.slots?.default; // before the inputs: its cards' are among them
 		this.input.joystick.configure(this.joystickControls(), loadKeyboardJoystickConfig(machineConfig.name));
-		this.slotLayout = busOptions.slots ?? machineConfig.slots?.default;
 		this._monitor = resolveMonitor(machineConfig.slots, this.slotLayout, options.monitor);
 		this.video = machineConfig.video && videoConfigFor(machineConfig.video, machineConfig.slots, this.slotLayout);
 		if (this.video) this._videoAspect = this.video.width / this.video.height;
@@ -735,9 +737,20 @@ export class VirtualMachine {
 		});
 	}
 
+	/** The card types in its slots (one per type, however many slots it is in). */
+	private get slotCards(): SlotCardType[] {
+		const cardIds = new Set(Object.values(this.slotLayout ?? {}));
+		return this.machineConfig.slots?.cards.filter((card) => cardIds.has(card.id)) ?? [];
+	}
+
+	/** Its input devices: the machine's own, then those of the cards in its slots (the AppleMouse's mouse). */
+	public get inputs(): MachineInputDevice[] {
+		return [...(this.machineConfig.inputs ?? []), ...this.slotCards.flatMap((card) => card.inputs ?? [])];
+	}
+
 	/** The machine's joystick controls (none if it has no joystick) */
 	public joystickControls() {
-		return this.machineConfig.inputs?.filter((d) => d.type === "joystick").flatMap((d) => d.controls) ?? [];
+		return this.inputs.filter((d) => d.type === "joystick").flatMap((d) => d.controls);
 	}
 
 	/** Turns the keyboard joystick on / off, binds its keys, and remembers it for this machine. */
@@ -762,14 +775,12 @@ export class VirtualMachine {
 		this.sharedRegisters.setUint16(INPUT_DIGITAL_OFFSET, newValue, true);
 	}
 
-	/** The machine's debug options, then those of the cards in its slots (one set per card type). */
 	/**
 	 * The machine's debug options and its cards' (those in a slot). The options of an output only while the monitor is
 	 * on it: a video card's "video" ones, the machine's own tests.
 	 */
 	public getDebugOptions(): DebugGroup[] {
-		const cardIds = new Set(Object.values(this.slotLayout ?? {}));
-		const cards = this.machineConfig.slots?.cards.filter((card) => cardIds.has(card.id)) ?? [];
+		const cards = this.slotCards;
 		const onMonitor = this.slotLayout?.[this._monitor];
 		const cardOptions = cards.flatMap((card) =>
 			(card.debug ?? []).filter((group) => !card.video || group.category !== "video" || card.id === onMonitor),

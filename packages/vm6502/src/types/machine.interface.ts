@@ -132,6 +132,11 @@ export interface SlotCardType {
 	 * `src/machines`, without `.vue` (the file must be a `*.panel.vue`), its default export. See `PanelProps`.
 	 */
 	panel?: string;
+	/**
+	 * Its input devices (the AppleMouse's mouse), there while it is in a slot, after the machine's own `inputs`:
+	 * `VirtualMachine.inputs`. One set per card type, however many slots it is in.
+	 */
+	inputs?: MachineInputDevice[];
 }
 
 /** Which card in which slot: slot number → card id. A slot not in it is empty. */
@@ -207,6 +212,7 @@ export interface MachineConfig {
 	video?: VideoConfig;
 	disk?: DiskConfig;
 	css?: string[];
+	/** The input devices the machine always has (the //e's game port); a card's come with it (`SlotCardType.inputs`). */
 	inputs?: MachineInputDevice[];
 	speeds?: MachineSpeed[];
 	debug?: {

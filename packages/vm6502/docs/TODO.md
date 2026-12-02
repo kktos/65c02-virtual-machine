@@ -22,8 +22,6 @@ Noticed while running `mock mini prodos T.dsk` (asimov `images/sound/`, a Mockin
 
 - slots, later: per-disk slots, in the disk's notes (a disk that wants the Mockingboard in 4), over the user's
   layout when the disk boots (a power cycle when they differ?)
-- slots, later: the mouse in `MachineConfig.inputs` (`MouseControl`, `hasMouse`) stays when no mouse card is in a
-  slot; the inputs could follow the cards
 - mouse, later: `MouseControl.vue` is generic UI but now follows the Apple II mouse card's protocol (the
   CLAMPMOUSE / double-click fix): rethink it when another machine gets a mouse
     - `HOST_RANGE = 1024` is a copy of the card's `MOUSE_HOST_RANGE` (`mouse.card.ts`), kept equal by hand

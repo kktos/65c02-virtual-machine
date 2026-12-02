@@ -155,10 +155,9 @@ const floating = computed(() => kind.value === "floating");
 const DOCKED_STATE_GRID =
 	"grid h-full gap-2 grid-cols-[16rem_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] [grid-template-areas:'cpu_cpu'_'stack_trace'] @[54rem]:grid-cols-[minmax(13rem,300px)_16rem_minmax(0,1fr)] @[54rem]:grid-rows-[minmax(0,1fr)] @[54rem]:[grid-template-areas:'cpu_stack_trace']";
 
-const hasGamepad = computed(
-	() => selectedMachine.value.inputs?.some((d) => d.type === "joystick" || d.type === "gamepad") ?? false,
-);
-const hasMouse = computed(() => selectedMachine.value.inputs?.some((d) => d.type === "mouse") ?? false);
+const hasGamepad = computed(() => vm.value?.inputs.some((d) => d.type === "joystick" || d.type === "gamepad") ?? false);
+// A mouse card's, while one is in a slot (VirtualMachine.inputs): a slot change powers on a new vm
+const hasMouse = computed(() => vm.value?.inputs.some((d) => d.type === "mouse") ?? false);
 const hasDisk = computed(() => selectedMachine.value.disk?.enabled);
 
 const handleGlobalKeydown = (e: KeyboardEvent) => {

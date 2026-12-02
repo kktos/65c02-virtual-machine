@@ -131,8 +131,9 @@ watch(
 	async (newVm) => {
 		if (newVm) {
 			await newVm.ready;
-			if (newVm.machineConfig.inputs) {
-				inputs.value = newVm.machineConfig.inputs.filter((d) => d.type === "joystick");
+			const joysticks = newVm.inputs.filter((d) => d.type === "joystick");
+			if (joysticks.length) {
+				inputs.value = joysticks;
 				keyboard.value = loadKeyboardJoystickConfig(newVm.machineConfig.name);
 				// Load mappings
 				const saved = localStorage.getItem(`gamepad_map_${newVm.machineConfig.name}`);
