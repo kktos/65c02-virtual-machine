@@ -14,9 +14,12 @@ export const VIDEOCARD_PASCAL_ID = 0xa1;
 /** "VC" at $CnF0-$CnF1 */
 export const VIDEOCARD_ID_OFFSET = 0xf0;
 export const VIDEOCARD_ID = [0x56, 0x43];
-/** The version of its registers and commands, at $CnF2: 1, the commands $01-$09 */
+/**
+ * The version of its registers and commands, at $CnF2. 1: the commands $01-$09, 128K of VRAM. 2: FONT ($0A), 256K of
+ * VRAM (ADDR_HI's bit 1)
+ */
 export const VIDEOCARD_VERSION_OFFSET = 0xf2;
-export const VIDEOCARD_VERSION = 1;
+export const VIDEOCARD_VERSION = 2;
 
 const CSWL = 0x36;
 const CSWH = 0x37;

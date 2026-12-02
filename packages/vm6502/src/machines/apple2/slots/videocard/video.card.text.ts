@@ -2,9 +2,11 @@
 // motherboard's 14x16 glyphs. 40 columns at 320x200, 80 at 640x200: an 80-column dot is half as wide, as on the //e.
 // Drawn at 640x200 either way (a 40-column dot two pixels wide). 24 rows of 8 lines: 192 of the 200, 4 lines of
 // background above and below. The page, the charset, the flashing and the colours are the //e's, as the motherboard
-// draws them.
+// draws them. The glyphs: the ROM's, or a RAM font in the VRAM (FONT, video.card.font.ts), the //e's hardware's
+// numbering: the primary charset's codes as they are, flashing by inverting their dots; the alt charset's $40-$7F
+// from 256.
 
-import { GLYPH_MAPS } from "../../video/charset";
+import { ALT_GLYPH_BASE, GLYPH_MAPS } from "../../video/charset";
 import { textScreenLineOffsets } from "../../video/constants";
 import type { AppleFrame } from "../../video/picture";
 import { FONT_8X8, FONT_CELL } from "./video.card.font";
@@ -39,13 +41,39 @@ export function textAddress(row: number, col: number, is80Col: boolean, isPage2:
 	return lineBase + (isPage2 ? 0x400 : 0) + col;
 }
 
+/** The codes the //e's alt charset and its flashing apply to: $40-$7F */
+const isFlashingCode = (code: number) => (code & 0xc0) === 0x40;
+
+/** A RAM font's glyph for each code, a charset's: the primary's the code itself, the alt's $40-$7F from 256 */
+const RAM_MAPS = {
+	primary: Uint16Array.from({ length: 256 }, (_, code) => code),
+	alt: Uint16Array.from({ length: 256 }, (_, code) => (isFlashingCode(code) ? ALT_GLYPH_BASE + code - 0x40 : code)),
+};
+
+/** Code -> glyph: a RAM font's by charset; the ROM's by charset and flash phase (it has the inverse glyphs) */
+function glyphMap(isRamFont: boolean, isAltCharset: boolean, flashOn: boolean) {
+	if (isRamFont) return isAltCharset ? RAM_MAPS.alt : RAM_MAPS.primary;
+	if (isAltCharset) return GLYPH_MAPS.alt;
+	return flashOn ? GLYPH_MAPS.primaryInverse : GLYPH_MAPS.primaryNormal;
+}
+
 /**
  * Draws the text page into `pixels` (640x200, a palette index a pixel). `ram`: from $0000 of main memory, aux at
  * $10000. `flashOn`: the flashing characters ($40-$7F of the primary charset) shown inverse, normal otherwise.
+ * `ramFont`: the RAM font's FONT_SIZE bytes; the ROM's without one.
  */
-export function drawTextPage(pixels: Uint8Array, ram: Uint8Array, frame: TextFrame, flashOn: boolean) {
+export function drawTextPage(
+	pixels: Uint8Array,
+	ram: Uint8Array,
+	frame: TextFrame,
+	flashOn: boolean,
+	ramFont?: Uint8Array,
+) {
 	const { is80Col, isPage2, isAltCharset, bgIdx, fgIdx } = frame;
-	const map = isAltCharset ? GLYPH_MAPS.alt : flashOn ? GLYPH_MAPS.primaryInverse : GLYPH_MAPS.primaryNormal;
+	const font = ramFont ?? FONT_8X8;
+	const map = glyphMap(ramFont !== undefined, isAltCharset, flashOn);
+	// A RAM font's flashing characters, on: their dots inverted (the ROM has their inverse glyphs)
+	const flashing = ramFont !== undefined && !isAltCharset && flashOn;
 	const cols = textColumns(is80Col);
 	// Pixels a dot: 2 in 40 columns
 	const dotWidth = TEXT_WIDTH / (cols * FONT_CELL);
@@ -56,10 +84,12 @@ export function drawTextPage(pixels: Uint8Array, ram: Uint8Array, frame: TextFra
 	for (let row = 0; row < TEXT_ROWS; row++) {
 		const top = (TEXT_TOP + row * FONT_CELL) * TEXT_WIDTH;
 		for (let col = 0; col < cols; col++) {
-			const glyph = map[ram[textAddress(row, col, is80Col, isPage2)] ?? 0]! * FONT_CELL;
+			const code = ram[textAddress(row, col, is80Col, isPage2)] ?? 0;
+			const glyph = map[code]! * FONT_CELL;
+			const invert = flashing && isFlashingCode(code) ? 0xff : 0;
 			let dst = top + col * cellWidth;
 			for (let line = 0; line < FONT_CELL; line++, dst += TEXT_WIDTH) {
-				const bits = FONT_8X8[glyph + line]!;
+				const bits = font[glyph + line]! ^ invert;
 				for (let x = 0; x < cellWidth; x++)
 					pixels[dst + x] = bits & (0x80 >> ((x / dotWidth) | 0)) ? fgIdx : bgIdx;
 			}

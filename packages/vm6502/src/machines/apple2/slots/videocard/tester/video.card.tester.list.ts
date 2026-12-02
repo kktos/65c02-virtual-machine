@@ -33,7 +33,7 @@ export const centred = (x: number, text: string) => x - (text.length * FONT_CELL
 
 /**
  * A test's start: the card in `mode`, the default palette; a list that clears the VRAM, sets the display start back
- * to 0, 0, stops the palette's cycling and hides the sprites (what the test before left)
+ * to 0, 0, stops the palette's cycling, hides the sprites and sets the ROM's font back (what the test before left)
  */
 export function startTest(card: VideoCard, mode: VideoCardMode) {
 	card.setMode(mode);
@@ -41,7 +41,7 @@ export function startTest(card: VideoCard, mode: VideoCardMode) {
 	card.paletteDirty = true;
 	const list = new TestList().fill(0, 0, BITMAP_WIDTH, VRAM_ROWS, Color.BLACK).display(0, 0);
 	for (let range = 0; range < CYCLE_RANGES; range++) list.cycle(range, 0, 1, 0);
-	return list.sprites(0, hiddenSprites());
+	return list.sprites(0, hiddenSprites()).font(0);
 }
 
 /** The list from 0, its commands' data (bitmaps, pixels, sprite tables) from here */
@@ -166,6 +166,14 @@ export class TestList {
 		const address = this.data(table);
 		this.put(VideoCardCmd.SPRITES, first, sprites.length);
 		this.word(address);
+		return this;
+	}
+
+	/** FONT: `flags` (VideoCardFont), the font's VRAM address */
+	font(flags: number, address = 0) {
+		this.put(VideoCardCmd.FONT, flags);
+		this.word(address);
+		this.put(address >> 16);
 		return this;
 	}
 

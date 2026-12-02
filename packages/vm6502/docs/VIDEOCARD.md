@@ -1,6 +1,7 @@
 # The video card
 
-A //e slot card with its own output (`slots/videocard/`): the //e's modes (its text in an 8x8 font) and its own
+A //e slot card with its own output (`slots/videocard/`): the //e's modes (its text in an 8x8 font, the ROM's or one of
+the program's) and its own
 320x200x8, a byte per pixel through a 256-colour palette. Notes from the design discussion of 2026-11-30.
 
 ## Why it needs help
@@ -12,7 +13,8 @@ commands and the card draws, as on the MSX2's V9938.
 
 ## The plan, step by step
 
-1. **Access** (done): 128K of VRAM, a 17-bit address, a data port moving by a signed step, the palette's ports.
+1. **Access** (done): 128K of VRAM, a 17-bit address (256K, 18 bits, since step 7), a data port moving by a signed
+   step, the palette's ports.
 2. **Fill** (done): command lists read by DMA; FILL (a colour), TILE (a VRAM tile repeated, anchored to the VRAM's
    0, 0: seamless neighbours), PAT8 (an 8x8 1bpp pattern, foreground and background colours).
 3. **Copy** (done): COPY, a VRAM rect to another, a transparent colour, raster ops (copy, XOR, OR, AND): scrolling,
@@ -25,6 +27,7 @@ commands and the card draws, as on the MSX2's V9938.
     - 6a (done): their table, SPRITES (from the //e's memory, at the next VBL), position, image, key colour, order.
     - 6b (done): flips, behind the bitmap.
     - 6c (done): collisions, read back through the registers, their interrupt.
+7. **Font** (done): FONT, the //e's text in a font of the program's, in VRAM; the VRAM grown to 256K for it.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -43,7 +46,7 @@ The card has no firmware: its ROM, $Cn00-$CnFF (`video.card.rom.ts`), only tells
 | $Cn0C       | $A1     | The device signature: class $A (special purpose), ID 1                                  |
 | $Cn0D-$Cn10 |         | The init, read, write and status entry points (low bytes): IORESULT 3 in X, illegal I/O |
 | $CnF0-$CnF1 | $56 $43 | "VC": this card, not another of class $A                                                |
-| $CnF2       | $01     | The version of its registers and commands: 1, the commands $01-$09                      |
+| $CnF2       | $02     | The version of its registers and commands: 2, the commands $01-$0A, 256K of VRAM        |
 
 Not class $8, the 80-column cards: software looking for one would print through it. $Cn00, where PR#n and IN#n
 send COUT and RDKEY, gives the hook pointing at the card back to the screen (CSW = COUT1, $FDF0) or the keyboard
@@ -110,9 +113,9 @@ and the palette.
 | Offset | Name       | Read / write                                                                                                          |
 | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------- |
 | $0     | MODE       | 0 the //e's modes, 1 320x200x8; another value is ignored                                                              |
-| $1-$3  | ADDR       | The VRAM address, 17 bits (low, middle, high's bit 0); read back where the next goes                                  |
+| $1-$3  | ADDR       | The VRAM address, 18 bits (low, middle, high's bits 0-1); read back where the next goes                               |
 | $4-$5  | STEP       | Added to the address after each DATA access: signed 16 bits, 1 at power on                                            |
-| $6     | DATA       | The VRAM byte at the address, then the address moves by the step (wraps at 128K)                                      |
+| $6     | DATA       | The VRAM byte at the address, then the address moves by the step (wraps at 256K)                                      |
 | $7     | VBL        | Read: bit 7 IRQ pending, bit 6 IRQ enabled, bit 0 in the VBL. Written: bit 7 clears the pending IRQ, bit 6 enables it |
 | $8     | PAL_INDEX  | The palette entry PAL_DATA is at; setting it starts at its red                                                        |
 | $9     | PAL_DATA   | Red, green, blue in turn, then the next entry                                                                         |
@@ -162,13 +165,13 @@ command. A list that runs to END clears them all, and so does RESET. The command
 
 | Command | Code | The error                                                           |
 | ------- | ---- | ------------------------------------------------------------------- |
-| any     | $F   | an unknown opcode (above $09)                                       |
+| any     | $F   | an unknown opcode (above $0A)                                       |
 | any     | $E   | no END in 64K bytes; CMD at the list's start, where it came back to |
 | TILE    | $1   | the tile's w or h 0                                                 |
-|         | $2   | the tile off the surface (x + w > 320, y + h > 409)                 |
+|         | $2   | the tile off the surface (x + w > 320, y + h > 819)                 |
 | COPY    | $1   | the op's bits other than 0-1 and 7 set                              |
 | EXPAND  | $1   | the flags' bits other than 7 (TRANSPARENT) set                      |
-| DISPLAY | $1   | the row 409 or more                                                 |
+| DISPLAY | $1   | the row 819 or more                                                 |
 |         | $2   | the column 320 or more                                              |
 | CYCLE   | $1   | the range 4 or more                                                 |
 |         | $2   | the first entry not below the last                                  |
@@ -177,6 +180,8 @@ command. A list that runs to END clears them all, and so does RESET. The command
 |         | $2   | an entry's unknown flags                                            |
 |         | $3   | a shown entry's image empty (w or h 0)                              |
 |         | $4   | a shown entry's image off the surface                               |
+| FONT    | $1   | the flags' bits other than 0 (RAM) and 7 (LOAD_ROM) set             |
+|         | $2   | with a flag, the font past the VRAM's end (address + 2560 > 256K)   |
 
 A bad sprite entry sets none of them. Never an error: FILL, PAT8, UPLOAD (no parameter can be wrong), a rect off the
 surface or empty (clipped to nothing), a hidden sprite's fields (not checked).
@@ -202,7 +207,7 @@ the memory (RAMRD, 80STORE…), and halts the 6502 a cycle per byte read; the co
 stays, so the same list can run again. An unknown opcode or a bad parameter stops the list, sets ERROR and leaves CMD
 at the bad command; a list that runs to END clears ERROR ([STATUS](#status), `video.card.commands.ts`).
 
-The VRAM is a 320-wide surface of 409 rows: the bitmap is its first 200, the rest off screen. Coordinates and sizes
+The VRAM is a 320-wide surface of 819 rows (and 64 bytes): the bitmap is its first 200, the rest off screen. Coordinates and sizes
 are 16 bits, low byte first. A rect is clipped to the surface (not wrapped).
 
 | Opcode | Command | Parameters                                                                               | Bytes |
@@ -214,9 +219,10 @@ are 16 bits, low byte first. A rect is clipped to the surface (not wrapped).
 | $04    | COPY    | x, y, w, h, the source's x, y, the op, the transparent colour                            | 15    |
 | $05    | EXPAND  | x, y, w, h, the //e's address, pitch, foreground, background colours, flags              | 16    |
 | $06    | UPLOAD  | x, y, w, h, the //e's address, pitch                                                     | 13    |
-| $07    | DISPLAY | the display start's row (0-408), column (0-319)                                          | 5     |
+| $07    | DISPLAY | the display start's row (0-818), column (0-319)                                          | 5     |
 | $08    | CYCLE   | a byte each: the range (0-3), its first and last entries, frames a step (0: stop), flags | 6     |
 | $09    | SPRITES | a byte each: the first sprite (0-31), the count; the table's address in the //e's memory | 5     |
+| $0A    | FONT    | flags; the font's VRAM address, 3 bytes (18 bits, low first)                             | 5     |
 
 A list is run this way; the examples below are lists only.
 
@@ -343,7 +349,7 @@ list    .db 6              ; UPLOAD: the 2nd 16x16 frame of a 64x16 sheet, off s
 
 ### DISPLAY ($07)
 
-The display start: its row (0-408), its column (0-319); out of range, an ERROR. It takes effect at the next VBL:
+The display start: its row (0-818), its column (0-319); out of range, an ERROR. It takes effect at the next VBL:
 hardware scrolling, page flipping (see [The display](#the-display)).
 
 ```asm
@@ -380,6 +386,58 @@ list    .db 9            ; SPRITES: hide them all
         .db 0            ; END
 ```
 
+### FONT ($0A)
+
+The //e's text's font (40 and 80 columns, the card drawing them): flags, then a VRAM address, 3 bytes (18 bits, low
+first). Taken at the next VBL, as DISPLAY. The ROM's font stays; a RAM font is one in the VRAM, its glyphs read at
+each frame: a glyph changed (DATA, UPLOAD, COPY…) shows at once.
+
+| Bit | Flag     | What                                                                                   |
+| --- | -------- | -------------------------------------------------------------------------------------- |
+| 0   | RAM      | the font at the address; clear, the ROM's (the address then unused)                    |
+| 7   | LOAD_ROM | first, the ROM's glyphs written at the address, laid out as a RAM font: a font to edit |
+
+A font is 320 glyphs of 8 bytes (2560), a byte a row from the top, bit 7 the leftmost dot (`video.card.font.ts`). They
+are numbered as the //e's video hardware sees the screen's codes:
+
+- 0-255: the primary charset's codes as they are: $00-$3F inverse, $80-$FF normal. $40-$7F are the flashing ones:
+  their glyph, then, every 16 frames, its dots inverted (all 8 columns): the card flashes them, the font holds them
+  normal (LOAD_ROM: the normal @A-Z, symbols).
+- 256-319: the alt charset's $40-$7F (ALTCHARSET on): mouse text, inverse lowercase; not flashing. Its other codes are
+  the primary's glyphs.
+
+The //e's 7 dots a glyph are 8 here: the 8th column is the font's own (the ROM's repeats the 7th where a line goes on,
+and lights it in the inverse glyphs, so their background joins the next cell's). 2560 bytes are 8 rows of the surface:
+the VRAM's last 8 (811-818, $3F5C0) keep it out of the bitmap's way and of the tiles and images laid out from row 200. Any address will do, the font then over parts of its rows.
+
+```asm
+list    .db 10             ; FONT: the ROM's glyphs loaded at row 811 and shown
+        .db $81            ; RAM | LOAD_ROM
+        .db $C0, $F5, $03  ; $3F5C0: 811 * 320
+        .db 0              ; END
+```
+
+The program then changes glyphs: `$3F5C0 + glyph * 8`, through ADDR / DATA, or UPLOAD (a 320-wide rect of 8 rows,
+the whole font from the //e's memory). RESET puts the ROM's back; the VRAM keeps the font.
+
+```asm
+; slot 1: glyph $C1 (A) as a smiley, 8 bytes at $3F5C0 + $C1 * 8 = $3FBC8
+        LDA #$C8
+        STA $C091        ; ADDR
+        LDA #$FB
+        STA $C092
+        LDA #$03
+        STA $C093
+        LDX #0
+loop    LDA smiley,X
+        STA $C096        ; DATA, then the next byte
+        INX
+        CPX #8
+        BNE loop
+        ...
+smiley  .db $3C, $42, $A5, $81, $A5, $99, $42, $3C
+```
+
 ## The display
 
 The card has its own frame, timed like the //e's: 262 lines of 65 cycles (17,030 cycles, 60 Hz), the bitmap's 200
@@ -390,9 +448,10 @@ ZipChip or a TransWarp, so a program waiting for it animates at the same pace wh
 not tied to the card's. The emulator draws a whole frame at once, so nothing tears; the VBL is for the program's
 timing. At each VBL's start:
 
-- the display start set by DISPLAY takes effect: the picture's first row (0-408) and first column (0-319), the rows
-  wrapping at the VRAM's 409th, each row's columns at its 320th. Changing it is hardware scrolling, both ways, at no
-  cost; a second screen at row 200 is page flipping (a ring of 409 rows, the screen 200 of them).
+- the display start set by DISPLAY takes effect: the picture's first row (0-818) and first column (0-319), the rows
+  wrapping at the VRAM's 819th, each row's columns at its 320th. Changing it is hardware scrolling, both ways, at no
+  cost; a second screen at row 200 is page flipping (a ring of 819 rows, the screen 200 of them).
+- the font set by FONT takes effect.
 - the palette's cycling ranges (4) step: a range moves its colours up (each entry gets the one before's, the first
   the last's) or down (CYCLE's flags, bit 0 BACKWARD) every `frames` frames, on its own; 0 stops it.
 - the VBL's IRQ is set pending; the card asserts its IRQ line while it is enabled too. The handler clears it (VBL
@@ -442,7 +501,7 @@ never shows a half-updated table. An entry, 12 bytes:
 | 0      | 2    | x on the screen, signed: off its edges, it is clipped                        |
 | 2      | 2    | y on the screen, signed                                                      |
 | 4      | 2    | the image's x in VRAM (0-319)                                                |
-| 6      | 2    | the image's y in VRAM (0-408)                                                |
+| 6      | 2    | the image's y in VRAM (0-818)                                                |
 | 8      | 1    | the width (1-255)                                                            |
 | 9      | 1    | the height (1-255)                                                           |
 | 10     | 1    | the key colour: the image's pixels of it left out                            |
@@ -523,8 +582,9 @@ clears it, bit 6 enables it. RESET clears the masks, disables the interrupt.
 From the expansion slots' popover (see DEVICES.md, Panels): `videocard.panel.vue`, from `VideoCard.info()`. The
 card has no allocator: what it shows of its VRAM is what the card knows lives there.
 
-- The VRAM (320 wide, 409 rows), through the palette or as used (its bytes not 0, the background colour), a strip
+- The VRAM (320 wide, 819 rows), through the palette or as used (its bytes not 0, the background colour), a strip
   marking its rows not all 0.
 - The bitmap shown (cyan): 200 rows from the display start, wrapping (DISPLAY).
 - The sprites' images (amber; dashed grey: a hidden sprite whose image is still set).
+- The RAM font shown (violet): its 2560 bytes, over the rows they lie on; its address beside the mode.
 - Under the pointer: x, y, the VRAM address and its byte, the regions there.
