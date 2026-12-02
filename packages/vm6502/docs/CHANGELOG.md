@@ -4,6 +4,16 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-02
 
+- **ADDED** the mini-assembler's binary numbers: `%01111100` and `0b01111100`. `%` is binary where a number is
+  expected (an expression's start, after an operator, `,` or `(`), the modulo after a value (`7%%11`, `(9)%2`)
+    - `tokenizer.ts`; tests: `asm.cmd.test.ts`
+- **ADDED** the expressions' unary `<`, `>` and `^`: the low byte (bits 0-7), the high byte (8-15) and the bank byte
+  (16-23), where a value starts, as in tsAsm and ca65; they bind first, `>LABEL+1` is `(>LABEL)+1`. A comparison or
+  XOR after a value, as before. `LDA #<TABLE`, `.DB <$3F5C0, >$3F5C0, ^$3F5C0`; the console's expressions too
+    - `expressionParser.ts`'s `nud`
+- **CHANGED** `examples/videocard-font.asm`: its glyphs in binary (`.DB %…`, a row each), no more pictures packed at
+  run time: no packing loop, no buffer at $6000; `<` / `>` / `^` for the addresses' bytes. $4000-$456C (1389 bytes,
+  was $4000-$5A9E and $6000-$62FF)
 - **ADDED** the video card's RAM font: FONT ($0A), the //e's text (40 and 80 columns, the card drawing them) in a
   font of the program's, in the VRAM, from the next VBL; the ROM's kept, back with flags 0 or RESET. 320 glyphs of 8
   bytes, numbered as the //e's hardware sees the codes: 0-255 the primary charset's, its $40-$7F flashing by their dots
