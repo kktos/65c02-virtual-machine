@@ -7,6 +7,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 - **ADDED** `examples/videocard-font-pixelon.asm`: `videocard-font.asm`'s program in "Pixelon" (StudioAKTYPE, 2024,
   freeware, non-commercial), a 5x7 pixel font read dot for dot, laid out as the ROM's: g j p q y a row of their bowl
   less, the brackets a middle row less, the half-dot glyphs (`` ' , ; " % / \ ` ``) redrawn. $4000-$4554
+- **FIXED** the MCP's `type_keys` couldn't type Esc for an agent that passes its text as is: it decodes the console
+  `KEY`'s escapes now (`\e`, `\n`, `\t`, `\xNN`, `\\`), `hold_key` too. Details: `MCP_CHANGELOG.md`
+    - `src/lib/escapes.ts`: `readEscape`, `unescapeText`; the console's strings use it; tests: `mcpKeyboard.test.ts`
 - **ADDED** the mini-assembler's binary numbers: `%01111100` and `0b01111100`. `%` is binary where a number is
   expected (an expression's start, after an operator, `,` or `(`), the modulo after a value (`7%%11`, `(9)%2`)
     - `tokenizer.ts`; tests: `asm.cmd.test.ts`
