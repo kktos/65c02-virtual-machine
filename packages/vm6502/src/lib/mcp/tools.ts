@@ -11,6 +11,7 @@ import { useLogWindows } from "@/composables/useLogWindows";
 import { diskExtensions, type InsertedDisk, isDiskFor, useDiskDrive } from "@/composables/useDiskDrive";
 import type { StoredDisk } from "@/composables/useDiskStorage";
 import { parseAddress } from "@/lib/parse.utils";
+import { unescapeText } from "@/lib/escapes";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import type { StopInfo } from "@/types/stopinfo.interface";
 import type { Breakpoint } from "@/types/breakpoint.interface";
@@ -908,8 +909,9 @@ export const MCP_TOOLS: McpTool[] = [
 		name: "type_keys",
 		description:
 			"Type text on the emulated keyboard: the keys are queued and the program gets them as it reads the " +
-			"keyboard ($C000), one at a time; paused, they wait (type, then boot or run). \\n is Return; other " +
-			"control keys as JSON escapes: \\u001b Esc, \\u0003 Ctrl-C, \\b ←, \\u0015 →. Returns how many were " +
+			"keyboard ($C000), one at a time; paused, they wait (type, then boot or run). Escapes, as the console's " +
+			"KEY: \\n Return, \\e Esc, \\t Tab, \\xNN any key code (\\x03 Ctrl-C, \\x08 ←, \\x15 →), \\\\ a " +
+			"backslash. Returns how many were " +
 			"queued and the keyboard state (`queued`: still waiting). If a program eats keys (it flushes the keyboard " +
 			"after reading one), lengthen the delay between keys: exec_command `key delay <cycles>`; `key clear` " +
 			"empties the queue.",
@@ -920,7 +922,7 @@ export const MCP_TOOLS: McpTool[] = [
 		},
 		async execute(input) {
 			const vm = await getVm();
-			const text = toStr(input.text, "text");
+			const text = unescapeText(toStr(input.text, "text"));
 			const { queued, skipped, state } = await vm.typeText(text);
 			return json({
 				queued,
@@ -935,7 +937,8 @@ export const MCP_TOOLS: McpTool[] = [
 		description:
 			"Hold a key down on the emulated keyboard, as a finger would: latched now, it reads as down in $C010 " +
 			"bit 7 (AKD) and repeats (after ~0.5 s, then 15/s) until released. Works paused (hold, then boot: " +
-			'"a key held at boot"). `key`: a character, or a key code (0-127); omit it to release the key held.',
+			'"a key held at boot"). `key`: a character (escaped as in type_keys: \\e Esc), or a key code (0-127); ' +
+			"omit it to release the key held.",
 		inputSchema: {
 			type: "object",
 			properties: { key: { type: ["string", "integer"] } },
@@ -944,8 +947,8 @@ export const MCP_TOOLS: McpTool[] = [
 			const vm = await getVm();
 			let key: string | number | null = null;
 			if (typeof input.key === "string") {
-				if (input.key.length === 0) throw new Error("key: a character expected");
-				key = input.key;
+				key = unescapeText(input.key);
+				if (key.length === 0) throw new Error("key: a character expected");
 			} else if (input.key !== undefined && input.key !== null) key = toInt(input.key, "key", 0, 0, 127);
 			const { state } = await vm.holdKey(key);
 			return json({ keyboard: state });

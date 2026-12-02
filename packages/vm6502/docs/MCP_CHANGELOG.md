@@ -185,6 +185,12 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
   Fixed: `type_keys` queues while paused (the program gets the keys as it reads them), `hold_key` holds one
   (AKD, auto-repeat) until released, and the `key` console command does both (`key "text"`, `key hold "A"`,
   `key release`, `key clear`, `key delay <cycles>`), from a hook too
+- Esc couldn't be typed (2026-12-02, the video card's font example: Esc returns to BASIC). `type_keys` said to
+  write control keys as JSON escapes (`\u001b`), which only works when the client JSON-encodes the text: an
+  agent that passes its string as is sent `\u001b` as six keys, and a raw Esc character didn't reach the tool.
+  Fixed: `type_keys` and `hold_key` decode the console's `KEY` escapes, `\e` Esc, `\n` Return, `\t`, `\xNN`
+  any code, `\\` a backslash (`src/lib/escapes.ts`, the console's strings too); a raw control character still
+  works. Only the MCP: the keyboard and a paste type a backslash as is
 
 ## Hypercalls: run them without a stop
 
