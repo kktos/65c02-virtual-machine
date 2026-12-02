@@ -109,10 +109,10 @@
 					<div class="flex justify-end items-baseline gap-2 min-w-0 flex-1">
 						<span
 							v-if="suggestion.scope"
-							class="text-[10px] text-gray-500 px-1.5 py-0.5 rounded bg-gray-700/50 border border-gray-600/50 shrink-0"
+							class="text-[10px] text-gray-200 px-1.5 py-0.5 rounded bg-gray-600 border border-gray-500 shrink-0"
 							>{{ suggestion.scope }}</span
 						>
-						<span class="text-gray-500 text-[10px] font-mono shrink-0 group-hover:text-gray-400"
+						<span class="text-gray-300 text-[10px] font-mono shrink-0 group-hover:text-gray-100"
 							>${{ toHex(suggestion.addr, 4) }}</span
 						>
 					</div>

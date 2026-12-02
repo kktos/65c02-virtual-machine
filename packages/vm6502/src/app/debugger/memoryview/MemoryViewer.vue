@@ -10,7 +10,7 @@
 		<div class="flex flex-wrap items-center gap-1 shrink-0 bg-gray-800 border-b border-gray-700">
 			<div class="flex flex-1 items-center gap-1">
 				<AddressNavigator
-					name="memory"
+					:name="historyName"
 					@goto="handleGoto"
 					:extra-providers="[memorySearchProvider]"
 					:placeholder="placeholder"
@@ -272,6 +272,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { SearchProvider, SearchSuggestion } from "@/composables/useSymbols";
 import { useBreakpoints } from "@/composables/useBreakpoints";
+import { useAddressHistory } from "@/composables/useAddressHistory";
 import { useDebuggerNav } from "@/composables/useDebuggerNav";
 import { useDisassembly } from "@/composables/useDisassembly";
 import { useFormatting } from "@/composables/useDataFormattings";
@@ -289,15 +290,20 @@ const vm = inject<Ref<VirtualMachine>>("vm");
 const { addFormatting, updateFormatting, removeManyFormattings, getFormatCovering } = useFormatting();
 const { isRunning } = useMachine();
 
-const props = defineProps<{
-	id?: string;
-	canClose?: boolean;
-	initialAddress?: number;
-	/** The bytes to mark (picked on the screen) */
-	highlight?: MemRange;
-	listenToNav?: boolean;
-	isActive?: boolean;
-}>();
+const props = withDefaults(
+	defineProps<{
+		id?: string;
+		/** The jump history (Back / Forward) of this pane */
+		historyName?: string;
+		canClose?: boolean;
+		initialAddress?: number;
+		/** The bytes to mark (picked on the screen) */
+		highlight?: MemRange;
+		listenToNav?: boolean;
+		isActive?: boolean;
+	}>(),
+	{ historyName: "memory", listenToNav: true },
+);
 
 const emit = defineEmits<{
 	(e: "split", address: number): void;
@@ -310,6 +316,19 @@ const banks = vm?.value.machineConfig.memory.banks || 1;
 const totalMemory = banks * 0x10000;
 const bytesPerLine = ref(16);
 const startAddress = ref<number>(props.initialAddress ?? 0x0000);
+
+const { recordJump, trackLocation, historyNavigationEvent } = useAddressHistory(props.historyName);
+trackLocation(() => startAddress.value);
+// Back / Forward / the history list. Not immediate: a pane remounts (a split) with its history and its address
+watch(historyNavigationEvent, (event) => {
+	if (event && event.address < totalMemory) startAddress.value = event.address;
+});
+/** a jump from outside the navigator (disassembly, memory map, set memview, screen picker): in the history too */
+const jumpTo = (address: number) => {
+	if (address === startAddress.value) return;
+	recordJump(address);
+	startAddress.value = address;
+};
 
 const scrollContainer = ref<HTMLElement | null>(null);
 const containerHeight = ref(0);
@@ -341,16 +360,16 @@ const refreshMemory = () => {
 	else currentMemorySlice.value = new Uint8Array(length);
 };
 
+// It also echoes update:address (a scroll): the same address as startAddress, no jump
 watch(
 	() => props.initialAddress,
 	(newAddress) => {
-		if (newAddress !== null && newAddress !== undefined) startAddress.value = newAddress;
-		// if ((props.listenToNav ?? true) && newAddress !== null) startAddress.value = newAddress;
+		if (newAddress !== null && newAddress !== undefined) jumpTo(newAddress);
 	},
 );
 
 watch(memoryViewAddress, (newAddress) => {
-	if ((props.listenToNav ?? true) && newAddress !== null) startAddress.value = newAddress;
+	if (props.listenToNav && newAddress !== null) jumpTo(newAddress);
 });
 
 watch(startAddress, (newAddr) => {

@@ -4,6 +4,7 @@
 			<ResizablePanel :default-size="100 / viewers.length" :min-size="10">
 				<MemoryViewer
 					:id="`mem-viewer-${viewer.id}`"
+					:history-name="memViewerHistoryName(viewer.id)"
 					:can-close="viewers.length > 1"
 					:initial-address="viewer.address"
 					:highlight="viewer.highlight"
@@ -26,7 +27,7 @@ import ResizableHandle from "@/components/ui/resizable/ResizableHandle.vue";
 import ResizablePanel from "@/components/ui/resizable/ResizablePanel.vue";
 import ResizablePanelGroup from "@/components/ui/resizable/ResizablePanelGroup.vue";
 import MemoryViewer from "./MemoryViewer.vue";
-import { useMemView } from "@/composables/useMemView";
+import { memViewerHistoryName, useMemView } from "@/composables/useMemView";
 
 const { activeViewerId, viewers, loadLayout, addViewer, removeViewer, updateViewerAddress } = useMemView();
 
