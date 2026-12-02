@@ -1,5 +1,17 @@
 import { ONE_CHAR_OPS, TokenType, TWO_CHAR_OPS, type Token } from "../expressionParser/expressionParser";
 
+// Tokens a value ends with: a `%` after one is the modulo, elsewhere (a number expected) a binary number
+const VALUE_ENDS = new Set([
+	TokenType.INTEGER,
+	TokenType.FLOAT,
+	TokenType.STRING,
+	TokenType.IDENTIFIER,
+	TokenType.RPAREN,
+	TokenType.RBRACKET,
+]);
+
+const isBit = (c: string | undefined) => c === "0" || c === "1";
+
 export function miniAssemblerTokenizer(input: string): Token[] {
 	const tokens: Token[] = [];
 
@@ -74,6 +86,20 @@ export function miniAssemblerTokenizer(input: string): Token[] {
 			if (hex.length === 0) throw new Error(`Invalid hex at ${start}`);
 			tokens.push({ type: TokenType.INTEGER, value: parseInt(hex, 16), text: `$${hex}`, start, end: i });
 
+			continue;
+		}
+
+		// Binary number (%0101 where a number is expected, 0b0101)
+		const isPercentBinary =
+			char === "%" && isBit(input[i + 1]) && !VALUE_ENDS.has(tokens[tokens.length - 1]?.type as TokenType);
+		const isZeroBBinary = char === "0" && (input[i + 1] === "b" || input[i + 1] === "B") && isBit(input[i + 2]);
+		if (isPercentBinary || isZeroBBinary) {
+			i += isPercentBinary ? 1 : 2;
+			const digitsAt = i;
+			while (isBit(input[i])) i++;
+			if (/[0-9A-Za-z_]/.test(input[i] ?? "")) throw new Error(`Invalid binary number at ${start}`);
+			const value = parseInt(input.slice(digitsAt, i), 2);
+			tokens.push({ type: TokenType.INTEGER, value, text: input.slice(start, i), start, end: i });
 			continue;
 		}
 

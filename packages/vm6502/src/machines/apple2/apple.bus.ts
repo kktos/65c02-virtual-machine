@@ -1348,7 +1348,7 @@ export class AppleBus implements IBus {
 		this.auxbank2 = this.lcBank2s[this.auxMemBank]!;
 	}
 
-	public getBank?(address: number): number {
+	public getBank(address: number): number {
 		if (address >= 0x200 && address < 0xd000) return this.ramRdAux ? this.auxMemBank : 0;
 		return this.altZp ? this.auxMemBank : 0;
 	}

@@ -336,6 +336,16 @@ export class ExpressionParser {
 			}
 			case TokenType.PLUS:
 				return this.parse(100);
+			// Where a value starts: `<` its low byte (bits 0-7), `>` its high byte (8-15), `^` its bank byte (16-23)
+			case TokenType.LT:
+			case TokenType.GT:
+			case TokenType.XOR: {
+				const res = this.parse(100);
+				if (res.value === undefined) return res;
+				if (typeof res.value !== "number") throw new Error(`Expected a number after '${token.text}'.`);
+				const shift = token.type === TokenType.LT ? 0 : token.type === TokenType.GT ? 8 : 16;
+				return { type: TokenType.INTEGER, value: (Math.trunc(res.value) >> shift) & 0xff, raw: token.text };
+			}
 			default:
 				if (token.type === TokenType.EOF) return { type: TokenType.EOF, value: undefined, raw: token.text };
 				throw new Error(`Unexpected token at start of expression: ${token.text}`);
