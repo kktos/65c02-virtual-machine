@@ -4,10 +4,12 @@
 // fills side by side join up. COPY moves a rect within the VRAM, a raster op and a transparent colour on the way.
 // EXPAND and UPLOAD take their pixels from the //e's memory, by DMA too: 1bpp in two colours, or a byte each.
 // DISPLAY and CYCLE set the display (video.card.display.ts): where the picture starts, the palette's cycling.
-// SPRITES sets the sprites (video.card.sprites.ts) from a table in the //e's memory, read by DMA.
+// SPRITES sets the sprites (video.card.sprites.ts) from a table in the //e's memory, read by DMA. FONT sets the
+// //e's text's font: the ROM's or one in the VRAM, which it can load with the ROM's glyphs (video.card.font.ts).
 
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { CYCLE_BACKWARD, CYCLE_RANGES } from "./video.card.display";
+import { FONT_FROM_ROM, FONT_SIZE } from "./video.card.font";
 import { VRAM_SIZE } from "./video.card.regs";
 import {
 	decodeSprite,
@@ -46,7 +48,22 @@ export const VideoCardCmd = {
 	CYCLE: 0x08,
 	/** Sprites from a table in the //e's memory, from the next VBL: the first's id, their count, the table's address */
 	SPRITES: 0x09,
+	/**
+	 * The //e's text's font, from the next VBL: flags (VideoCardFont), its VRAM address (18 bits: 3 bytes, low first),
+	 * used by RAM and LOAD_ROM only
+	 */
+	FONT: 0x0a,
 } as const;
+
+/** FONT's flags */
+// oxfmt-ignore
+export const VideoCardFont = {
+	/** The font at the address (FONT_SIZE bytes); without it, the ROM's */
+	RAM:      0x01,
+	/** The ROM's glyphs written at the address first, laid out as a RAM font (FONT_FROM_ROM): a font to edit */
+	LOAD_ROM: 0x80,
+} as const;
+const FONT_FLAGS = VideoCardFont.RAM | VideoCardFont.LOAD_ROM;
 
 /** What the commands act on: the VRAM, the display */
 export interface CommandTarget {
@@ -54,6 +71,8 @@ export interface CommandTarget {
 	setDisplay(row: number, x: number): void;
 	setCycle(range: number, first: number, last: number, frames: number, backward: boolean): void;
 	setSprites(first: number, sprites: Sprite[]): void;
+	/** `address`: the RAM font's; undefined: the ROM's */
+	setFont(address: number | undefined): void;
 }
 
 /** COPY's op: what a source pixel does to the destination's (bits 0-1) */
@@ -118,6 +137,12 @@ export const VideoCardError = {
 		/** A shown entry's image off the surface */
 		OFF_SURFACE: 0x4,
 	},
+	FONT: {
+		/** The flags' unknown bits set */
+		FLAGS:   0x1,
+		/** The font past the VRAM's end (RAM or LOAD_ROM) */
+		ADDRESS: 0x2,
+	},
 } as const;
 
 /** The parameters' size of each command, its opcode excluded */
@@ -131,6 +156,7 @@ const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.DISPLAY]: 4,
 	[VideoCardCmd.CYCLE]: 5,
 	[VideoCardCmd.SPRITES]: 4,
+	[VideoCardCmd.FONT]: 4,
 };
 
 /**
@@ -243,6 +269,15 @@ function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: numbe
 			const sprites = readSprites(dma, word(params, 2), count);
 			if (typeof sprites === "number") return sprites;
 			card.setSprites(first, sprites);
+			return VideoCardError.NONE;
+		}
+		case VideoCardCmd.FONT: {
+			const flags = params[0]!;
+			const address = word(params, 1) | (params[3]! << 16);
+			if (flags & ~FONT_FLAGS) return VideoCardError.FONT.FLAGS;
+			if (flags && address + FONT_SIZE > VRAM_SIZE) return VideoCardError.FONT.ADDRESS;
+			if (flags & VideoCardFont.LOAD_ROM) vram.set(FONT_FROM_ROM, address);
+			card.setFont(flags & VideoCardFont.RAM ? address : undefined);
 			return VideoCardError.NONE;
 		}
 	}

@@ -9,13 +9,19 @@
 				<span>{{ info.mode === VideoCardMode.BITMAP_320X200X8 ? "320x200x8" : "//e" }}</span>
 				<span class="text-gray-500">VRAM used</span>
 				<span>
-					{{ stats.bytes.toLocaleString() }} / {{ VRAM_SIZE.toLocaleString() }} bytes ({{ percent }}%),
-					{{ stats.rows }} / {{ VRAM_ROWS }} rows
+					<span
+						class="cursor-help"
+						:title="`${stats.bytes.toLocaleString()} / ${VRAM_SIZE.toLocaleString()} bytes`"
+						>{{ kb(stats.bytes) }} / {{ kb(VRAM_SIZE) }} KB</span
+					>
+					({{ percent }}%), {{ stats.rows }} / {{ VRAM_ROWS }} rows
 				</span>
 				<span class="text-gray-500">Display</span>
 				<span>row {{ info.display.row }}, column {{ info.display.x }}</span>
 				<span class="text-gray-500">Sprites</span>
 				<span>{{ visibleSprites }} shown, {{ setSprites }} with an image</span>
+				<span class="text-gray-500">Font</span>
+				<span>{{ info.font === undefined ? "ROM" : `RAM at $${hex(info.font, 5)}` }}</span>
 			</div>
 
 			<div class="flex items-center gap-3">
@@ -36,6 +42,7 @@
 				<span class="flex items-center gap-1"
 					><i class="legend border-dashed border-gray-400"></i>Hidden sprite</span
 				>
+				<span class="flex items-center gap-1"><i class="legend border-violet-400"></i>Font</span>
 			</div>
 
 			<canvas
@@ -62,6 +69,7 @@ import { computed, ref, watch } from "vue";
 import { useCardPanel } from "@/composables/useCardPanel";
 import type { PanelProps } from "@/types/panel.interface";
 import { VRAM_ROWS } from "./video.card.commands";
+import { FONT_SIZE } from "./video.card.font";
 import type { VideoCardInfo } from "./video.card.info";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
@@ -82,6 +90,11 @@ const CANVAS_WIDTH = STRIP_X + 6;
 const USED_RGB = [0x4a, 0xde, 0x80];
 const FREE_RGB = [0x1f, 0x29, 0x37];
 
+/** Bytes in KB, a decimal unless whole (62.5, 256) */
+const kb = (bytes: number) => {
+	const value = bytes / 1024;
+	return Number.isInteger(value) ? value.toString() : value.toFixed(1);
+};
 const hex = (value: number, width: number) => value.toString(16).toUpperCase().padStart(width, "0");
 
 /** The bytes not 0, by row */
@@ -127,6 +140,22 @@ const displayRects = computed<Rect[]>(() => {
 			]
 		: [{ x: 0, w: BITMAP_WIDTH }];
 	return rows.flatMap((r) => columns.map((c) => ({ ...c, ...r })));
+});
+
+/** The RAM font's bytes on the 320-wide surface (more than a row): a part row, the full rows, a part row */
+const fontRects = computed<Rect[]>(() => {
+	const start = info.value?.font;
+	if (start === undefined) return [];
+	const end = start + FONT_SIZE;
+	const startX = start % BITMAP_WIDTH;
+	const endX = end % BITMAP_WIDTH;
+	const firstRow = Math.ceil(start / BITMAP_WIDTH);
+	const lastRow = Math.floor(end / BITMAP_WIDTH);
+	const rects: Rect[] = [];
+	if (startX) rects.push({ x: startX, y: firstRow - 1, w: BITMAP_WIDTH - startX, h: 1 });
+	if (lastRow > firstRow) rects.push({ x: 0, y: firstRow, w: BITMAP_WIDTH, h: lastRow - firstRow });
+	if (endX) rects.push({ x: 0, y: lastRow, w: endX, h: 1 });
+	return rects;
 });
 
 const inside = (rect: Rect, x: number, y: number) =>
@@ -177,6 +206,7 @@ const draw = () => {
 	for (const rect of displayRects.value) strokeRect(ctx, rect, "#22d3ee");
 	for (const sprite of sprites.value)
 		strokeRect(ctx, imageRect(sprite), isVisible(sprite.flags) ? "#fbbf24" : "#9ca3af", !isVisible(sprite.flags));
+	for (const rect of fontRects.value) strokeRect(ctx, rect, "#a78bfa");
 };
 
 watch([info, view, canvas], draw);
@@ -192,6 +222,7 @@ const hover = (event: MouseEvent) => {
 	const address = y * BITMAP_WIDTH + x;
 	const regions = [
 		...(displayRects.value.some((rect) => inside(rect, x, y)) ? ["display"] : []),
+		...(fontRects.value.some((rect) => inside(rect, x, y)) ? ["font"] : []),
 		...sprites.value
 			.filter((sprite) => inside(imageRect(sprite), x, y))
 			.map((sprite) => `sprite ${sprite.id}${isVisible(sprite.flags) ? "" : " (hidden)"}`),

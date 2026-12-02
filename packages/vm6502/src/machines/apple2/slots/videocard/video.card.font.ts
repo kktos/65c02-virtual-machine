@@ -8,8 +8,16 @@
 //
 // The glyphs are numbered as charset.ts's (GLYPH_MAPS gives a screen code's): 0-255 the primary charset's, 256-287
 // the alt charset's $40-$5F (mouse text), 288-319 its $60-$7F (inverse lowercase, made from the normal ones below).
+//
+// A RAM font (the FONT command, docs/VIDEOCARD.md) has as many glyphs, numbered as the //e's hardware sees them:
+// 0-255 the primary charset's codes, $40-$7F among them the flashing ones (shown normal, then their dots inverted:
+// the card flashes them, not the font), 256-319 the alt charset's $40-$7F. FONT_FROM_ROM: this font so laid out.
+
+import { flashingToNormal, GLYPH_COUNT } from "../../video/charset";
 
 export const FONT_CELL = 8;
+/** A font's bytes, ROM or RAM: GLYPH_COUNT glyphs of 8 rows */
+export const FONT_SIZE = GLYPH_COUNT * FONT_CELL;
 
 // oxfmt-ignore
 const GLYPHS = [
@@ -314,3 +322,10 @@ const INVERSE_LOWERCASE = GLYPHS.slice(0xe0 * FONT_CELL, 0x100 * FONT_CELL).map(
 
 /** GLYPH_COUNT glyphs, 8 bytes each (see above) */
 export const FONT_8X8 = Uint8Array.from([...GLYPHS, ...INVERSE_LOWERCASE]);
+
+/** The ROM's glyphs laid out as a RAM font: the flashing codes ($40-$7F) their normal glyph, the rest as they are */
+export const FONT_FROM_ROM = Uint8Array.from({ length: FONT_SIZE }, (_, at) => {
+	const glyph = Math.floor(at / FONT_CELL);
+	const source = glyph >= 0x40 && glyph < 0x80 ? flashingToNormal(glyph) : glyph;
+	return FONT_8X8[source * FONT_CELL + (at % FONT_CELL)]!;
+});

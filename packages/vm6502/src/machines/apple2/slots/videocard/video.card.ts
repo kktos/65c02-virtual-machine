@@ -1,9 +1,9 @@
 // A video card: its own output, which the monitor can be plugged into (the monitor selector, see AppleVideo).
 // Its modes: the //e's (their text drawn by the card, in its 8x8 font, the others by the motherboard's picture) or
-// its own 320x200x8, a byte per pixel in its own memory (VRAM, 128K, the bitmap at its start), through its 256-colour
-// palette. The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
+// its own 320x200x8, a byte per pixel in its own memory (VRAM, 256K, the bitmap at its start), through its 256-colour
+// palette. The //e's text in its ROM's font or in one in the VRAM (FONT, video.card.font.ts). The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
 // the //e's memory, read by DMA (video.card.commands.ts). Its own frame, timed in the bus clock's cycles: a VBL flag and
-// interrupt, the display start and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
+// interrupt, the display start, the font and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
 // hardware sprites over the bitmap, set at the VBL too, their collisions found there (video.card.sprites.ts). Its
 // ROM only identifies it (video.card.rom.ts).
 
@@ -26,6 +26,7 @@ import {
 	VBL_IRQ_PENDING,
 	VBL_START,
 } from "./video.card.display";
+import { FONT_SIZE } from "./video.card.font";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 import {
 	COLL_BYTES,
@@ -38,7 +39,8 @@ import {
 
 export type { VideoCardInfo } from "./video.card.info";
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
-export { VideoCardCmd, VideoCardError, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
+export { VideoCardCmd, VideoCardError, VideoCardFont, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
+export { FONT_FROM_ROM, FONT_SIZE } from "./video.card.font";
 export {
 	VIDEOCARD_ID,
 	VIDEOCARD_ID_OFFSET,
@@ -104,6 +106,9 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	public dispX = 0;
 	private nextRow = 0;
 	private nextX = 0;
+	/** The //e's text's font shown: the RAM font's VRAM address, undefined the ROM's; and the one FONT set */
+	public fontAddress: number | undefined;
+	private nextFont: number | undefined;
 	public readonly cycles: CycleRange[] = Array.from({ length: CYCLE_RANGES }, stoppedRange);
 	/** The sprites shown, and the ones SPRITES set, shown from the next VBL */
 	public readonly sprites: Sprite[] = hiddenSprites();
@@ -151,6 +156,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.irqPending = false;
 		this.dispRow = this.nextRow = 0;
 		this.dispX = this.nextX = 0;
+		this.fontAddress = this.nextFont = undefined;
 		for (let range = 0; range < CYCLE_RANGES; range++) this.cycles[range] = stoppedRange();
 		this.sprites.splice(0, Infinity, ...hiddenSprites());
 		this.nextSprites.splice(0, Infinity, ...hiddenSprites());
@@ -188,14 +194,15 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	}
 
 	/**
-	 * The VBL's start: the collisions of the frame shown found; the display start set by DISPLAY and the sprites set by
-	 * SPRITES shown, the palette's ranges cycled, the interrupts raised
+	 * The VBL's start: the collisions of the frame shown found; the display start set by DISPLAY, the sprites set by
+	 * SPRITES and the font set by FONT shown, the palette's ranges cycled, the interrupts raised
 	 */
 	private startVbl() {
 		const irq = this.irq;
 		this.addCollisions();
 		this.dispRow = this.nextRow;
 		this.dispX = this.nextX;
+		this.fontAddress = this.nextFont;
 		this.sprites.splice(0, Infinity, ...this.nextSprites);
 		for (const range of this.cycles) {
 			if (range.frames === 0 || ++range.count < range.frames) continue;
@@ -228,6 +235,17 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	/** CYCLE: a step every `frames` frames, from the next VBL; 0 stops it */
 	public setCycle(range: number, first: number, last: number, frames: number, backward: boolean) {
 		this.cycles[range] = { first, last, frames, backward, count: 0 };
+	}
+
+	/** FONT: the RAM font at `address` (undefined: the ROM's), from the next VBL */
+	public setFont(address: number | undefined) {
+		this.nextFont = address;
+	}
+
+	/** The RAM font's bytes, read live from the VRAM; undefined: the ROM's */
+	public get ramFont() {
+		const at = this.fontAddress;
+		return at === undefined ? undefined : this.vram.subarray(at, at + FONT_SIZE);
 	}
 
 	/** SPRITES: from `first` on, shown from the next VBL */
@@ -412,6 +430,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			palette: this.palette.slice(),
 			display: { row: this.dispRow, x: this.dispX },
 			sprites: this.sprites.slice(),
+			font: this.fontAddress,
 		};
 	}
 
@@ -434,6 +453,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 				cycles: this.cycles.map((range) => ({ ...range })),
 			},
 			sprites: { shown: this.sprites.slice(), next: this.nextSprites.slice() },
+			font: { shown: this.fontAddress, next: this.nextFont },
 			collisions: {
 				masks: this.collisions.slice(),
 				collIndex: this.collIndex,
@@ -444,11 +464,11 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	}
 
 	/**
-	 * A state from before the registers, the display, the sprites or their collisions (or its 64000-byte VRAM): them at
-	 * their power-on values
+	 * A state from before the registers, the display, the sprites, their collisions or the font (or its 64000-byte or
+	 * 128K VRAM): them at their power-on values, the VRAM past it 0
 	 */
 	public restoreSnapshot(state: unknown) {
-		const { mode, vram, palette, regs, display, sprites, collisions } = state as Partial<
+		const { mode, vram, palette, regs, display, sprites, collisions, font } = state as Partial<
 			ReturnType<VideoCard["snapshot"]>
 		> &
 			Pick<ReturnType<VideoCard["snapshot"]>, "mode" | "vram" | "palette">;
@@ -472,6 +492,10 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			const { masks, ...rest } = collisions;
 			this.collisions.set(masks);
 			Object.assign(this, rest);
+		}
+		if (font) {
+			this.fontAddress = font.shown;
+			this.nextFont = font.next;
 		}
 	}
 }

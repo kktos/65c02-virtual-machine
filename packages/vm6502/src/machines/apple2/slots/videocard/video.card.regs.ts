@@ -1,13 +1,13 @@
 // The video card's registers: its 16 I/O bytes, $C080 + slot * $10 + offset (docs/VIDEOCARD.md).
 
-/** Its memory: 128K, the 320x200x8 bitmap at its start (64000 bytes), the rest off screen */
-export const VRAM_SIZE = 0x20000;
+/** Its memory: 256K, the 320x200x8 bitmap at its start (64000 bytes), the rest off screen (a RAM font among it) */
+export const VRAM_SIZE = 0x40000;
 
 // oxfmt-ignore
 export const VideoCardReg = {
 	/** The mode (VideoCardMode); another value is ignored */
 	MODE:       0x0,
-	/** The VRAM address, 17 bits: low, middle, high (bit 0) bytes. Read back: where the next access goes */
+	/** The VRAM address, 18 bits: low, middle, high (bits 0-1) bytes. Read back: where the next access goes */
 	ADDR_LO:    0x1,
 	ADDR_MID:   0x2,
 	ADDR_HI:    0x3,

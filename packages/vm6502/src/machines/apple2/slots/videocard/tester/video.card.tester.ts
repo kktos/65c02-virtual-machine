@@ -2,9 +2,11 @@
 // a pattern in its memory as a program would, with command lists (video.card.tester.list.ts). Some animate, at each
 // frame: the display start, the sprites.
 
+import { ALT_GLYPH_BASE } from "../../../video/charset";
 import type { PictureContext } from "../../../video/picture";
 import type { VideoCard } from "../video.card";
-import { VideoCardRop } from "../video.card.commands";
+import { VideoCardFont, VideoCardRop, VRAM_ROWS } from "../video.card.commands";
+import { FONT_CELL, FONT_FROM_ROM, FONT_SIZE } from "../video.card.font";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "../video.card.modes";
 import { testCycle, testScroll } from "./video.card.tester.display";
 import { Color, centred, cube, image, startTest, type TestAnimation } from "./video.card.tester.list";
@@ -179,6 +181,25 @@ function testText640(card: VideoCard, context: PictureContext) {
 	context.runTest("TEXT80");
 }
 
+/**
+ * FONT: the //e's TEXT40 test in a RAM font: the ROM's made bold (each dot doubled to its right; an inverse glyph's
+ * dark ones), UPLOADed to the VRAM's last 8 rows (a font is 8 rows of 320) and set. From the next VBL
+ */
+function testFont(card: VideoCard, context: PictureContext) {
+	const bold = (bits: number) => bits | (bits >> 1);
+	const font = FONT_FROM_ROM.map((bits, at) => {
+		const glyph = Math.floor(at / FONT_CELL);
+		const inverse = glyph < 0x40 || glyph >= ALT_GLYPH_BASE + 0x20;
+		return inverse ? ~bold(~bits & 0xff) & 0xff : bold(bits);
+	});
+	const row = VRAM_ROWS - FONT_SIZE / BITMAP_WIDTH;
+	startTest(card, VideoCardMode.APPLE)
+		.upload(0, row, BITMAP_WIDTH, FONT_SIZE / BITMAP_WIDTH, font, BITMAP_WIDTH)
+		.font(VideoCardFont.RAM, row * BITMAP_WIDTH)
+		.run(card);
+	context.runTest("TEXT40");
+}
+
 const TESTS: Record<string, (card: VideoCard, context: PictureContext) => TestAnimation | void> = {
 	BITMAP320: testBitmap320,
 	DRAW: testDraw,
@@ -190,6 +211,7 @@ const TESTS: Record<string, (card: VideoCard, context: PictureContext) => TestAn
 	COLLISIONS: testCollisions,
 	TEXT320: testText320,
 	TEXT640: testText640,
+	FONT: testFont,
 };
 
 /** The test set up; an animated one, its animation (to call at each frame) */

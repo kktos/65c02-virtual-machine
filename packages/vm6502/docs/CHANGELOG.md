@@ -2,6 +2,19 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-02
+
+- **ADDED** the video card's RAM font: FONT ($0A), the //e's text (40 and 80 columns, the card drawing them) in a
+  font of the program's, in the VRAM, from the next VBL; the ROM's kept, back with flags 0 or RESET. 320 glyphs of 8
+  bytes, numbered as the //e's hardware sees the codes: 0-255 the primary charset's, its $40-$7F flashing by their dots
+  inverted; 256-319 the alt charset's $40-$7F. LOAD_ROM writes the ROM's glyphs there first, a font to edit; read at
+  each frame, a glyph changed shows at once. Errors: unknown flags, a font past the VRAM's end. Its debug test, FONT:
+  the TEXT40 test in a bold font. Its panel: the font's bytes (violet), its address
+    - `video.card.font.ts`: `FONT_SIZE`, `FONT_FROM_ROM`; `video.card.text.ts`: `drawTextPage`'s `ramFont`
+    - `VideoCard`: `setFont`, `fontAddress`, `ramFont`; the font in the save states (an older one: the ROM's)
+- **CHANGED** the video card's VRAM: 256K (819 rows of 320), its address 18 bits (ADDR_HI's bits 0-1). Its version at
+  $CnF2: 2. A save state with 128K of it: the rest 0
+
 ### 2026-12-01
 
 - **ADDED** the bus clock: the cards and the devices count the //e's own 1.02 MHz (`BUS_MHZ`), not the CPU's cycles,
