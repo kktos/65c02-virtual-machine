@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-02
 
+- **ADDED** `examples/videocard-colours-40.bas`, `examples/videocard-colours-80.bas`: the video card's console in
+  Applesoft, the //e's text in colours through PR#n and the colour codes (Ctrl-F, Ctrl-B and a hex digit): the 16 pens
+  with their names, a pen a character, a background a cell, inverse (and flash in 40 columns), then a key scrolls the
+  screen, the colours moving with the text; in 80 columns (PR#3, then PR#n), the 256 foreground / background pairs
 - **ADDED** a machine's own kinds of files: `MachineConfig.files` (`FileHandlerConfig`: its extensions, a label, an
   action). The //e's and the PET's `.bas`, a BASIC listing typed on the keyboard as if pasted at the prompt, after
   `NEW`, then `RUN` (the enhanced //e's Applesoft takes its keywords in lower case too). A file dropped anywhere on the
