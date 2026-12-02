@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-02
 
+- **ADDED** `examples/videocard-font-pixelon.asm`: `videocard-font.asm`'s program in "Pixelon" (StudioAKTYPE, 2024,
+  freeware, non-commercial), a 5x7 pixel font read dot for dot, laid out as the ROM's: g j p q y a row of their bowl
+  less, the brackets a middle row less, the half-dot glyphs (`` ' , ; " % / \ ` ``) redrawn. $4000-$4554
 - **ADDED** the mini-assembler's binary numbers: `%01111100` and `0b01111100`. `%` is binary where a number is
   expected (an expression's start, after an operator, `,` or `(`), the modulo after a value (`7%%11`, `(9)%2`)
     - `tokenizer.ts`; tests: `asm.cmd.test.ts`
