@@ -5,9 +5,10 @@
 import { ALT_GLYPH_BASE } from "../../../video/charset";
 import type { PictureContext } from "../../../video/picture";
 import type { VideoCard } from "../video.card";
-import { VideoCardFont, VideoCardRop, VRAM_ROWS } from "../video.card.commands";
+import { VideoCardColours, VideoCardFont, VideoCardRop, VRAM_ROWS } from "../video.card.commands";
 import { FONT_CELL, FONT_FROM_ROM, FONT_SIZE } from "../video.card.font";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "../video.card.modes";
+import { COLOUR_PLANE_BG, TEXT_ROWS } from "../video.card.text";
 import { testCycle, testScroll } from "./video.card.tester.display";
 import { Color, centred, cube, image, startTest, type TestAnimation } from "./video.card.tester.list";
 import { testCollisions, testSprites } from "./video.card.tester.sprites";
@@ -200,6 +201,23 @@ function testFont(card: VideoCard, context: PictureContext) {
 	context.runTest("TEXT40");
 }
 
+/** The colour plane's first row in the tests: the 24 above the font's 8, the VRAM's last */
+export const TEST_COLOURS_ROW = VRAM_ROWS - FONT_SIZE / BITMAP_WIDTH - TEXT_ROWS;
+
+/**
+ * COLOURS: the //e's TEXT40 test through a colour plane, by FILL alone: a row's foreground its own (the 15 colours
+ * but black, in turn), the background black but a dark blue box (columns 10-29, rows 8-15). From the next VBL
+ */
+function testColours(card: VideoCard, context: PictureContext) {
+	const y = TEST_COLOURS_ROW;
+	const list = startTest(card, VideoCardMode.APPLE);
+	for (let row = 0; row < TEXT_ROWS; row++) list.fill(0, y + row, COLOUR_PLANE_BG, 1, (row % 15) + 1);
+	list.fill(COLOUR_PLANE_BG + 10, y + 8, 20, 8, Color.DARK_BLUE)
+		.colours(VideoCardColours.ON, y * BITMAP_WIDTH)
+		.run(card);
+	context.runTest("TEXT40");
+}
+
 const TESTS: Record<string, (card: VideoCard, context: PictureContext) => TestAnimation | void> = {
 	BITMAP320: testBitmap320,
 	DRAW: testDraw,
@@ -212,6 +230,7 @@ const TESTS: Record<string, (card: VideoCard, context: PictureContext) => TestAn
 	TEXT320: testText320,
 	TEXT640: testText640,
 	FONT: testFont,
+	COLOURS: testColours,
 };
 
 /** The test set up; an animated one, its animation (to call at each frame) */

@@ -4,13 +4,13 @@
 // background above and below. The page, the charset, the flashing and the colours are the //e's, as the motherboard
 // draws them. The glyphs: the ROM's, or a RAM font in the VRAM (FONT, video.card.font.ts), the //e's hardware's
 // numbering: the primary charset's codes as they are, flashing by inverting their dots; the alt charset's $40-$7F
-// from 256.
+// from 256. Their colours: the //e's, or a colour plane in the VRAM (COLOURS), a foreground and a background a cell.
 
 import { ALT_GLYPH_BASE, GLYPH_MAPS } from "../../video/charset";
 import { textScreenLineOffsets } from "../../video/constants";
 import type { AppleFrame } from "../../video/picture";
 import { FONT_8X8, FONT_CELL } from "./video.card.font";
-import { BITMAP_HEIGHT } from "./video.card.modes";
+import { BITMAP_HEIGHT, BITMAP_WIDTH } from "./video.card.modes";
 
 export const TEXT_ROWS = 24;
 /** The text's pixels: 640x200 */
@@ -18,6 +18,10 @@ export const TEXT_WIDTH = 640;
 export const TEXT_HEIGHT = BITMAP_HEIGHT;
 /** The first line of row 0 */
 export const TEXT_TOP = (TEXT_HEIGHT - TEXT_ROWS * FONT_CELL) / 2;
+/** In the colour plane (COLOURS), a row's backgrounds: after its 80 foregrounds, a row every 320 bytes */
+export const COLOUR_PLANE_BG = 80;
+/** The colour plane's bytes from its address: 24 rows of 320, the last one's 160 */
+export const COLOUR_PLANE_SIZE = (TEXT_ROWS - 1) * BITMAP_WIDTH + 2 * COLOUR_PLANE_BG;
 /** Frames between two flips of the flashing characters (the motherboard's text renderer's) */
 export const FLASH_FRAMES = 16;
 
@@ -60,7 +64,9 @@ function glyphMap(isRamFont: boolean, isAltCharset: boolean, flashOn: boolean) {
 /**
  * Draws the text page into `pixels` (640x200, a palette index a pixel). `ram`: from $0000 of main memory, aux at
  * $10000. `flashOn`: the flashing characters ($40-$7F of the primary charset) shown inverse, normal otherwise.
- * `ramFont`: the RAM font's FONT_SIZE bytes; the ROM's without one.
+ * `ramFont`: the RAM font's FONT_SIZE bytes; the ROM's without one. `colours`: the colour plane's COLOUR_PLANE_SIZE
+ * bytes, the cell (row, col)'s foreground at row * 320 + col, its background COLOUR_PLANE_BG further; the //e's
+ * colours without one (and above and below the rows with one).
  */
 export function drawTextPage(
 	pixels: Uint8Array,
@@ -68,6 +74,7 @@ export function drawTextPage(
 	frame: TextFrame,
 	flashOn: boolean,
 	ramFont?: Uint8Array,
+	colours?: Uint8Array,
 ) {
 	const { is80Col, isPage2, isAltCharset, bgIdx, fgIdx } = frame;
 	const font = ramFont ?? FONT_8X8;
@@ -84,14 +91,16 @@ export function drawTextPage(
 	for (let row = 0; row < TEXT_ROWS; row++) {
 		const top = (TEXT_TOP + row * FONT_CELL) * TEXT_WIDTH;
 		for (let col = 0; col < cols; col++) {
+			const at = row * BITMAP_WIDTH + col;
+			const fg = colours ? colours[at]! : fgIdx;
+			const bg = colours ? colours[at + COLOUR_PLANE_BG]! : bgIdx;
 			const code = ram[textAddress(row, col, is80Col, isPage2)] ?? 0;
 			const glyph = map[code]! * FONT_CELL;
 			const invert = flashing && isFlashingCode(code) ? 0xff : 0;
 			let dst = top + col * cellWidth;
 			for (let line = 0; line < FONT_CELL; line++, dst += TEXT_WIDTH) {
 				const bits = font[glyph + line]! ^ invert;
-				for (let x = 0; x < cellWidth; x++)
-					pixels[dst + x] = bits & (0x80 >> ((x / dotWidth) | 0)) ? fgIdx : bgIdx;
+				for (let x = 0; x < cellWidth; x++) pixels[dst + x] = bits & (0x80 >> ((x / dotWidth) | 0)) ? fg : bg;
 			}
 		}
 	}

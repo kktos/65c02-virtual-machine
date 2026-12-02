@@ -41,6 +41,8 @@
 						</button>
 					</span>
 				</span>
+				<span class="text-gray-500">Colours</span>
+				<span>{{ info.colours === undefined ? "//e's" : `plane at $${hex(info.colours, 5)}` }}</span>
 			</div>
 
 			<div class="flex items-center gap-3">
@@ -62,6 +64,7 @@
 					><i class="legend border-dashed border-gray-400"></i>Hidden sprite</span
 				>
 				<span class="flex items-center gap-1"><i class="legend border-violet-400"></i>Font</span>
+				<span class="flex items-center gap-1"><i class="legend border-pink-400"></i>Colours</span>
 			</div>
 
 			<canvas
@@ -93,6 +96,7 @@ import type { VideoCardInfo } from "./video.card.info";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
 import { SpriteFlag } from "./video.card.sprites";
+import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_ROWS } from "./video.card.text";
 
 const props = defineProps<PanelProps>();
 const { info, loaded, error, action } = useCardPanel<VideoCardInfo>(props.target);
@@ -167,21 +171,56 @@ const displayRects = computed<Rect[]>(() => {
 	return rows.flatMap((r) => columns.map((c) => ({ ...c, ...r })));
 });
 
-/** The RAM font's bytes on the 320-wide surface (more than a row): a part row, the full rows, a part row */
-const fontRects = computed<Rect[]>(() => {
-	const start = info.value?.font;
-	if (start === undefined) return [];
-	const end = start + FONT_SIZE;
+/** `length` bytes from `start` on the 320-wide surface: a part row, the full rows, a part row; or within a row */
+const runRects = (start: number, length: number) => {
+	const end = start + length;
 	const startX = start % BITMAP_WIDTH;
 	const endX = end % BITMAP_WIDTH;
 	const firstRow = Math.ceil(start / BITMAP_WIDTH);
 	const lastRow = Math.floor(end / BITMAP_WIDTH);
+	if (lastRow < firstRow) return [{ x: startX, y: lastRow, w: length, h: 1 }];
 	const rects: Rect[] = [];
 	if (startX) rects.push({ x: startX, y: firstRow - 1, w: BITMAP_WIDTH - startX, h: 1 });
 	if (lastRow > firstRow) rects.push({ x: 0, y: firstRow, w: BITMAP_WIDTH, h: lastRow - firstRow });
 	if (endX) rects.push({ x: 0, y: lastRow, w: endX, h: 1 });
 	return rects;
+};
+
+/** The RAM font's bytes (more than a row) */
+const fontRects = computed<Rect[]>(() => {
+	const start = info.value?.font;
+	return start === undefined ? [] : runRects(start, FONT_SIZE);
 });
+
+/**
+ * The colour plane: its foregrounds' and its backgrounds' blocks, 80x24 side by side; its rows' runs when a row's
+ * 160 bytes go over two of the surface's (its address past column 160)
+ */
+const colourRects = computed<Rect[]>(() => {
+	const start = info.value?.colours;
+	if (start === undefined) return [];
+	const x = start % BITMAP_WIDTH;
+	const y = Math.floor(start / BITMAP_WIDTH);
+	const w = COLOUR_PLANE_BG;
+	if (x + 2 * w <= BITMAP_WIDTH)
+		return [
+			{ x, y, w, h: TEXT_ROWS },
+			{ x: x + w, y, w, h: TEXT_ROWS },
+		];
+	return Array.from({ length: TEXT_ROWS }, (_, row) => runRects(start + row * BITMAP_WIDTH, 2 * w)).flat();
+});
+
+/** The colour plane's cell a VRAM address holds: `colours row 3 · col 12 fg` */
+const colourCell = (address: number) => {
+	const start = info.value?.colours;
+	if (start === undefined || address < start || address >= start + COLOUR_PLANE_SIZE) return [];
+	const offset = address - start;
+	const x = offset % BITMAP_WIDTH;
+	if (x >= 2 * COLOUR_PLANE_BG) return [];
+	const row = Math.floor(offset / BITMAP_WIDTH);
+	const col = x % COLOUR_PLANE_BG;
+	return [`colours row ${row} · col ${col} ${x < COLOUR_PLANE_BG ? "fg" : "bg"}`];
+};
 
 const inside = (rect: Rect, x: number, y: number) =>
 	x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
@@ -232,6 +271,7 @@ const draw = () => {
 	for (const sprite of sprites.value)
 		strokeRect(ctx, imageRect(sprite), isVisible(sprite.flags) ? "#fbbf24" : "#9ca3af", !isVisible(sprite.flags));
 	for (const rect of fontRects.value) strokeRect(ctx, rect, "#a78bfa");
+	for (const rect of colourRects.value) strokeRect(ctx, rect, "#f472b6");
 };
 
 watch([info, view, canvas], draw);
@@ -248,6 +288,7 @@ const hover = (event: MouseEvent) => {
 	const regions = [
 		...(displayRects.value.some((rect) => inside(rect, x, y)) ? ["display"] : []),
 		...(fontRects.value.some((rect) => inside(rect, x, y)) ? ["font"] : []),
+		...colourCell(address),
 		...sprites.value
 			.filter((sprite) => inside(imageRect(sprite), x, y))
 			.map((sprite) => `sprite ${sprite.id}${isVisible(sprite.flags) ? "" : " (hidden)"}`),

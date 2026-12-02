@@ -1,5 +1,5 @@
 // What the video card's panel shows (VideoCard.info, videocard.panel.vue): its VRAM, and what the card knows lives
-// there, the bitmap shown, the sprites' images, the RAM font.
+// there, the bitmap shown, the sprites' images, the RAM font, the colour plane.
 
 import type { VideoCardMode } from "./video.card.modes";
 import type { Sprite } from "./video.card.sprites";
@@ -18,4 +18,6 @@ export interface VideoCardInfo {
 	font: number | undefined;
 	/** The debugger's: the ROM's font shown over the RAM one (the panel's switch, VideoCard.romFontShown) */
 	romFontShown: boolean;
+	/** The //e's text's colour plane shown, its VRAM address (COLOUR_PLANE_SIZE bytes from there); undefined: the //e's */
+	colours: number | undefined;
 }

@@ -6,11 +6,13 @@
 // DISPLAY and CYCLE set the display (video.card.display.ts): where the picture starts, the palette's cycling.
 // SPRITES sets the sprites (video.card.sprites.ts) from a table in the //e's memory, read by DMA. FONT sets the
 // //e's text's font: the ROM's or one in the VRAM, which it can load with the ROM's glyphs (video.card.font.ts).
+// COLOURS sets the //e's text's colours: the //e's, or a colour plane in the VRAM, a cell's own (video.card.text.ts).
 
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { CYCLE_BACKWARD, CYCLE_RANGES } from "./video.card.display";
 import { FONT_FROM_ROM, FONT_SIZE } from "./video.card.font";
 import { VRAM_SIZE } from "./video.card.regs";
+import { COLOUR_PLANE_SIZE } from "./video.card.text";
 import {
 	decodeSprite,
 	SPRITE_COUNT,
@@ -53,6 +55,11 @@ export const VideoCardCmd = {
 	 * used by RAM and LOAD_ROM only
 	 */
 	FONT: 0x0a,
+	/**
+	 * The //e's text's colours, from the next VBL: flags (VideoCardColours), the colour plane's VRAM address (18 bits:
+	 * 3 bytes, low first), used by ON only
+	 */
+	COLOURS: 0x0b,
 } as const;
 
 /** FONT's flags */
@@ -65,6 +72,12 @@ export const VideoCardFont = {
 } as const;
 const FONT_FLAGS = VideoCardFont.RAM | VideoCardFont.LOAD_ROM;
 
+/** COLOURS' flags */
+export const VideoCardColours = {
+	/** The colour plane at the address (COLOUR_PLANE_SIZE bytes); without it, the //e's colours */
+	ON: 0x01,
+} as const;
+
 /** What the commands act on: the VRAM, the display */
 export interface CommandTarget {
 	vram: Uint8Array;
@@ -73,6 +86,8 @@ export interface CommandTarget {
 	setSprites(first: number, sprites: Sprite[]): void;
 	/** `address`: the RAM font's; undefined: the ROM's */
 	setFont(address: number | undefined): void;
+	/** `address`: the colour plane's; undefined: the //e's colours */
+	setColours(address: number | undefined): void;
 }
 
 /** COPY's op: what a source pixel does to the destination's (bits 0-1) */
@@ -143,6 +158,12 @@ export const VideoCardError = {
 		/** The font past the VRAM's end (RAM or LOAD_ROM) */
 		ADDRESS: 0x2,
 	},
+	COLOURS: {
+		/** The flags' unknown bits set */
+		FLAGS:   0x1,
+		/** The plane past the VRAM's end (ON) */
+		ADDRESS: 0x2,
+	},
 } as const;
 
 /** The parameters' size of each command, its opcode excluded */
@@ -157,6 +178,7 @@ const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.CYCLE]: 5,
 	[VideoCardCmd.SPRITES]: 4,
 	[VideoCardCmd.FONT]: 4,
+	[VideoCardCmd.COLOURS]: 4,
 };
 
 /**
@@ -278,6 +300,14 @@ function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: numbe
 			if (flags && address + FONT_SIZE > VRAM_SIZE) return VideoCardError.FONT.ADDRESS;
 			if (flags & VideoCardFont.LOAD_ROM) vram.set(FONT_FROM_ROM, address);
 			card.setFont(flags & VideoCardFont.RAM ? address : undefined);
+			return VideoCardError.NONE;
+		}
+		case VideoCardCmd.COLOURS: {
+			const flags = params[0]!;
+			const address = word(params, 1) | (params[3]! << 16);
+			if (flags & ~VideoCardColours.ON) return VideoCardError.COLOURS.FLAGS;
+			if (flags && address + COLOUR_PLANE_SIZE > VRAM_SIZE) return VideoCardError.COLOURS.ADDRESS;
+			card.setColours(flags & VideoCardColours.ON ? address : undefined);
 			return VideoCardError.NONE;
 		}
 	}
