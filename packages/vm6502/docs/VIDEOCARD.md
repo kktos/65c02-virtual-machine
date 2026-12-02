@@ -30,8 +30,9 @@ commands and the card draws, as on the MSX2's V9938.
 7. **Font** (done): FONT, the //e's text in a font of the program's, in VRAM; the VRAM grown to 256K for it.
 8. **Console** ([The console](#the-console)): the //e's text in colours, a colour per cell.
     - 8a (done): COLOURS, a colour plane in VRAM, the text drawn through it; FILL and COPY colour it already.
-    - 8b: the output handler, PR#n: the card prints, its control codes and colour codes, 40 and 80 columns.
-    - 8c: the input handler, IN#n: its cursor, 80 columns.
+    - 8b (done): the console, PR#n: the colour codes taken, the rest printed by the //e's firmware; the card
+      colouring what is written to the text page (COLOURS' TRACK), 40 and 80 columns.
+    - 8c (dropped): an input handler. The //e's own (KEYIN, its 80-column cursor, ESC editing) works under the console.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -40,7 +41,8 @@ STATUS register has a BUSY bit from the start, though the card works at once for
 
 ## Identification
 
-The card has no firmware: its ROM, $Cn00-$CnFF (`video.card.rom.ts`), only tells what it is.
+Its ROM, $Cn00-$CnFF (`video.card.rom.ts`), tells what it is, and holds the console's hook
+([The console](#the-console)).
 
 | Address     | Value   | What                                                                                    |
 | ----------- | ------- | --------------------------------------------------------------------------------------- |
@@ -50,12 +52,12 @@ The card has no firmware: its ROM, $Cn00-$CnFF (`video.card.rom.ts`), only tells
 | $Cn0C       | $A1     | The device signature: class $A (special purpose), ID 1                                  |
 | $Cn0D-$Cn10 |         | The init, read, write and status entry points (low bytes): IORESULT 3 in X, illegal I/O |
 | $CnF0-$CnF1 | $56 $43 | "VC": this card, not another of class $A                                                |
-| $CnF2       | $03     | The version of its registers and commands: 3, the commands $01-$0B, 256K of VRAM        |
+| $CnF2       | $04     | The version: 4, the commands $01-$0B (COLOURS' TRACK), the console, 256K of VRAM        |
 
 Not class $8, the 80-column cards: software looking for one would print through it. $Cn00, where PR#n and IN#n
-send COUT and RDKEY, gives the hook pointing at the card back to the screen (CSW = COUT1, $FDF0) or the keyboard
-(KSW = KEYIN, $FD1B), which then serves the call; through DOS 3.3's or BASIC.SYSTEM's own vectors, neither points at
-it, and the character is printed.
+send COUT and RDKEY: IN#n gives KSW back to the keyboard (KEYIN, $FD1B), which reads the key; PR#n hooks the console
+([The console](#the-console)). The versions: 1, the commands $01-$09, 128K of VRAM; 2, FONT ($0A), 256K; 3, COLOURS
+($0B); 4, COLOURS' TRACK and the console.
 
 A program finds the card's slot rather than assuming one. The slots' ROMs show with INTCXROM off: findCard turns it
 off for its scan and puts it back as it was. It can be on: the //e's 80-column firmware runs in the internal ROM, its
@@ -186,7 +188,7 @@ command. A list that runs to END clears them all, and so does RESET. The command
 |         | $4   | a shown entry's image off the surface                               |
 | FONT    | $1   | the flags' bits other than 0 (RAM) and 7 (LOAD_ROM) set             |
 |         | $2   | with a flag, the font past the VRAM's end (address + 2560 > 256K)   |
-| COLOURS | $1   | the flags' bits other than 0 (ON) set                               |
+| COLOURS | $1   | the flags' bits other than 0 (ON) and 1 (TRACK) set                 |
 |         | $2   | with ON, the plane past the VRAM's end (address + 7520 > 256K)      |
 
 A bad sprite entry sets none of them. Never an error: FILL, PAT8, UPLOAD (no parameter can be wrong), a rect off the
@@ -465,6 +467,11 @@ The plane being a rect of the surface, the commands work on it: FILL colours a b
 line), COPY moves colours as the text moves, TILE paints stripes. The inverse glyphs swap a cell's colours as they
 swap the //e's; a RAM font's flashing, the same. RESET puts the //e's colours back; the VRAM keeps the plane.
 
+Bit 1 TRACK, with ON: the card watches the text page and colours what is written there, the console's way
+([The console](#the-console)); at once, not at the VBL (the plane set, not yet shown, coloured already). Without
+TRACK, the plane changes only as the program changes it: a status line FILLed, then printed into, keeps its colours.
+PR#n sets it; a program colouring its text itself leaves it clear.
+
 ```asm
 list    .db 1                  ; FILL: every foreground white
         .dw 0, 787, 80, 24     ; x, y, w, h: the foregrounds
@@ -625,74 +632,89 @@ clears it, bit 6 enables it. RESET clears the masks, disables the interrupt.
 
 ## The console
 
-The //e's text in colours: what the 80-column firmware is to the //e's text, the card's firmware to its own. Notes
-from the design discussion of 2026-12-02.
+The //e's text in colours, for software that prints (BASIC, the Monitor, any program through COUT), with the //e's
+own firmware still printing it (`video.card.console.ts`). Notes from the design discussion of 2026-12-02.
 
-### The colour plane (8a, done)
+### PR#n
 
-The text page has a byte a cell, the character: no room for its colours. They are in the VRAM, a plane set as the
-font is: [COLOURS ($0B)](#colours-0b). The commands work on it as they are, with no handler: FILL colours a block of
-text, COPY moves colours with their text. The handler (8b) keeps it in step with what it prints.
+The 80-column firmware's way: PR#3 points CSW at $C300; the first character goes there, which initialises, points
+CSW at $C307, then prints it. The card's ROM does the same: PR#n points CSW at $Cn00, which initialises the console
+(a write to $CnF8, the card's), points CSW at $Cn07 and goes on there. DOS 3.3 and BASIC.SYSTEM keep $Cn00 in their own
+vector and copy CSW back after each call: it initialises once, $Cn07 after. IN#n (KSW at the card) gives KSW back to
+KEYIN.
 
-### The output handler (8b)
+The initialisation: without a plane, one at row 787 ($3D7C0), filled with the //e's text colours (TBCOLOR's, as the
+monitor shows them), the pen too: the screen looks the same until a colour code. A plane already set (COLOURS) is
+kept, and the pen. TRACK set either way: the card watches the text page.
 
-The //e's 80-column firmware's way: PR#3 points CSW at $C300; the first character goes there, which initialises,
-points CSW at $C307 (output) and KSW at $C305 (input), then prints it. Its entry points are the Pascal signature's
-bytes: $Cn05 SEC, $Cn07 CLC, both going on at $Cn08, the carry telling which. The card's ROM has them already
-($Cn05 SEC, $Cn06 BCC, $Cn07 CLC): $Cn08 now jumps to the error, it will dispatch.
-
-The handler is the card's own, not the 6502's: the ROM a stub, its calls served by the card in TypeScript, as the
-SmartPort card's (the card's controller doing it while it holds the 6502, the DMA's story). Its 16 registers are all
-used: a stub calls it by writing into the card's own ROM space, which the card decodes (`writeRom`, as the
-Mockingboard has its 6522s there).
+$Cn07 is the output entry, the Pascal signature's CLC, as $C307 is the 80-column firmware's:
 
 ```asm
-$Cn00   ...           ; init: STA $CnF8, the card sets CSW to $Cn07; then on as an output call
-$Cn05   SEC           ; input
-$Cn06   BCC           ; (never taken)
-$Cn07   CLC           ; output
-$Cn08   BCS input
-        STA $CnF9     ; the card prints A
-        RTS           ; A, X, Y untouched
+$Cn07   CLC              ; output ($Cn05 SEC: input, on to KEYIN)
+$Cn08   JMP output
+output  BCS input
+        STA $CnF9        ; CHAR: the card sees the character
+        BIT $CnFA        ; TAKEN: bit 7, a colour code the card took
+        BMI done
+        PHA
+        LDA $4FB         ; MODE: the 80-column firmware active?
+        AND #$D6         ;   (bits $D6 clear, as the //e's ROM tests it)
+        BNE cout1
+        PLA
+        JMP $C307        ; the 80-column firmware prints it
+cout1   PLA
+        JMP COUT1        ; the 40-column screen prints it
+done    RTS
 ```
 
-DOS 3.3 and BASIC.SYSTEM keep $Cn00 in their own vector and copy CSW back after each call: $Cn00 then initialises
-once and goes on to $Cn07's code each time after, as $C300 does.
+The card's side is served at once, as its command lists are: its controller holding the 6502, the DMA's story. Its 16
+I/O bytes are all used: the ROM's space is decoded on writes (`writeRom`, as the Mockingboard has its 6522s there);
+TAKEN is read there too.
 
-The card prints as the 80-column firmware does, for software written for it to work: the character into the //e's
-text page (40 columns: main memory, page 1; 80: aux for the even columns), CH, CV, BASL / BASH, OURCH ($57B) and the
-window ($20-$23) kept as the 6502's own code expects them, INVFLG, scrolling and clearing within the window, the
-enhanced //e's control codes (Ctrl-G bell, H left, J line feed, K clear to the end of the screen, L clear, M return,
-N normal, O inverse, Q 40 columns, R 80 columns, U quit, V and W scroll down and up, X and [ MouseText off and on, Y
-home, Z clear the line, \ right, ] clear to the end of the line, \_ up). And the colour plane's cells with them: a
-character takes the pen's colours, a scroll or a clear moves or fills the plane as it moves or fills the text.
+### Why the //e's firmware prints
 
-Not the //e's firmware with the card in front of it: it scrolls and clears the text page not knowing the plane, the
-colours left where they were. Hence the card owns the output, as a Videx card does.
+Not the card owning the output, as a Videx card does: the //e's own routines do much of the printing outside COUT.
+Applesoft's HOME, the Monitor's SCROLL, CLREOL, CLREOP, and KEYIN go straight to the internal firmware (GOTOCX,
+$C100), which picks its 40- or 80-column code from MODE, not from CSW. A console of the card's own would leave them
+clearing half an 80-column screen, or, with MODE faked, the plane out of step. So the //e's firmware prints, all of
+it: 40 and 80 columns, its control codes, HOME, ESC editing, its cursor (no input handler: 8c dropped). The card only
+takes its colour codes, and watches the text page to keep the plane in step.
 
-Colour codes, free in the //e's list (Ctrl-D is DOS's):
+### The colour codes
 
 | Code   | Then        | What                              |
 | ------ | ----------- | --------------------------------- |
 | Ctrl-F | a hex digit | the foreground: palette entry 0-F |
 | Ctrl-B | a hex digit | the background: palette entry 0-F |
 
-A digit, not a byte: Applesoft's PRINT sets bit 7 of every character, a byte would carry 7 bits only. 16 pens, the
-palette's first 16 entries (the IIgs colours at power on, the program's after PAL_DATA). The plane takes any of 256
-through FILL. `PRINT CHR$(6)"C"CHR$(2)"6"` : light green on blue (the IIgs's $C and $6).
+Both taken by the card, never reaching the firmware: the enhanced //e's 80-column firmware has no use for them (as
+its Technical Reference lists its codes; not checked on the ROM), nor do COUT1 and DOS (Ctrl-D). A digit, not a byte: Applesoft's PRINT sets bit 7 of every
+character, a byte would carry 7 bits only. Upper or lower case. Not a digit after the code: the code dropped, the
+character printed. 16 pens, the palette's first 16 entries (the IIgs colours at power on, the program's after
+PAL_DATA); the plane takes any of 256 through FILL.
 
-A program writing the text page itself ($400…) leaves the cell's colours as they were.
+```basic
+PR#1
+PRINT CHR$(6)"C"CHR$(2)"6"" LIGHT GREEN ON MEDIUM BLUE "CHR$(6)"F"CHR$(2)"0"
+```
 
-### The input handler (8c)
+### The text page watched
 
-40 columns, KSW left at KEYIN: the Monitor's cursor works over the card's output (it reads BASL and CH, which the
-card keeps). 80 columns needs the card's: $Cn05, the cursor at the aux cells too, the //e's ESC moves.
+With TRACK, the card watches page 1 of the text page ($400-$7FF) as the CPU accesses it: the bus reaches every slot,
+as the //e's mode switches do (`ISlotCard.textAccess`), main or aux memory as the //e's switches give it (80 columns:
+aux the even columns). The screen holes are not cells. A write to a cell colours it:
 
-### To settle
+- the character just read from another cell (the firmware's scrolls, `LDA (src),Y / STA (dst),Y`): that cell's
+  colours, moved with it;
+- to the cell just read (the cursor's blink, an ESC-edited character picked and printed back): its colours kept;
+- any other: the pen's. A character printed, a line cleared (the pen's background), a program's own POKE.
 
-- The free control codes: to confirm on the enhanced //e's ROM (from its Technical Reference here).
-- The version at $CnF2: 3 since COLOURS (8a); 4 with the firmware (8b).
-- PR#n's $Cn00 no longer giving the hook back: the Identification's note goes.
+So a scroll moves the colours with the text, HOME and the clears fill with the pen's background, the cursor leaves
+the colours alone. A program copying the screen moves the colours along. The cell under the cursor takes the pen's
+colours when ESC moves the cursor off it (the firmware writes the character back unread). Page 2 is not watched.
+
+The console's state: the pen, a code waiting for its digit, TRACK; RESET clears them (the //e's colours, nothing
+watched), a save state keeps them.
 
 ## Its panel
 
@@ -708,6 +730,6 @@ card has no allocator: what it shows of its VRAM is what the card knows lives th
   compare, or to read a program's text its font garbles (`VideoCard.romFontShown`, the panel's `romFont` action;
   off at RESET, not saved).
 - The colour plane shown (pink): its foregrounds' and backgrounds' blocks, 80x24 side by side (a row's 160 bytes over
-  two of the surface's, its rows' runs); its address beside the font's. Under the pointer, the cell a byte colours:
-  `colours row 3 · col 12 fg`.
+  two of the surface's, its rows' runs); its address beside the font's, the console's pen, and whether the text page
+  is watched (tracking). Under the pointer, the cell a byte colours: `colours row 3 · col 12 fg`.
 - Under the pointer: x, y, the VRAM address and its byte, the regions there.

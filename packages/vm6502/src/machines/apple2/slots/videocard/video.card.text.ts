@@ -45,6 +45,20 @@ export function textAddress(row: number, col: number, is80Col: boolean, isPage2:
 	return lineBase + (isPage2 ? 0x400 : 0) + col;
 }
 
+/**
+ * textAddress's inverse for page 1 ($400-$7FF): the cell a byte of it is, as its offset in the colour plane
+ * (row * 320 + col); -1 for a screen hole, or for aux memory in 40 columns (not shown)
+ */
+export function textCell(address: number, aux: boolean, is80Col: boolean) {
+	const offset = address - 0x400;
+	const inBlock = offset & 0x7f;
+	if (inBlock >= 120 || (aux && !is80Col)) return -1;
+	const row = Math.floor(inBlock / 40) * 8 + (offset >> 7);
+	const x = inBlock % 40;
+	const col = is80Col ? x * 2 + (aux ? 0 : 1) : x;
+	return row * BITMAP_WIDTH + col;
+}
+
 /** The codes the //e's alt charset and its flashing apply to: $40-$7F */
 const isFlashingCode = (code: number) => (code & 0xc0) === 0x40;
 

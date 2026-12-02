@@ -6,15 +6,23 @@
 // interrupt, the display start, the font and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
 // hardware sprites over the bitmap, set at the VBL too, their collisions found there (video.card.sprites.ts). Its
 // ROM only identifies it (video.card.rom.ts). The //e's text's colours: the //e's or a colour plane in the VRAM, a
-// foreground and a background a cell (COLOURS, video.card.text.ts), taken at the VBL too.
+// foreground and a background a cell (COLOURS, video.card.text.ts), taken at the VBL too. Its console: PR#n hooks
+// its ROM in front of the //e's firmware, the card takes the colour codes and colours what is written to the text
+// page (video.card.console.ts).
 
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
 import type { ISlotCard } from "../slotcard.interface";
 import type { VideoCardInfo } from "./video.card.info";
 import { VideoCardPicture } from "./video.card.picture";
-import { writeVideoCardRom } from "./video.card.rom";
-import { defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
+import {
+	VIDEOCARD_CHAR_OFFSET,
+	VIDEOCARD_INIT_OFFSET,
+	VIDEOCARD_TAKEN_OFFSET,
+	writeVideoCardRom,
+} from "./video.card.rom";
+import { CONSOLE_PLANE, consoleChar, type ConsoleState, initialConsole, TextWatcher } from "./video.card.console";
+import { BITMAP_WIDTH, defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
 import { type CommandTarget, runCommandList, VRAM_ROWS } from "./video.card.commands";
 import {
 	CYCLE_RANGES,
@@ -28,7 +36,7 @@ import {
 	VBL_START,
 } from "./video.card.display";
 import { FONT_SIZE } from "./video.card.font";
-import { COLOUR_PLANE_SIZE } from "./video.card.text";
+import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_ROWS } from "./video.card.text";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 import {
 	COLL_BYTES,
@@ -52,12 +60,16 @@ export {
 export { FONT_FROM_ROM, FONT_SIZE } from "./video.card.font";
 export { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE } from "./video.card.text";
 export {
+	VIDEOCARD_CHAR_OFFSET,
 	VIDEOCARD_ID,
 	VIDEOCARD_ID_OFFSET,
+	VIDEOCARD_INIT_OFFSET,
 	VIDEOCARD_PASCAL_ID,
+	VIDEOCARD_TAKEN_OFFSET,
 	VIDEOCARD_VERSION,
 	VIDEOCARD_VERSION_OFFSET,
 } from "./video.card.rom";
+export { CONSOLE_BG, CONSOLE_FG, CONSOLE_PLANE } from "./video.card.console";
 export { STATUS_BUSY, STATUS_ERROR, STATUS_ERROR_CODE, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 export {
 	CYCLE_BACKWARD,
@@ -80,9 +92,9 @@ export {
 
 /**
  * What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock (the cycles it takes),
- * its IRQ line (`updateIrq`: it changed)
+ * its IRQ line (`updateIrq`: it changed); the 80COL switch (`col80`: the text page's cells, 40 or 80 a row)
  */
-export type VideoCardBus = Pick<IBus, "read" | "tick"> & { updateIrq(): void };
+export type VideoCardBus = Pick<IBus, "read" | "tick"> & { updateIrq(): void; readonly col80?: boolean };
 
 const MODES = new Set<number>(Object.values(VideoCardMode));
 
@@ -127,6 +139,13 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	/** The //e's text's colours: the colour plane's VRAM address, undefined the //e's; and the one COLOURS set */
 	public coloursAddress: number | undefined;
 	private nextColours: number | undefined;
+	/** The console: the pen, a colour code waiting for its digit, the text page watched (COLOURS' TRACK) */
+	public readonly console: ConsoleState = initialConsole();
+	private readonly watcher = new TextWatcher(this.vram, this.console);
+	/** The last character sent to its output taken (a colour code): TAKEN's bit 7 */
+	private taken = false;
+	/** The //e's text colours last drawn (the picture's, TBCOLOR's): the pen PR#n starts with */
+	public appleColours = { fg: 15, bg: 0 };
 	public readonly cycles: CycleRange[] = Array.from({ length: CYCLE_RANGES }, stoppedRange);
 	/** The sprites shown, and the ones SPRITES set, shown from the next VBL */
 	public readonly sprites: Sprite[] = hiddenSprites();
@@ -177,6 +196,9 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.fontAddress = this.nextFont = undefined;
 		this.romFontShown = false;
 		this.coloursAddress = this.nextColours = undefined;
+		Object.assign(this.console, initialConsole());
+		this.watcher.forget();
+		this.taken = false;
 		for (let range = 0; range < CYCLE_RANGES; range++) this.cycles[range] = stoppedRange();
 		this.sprites.splice(0, Infinity, ...hiddenSprites());
 		this.nextSprites.splice(0, Infinity, ...hiddenSprites());
@@ -270,9 +292,47 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		return at === undefined || this.romFontShown ? undefined : this.vram.subarray(at, at + FONT_SIZE);
 	}
 
-	/** COLOURS: the colour plane at `address` (undefined: the //e's colours), from the next VBL */
-	public setColours(address: number | undefined) {
+	/**
+	 * COLOURS: the colour plane at `address` (undefined: the //e's colours), from the next VBL; `track`, the text page
+	 * watched at once (the plane set, not yet shown, already coloured)
+	 */
+	public setColours(address: number | undefined, track = false) {
 		this.nextColours = address;
+		this.console.tracking = track && address !== undefined;
+		this.watcher.forget();
+	}
+
+	/** The text page watched: the console's tracking, in the plane set */
+	public get watchingText() {
+		return this.console.tracking;
+	}
+
+	public textAccess(address: number, value: number, aux: boolean, write: boolean) {
+		if (this.nextColours === undefined) return;
+		this.watcher.access(this.nextColours, address, value, aux, write, this.bus?.col80 ?? false);
+	}
+
+	/**
+	 * PR#n: the console initialised, the text page watched. Without a plane, one at CONSOLE_PLANE, filled with the
+	 * //e's colours, the pen's too: the text looks the same until a colour code. A plane already set is kept, as is
+	 * the pen.
+	 */
+	private initConsole() {
+		this.console.pending = 0;
+		this.taken = false;
+		if (this.nextColours !== undefined) {
+			this.setColours(this.nextColours, true);
+			return;
+		}
+		const { fg, bg } = this.appleColours;
+		this.console.fg = fg;
+		this.console.bg = bg;
+		for (let row = 0; row < TEXT_ROWS; row++) {
+			const at = CONSOLE_PLANE + row * BITMAP_WIDTH;
+			this.vram.fill(fg, at, at + COLOUR_PLANE_BG);
+			this.vram.fill(bg, at + COLOUR_PLANE_BG, at + 2 * COLOUR_PLANE_BG);
+		}
+		this.setColours(CONSOLE_PLANE, true);
 	}
 
 	/** The colour plane's bytes, read live from the VRAM; undefined: the //e's colours */
@@ -301,7 +361,14 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	}
 
 	readRom(offset: number): number {
+		if (offset === VIDEOCARD_TAKEN_OFFSET) return this.taken ? 0x80 : 0;
 		return this.rom[offset] ?? 0;
+	}
+
+	/** Its ROM space written: the console's calls (video.card.rom.ts), INIT (PR#n) and CHAR (a character sent) */
+	writeRom(offset: number, value: number) {
+		if (offset === VIDEOCARD_INIT_OFFSET) this.initConsole();
+		else if (offset === VIDEOCARD_CHAR_OFFSET) this.taken = consoleChar(this.console, value);
 	}
 
 	/** `readIo` without its side effects: the data ports don't advance, the collision byte isn't cleared. */
@@ -466,6 +533,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			font: this.fontAddress,
 			romFontShown: this.romFontShown,
 			colours: this.coloursAddress,
+			console: { ...this.console },
 		};
 	}
 
@@ -495,6 +563,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			sprites: { shown: this.sprites.slice(), next: this.nextSprites.slice() },
 			font: { shown: this.fontAddress, next: this.nextFont },
 			colours: { shown: this.coloursAddress, next: this.nextColours },
+			console: { ...this.console, taken: this.taken },
 			collisions: {
 				masks: this.collisions.slice(),
 				collIndex: this.collIndex,
@@ -505,11 +574,12 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	}
 
 	/**
-	 * A state from before the registers, the display, the sprites, their collisions, the font or the colours (or its
+	 * A state from before the registers, the display, the sprites, their collisions, the font, the colours or the
+	 * console (or its
 	 * 64000-byte or 128K VRAM): them at their power-on values, the VRAM past it 0
 	 */
 	public restoreSnapshot(state: unknown) {
-		const { mode, vram, palette, regs, display, sprites, collisions, font, colours } = state as Partial<
+		const { mode, vram, palette, regs, display, sprites, collisions, font, colours, console } = state as Partial<
 			ReturnType<VideoCard["snapshot"]>
 		> &
 			Pick<ReturnType<VideoCard["snapshot"]>, "mode" | "vram" | "palette">;
@@ -541,6 +611,11 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		if (colours) {
 			this.coloursAddress = colours.shown;
 			this.nextColours = colours.next;
+		}
+		if (console) {
+			const { taken, ...rest } = console;
+			Object.assign(this.console, rest);
+			this.taken = taken;
 		}
 	}
 }

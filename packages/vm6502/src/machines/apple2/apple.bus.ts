@@ -251,6 +251,8 @@ export class AppleBus implements IBus {
 	private flushAt = 0;
 	/** Per $C000-$CFFF address, what is brought up to date before an access to it: nothing (0), SYNC_SPEAKER / ALL. */
 	private readonly ioSync = new Uint8Array(0x1000);
+	/** The card watching the text page (ISlotCard.textAccess): a video card's console */
+	private textWatcher: ISlotCard | undefined;
 
 	// The CPU's interrupt inputs (see setInterruptLines)
 	private lines?: InterruptLines;
@@ -437,6 +439,7 @@ export class AppleBus implements IBus {
 			return;
 		}
 		this.slots[card.slot] = card;
+		if (card.textAccess) this.textWatcher = card;
 		if (this.registers && card.setRegisters) card.setRegisters(this.registers);
 		if (this.cpuRegisters) card.setCpuRegisters?.(this.cpuRegisters);
 		if (card.tick) {
@@ -835,7 +838,11 @@ export class AppleBus implements IBus {
 				else if (this.hires && address >= 0x2000 && address <= 0x3fff) aux = this.page2;
 			}
 			if (aux) bankOffset = this.auxMemBank << 16;
-			return this.memory[RAM_OFFSET + address + bankOffset] ?? 0;
+			const value = this.memory[RAM_OFFSET + address + bankOffset] ?? 0;
+			const watcher = this.textWatcher;
+			if (watcher && address < 0x0800 && address >= 0x0400 && watcher.watchingText)
+				watcher.textAccess!(address, value, aux, false);
+			return value;
 		}
 
 		if (address >= 0xd000) {
@@ -921,7 +928,14 @@ export class AppleBus implements IBus {
 		// `read` has side effects only on $C000-$CFFF (soft switches, $CFFF, slot ROM selection, cards);
 		// `readPhysical` gives the same bytes there without them. Banked addresses are physical.
 		if (address > 0xffff || (address >= 0xc000 && address <= 0xcfff)) return this.readPhysical(address);
-		return this.read(address);
+		// Not the CPU's access: the card watching the text page doesn't see it
+		const watcher = this.textWatcher;
+		this.textWatcher = undefined;
+		try {
+			return this.read(address);
+		} finally {
+			this.textWatcher = watcher;
+		}
 	}
 
 	readPhysical(address: number, overrides?: MemScopeOverride | string): number {
@@ -1053,6 +1067,9 @@ export class AppleBus implements IBus {
 			}
 			if (aux) bankOffset = this.auxMemBank << 16;
 			this.memory[RAM_OFFSET + address + bankOffset] = value & 0xff;
+			const watcher = this.textWatcher;
+			if (watcher && address < 0x0800 && address >= 0x0400 && watcher.watchingText)
+				watcher.textAccess!(address, value & 0xff, aux, true);
 			return;
 		}
 

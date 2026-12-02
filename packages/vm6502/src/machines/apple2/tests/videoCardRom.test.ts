@@ -1,6 +1,7 @@
-// The video card's ROM: what identifies it in its slot, and its code run by the CPU (PR#n / IN#n, the Pascal entries).
-// And what it sees on the bus: the //e's mode switches.
+// The video card's ROM: what identifies it in its slot, and its code run by the CPU (PR#n / IN#n, the console's
+// output, the Pascal entries). And what it sees on the bus: the //e's mode switches, the text page.
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parseHexData } from "@/lib/array.utils";
 import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
 import {
 	FLAG_C_MASK,
@@ -20,6 +21,9 @@ import {
 	VIDEOCARD_PASCAL_ID,
 	VIDEOCARD_VERSION,
 	VIDEOCARD_VERSION_OFFSET,
+	BITMAP_WIDTH,
+	COLOUR_PLANE_BG,
+	CONSOLE_PLANE,
 	VideoCard,
 	VideoCardMode,
 	VideoCardReg,
@@ -36,9 +40,9 @@ describe("VideoCard: its ROM", () => {
 
 	const pc = () => regs.getUint16(REG_PC_OFFSET, true);
 	const word = (address: number) => bus.read(address) | (bus.read(address + 1) << 8);
-	/** Steps until PC is one of `stops` (or gives up) */
+	/** Steps until PC is one of `stops` (or gives up: a scroll takes thousands) */
 	const runTo = (...stops: number[]) => {
-		for (let i = 0; i < 1000 && !stops.includes(pc()); i++) stepInstruction();
+		for (let i = 0; i < 100000 && !stops.includes(pc()); i++) stepInstruction();
 		return pc();
 	};
 	/** A call from $0300: its return address on the stack, as a JSR pushes it */
@@ -59,6 +63,9 @@ describe("VideoCard: its ROM", () => {
 		regs = new DataView(buffer, 0, MEMORY_OFFSET);
 		const memory = new Uint8Array(buffer, MEMORY_OFFSET, size);
 		bus = new AppleBus(memory, { slots });
+		// The //e's ROMs: the console goes on through COUT1, $C307 and the internal firmware
+		for (const c of apple2e.memory.chunks ?? [])
+			bus.load(c.addr, typeof c.data === "string" ? parseHexData(c.data) : (c.data as Uint8Array), c.bank, c.tag);
 		bus.setRegistersView(regs);
 		initCPU(bus, regs, null, memory, new Uint8Array(buffer, STACK_METADATA_OFFSET, 256));
 		setRunning(false);
@@ -68,6 +75,8 @@ describe("VideoCard: its ROM", () => {
 		vi.stubGlobal("self", { postMessage: () => undefined });
 		vi.stubGlobal("performance", { now: () => 0 });
 		makeMachine({ [SLOT]: "videocard" });
+		// MODE as the //e's RESET leaves it: the 80-column firmware inactive
+		bus.write(0x4fb, 0xff);
 	});
 
 	it("the Pascal 1.1 signature, its device signature (class $A, ID 1), its own ID and version", () => {
@@ -97,13 +106,169 @@ describe("VideoCard: its ROM", () => {
 		}
 	});
 
-	it("PR#n: CSW given back to COUT1, which prints the character", () => {
+	it("PR#n: the console initialised (a plane in the //e's colours, the text watched), CSW at $Cn07, on to COUT1", () => {
+		const card = bus.slots[SLOT] as VideoCard;
+		card.appleColours = { fg: 13, bg: 2 };
 		setHooks(CN, KEYIN);
 		regs.setUint8(REG_A_OFFSET, 0xc1);
 		call(CN);
 		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
 		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
-		expect([word(0x36), word(0x38)]).toEqual([COUT1, KEYIN]);
+		expect([word(0x36), word(0x38)]).toEqual([CN + 7, KEYIN]);
+		expect(card.console).toMatchObject({ fg: 13, bg: 2, tracking: true });
+		expect(card.watchingText).toBe(true);
+		const plane = CONSOLE_PLANE + 23 * BITMAP_WIDTH;
+		expect([
+			card.vram[CONSOLE_PLANE],
+			card.vram[plane + 79],
+			card.vram[plane + 80],
+			card.vram[plane + 159],
+		]).toEqual([13, 13, 2, 2]);
+		card.tick(card.nextEvent());
+		expect(card.coloursAddress).toBe(CONSOLE_PLANE);
+	});
+
+	it("PR#n with a plane already set: kept, as is the pen; the text watched", () => {
+		const card = bus.slots[SLOT] as VideoCard;
+		card.setColours(0x100, false);
+		card.console.fg = 9;
+		card.vram[0x100] = 77;
+		setHooks(CN, KEYIN);
+		call(CN);
+		runTo(COUT1, KEYIN);
+		expect([card.console.fg, card.vram[0x100], card.watchingText]).toEqual([9, 77, true]);
+		card.tick(card.nextEvent());
+		expect(card.coloursAddress).toBe(0x100);
+	});
+
+	it("$Cn07: the colour codes taken (back to the caller, the pen set); another character on to COUT1", () => {
+		const card = bus.slots[SLOT] as VideoCard;
+		setHooks(CN + 7, KEYIN);
+		const send = (char: number) => {
+			regs.setUint8(REG_A_OFFSET, char);
+			call(CN + 7);
+			return runTo(0x0303, COUT1, 0xc307);
+		};
+		expect(send(0x86)).toBe(0x0303); // Ctrl-F
+		expect(send(0xc3)).toBe(0x0303); // C
+		expect(send(0x82)).toBe(0x0303); // Ctrl-B
+		expect(send(0xb6)).toBe(0x0303); // 6
+		expect([card.console.fg, card.console.bg]).toEqual([12, 6]);
+		expect(send(0xc1)).toBe(COUT1);
+		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
+		// Not a digit after the code: the code dropped, the character printed
+		expect(send(0x86)).toBe(0x0303);
+		expect(send(0xc7)).toBe(COUT1);
+		expect(card.console.fg).toBe(12);
+	});
+
+	it("$Cn07: the 80-column firmware active (MODE's bits $D6 clear), on to $C307", () => {
+		setHooks(CN + 7, 0xc305);
+		bus.write(0x4fb, 0x09);
+		regs.setUint8(REG_A_OFFSET, 0xc1);
+		call(CN + 7);
+		expect(runTo(0x0303, COUT1, 0xc307)).toBe(0xc307);
+		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
+		bus.write(0x4fb, 0xff);
+		call(CN + 7);
+		expect(runTo(0x0303, COUT1, 0xc307)).toBe(COUT1);
+	});
+
+	it("$Cn05, the input entry: on to KEYIN", () => {
+		call(CN + 5);
+		expect(runTo(COUT1, KEYIN)).toBe(KEYIN);
+	});
+
+	describe("the console printing through the //e's ROM, 40 columns", () => {
+		/** The text window, the full screen; the cursor at (row, col) */
+		const at = (row: number, col: number) => {
+			[0, 40, 0, 24, col, row].forEach((byte, i) => bus.write(0x20 + i, byte));
+			const base = 0x400 + (row & 7) * 0x80 + (row >> 3) * 40;
+			bus.write(0x28, base & 0xff);
+			bus.write(0x29, base >> 8);
+			bus.write(0x32, 0xff); // INVFLG: normal
+		};
+		/** The characters through COUT ($Cn07 in CSW), each until back at the caller */
+		const print = (...chars: number[]) => {
+			for (const char of chars) {
+				regs.setUint8(REG_A_OFFSET, char);
+				call(CN + 7);
+				expect(runTo(0x0303)).toBe(0x0303);
+			}
+		};
+		const colours = (card: VideoCard, row: number, col: number) => {
+			const cell = CONSOLE_PLANE + row * BITMAP_WIDTH + col;
+			return [card.vram[cell], card.vram[cell + COLOUR_PLANE_BG]];
+		};
+		const init = () => {
+			const card = bus.slots[SLOT] as VideoCard;
+			card.appleColours = { fg: 15, bg: 0 };
+			setHooks(CN, KEYIN);
+			call(CN);
+			runTo(COUT1);
+			setHooks(CN + 7, KEYIN);
+			return card;
+		};
+
+		it("a character in the pen's colours; the pen changed, the next in its own", () => {
+			const card = init();
+			at(0, 0);
+			print(0xc1, 0x86, 0xc3, 0x82, 0xb2, 0xc2);
+			expect([bus.read(0x400), bus.read(0x401)]).toEqual([0xc1, 0xc2]);
+			expect(colours(card, 0, 0)).toEqual([15, 0]);
+			expect(colours(card, 0, 1)).toEqual([12, 2]);
+		});
+
+		it("a scroll (a return on the last row): the colours move up with the text; the new row in the pen's", () => {
+			const card = init();
+			at(1, 5);
+			print(0x86, 0xb9, 0x82, 0xb6, 0xc1); // A, 9 on 6, at row 1, col 5
+			print(0x86, 0xc6, 0x82, 0xb0); // the pen back to white on black
+			at(23, 0);
+			bus.write(0x7d0 + 39, 0xa0);
+			print(0x8d);
+			expect(bus.read(0x400 + 5)).toBe(0xc1);
+			expect(colours(card, 0, 5)).toEqual([9, 6]);
+			expect(colours(card, 1, 5)).toEqual([15, 0]);
+			expect(colours(card, 23, 5)).toEqual([15, 0]);
+		});
+	});
+
+	it("the text page watched while tracking only: main memory in 40 columns; 80, aux the even columns", () => {
+		const card = bus.slots[SLOT] as VideoCard;
+		const fgAt = (row: number, col: number) => card.vram[CONSOLE_PLANE + row * BITMAP_WIDTH + col];
+		card.setColours(CONSOLE_PLANE, false);
+		card.console.fg = 4;
+		bus.write(0x400, 0xc1);
+		expect(fgAt(0, 0)).toBe(0);
+		card.setColours(CONSOLE_PLANE, true);
+		bus.write(0x480, 0xc1); // row 1, col 0
+		bus.write(0x7f8, 0xc1); // a screen hole: no cell
+		expect(fgAt(1, 0)).toBe(4);
+		bus.write(0xc00d, 0); // 80COL on
+		bus.write(0xc001, 0); // 80STORE on
+		bus.read(0xc055); // PAGE2: aux
+		card.console.fg = 5;
+		bus.write(0x401, 0xc1); // aux: col 2
+		bus.read(0xc054);
+		card.console.fg = 6;
+		bus.write(0x401, 0xc1); // main: col 3
+		expect([fgAt(0, 2), fgAt(0, 3)]).toEqual([5, 6]);
+	});
+
+	it("the debugger's reads (readAsCpu) not seen: no copy from them", () => {
+		const card = bus.slots[SLOT] as VideoCard;
+		const cellAt = (row: number) => card.vram[CONSOLE_PLANE + row * BITMAP_WIDTH];
+		card.setColours(CONSOLE_PLANE, true);
+		card.console.fg = 9;
+		bus.write(0x480, 0xc1); // row 1: 9
+		card.console.fg = 4;
+		bus.readAsCpu(0x480);
+		bus.write(0x400, 0xc1); // row 0: the pen's, not row 1's
+		expect([cellAt(0), cellAt(1)]).toEqual([4, 9]);
+		bus.read(0x480);
+		bus.write(0x400, 0xc1); // the CPU's read: copied
+		expect(cellAt(0)).toBe(9);
 	});
 
 	it("IN#n: KSW given back to KEYIN, which reads the key", () => {
@@ -113,13 +278,13 @@ describe("VideoCard: its ROM", () => {
 		expect([word(0x36), word(0x38)]).toEqual([COUT1, KEYIN]);
 	});
 
-	it("through DOS's vectors (neither hook at it): the character printed, the hooks left alone", () => {
+	it("through DOS's vectors (neither hook at it): PR#n's, CSW at $Cn07 for DOS to pick up, the character printed", () => {
 		setHooks(0x9ebd, 0x9e81);
 		regs.setUint8(REG_A_OFFSET, 0xc1);
 		call(CN);
 		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
 		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
-		expect([word(0x36), word(0x38)]).toEqual([0x9ebd, 0x9e81]);
+		expect([word(0x36), word(0x38)]).toEqual([CN + 7, 0x9e81]);
 	});
 
 	describe("docs/VIDEOCARD.md's findCard (assembled at $0800)", () => {

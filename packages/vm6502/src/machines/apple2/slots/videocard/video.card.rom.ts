@@ -1,13 +1,17 @@
-// The video card's ROM, its $Cn00-$CnFF space: no firmware, only what identifies it (docs/VIDEOCARD.md,
-// Identification) and what keeps a call to it harmless.
+// The video card's ROM, its $Cn00-$CnFF space: what identifies it (docs/VIDEOCARD.md, Identification), and the
+// console's hook (docs/VIDEOCARD.md, The console), the card's output in front of the //e's own.
 // - The Pascal 1.1 firmware protocol's signature (Apple II Technical Note Misc #8): $Cn05 = $38, $Cn07 = $18,
 //   $Cn0B = $01 (the generic signature), $Cn0C its device signature: class $A (special purpose, none of the
 //   others: not class $8, the 80-column cards, which software would print through), ID $1. Its entry points
 //   ($Cn0D-$Cn10: init, read, write, status) return IORESULT 3 (illegal I/O request) in X.
 // - Its own: "VC" and the version of its registers and commands at $CnF0-$CnF2, this card and no other of class $A.
-// - $Cn00, where PR#n / IN#n send COUT / RDKEY: the hook pointing at the card is given back to the screen
-//   (CSW = COUT1) or the keyboard (KSW = KEYIN), which then serves the call. When neither points at it (DOS 3.3 or
-//   BASIC.SYSTEM keep the card's address in their own vectors), the screen's: the character is printed.
+// - $Cn00, where PR#n / IN#n send COUT / RDKEY. IN#n (KSW at it): KSW given back to KEYIN, which reads the key. Any
+//   other call is PR#n's (CSW at it, or DOS 3.3's and BASIC.SYSTEM's own vectors, which then pick CSW up): the
+//   console initialised (a write to INIT, the card's), CSW pointed at $Cn07, the character printed through it.
+// - $Cn07, the output entry (the Pascal signature's CLC, as the 80-column firmware's $C307): the character written to
+//   CHAR, the card's (it takes the colour codes); TAKEN read: bit 7 set, taken, done; clear, on to the //e's
+//   firmware: $C307 while the 80-column firmware is active (MODE, $4FB: bits $D6 clear, as the //e's ROM tests it),
+//   COUT1 otherwise. $Cn05, the input entry, goes to KEYIN.
 
 /** The device signature at $Cn0C: class $A (special purpose), ID $1 */
 export const VIDEOCARD_PASCAL_ID = 0xa1;
@@ -16,10 +20,10 @@ export const VIDEOCARD_ID_OFFSET = 0xf0;
 export const VIDEOCARD_ID = [0x56, 0x43];
 /**
  * The version of its registers and commands, at $CnF2. 1: the commands $01-$09, 128K of VRAM. 2: FONT ($0A), 256K of
- * VRAM (ADDR_HI's bit 1). 3: COLOURS ($0B)
+ * VRAM (ADDR_HI's bit 1). 3: COLOURS ($0B). 4: COLOURS' TRACK, the console (PR#n)
  */
 export const VIDEOCARD_VERSION_OFFSET = 0xf2;
-export const VIDEOCARD_VERSION = 3;
+export const VIDEOCARD_VERSION = 4;
 
 const CSWL = 0x36;
 const CSWH = 0x37;
@@ -28,8 +32,20 @@ const KSWH = 0x39;
 const COUT1 = 0xfdf0;
 const KEYIN = 0xfd1b;
 
+const MODE = 0x4fb;
+const MODE_INACTIVE = 0xd6;
+const FIRMWARE_80COL_OUT = 0xc307;
+
+/** Written: the console initialised (PR#n) */
+export const VIDEOCARD_INIT_OFFSET = 0xf8;
+/** Written: a character sent to the card's output */
+export const VIDEOCARD_CHAR_OFFSET = 0xf9;
+/** Read: bit 7 set, the last character taken by the card (a colour code); clear, for the //e's firmware */
+export const VIDEOCARD_TAKEN_OFFSET = 0xfa;
+
 const PASCAL_ERROR = 0x12;
 const HOOK = 0x15;
+const OUTPUT = 0x3a;
 
 const lo = (word: number) => word & 0xff;
 const hi = (word: number) => word >> 8;
@@ -43,10 +59,10 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 	const head = [
 		0x4c, HOOK, cn,                 // $00: JMP hook
 		0x00, 0x00,                     // $03
-		0x38,                           // $05: SEC          the Pascal signature; called, it goes on at $08
+		0x38,                           // $05: SEC          the Pascal signature; the input entry, on at $08
 		0x90,                           // $06: BCC (never: carry set), its offset the next byte
-		0x18,                           // $07: CLC          the Pascal signature
-		0x4c, PASCAL_ERROR, cn,         // $08: JMP error
+		0x18,                           // $07: CLC          the Pascal signature; the output entry
+		0x4c, OUTPUT, cn,               // $08: JMP output   carry set: input
 		0x01,                           // $0B: the generic signature
 		VIDEOCARD_PASCAL_ID,            // $0C: the device signature
 		PASCAL_ERROR, PASCAL_ERROR,     // $0D: init, read
@@ -59,26 +75,41 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 	// oxfmt-ignore
 	const hook = [
 		0x48,                           // PHA
-		0xa5, CSWH,                     // LDA CSWH
+		0xa5, KSWH,                     // LDA KSWH
 		0xc9, cn,                       // CMP #$Cn
-		0xd0, 0x0c,                     // BNE notOutput
-		0xa9, lo(COUT1), 0x85, CSWL,    // CSW = COUT1
-		0xa9, hi(COUT1), 0x85, CSWH,
-		0x68,                           // PLA
-		0x4c, lo(COUT1), hi(COUT1),     // JMP COUT1
-		0xa5, KSWH,                     // notOutput: LDA KSWH
-		0xc9, cn,                       // CMP #$Cn
-		0xd0, 0x0c,                     // BNE neither
+		0xd0, 0x0c,                     // BNE print       IN#n: KSW at the card
 		0xa9, lo(KEYIN), 0x85, KSWL,    // KSW = KEYIN
 		0xa9, hi(KEYIN), 0x85, KSWH,
 		0x68,                           // PLA
 		0x4c, lo(KEYIN), hi(KEYIN),     // JMP KEYIN
-		0x68,                           // neither: PLA
+		0x8d, VIDEOCARD_INIT_OFFSET, cn,// print: STA INIT     the console initialised
+		0xa9, 0x07, 0x85, CSWL,         // CSW = $Cn07
+		0xa9, cn, 0x85, CSWH,
+		0x68,                           // PLA
+		0x4c, 0x07, cn,                 // JMP $Cn07       the character printed
+	];
+
+	// oxfmt-ignore
+	const output = [
+		0xb0, 0x19,                     // BCS input
+		0x8d, VIDEOCARD_CHAR_OFFSET, cn,// STA CHAR        the card sees it
+		0x2c, VIDEOCARD_TAKEN_OFFSET, cn,// BIT TAKEN
+		0x30, 0x10,                     // BMI done        a colour code
+		0x48,                           // PHA
+		0xad, lo(MODE), hi(MODE),       // LDA MODE
+		0x29, MODE_INACTIVE,            // AND #$D6
+		0xd0, 0x04,                     // BNE cout1       the 80-column firmware inactive
+		0x68,                           // PLA
+		0x4c, lo(FIRMWARE_80COL_OUT), hi(FIRMWARE_80COL_OUT), // JMP $C307
+		0x68,                           // cout1: PLA
 		0x4c, lo(COUT1), hi(COUT1),     // JMP COUT1
+		0x60,                           // done: RTS
+		0x4c, lo(KEYIN), hi(KEYIN),     // input: JMP KEYIN
 	];
 
 	rom.set(head, 0);
 	rom.set(hook, HOOK);
+	rom.set(output, OUTPUT);
 	rom.set(VIDEOCARD_ID, VIDEOCARD_ID_OFFSET);
 	rom[VIDEOCARD_VERSION_OFFSET] = VIDEOCARD_VERSION;
 }
