@@ -8,11 +8,6 @@
 
 ### 2026-11-15
 
-- memory viewer, jump history: Back / Forward (and the history list) change the index but the view doesn't move:
-  `MemoryViewer.vue` doesn't watch `historyNavigationEvent` of its history (`"memory"`), and doesn't `trackLocation`,
-  so a jump records its target only. To decide: the split panes share that one history, which one follows Back /
-  Forward (the focused one? one history per pane?)
-
 - disk editor, later: write to DOS 3.3 disks; copy a whole directory, make one, delete / rename a file; the
   MCP tools for it (`create_disk`, `copy_files`)
 - disk editor, a disk in the drive copied to: the machine sees it once inserted again (the panel offers it)

@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { disposeAddressHistory } from "./useAddressHistory";
 
 /** A range of memory a viewer marks (what was picked on the screen), linear addresses */
 export interface MemRange {
@@ -12,6 +13,9 @@ interface Viewer {
 	/** Not saved with the layout */
 	highlight?: MemRange;
 }
+
+/** Each viewer (pane) has its own jump history */
+export const memViewerHistoryName = (id: number) => `memory-${id}`;
 
 const STORAGE_KEY = "memory-viewers-layout";
 const activeViewerId = ref(0);
@@ -56,6 +60,7 @@ const addViewer = (index: number, currentAddress?: number) => {
 const removeViewer = (index: number) => {
 	const removedId = viewers.value[index]?.id;
 	viewers.value.splice(index, 1);
+	if (removedId !== undefined) disposeAddressHistory(memViewerHistoryName(removedId));
 	if (removedId === activeViewerId.value) activeViewerId.value = viewers.value[0]?.id ?? 0;
 	saveLayout();
 };

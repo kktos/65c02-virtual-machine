@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-02
 
+- **FIXED** the memory viewer's jump history: Back / Forward and the history list moved its index, not the view. A
+  history per pane now (a split pane starts its own, a closed one's is dropped): the pane follows it, and a jump
+  records where the pane was, so Back returns there. The jumps from outside (the disassembly's address / operand, the
+  memory map, `set memview`, the screen picker) go in the pane they land on
+    - `MemoryViewer.vue`: `historyName` (`memViewerHistoryName(id)`, `useMemView.ts`), `trackLocation`, `jumpTo`;
+      `disposeAddressHistory` (`useAddressHistory.ts`)
 - **ADDED** `examples/videocard-font-pixelon.asm`: `videocard-font.asm`'s program in "Pixelon" (StudioAKTYPE, 2024,
   freeware, non-commercial), a 5x7 pixel font read dot for dot, laid out as the ROM's: g j p q y a row of their bowl
   less, the brackets a middle row less, the half-dot glyphs (`` ' , ; " % / \ ` ``) redrawn. $4000-$4554

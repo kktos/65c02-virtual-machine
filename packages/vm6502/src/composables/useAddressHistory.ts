@@ -10,6 +10,11 @@ type AddressHistory = {
 };
 const addressHistoryMap = new Map<string, AddressHistory>();
 
+/** forgets a history (its view is gone for good, e.g. a closed memory pane) */
+export function disposeAddressHistory(name: string) {
+	addressHistoryMap.delete(name);
+}
+
 export function useAddressHistory(name: string) {
 	if (!addressHistoryMap.has(name)) {
 		addressHistoryMap.set(name, {
