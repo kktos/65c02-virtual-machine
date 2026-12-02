@@ -1,6 +1,7 @@
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import { useSymbols } from "@/composables/useSymbols";
 import { registerValue, useVirtualRegisters } from "@/composables/useVirtualRegisters";
+import { readEscape } from "@/lib/escapes";
 import { BUILTINS, type BuiltinFunctionArg, type BuiltinFunctionArgIdentifer } from "./builtin.functions";
 
 export enum TokenType {
@@ -496,44 +497,10 @@ function defaultTokenizer(input: string): Token[] {
 			while (i < input.length && input[i] !== quote) {
 				let c = input[i] as string;
 				if (c === "\\") {
-					// escape sequence
-					i++;
-					if (i >= input.length) throw new Error(`Unterminated escape sequence at ${i}`);
-					c = input[i] as string;
-					switch (c) {
-						case "n":
-							str += "\n";
-							break;
-						case "t":
-							str += "\t";
-							break;
-						case "r":
-							str += "\r";
-							break;
-						case "e":
-							str += "\x1b";
-							break;
-						case "x": {
-							// \xNN: the character of code NN (hex)
-							const hex = input.slice(i + 1, i + 3);
-							if (!/^[0-9a-fA-F]{2}$/.test(hex))
-								throw new Error(`Invalid \\x escape at ${i - 1}: two hex digits expected`);
-							str += String.fromCharCode(parseInt(hex, 16));
-							i += 2;
-							break;
-						}
-						case "\\":
-							str += "\\";
-							break;
-						case '"':
-							str += '"';
-							break;
-						case "'":
-							str += "'";
-							break;
-						default:
-							str += c; // Keep the character as is if it's an unknown escape
-					}
+					const escape = readEscape(input, i + 1);
+					str += escape.text;
+					i = escape.next;
+					continue;
 				} else {
 					str += c;
 				}

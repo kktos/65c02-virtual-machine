@@ -41,6 +41,17 @@ describe("type_keys tool", () => {
 		expect(vm.typeText).toHaveBeenCalledWith("RUN\n");
 	});
 
+	it("decodes the console's escapes: \\e Esc, \\xNN a code, \\\\ a backslash", async () => {
+		await call("type_keys", { text: "\\e\\x03A\\\\B\\n" });
+		expect(vm.typeText).toHaveBeenCalledWith("\x1b\x03A\\B\n");
+		await expect(call("type_keys", { text: "\\xZZ" })).rejects.toThrow(/two hex digits/);
+	});
+
+	it("keeps a backslash ending the text, and the keys typed as they are", async () => {
+		await call("type_keys", { text: "\x1bPR#6\n\\" });
+		expect(vm.typeText).toHaveBeenCalledWith("\x1bPR#6\n\\");
+	});
+
 	it("running, no note", async () => {
 		isRunning.value = true;
 		expect(await call("type_keys", { text: "A" })).not.toHaveProperty("note");
@@ -54,6 +65,8 @@ describe("hold_key tool", () => {
 		expect((await call("hold_key", { key: "A" })).keyboard.held).toBe(0x41);
 		await call("hold_key", { key: 32 });
 		expect(vm.holdKey).toHaveBeenLastCalledWith(32);
+		await call("hold_key", { key: "\\e" });
+		expect(vm.holdKey).toHaveBeenLastCalledWith("\x1b");
 		await call("hold_key");
 		expect(vm.holdKey).toHaveBeenLastCalledWith(null);
 	});
