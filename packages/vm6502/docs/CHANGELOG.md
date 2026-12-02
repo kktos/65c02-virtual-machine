@@ -14,6 +14,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
     - `VideoCard`: `setFont`, `fontAddress`, `ramFont`; the font in the save states (an older one: the ROM's)
 - **CHANGED** the video card's VRAM: 256K (819 rows of 320), its address 18 bits (ADDR_HI's bits 0-1). Its version at
   $CnF2: 2. A save state with 128K of it: the rest 0
+- **ADDED** the panels' actions: `useCardPanel`'s `action(name, value)`, through `IBus.panelAction` (the worker's
+  `panelAction`), to the card's or the device's `action()`; the screen redrawn at once when paused. The video card's
+  panel: a RAM / ROM switch beside a RAM font's address, the text in the ROM's font, the card's font kept
+  (`romFontShown`, off at RESET, not saved)
+- **ADDED** `examples/videocard-font.asm`: FONT in 6502, the //e's text in "Return of the Boss" (GameDevDan,
+  FontStruct, free for non-commercial use), its 11-dot capitals reduced to 8x8. Its 96 glyphs are pictures (`.STR`,
+  '#' a dot) the 6502 packs into bytes; FONT with LOAD_ROM at $3F5C0 (the mouse text kept), then ADDR / DATA write
+  the primary charset's 256 codes (inverse, flashing and normal, from the same glyphs) and the alt's inverse
+  lowercase. It prints a sample; a key switches between the ROM's font and it, Esc returns with it kept. At $4000
 
 ### 2026-12-01
 

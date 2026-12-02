@@ -545,6 +545,11 @@ export class VirtualMachine {
 		const plain = "slot" in target ? { slot: target.slot } : { device: target.device };
 		return (await this.request<{ info: T | null }>("getPanelInfo", { target: plain })).info;
 	}
+	/** An action of a card's or a device's panel (its `action()`); false: none there, or no actions. */
+	public async panelAction(target: PanelTarget, name: string, value?: unknown) {
+		const plain = "slot" in target ? { slot: target.slot } : { device: target.device };
+		return (await this.request<{ done: boolean }>("panelAction", { target: plain, name, value })).done;
+	}
 	/** The last `count` instructions recorded (all if omitted), oldest first. */
 	public getInstructionTrace(count?: number) {
 		return this.request<TraceSnapshot>("getInstructionTrace", { count });

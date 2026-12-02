@@ -587,14 +587,25 @@ export class AppleBus implements IBus {
 		return { ...this.imu.getState(), sources };
 	}
 
+	/** The card in `target.slot`, or the device `target.device`: what a panel shows */
+	private panelSource(target: PanelTarget) {
+		return "slot" in target
+			? this.slots[target.slot]
+			: this.devices.find(({ config }) => config.id === target.device)?.device;
+	}
+
 	/** The `info()` of the card in `target.slot`, or of the device `target.device`; null: none there, or no info. */
 	public getPanelInfo(target: PanelTarget): unknown {
 		this.flushTicks();
-		const source =
-			"slot" in target
-				? this.slots[target.slot]
-				: this.devices.find(({ config }) => config.id === target.device)?.device;
-		return source?.info?.() ?? null;
+		return this.panelSource(target)?.info?.() ?? null;
+	}
+
+	/** Its panel's action `name` to the card or the device (its `action()`); false: none there, or no actions. */
+	public panelAction(target: PanelTarget, name: string, value?: unknown) {
+		const source = this.panelSource(target);
+		if (!source?.action) return false;
+		source.action(name, value);
+		return true;
 	}
 
 	public initAudio(sampleRate: number): void {

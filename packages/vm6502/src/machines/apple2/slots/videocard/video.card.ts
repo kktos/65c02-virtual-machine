@@ -109,6 +109,11 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	/** The //e's text's font shown: the RAM font's VRAM address, undefined the ROM's; and the one FONT set */
 	public fontAddress: number | undefined;
 	private nextFont: number | undefined;
+	/**
+	 * The debugger's (its panel's RAM / ROM switch): the ROM's font shown over a RAM one, the card's state unchanged
+	 * (fontAddress kept, nothing the 6502 sees). Off at RESET; not in the save states
+	 */
+	public romFontShown = false;
 	public readonly cycles: CycleRange[] = Array.from({ length: CYCLE_RANGES }, stoppedRange);
 	/** The sprites shown, and the ones SPRITES set, shown from the next VBL */
 	public readonly sprites: Sprite[] = hiddenSprites();
@@ -157,6 +162,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.dispRow = this.nextRow = 0;
 		this.dispX = this.nextX = 0;
 		this.fontAddress = this.nextFont = undefined;
+		this.romFontShown = false;
 		for (let range = 0; range < CYCLE_RANGES; range++) this.cycles[range] = stoppedRange();
 		this.sprites.splice(0, Infinity, ...hiddenSprites());
 		this.nextSprites.splice(0, Infinity, ...hiddenSprites());
@@ -242,10 +248,10 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.nextFont = address;
 	}
 
-	/** The RAM font's bytes, read live from the VRAM; undefined: the ROM's */
+	/** The RAM font's bytes, read live from the VRAM; undefined: the ROM's (or shown over it, romFontShown) */
 	public get ramFont() {
 		const at = this.fontAddress;
-		return at === undefined ? undefined : this.vram.subarray(at, at + FONT_SIZE);
+		return at === undefined || this.romFontShown ? undefined : this.vram.subarray(at, at + FONT_SIZE);
 	}
 
 	/** SPRITES: from `first` on, shown from the next VBL */
@@ -431,7 +437,13 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			display: { row: this.dispRow, x: this.dispX },
 			sprites: this.sprites.slice(),
 			font: this.fontAddress,
+			romFontShown: this.romFontShown,
 		};
+	}
+
+	/** Its panel's actions: `romFont`, the ROM's font shown over a RAM one (true) or not (romFontShown) */
+	public action(name: string, value?: unknown) {
+		if (name === "romFont") this.romFontShown = !!value;
 	}
 
 	public snapshot() {

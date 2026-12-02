@@ -1,5 +1,5 @@
 // The panels of the slot cards and the devices (SlotCardType.panel, DeviceConfig.panel): their components there,
-// and what they show, the card's or the device's info() through the bus (AppleBus.getPanelInfo).
+// and what they show, the card's or the device's info() through the bus (AppleBus.getPanelInfo), what they do (panelAction).
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoadedDevice } from "@/types/machine.interface";
@@ -8,7 +8,7 @@ import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
 import { slotsConfig } from "../conf/slots.conf";
 import { RAM_OFFSET } from "../shared-memory.consts";
-import { BITMAP_WIDTH, SpriteFlag, type VideoCard, type VideoCardInfo } from "../slots/videocard/video.card";
+import { BITMAP_WIDTH, FONT_SIZE, SpriteFlag, type VideoCard, type VideoCardInfo } from "../slots/videocard/video.card";
 
 const MEMORY_128K = RAM_OFFSET + 2 * 0x10000;
 /** The panels in src/machines, as useCardPanel finds them (not loaded) */
@@ -61,5 +61,45 @@ describe("AppleBus.getPanelInfo", () => {
 		expect(bus.getPanelInfo({ slot: 2 })).toBeNull();
 		expect(bus.getPanelInfo({ device: "timer" })).toBeNull();
 		expect(bus.getPanelInfo({ device: "nope" })).toBeNull();
+	});
+});
+
+describe("AppleBus.panelAction", () => {
+	let devices: LoadedDevice[] = [];
+	beforeAll(async () => {
+		devices = await loadDevices(apple2e.devices);
+	});
+
+	let bus: AppleBus;
+	beforeEach(() => {
+		vi.stubGlobal("self", { postMessage: () => undefined });
+		vi.stubGlobal("performance", { now: () => 0 });
+		bus = new AppleBus(new Uint8Array(MEMORY_128K), { slots: { 1: "videocard", 2: "mouse" } });
+		bus.installDevices(devices);
+	});
+
+	it("the video card's romFont: the ROM's font shown over a RAM one, the card's font kept; off at RESET", () => {
+		const card = bus.slots[1] as VideoCard;
+		const FONT = 0x3f5c0;
+		card.fontAddress = FONT;
+		expect(card.ramFont).toEqual(card.vram.subarray(FONT, FONT + FONT_SIZE));
+
+		expect(bus.panelAction({ slot: 1 }, "romFont", true)).toBe(true);
+		expect([card.fontAddress, card.ramFont]).toEqual([FONT, undefined]);
+		expect(bus.getPanelInfo({ slot: 1 })).toMatchObject({ font: FONT, romFontShown: true });
+
+		bus.panelAction({ slot: 1 }, "romFont", false);
+		expect(card.ramFont).toEqual(card.vram.subarray(FONT, FONT + FONT_SIZE));
+
+		bus.panelAction({ slot: 1 }, "romFont", true);
+		card.reset();
+		expect(card.romFontShown).toBe(false);
+	});
+
+	it("false: an empty slot, a card or a device without action(), a device it doesn't have", () => {
+		expect(bus.panelAction({ slot: 3 }, "romFont", true)).toBe(false);
+		expect(bus.panelAction({ slot: 2 }, "romFont", true)).toBe(false);
+		expect(bus.panelAction({ device: "timer" }, "romFont", true)).toBe(false);
+		expect(bus.panelAction({ device: "nope" }, "romFont", true)).toBe(false);
 	});
 });

@@ -47,6 +47,11 @@ export interface ISlotCard {
 	 * Asked for while the panel is open; no side effects.
 	 */
 	info?(): unknown;
+	/**
+	 * What its panel does (AppleBus.panelAction): `name` an action of the card's own, `value` its argument. A debugger
+	 * view, not the machine's state the program sees.
+	 */
+	action?(name: string, value?: unknown): void;
 
 	/** The card's state for a save state (see IBus.snapshot), and putting it back. */
 	snapshot?(): unknown;

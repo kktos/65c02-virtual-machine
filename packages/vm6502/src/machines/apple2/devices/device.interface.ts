@@ -44,6 +44,8 @@ export interface AppleDevice {
 	reset?(): void;
 	/** What its panel shows (`DeviceConfig.panel`), as a slot card's (`ISlotCard.info`). */
 	info?(): unknown;
+	/** What its panel does, as a slot card's (`ISlotCard.action`). */
+	action?(name: string, value?: unknown): void;
 	/** Its state in a save state (a structured-clonable value). */
 	snapshot?(): unknown;
 	restoreSnapshot?(state: unknown): void;

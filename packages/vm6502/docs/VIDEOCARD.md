@@ -418,7 +418,10 @@ list    .db 10             ; FONT: the ROM's glyphs loaded at row 811 and shown
 ```
 
 The program then changes glyphs: `$3F5C0 + glyph * 8`, through ADDR / DATA, or UPLOAD (a 320-wide rect of 8 rows,
-the whole font from the //e's memory). RESET puts the ROM's back; the VRAM keeps the font.
+the whole font from the //e's memory). RESET puts the ROM's back; the VRAM keeps the font. A whole font of the program's
+(`examples/videocard-font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over the codes
+that show them, inverted for the inverse ones ($00-$3F, the alt's $60-$7F), as they are for the flashing and the
+normal ones.
 
 ```asm
 ; slot 1: glyph $C1 (A) as a smiley, 8 bytes at $3F5C0 + $C1 * 8 = $3FBC8
@@ -586,5 +589,8 @@ card has no allocator: what it shows of its VRAM is what the card knows lives th
   marking its rows not all 0.
 - The bitmap shown (cyan): 200 rows from the display start, wrapping (DISPLAY).
 - The sprites' images (amber; dashed grey: a hidden sprite whose image is still set).
-- The RAM font shown (violet): its 2560 bytes, over the rows they lie on; its address beside the mode.
+- The RAM font shown (violet): its 2560 bytes, over the rows they lie on; its address beside the mode, with a RAM / ROM
+  switch: the text in the ROM's font, the card's own still the RAM one (FONT's, nothing the 6502 sees changes): to
+  compare, or to read a program's text its font garbles (`VideoCard.romFontShown`, the panel's `romFont` action;
+  off at RESET, not saved).
 - Under the pointer: x, y, the VRAM address and its byte, the regions there.
