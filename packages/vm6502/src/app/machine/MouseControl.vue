@@ -44,7 +44,7 @@ watch(
 	async (newVm) => {
 		if (newVm) {
 			await newVm.ready;
-			mouseConfig.value = newVm.machineConfig.inputs?.find((d) => d.type === "mouse") ?? null;
+			mouseConfig.value = newVm.inputs.find((d) => d.type === "mouse") ?? null;
 		}
 	},
 	{ immediate: true },

@@ -301,3 +301,24 @@ describe("VirtualMachine monitor", () => {
 		expect(onMonitor).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe("VirtualMachine inputs", () => {
+	const mouse = { type: "mouse", label: "Mouse", controls: [{ id: "axis_x", label: "X", type: "axis", index: 2 }] };
+	const withSlots = (slots: Record<number, string>): MachineConfig =>
+		({
+			...machine(),
+			slots: { count: 7, cards: [{ id: "mouse", label: "Mouse card", inputs: [mouse] }], default: slots },
+		}) as unknown as MachineConfig;
+
+	it("the machine's own, then its cards' while they are in a slot (one set per card type)", () => {
+		expect(new VirtualMachine(withSlots({})).inputs.map((d) => d.type)).toEqual(["joystick"]);
+		expect(new VirtualMachine(withSlots({ 4: "mouse" })).inputs.map((d) => d.type)).toEqual(["joystick", "mouse"]);
+		expect(
+			new VirtualMachine(withSlots({ 2: "mouse", 4: "mouse" }), { slots: { 2: "mouse", 4: "mouse" } }).inputs,
+		).toHaveLength(2);
+		// The user's layout, not the default
+		expect(new VirtualMachine(withSlots({ 4: "mouse" }), { slots: {} }).inputs.map((d) => d.type)).toEqual([
+			"joystick",
+		]);
+	});
+});

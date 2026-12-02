@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-02
 
+- **FIXED** the mouse stayed (its capture button, `MouseControl`) with no mouse card in a slot: it was in the //e's
+  `MachineConfig.inputs`. A card type has its own `inputs` now (`SlotCardType.inputs`, the AppleMouse's in
+  `slots.conf.ts`), there while it is in a slot
+    - `VirtualMachine.inputs`: the machine's, then its cards' (one set per card type); `App.vue` (`hasMouse`,
+      `hasGamepad`), `MouseControl.vue`, `GamepadControl.vue` and `joystickControls` read them
 - **FIXED** the memory viewer's jump history: Back / Forward and the history list moved its index, not the view. A
   history per pane now (a split pane starts its own, a closed one's is dropped): the pane follows it, and a jump
   records where the pane was, so Back returns there. The jumps from outside (the disassembly's address / operand, the
