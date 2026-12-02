@@ -76,7 +76,13 @@ const FONT_FLAGS = VideoCardFont.RAM | VideoCardFont.LOAD_ROM;
 export const VideoCardColours = {
 	/** The colour plane at the address (COLOUR_PLANE_SIZE bytes); without it, the //e's colours */
 	ON: 0x01,
+	/**
+	 * With ON, the text page watched: a character written there coloured in the plane, the pen's colours or those of
+	 * the cell it was read from (the console, video.card.console.ts); without ON, nothing watched
+	 */
+	TRACK: 0x02,
 } as const;
+const COLOURS_FLAGS = VideoCardColours.ON | VideoCardColours.TRACK;
 
 /** What the commands act on: the VRAM, the display */
 export interface CommandTarget {
@@ -86,8 +92,8 @@ export interface CommandTarget {
 	setSprites(first: number, sprites: Sprite[]): void;
 	/** `address`: the RAM font's; undefined: the ROM's */
 	setFont(address: number | undefined): void;
-	/** `address`: the colour plane's; undefined: the //e's colours */
-	setColours(address: number | undefined): void;
+	/** `address`: the colour plane's; undefined: the //e's colours. `track`: the text page watched (with a plane) */
+	setColours(address: number | undefined, track: boolean): void;
 }
 
 /** COPY's op: what a source pixel does to the destination's (bits 0-1) */
@@ -305,9 +311,10 @@ function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: numbe
 		case VideoCardCmd.COLOURS: {
 			const flags = params[0]!;
 			const address = word(params, 1) | (params[3]! << 16);
-			if (flags & ~VideoCardColours.ON) return VideoCardError.COLOURS.FLAGS;
-			if (flags && address + COLOUR_PLANE_SIZE > VRAM_SIZE) return VideoCardError.COLOURS.ADDRESS;
-			card.setColours(flags & VideoCardColours.ON ? address : undefined);
+			if (flags & ~COLOURS_FLAGS) return VideoCardError.COLOURS.FLAGS;
+			const on = (flags & VideoCardColours.ON) !== 0;
+			if (on && address + COLOUR_PLANE_SIZE > VRAM_SIZE) return VideoCardError.COLOURS.ADDRESS;
+			card.setColours(on ? address : undefined, on && (flags & VideoCardColours.TRACK) !== 0);
 			return VideoCardError.NONE;
 		}
 	}

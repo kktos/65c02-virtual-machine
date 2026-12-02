@@ -3,7 +3,7 @@
 // And the video card itself (VideoCard): the motherboard's picture, its slot in the debug bar, its own
 // 320x200 modes (320x200x8, the //e's text in its 8x8 font) and palette, its video tests.
 // Its registers: the 6502 driving it (mode, VRAM address and step, data, palette). Its command lists, its display,
-// its sprites, its RAM font, its colour plane.
+// its sprites, its RAM font, its colour plane, its console.
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { IBus } from "@/types/bus.interface";
@@ -52,8 +52,11 @@ import {
 	FONT_SIZE,
 	COLOUR_PLANE_BG,
 	COLOUR_PLANE_SIZE,
+	CONSOLE_FG,
+	CONSOLE_PLANE,
 	VideoCardColours,
 } from "../slots/videocard/video.card";
+import { consoleChar } from "../slots/videocard/video.card.console";
 import { FONT_8X8 } from "../slots/videocard/video.card.font";
 import { videoCardDebugConf } from "../slots/videocard/videocard.debug.conf";
 import { GLYPH_COUNT } from "../video/charset";
@@ -2351,5 +2354,149 @@ describe("VideoCard: its colour plane", () => {
 		go();
 		nextVbl();
 		expect(card.info().colours).toBe(PLANE);
+	});
+});
+
+describe("VideoCard: its console", () => {
+	const LIST = 0x6000;
+	const PLANE = CONSOLE_PLANE;
+	function setup(list: number[] = [VideoCardCmd.END]) {
+		const memory = new Uint8Array(0x10000);
+		memory.set(list, LIST);
+		const bus = {
+			read: vi.fn((address: number) => memory[address]!),
+			tick: vi.fn(),
+			updateIrq: vi.fn(),
+			col80: false,
+		};
+		const card = new VideoCard(4, bus);
+		const go = () => {
+			card.writeIo(VideoCardReg.CMD_LO, LIST & 0xff);
+			card.writeIo(VideoCardReg.CMD_HI, LIST >> 8);
+			card.writeIo(VideoCardReg.GO, 0);
+		};
+		return { card, bus, memory, go };
+	}
+	const colours = (flags: number, address = PLANE) => [
+		VideoCardCmd.COLOURS,
+		flags,
+		address & 0xff,
+		(address >> 8) & 0xff,
+		address >> 16,
+		VideoCardCmd.END,
+	];
+	const cellAt = (card: VideoCard, row: number, col: number) => {
+		const at = PLANE + row * BITMAP_WIDTH + col;
+		return [card.vram[at], card.vram[at + COLOUR_PLANE_BG]];
+	};
+	/** The CPU's access to a text page byte, as the bus reports it */
+	const read = (card: VideoCard, address: number, value: number, aux = false) =>
+		card.textAccess(address, value, aux, false);
+	const write = (card: VideoCard, address: number, value: number, aux = false) =>
+		card.textAccess(address, value, aux, true);
+
+	it("its plane: the 24 rows above the font's, the VRAM's last 8", () => {
+		expect(PLANE).toBe(787 * 320);
+	});
+
+	it("the colour codes: Ctrl-F / Ctrl-B, then a hex digit (either case, bit 7 or not); another character dropped", () => {
+		const state = { fg: 15, bg: 0, pending: 0, tracking: false };
+		const send = (...chars: number[]) => chars.map((char) => consoleChar(state, char));
+		expect(send(CONSOLE_FG, 0x61, 0x82, 0xb7)).toEqual([true, true, true, true]); // a, 7
+		expect([state.fg, state.bg]).toEqual([10, 7]);
+		expect(send(0x86, 0xc7, 0xc1)).toEqual([true, false, false]); // G: not a digit, printed
+		expect([state.fg, state.pending]).toEqual([10, 0]);
+		expect(send(0x8d, 0xa0)).toEqual([false, false]);
+	});
+
+	it("COLOURS TRACK: the text page watched at once (the plane set, not yet shown); without ON, not", () => {
+		const { card, memory, go } = setup(colours(VideoCardColours.ON | VideoCardColours.TRACK));
+		go();
+		expect([card.status, card.watchingText, card.coloursAddress]).toEqual([0, true, undefined]);
+		memory.set(colours(VideoCardColours.ON), LIST);
+		go();
+		expect(card.watchingText).toBe(false);
+		memory.set(colours(VideoCardColours.TRACK), LIST);
+		go();
+		expect([card.status, card.watchingText]).toEqual([0, false]);
+		memory.set(colours(0x04), LIST);
+		go();
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.COLOURS.FLAGS);
+	});
+
+	it("a write takes the pen's colours; a screen hole is no cell", () => {
+		const { card } = setup();
+		card.setColours(PLANE, true);
+		Object.assign(card.console, { fg: 9, bg: 6 });
+		write(card, 0x400, 0xc1);
+		write(card, 0x7d0 + 39, 0xc1); // row 23, col 39
+		write(card, 0x478, 0xc1); // a hole
+		expect([cellAt(card, 0, 0), cellAt(card, 23, 39)]).toEqual([
+			[9, 6],
+			[9, 6],
+		]);
+	});
+
+	it("a write of the character just read from another cell copies its colours (a scroll); a different one, the pen's", () => {
+		const { card } = setup();
+		card.setColours(PLANE, true);
+		Object.assign(card.console, { fg: 9, bg: 6 });
+		write(card, 0x480, 0xc1); // row 1
+		Object.assign(card.console, { fg: 15, bg: 0 });
+		read(card, 0x480, 0xc1);
+		write(card, 0x47b, 0xc1); // a hole between: no cell, the read kept
+		write(card, 0x400, 0xc1); // row 0: copied
+		expect(cellAt(card, 0, 0)).toEqual([9, 6]);
+		read(card, 0x480, 0xc1);
+		write(card, 0x401, 0xc2); // another character: the pen's
+		expect(cellAt(card, 0, 1)).toEqual([15, 0]);
+		write(card, 0x402, 0xc1); // nothing read just before: the pen's
+		expect(cellAt(card, 0, 2)).toEqual([15, 0]);
+	});
+
+	it("a write to the cell just read keeps its colours (the cursor's blink, a character picked and printed back)", () => {
+		const { card } = setup();
+		card.setColours(PLANE, true);
+		Object.assign(card.console, { fg: 9, bg: 6 });
+		write(card, 0x400, 0xc1);
+		Object.assign(card.console, { fg: 15, bg: 0 });
+		read(card, 0x400, 0xc1);
+		write(card, 0x400, 0x01); // inverted
+		expect(cellAt(card, 0, 0)).toEqual([9, 6]);
+	});
+
+	it("80 columns: aux the even columns, main the odd ones; 40, aux not shown", () => {
+		const { card, bus } = setup();
+		card.setColours(PLANE, true);
+		card.console.fg = 4;
+		write(card, 0x400, 0xc1, true);
+		expect(cellAt(card, 0, 0)[0]).toBe(0);
+		bus.col80 = true;
+		write(card, 0x401, 0xc1, true);
+		card.console.fg = 5;
+		write(card, 0x401, 0xc1, false);
+		expect([cellAt(card, 0, 2)[0], cellAt(card, 0, 3)[0]]).toEqual([4, 5]);
+	});
+
+	it("RESET: not watched, the pen back; a save state: the console", () => {
+		const { card } = setup();
+		card.setColours(PLANE, true);
+		Object.assign(card.console, { fg: 9, bg: 6, pending: CONSOLE_FG });
+		const state = card.snapshot();
+		card.reset();
+		expect(card.console).toEqual({ fg: 15, bg: 0, pending: 0, tracking: false });
+		expect(card.watchingText).toBe(false);
+		card.restoreSnapshot(state);
+		expect(card.console).toEqual({ fg: 9, bg: 6, pending: CONSOLE_FG, tracking: true });
+		const { console: _, ...old } = state;
+		card.restoreSnapshot(old);
+		expect(card.console.tracking).toBe(false);
+	});
+
+	it("its panel: the pen, tracking", () => {
+		const { card } = setup();
+		card.setColours(PLANE, true);
+		card.console.fg = 3;
+		expect(card.info().console).toMatchObject({ fg: 3, tracking: true });
 	});
 });

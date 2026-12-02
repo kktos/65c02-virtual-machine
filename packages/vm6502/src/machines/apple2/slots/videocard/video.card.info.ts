@@ -2,6 +2,7 @@
 // there, the bitmap shown, the sprites' images, the RAM font, the colour plane.
 
 import type { VideoCardMode } from "./video.card.modes";
+import type { ConsoleState } from "./video.card.console";
 import type { Sprite } from "./video.card.sprites";
 
 export interface VideoCardInfo {
@@ -20,4 +21,6 @@ export interface VideoCardInfo {
 	romFontShown: boolean;
 	/** The //e's text's colour plane shown, its VRAM address (COLOUR_PLANE_SIZE bytes from there); undefined: the //e's */
 	colours: number | undefined;
+	/** The console: its pen, the text page watched */
+	console: ConsoleState;
 }

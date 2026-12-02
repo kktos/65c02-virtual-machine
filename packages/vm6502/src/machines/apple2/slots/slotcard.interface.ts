@@ -32,6 +32,12 @@ export interface ISlotCard {
 	 * The address bus reaches every slot: a card can decode them as well as its own (a video card watches them).
 	 */
 	videoSwitch?(address: number): void;
+	/**
+	 * The text page's page 1 ($0400-$07FF) as the CPU accesses it, the bus reaching every slot: each read and write,
+	 * `aux` the bank the //e's switches gave it, while `watchingText` (a video card colouring the text: COLOURS' TRACK)
+	 */
+	readonly watchingText?: boolean;
+	textAccess?(address: number, value: number, aux: boolean, write: boolean): void;
 
 	setDebugOverrides?(overrides: Dict): void;
 

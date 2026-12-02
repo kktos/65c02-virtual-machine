@@ -42,7 +42,19 @@
 					</span>
 				</span>
 				<span class="text-gray-500">Colours</span>
-				<span>{{ info.colours === undefined ? "//e's" : `plane at $${hex(info.colours, 5)}` }}</span>
+				<span v-if="info.colours === undefined">//e's</span>
+				<span v-else>
+					plane at ${{ hex(info.colours, 5) }}
+					<span class="text-gray-400" title="The pen: what the console colours a character with">
+						· pen {{ hex(info.console.fg, 1) }} on {{ hex(info.console.bg, 1) }}
+					</span>
+					<span
+						v-if="info.console.tracking"
+						class="text-gray-400"
+						title="The text page watched: what is written there coloured (PR#n, COLOURS' TRACK)"
+						>· tracking</span
+					>
+				</span>
 			</div>
 
 			<div class="flex items-center gap-3">

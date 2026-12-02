@@ -79,6 +79,7 @@ export class VideoCardPicture implements ApplePicture {
 	/** Its size and palette follow the //e's mode: text or not */
 	setFrame(frame: AppleFrame) {
 		this.appleText = frame.isText;
+		if (frame.fgIdx !== undefined) this.card.appleColours = { fg: frame.fgIdx, bg: frame.bgIdx };
 	}
 
 	get width() {

@@ -8,6 +8,7 @@ import type { VideoCard } from "../video.card";
 import { VideoCardColours, VideoCardFont, VideoCardRop, VRAM_ROWS } from "../video.card.commands";
 import { FONT_CELL, FONT_FROM_ROM, FONT_SIZE } from "../video.card.font";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "../video.card.modes";
+import { CONSOLE_PLANE } from "../video.card.console";
 import { COLOUR_PLANE_BG, TEXT_ROWS } from "../video.card.text";
 import { testCycle, testScroll } from "./video.card.tester.display";
 import { Color, centred, cube, image, startTest, type TestAnimation } from "./video.card.tester.list";
@@ -201,15 +202,13 @@ function testFont(card: VideoCard, context: PictureContext) {
 	context.runTest("TEXT40");
 }
 
-/** The colour plane's first row in the tests: the 24 above the font's 8, the VRAM's last */
-export const TEST_COLOURS_ROW = VRAM_ROWS - FONT_SIZE / BITMAP_WIDTH - TEXT_ROWS;
-
 /**
  * COLOURS: the //e's TEXT40 test through a colour plane, by FILL alone: a row's foreground its own (the 15 colours
  * but black, in turn), the background black but a dark blue box (columns 10-29, rows 8-15). From the next VBL
  */
 function testColours(card: VideoCard, context: PictureContext) {
-	const y = TEST_COLOURS_ROW;
+	// The console's plane: the 24 rows above the font's 8, the VRAM's last
+	const y = CONSOLE_PLANE / BITMAP_WIDTH;
 	const list = startTest(card, VideoCardMode.APPLE);
 	for (let row = 0; row < TEXT_ROWS; row++) list.fill(0, y + row, COLOUR_PLANE_BG, 1, (row % 15) + 1);
 	list.fill(COLOUR_PLANE_BG + 10, y + 8, 20, 8, Color.DARK_BLUE)
