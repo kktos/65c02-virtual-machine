@@ -421,7 +421,7 @@ The program then changes glyphs: `$3F5C0 + glyph * 8`, through ADDR / DATA, or U
 the whole font from the //e's memory). RESET puts the ROM's back; the VRAM keeps the font. A whole font of the program's
 (`examples/videocard-font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over the codes
 that show them, inverted for the inverse ones ($00-$3F, the alt's $60-$7F), as they are for the flashing and the
-normal ones.
+normal ones. `examples/videocard-font-pixelon.asm`: the same program, another font (Pixelon, a 5x7 pixel font).
 
 ```asm
 ; slot 1: glyph $C1 (A) as a smiley, 8 bytes at $3F5C0 + $C1 * 8 = $3FBC8
