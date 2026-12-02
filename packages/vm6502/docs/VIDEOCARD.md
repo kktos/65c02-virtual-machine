@@ -698,6 +698,11 @@ PR#1
 PRINT CHR$(6)"C"CHR$(2)"6"" LIGHT GREEN ON MEDIUM BLUE "CHR$(6)"F"CHR$(2)"0"
 ```
 
+`examples/videocard-colours-40.bas` and `examples/videocard-colours-80.bas` (dropped on the emulator, typed at the
+prompt, then run): the 16 pens, a pen a character, a background a cell, inverse, then the screen scrolled, the colours
+with it; in 80 columns, the 256 pairs of a foreground and a background. Each finds the card's slot ("VC" and its
+version at $CnF0), then PR#n (80 columns: PR#3 first), through `CHR$(4)` under ProDOS.
+
 ### The text page watched
 
 With TRACK, the card watches page 1 of the text page ($400-$7FF) as the CPU accesses it: the bus reaches every slot,
