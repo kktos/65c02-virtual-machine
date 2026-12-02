@@ -10,6 +10,7 @@
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
 import type { ISlotCard } from "../slotcard.interface";
+import type { VideoCardInfo } from "./video.card.info";
 import { VideoCardPicture } from "./video.card.picture";
 import { writeVideoCardRom } from "./video.card.rom";
 import { defaultVideoCardPalette, VideoCardMode } from "./video.card.modes";
@@ -35,6 +36,7 @@ import {
 	type Sprite,
 } from "./video.card.sprites";
 
+export type { VideoCardInfo } from "./video.card.info";
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 export { VideoCardCmd, VideoCardError, VideoCardRop, VRAM_ROWS } from "./video.card.commands";
 export {
@@ -401,6 +403,16 @@ export class VideoCard implements ISlotCard, CommandTarget {
 
 	createPicture(motherboard: ApplePicture, context: PictureContext): ApplePicture {
 		return new VideoCardPicture(this, motherboard, context);
+	}
+
+	public info(): VideoCardInfo {
+		return {
+			mode: this.mode,
+			vram: this.vram.slice(),
+			palette: this.palette.slice(),
+			display: { row: this.dispRow, x: this.dispX },
+			sprites: this.sprites.slice(),
+		};
 	}
 
 	public snapshot() {

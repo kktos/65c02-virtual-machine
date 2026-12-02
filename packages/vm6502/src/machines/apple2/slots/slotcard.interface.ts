@@ -42,6 +42,12 @@ export interface ISlotCard {
 	 */
 	createPicture?(motherboard: ApplePicture, context: PictureContext): ApplePicture;
 
+	/**
+	 * What its panel shows (SlotCardType.panel): structured-clonable, its shape the card's own (a type both share).
+	 * Asked for while the panel is open; no side effects.
+	 */
+	info?(): unknown;
+
 	/** The card's state for a save state (see IBus.snapshot), and putting it back. */
 	snapshot?(): unknown;
 	restoreSnapshot?(state: unknown): void;

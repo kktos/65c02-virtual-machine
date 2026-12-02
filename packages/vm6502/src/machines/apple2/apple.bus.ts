@@ -22,6 +22,7 @@ import {
 } from "@/virtualmachine/cpu/shared-memory";
 import { generateApple2Assets } from "./bus/apple.assets";
 import type { InterruptsState } from "@/types/interrupts.interface";
+import type { PanelTarget } from "@/types/panel.interface";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 import { IMU, IMU_IDS } from "../chips/imu";
 import { loadMemoryChunks } from "./bus/apple.loader";
@@ -584,6 +585,16 @@ export class AppleBus implements IBus {
 			return `Slot ${id}: ${slotsConfig.cards?.find((card) => card.id === cardId)?.label ?? cardId}`;
 		});
 		return { ...this.imu.getState(), sources };
+	}
+
+	/** The `info()` of the card in `target.slot`, or of the device `target.device`; null: none there, or no info. */
+	public getPanelInfo(target: PanelTarget): unknown {
+		this.flushTicks();
+		const source =
+			"slot" in target
+				? this.slots[target.slot]
+				: this.devices.find(({ config }) => config.id === target.device)?.device;
+		return source?.info?.() ?? null;
 	}
 
 	public initAudio(sampleRate: number): void {

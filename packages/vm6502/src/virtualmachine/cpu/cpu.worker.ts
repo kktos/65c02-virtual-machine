@@ -319,6 +319,9 @@ async function handleMessage(event: MessageEvent) {
 		case "getInterrupts":
 			reply(event, { state: bus?.getInterrupts?.() ?? null });
 			break;
+		case "getPanelInfo":
+			reply(event, { info: bus?.getPanelInfo?.(event.data.target) ?? null });
+			break;
 		case "setMonitor":
 			video?.setMonitor?.(event.data.output);
 			video?.tick();

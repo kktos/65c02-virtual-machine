@@ -127,6 +127,11 @@ export interface SlotCardType {
 	 * that category (on the //e, to the card's picture: `ApplePicture.setDebugOverrides`): their ids must be its own.
 	 */
 	debug?: DebugGroup[];
+	/**
+	 * Its panel, shown from the slots' popover while it is in a slot: a Vue component, `path` relative to
+	 * `src/machines`, without `.vue` (the file must be a `*.panel.vue`), its default export. See `PanelProps`.
+	 */
+	panel?: string;
 }
 
 /** Which card in which slot: slot number → card id. A slot not in it is empty. */
@@ -162,6 +167,8 @@ export interface DeviceConfig {
 	path: string; // Path relative to src/machines for dynamic import
 	/** For the bus: how it wires the device (the //e: its I/O addresses, its IMU ID) and the device's own settings. */
 	options?: Dict;
+	/** Its panel, as a slot card's (`SlotCardType.panel`). */
+	panel?: string;
 }
 
 /** A device whose class is loaded, given to the bus to build and wire (see `DeviceConfig`). */

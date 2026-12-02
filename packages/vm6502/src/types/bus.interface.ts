@@ -1,6 +1,7 @@
 import type { Dict } from "@/types/dict.type";
 import type { InterruptsState } from "@/types/interrupts.interface";
 import type { LoadedDevice } from "@/types/machine.interface";
+import type { PanelTarget } from "@/types/panel.interface";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 
 export interface MachineStateSpec {
@@ -52,6 +53,8 @@ export interface IBus {
 	onRti?(sp: number): void;
 	/** The IMU's state for the debugger (no side effects), with what each ID is wired to. Absent: no IMU. */
 	getInterrupts?(): InterruptsState;
+	/** What the panel of a card or a device shows (its `info()`), null when there is none there. */
+	getPanelInfo?(target: PanelTarget): unknown;
 
 	/**
 	 * `handler` gets the cycles gone by since its last call (a bus may batch them). `nextEvent`: the cycles from

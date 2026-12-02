@@ -1,0 +1,210 @@
+<template>
+	<div class="flex flex-col gap-3 text-xs text-gray-300">
+		<div v-if="error" class="text-red-400">{{ error }}</div>
+		<div v-else-if="!loaded" class="text-gray-500">Waiting for the machine…</div>
+		<div v-else-if="!info" class="text-gray-500">No video card there.</div>
+		<template v-else>
+			<div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono">
+				<span class="text-gray-500">Mode</span>
+				<span>{{ info.mode === VideoCardMode.BITMAP_320X200X8 ? "320x200x8" : "//e" }}</span>
+				<span class="text-gray-500">VRAM used</span>
+				<span>
+					{{ stats.bytes.toLocaleString() }} / {{ VRAM_SIZE.toLocaleString() }} bytes ({{ percent }}%),
+					{{ stats.rows }} / {{ VRAM_ROWS }} rows
+				</span>
+				<span class="text-gray-500">Display</span>
+				<span>row {{ info.display.row }}, column {{ info.display.x }}</span>
+				<span class="text-gray-500">Sprites</span>
+				<span>{{ visibleSprites }} shown, {{ setSprites }} with an image</span>
+			</div>
+
+			<div class="flex items-center gap-3">
+				<div class="flex rounded border border-gray-700 overflow-hidden">
+					<button
+						v-for="choice in VIEWS"
+						:key="choice.id"
+						class="px-2 py-0.5"
+						:class="view === choice.id ? 'bg-gray-700 text-gray-100' : 'text-gray-400 hover:text-gray-200'"
+						:title="choice.title"
+						@click="view = choice.id"
+					>
+						{{ choice.label }}
+					</button>
+				</div>
+				<span class="flex items-center gap-1"><i class="legend border-cyan-400"></i>Display</span>
+				<span class="flex items-center gap-1"><i class="legend border-amber-400"></i>Sprite</span>
+				<span class="flex items-center gap-1"
+					><i class="legend border-dashed border-gray-400"></i>Hidden sprite</span
+				>
+			</div>
+
+			<canvas
+				ref="canvas"
+				:width="CANVAS_WIDTH"
+				:height="VRAM_ROWS"
+				class="self-start [image-rendering:pixelated] cursor-crosshair"
+				@mousemove="hover"
+				@mouseleave="hovered = undefined"
+			></canvas>
+
+			<div class="h-4 font-mono text-gray-400">
+				<template v-if="hovered">
+					{{ hovered.x }},{{ hovered.y }} · ${{ hex(hovered.address, 5) }} = ${{ hex(hovered.value, 2) }}
+					<span v-if="hovered.regions.length" class="text-gray-300">· {{ hovered.regions.join(", ") }}</span>
+				</template>
+			</div>
+		</template>
+	</div>
+</template>
+
+<script lang="ts" setup>
+import { computed, ref, watch } from "vue";
+import { useCardPanel } from "@/composables/useCardPanel";
+import type { PanelProps } from "@/types/panel.interface";
+import { VRAM_ROWS } from "./video.card.commands";
+import type { VideoCardInfo } from "./video.card.info";
+import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
+import { VRAM_SIZE } from "./video.card.regs";
+import { SpriteFlag } from "./video.card.sprites";
+
+const props = defineProps<PanelProps>();
+const { info, loaded, error } = useCardPanel<VideoCardInfo>(props.target);
+
+const VIEWS = [
+	{ id: "colours", label: "Colours", title: "The VRAM through the palette" },
+	{ id: "used", label: "Used", title: "The bytes not 0, the background colour" },
+] as const;
+const view = ref<(typeof VIEWS)[number]["id"]>("colours");
+
+/** The VRAM, then a gap, then a strip marking its rows not all 0 */
+const STRIP_X = BITMAP_WIDTH + 4;
+const CANVAS_WIDTH = STRIP_X + 6;
+const USED_RGB = [0x4a, 0xde, 0x80];
+const FREE_RGB = [0x1f, 0x29, 0x37];
+
+const hex = (value: number, width: number) => value.toString(16).toUpperCase().padStart(width, "0");
+
+/** The bytes not 0, by row */
+const rowUse = computed(() => {
+	const counts = new Uint16Array(VRAM_ROWS);
+	const vram = info.value?.vram;
+	if (!vram) return counts;
+	for (let row = 0; row < VRAM_ROWS; row++)
+		for (let at = row * BITMAP_WIDTH, end = at + BITMAP_WIDTH; at < end; at++) if (vram[at]) counts[row]!++;
+	return counts;
+});
+const stats = computed(() => {
+	let bytes = 0;
+	let rows = 0;
+	for (const count of rowUse.value) {
+		bytes += count;
+		if (count) rows++;
+	}
+	return { bytes, rows };
+});
+const percent = computed(() => ((stats.value.bytes / VRAM_SIZE) * 100).toFixed(1));
+
+/** A sprite's image is set: it has a size */
+const sprites = computed(() =>
+	(info.value?.sprites ?? []).map((sprite, id) => ({ ...sprite, id })).filter((sprite) => sprite.w && sprite.h),
+);
+const isVisible = (flags: number) => (flags & SpriteFlag.VISIBLE) !== 0;
+const visibleSprites = computed(() => sprites.value.filter((sprite) => isVisible(sprite.flags)).length);
+const setSprites = computed(() => sprites.value.length);
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+/** The bitmap shown, in VRAM: from its display start, wrapping at the VRAM's rows and at 320 (up to 4 rects) */
+const displayRects = computed<Rect[]>(() => {
+	if (!info.value) return [];
+	const { row, x } = info.value.display;
+	const rows = [{ y: row, h: Math.min(BITMAP_HEIGHT, VRAM_ROWS - row) }];
+	if (rows[0]!.h < BITMAP_HEIGHT) rows.push({ y: 0, h: BITMAP_HEIGHT - rows[0]!.h });
+	const columns = x
+		? [
+				{ x, w: BITMAP_WIDTH - x },
+				{ x: 0, w: x },
+			]
+		: [{ x: 0, w: BITMAP_WIDTH }];
+	return rows.flatMap((r) => columns.map((c) => ({ ...c, ...r })));
+});
+
+const inside = (rect: Rect, x: number, y: number) =>
+	x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+
+const imageRect = (sprite: { imageX: number; imageY: number; w: number; h: number }): Rect => ({
+	x: sprite.imageX,
+	y: sprite.imageY,
+	w: sprite.w,
+	h: sprite.h,
+});
+
+const canvas = ref<HTMLCanvasElement>();
+let image: ImageData | undefined;
+
+const strokeRect = (ctx: CanvasRenderingContext2D, rect: Rect, colour: string, dashed = false) => {
+	ctx.strokeStyle = colour;
+	ctx.setLineDash(dashed ? [2, 2] : []);
+	ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
+};
+
+const draw = () => {
+	const ctx = canvas.value?.getContext("2d");
+	if (!ctx || !info.value) return;
+	const { vram, palette } = info.value;
+	image ??= ctx.createImageData(CANVAS_WIDTH, VRAM_ROWS);
+	const pixels = image.data;
+	pixels.fill(0);
+	const used = view.value === "used";
+	for (let y = 0; y < VRAM_ROWS; y++) {
+		for (let x = 0; x < BITMAP_WIDTH; x++) {
+			const value = vram[y * BITMAP_WIDTH + x]!;
+			const out = (y * CANVAS_WIDTH + x) * 4;
+			if (used) pixels.set(value ? USED_RGB : FREE_RGB, out);
+			else pixels.set(palette.subarray(value * 4, value * 4 + 3), out);
+			pixels[out + 3] = 0xff;
+		}
+		const rgb = rowUse.value[y] ? USED_RGB : FREE_RGB;
+		for (let x = STRIP_X; x < CANVAS_WIDTH; x++) {
+			const out = (y * CANVAS_WIDTH + x) * 4;
+			pixels.set(rgb, out);
+			pixels[out + 3] = 0xff;
+		}
+	}
+	ctx.putImageData(image, 0, 0);
+
+	ctx.lineWidth = 1;
+	for (const rect of displayRects.value) strokeRect(ctx, rect, "#22d3ee");
+	for (const sprite of sprites.value)
+		strokeRect(ctx, imageRect(sprite), isVisible(sprite.flags) ? "#fbbf24" : "#9ca3af", !isVisible(sprite.flags));
+};
+
+watch([info, view, canvas], draw);
+
+const hovered = ref<{ x: number; y: number; address: number; value: number; regions: string[] }>();
+const hover = (event: MouseEvent) => {
+	const x = event.offsetX;
+	const y = event.offsetY;
+	if (!info.value || x >= BITMAP_WIDTH || y >= VRAM_ROWS) {
+		hovered.value = undefined;
+		return;
+	}
+	const address = y * BITMAP_WIDTH + x;
+	const regions = [
+		...(displayRects.value.some((rect) => inside(rect, x, y)) ? ["display"] : []),
+		...sprites.value
+			.filter((sprite) => inside(imageRect(sprite), x, y))
+			.map((sprite) => `sprite ${sprite.id}${isVisible(sprite.flags) ? "" : " (hidden)"}`),
+	];
+	hovered.value = { x, y, address, value: info.value.vram[address]!, regions };
+};
+</script>
+
+<style scoped>
+.legend {
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	border-width: 1px;
+}
+</style>

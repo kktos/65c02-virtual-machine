@@ -517,3 +517,14 @@ clears it, bit 6 enables it. RESET clears the masks, disables the interrupt.
         AND #$01
         BNE wall
 ```
+
+## Its panel
+
+From the expansion slots' popover (see DEVICES.md, Panels): `videocard.panel.vue`, from `VideoCard.info()`. The
+card has no allocator: what it shows of its VRAM is what the card knows lives there.
+
+- The VRAM (320 wide, 409 rows), through the palette or as used (its bytes not 0, the background colour), a strip
+  marking its rows not all 0.
+- The bitmap shown (cyan): 200 rows from the display start, wrapping (DISPLAY).
+- The sprites' images (amber; dashed grey: a hidden sprite whose image is still set).
+- Under the pointer: x, y, the VRAM address and its byte, the regions there.
