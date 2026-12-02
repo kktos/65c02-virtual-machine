@@ -16,6 +16,7 @@
 			contentScrollable: false,
 		}"
 		@close="onWindowClose"
+		@click="focusInput"
 	>
 		<template #icon>
 			<Terminal class="w-4 h-4" />
@@ -59,7 +60,6 @@
 			<ScrollbackView
 				class="flex-1 overflow-x-hidden"
 				:logs="logs"
-				@click="focusInput"
 				@on-link="handleLinkCommand"
 				:style="{ fontSize: fontSize + 'px', fontFamily: fontFamily, color: fontColor }"
 			/>
@@ -211,6 +211,7 @@ const handleLinkCommand = async (command: string) => {
 	nextTick(() => inputRef.value?.focus());
 };
 
+// Any click in the window (title bar, scrollback, prompt) focuses the input, unless it ends a text selection.
 const focusInput = () => {
 	const selection = window.getSelection();
 	if (!selection || selection.toString().length === 0) inputRef.value?.focus();
