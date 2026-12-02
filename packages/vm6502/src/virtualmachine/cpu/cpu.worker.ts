@@ -322,6 +322,13 @@ async function handleMessage(event: MessageEvent) {
 		case "getPanelInfo":
 			reply(event, { info: bus?.getPanelInfo?.(event.data.target) ?? null });
 			break;
+		case "panelAction": {
+			const done = bus?.panelAction?.(event.data.target, event.data.name, event.data.value) ?? false;
+			// Paused, the screen shows what it changed now; running, the next frame does
+			if (done && !isCpuRunning()) video?.tick();
+			reply(event, { done });
+			break;
+		}
 		case "setMonitor":
 			video?.setMonitor?.(event.data.output);
 			video?.tick();

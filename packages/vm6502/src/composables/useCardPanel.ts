@@ -63,5 +63,16 @@ export function useCardPanel<T>(target: PanelTarget, interval = 250) {
 	);
 	onUnmounted(() => window.clearInterval(poll));
 
-	return { info, loaded, error, refresh };
+	/** Its panel's action `name` (the card's or the device's `action()`), then what it shows asked again */
+	const action = async (name: string, value?: unknown) => {
+		if (!vm?.value) return;
+		try {
+			await vm.value.panelAction(target, name, value);
+		} catch (e) {
+			error.value = e instanceof Error ? e.message : String(e);
+		}
+		await refresh();
+	};
+
+	return { info, loaded, error, refresh, action };
 }

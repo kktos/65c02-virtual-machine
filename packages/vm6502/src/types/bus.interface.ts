@@ -55,6 +55,8 @@ export interface IBus {
 	getInterrupts?(): InterruptsState;
 	/** What the panel of a card or a device shows (its `info()`), null when there is none there. */
 	getPanelInfo?(target: PanelTarget): unknown;
+	/** An action of a card's or a device's panel (its `action()`); false: none there, or no actions. */
+	panelAction?(target: PanelTarget, name: string, value?: unknown): boolean;
 
 	/**
 	 * `handler` gets the cycles gone by since its last call (a bus may batch them). `nextEvent`: the cycles from

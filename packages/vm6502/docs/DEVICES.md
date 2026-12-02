@@ -38,6 +38,9 @@ main thread only, when shown (`composables/useCardPanel.ts`, `import.meta.glob`)
   for an empty slot, or one without `info()`.
 - The panel gets `target` (`PanelProps`) and calls `useCardPanel<T>(target)`: its `info`, polled every 250 ms while
   it is shown.
+- What a panel does: `useCardPanel`'s `action(name, value)` → `IBus.panelAction(target, name, value)` (the worker's
+  `panelAction`, `VirtualMachine.panelAction`) → the card's or the device's `action(name, value)`, its own names; a
+  debugger view, not the state the program sees. Paused, the screen is redrawn at once; `info` is asked again.
 - Opened from the expansion slots' popover (`SlotsControl.vue`): a button on the slot of a card with one (the card
   the machine runs with, not one only chosen there), a Devices section for the devices with one.
 - Settings: not yet (a card's own, kept like the slot layout).

@@ -16,4 +16,6 @@ export interface VideoCardInfo {
 	sprites: Sprite[];
 	/** The //e's text's RAM font shown, its VRAM address (FONT_SIZE bytes from there); undefined: the ROM's */
 	font: number | undefined;
+	/** The debugger's: the ROM's font shown over the RAM one (the panel's switch, VideoCard.romFontShown) */
+	romFontShown: boolean;
 }
