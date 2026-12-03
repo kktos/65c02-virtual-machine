@@ -1,5 +1,5 @@
 asm $6000
-; Video card example: EXPAND, 1bpp from the //e's memory to 8bpp in VRAM (see docs/VIDEOCARD.md).
+; Video card example: EXPAND, 1bpp from the //e's memory to 8bpp in VRAM (see docs/apple2/VIDEOCARD.md).
 ; One command list, two EXPANDs: a blue frame (opaque, its inside drawn black), then
 ; "Apple //e VideoCard" in white inside it (TRANSPARENT: only the glyphs' dots drawn).
 ;

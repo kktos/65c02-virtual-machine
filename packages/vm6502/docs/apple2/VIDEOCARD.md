@@ -729,9 +729,36 @@ colours when ESC moves the cursor off it (the firmware writes the character back
 The console's state: the pen, a code waiting for its digit, TRACK; RESET clears them (the //e's colours, nothing
 watched), a save state keeps them.
 
+## Pictures: img2vc
+
+`pnpm img2vc <picture> [options]` (`scripts/img2vc.mjs`, the work in `src/lib/image-convert.lib.ts`): a modern
+picture to the card's bytes, a byte a pixel through one palette. A PNG, or another format macOS's sips converts.
+`pnpm img2vc --help` lists its options.
+
+- **Sprites from a sheet**: the blobs on its background (the transparent pixels, or the border's most common colour)
+  found, in reading order (`--list` numbers them, `--only` picks); or `--rect`s given. Each resampled to `--size`
+  (16x16), fitted keeping its aspect, centred on the key colour. Pixel art by majority: a cell takes the colour most
+  of its pixels have, the art's edges sharp, a JPEG's noise voted out. Sheets drawn at a different scale for each
+  sprite (vector art) come out right: no pixel grid is assumed.
+- **A screen, a photo** (`--whole --size 320x200 --average --dither --colours 255 --format bin`): a cell's mean,
+  Floyd-Steinberg; every pixel coloured (`--opaque`, the default with `--whole`). 64,000 bytes: more than the //e's
+  free memory at once, UPLOADed in strips.
+- **The palette**: the colours used, the close ones merged, cut down to `--colours` (median cut, by variance), the
+  most used first. The key's entry gets the background's colour.
+- **Its output**: a listing for the mini-assembler and tsAsm, its palette table (`.DB entry, red, green, blue`) and
+  its images. `ascii`: a `.STR` a row, a letter a colour (its code the palette entry), `.` the key, as
+  `examples/videocard-invaders.asm`'s images; `hex`: `.DB` rows, the entries from `--first`; `bin`: the bytes, the
+  palette's listing beside them. The UPLOADs that put the images off screen, side by side, in comments. `--org`: a
+  listing to drop on the emulator (`asm` first, `.` last). `--preview`: the result as a PNG.
+
+```sh
+pnpm img2vc sheet.jpg --list
+pnpm img2vc sheet.jpg --only 16,22,29 --label aliens --org '$6000' --out aliens.asm --preview aliens.png
+```
+
 ## Its panel
 
-From the expansion slots' popover (see DEVICES.md, Panels): `videocard.panel.vue`, from `VideoCard.info()`. The
+From the expansion slots' popover (see ../DEVICES.md, Panels): `videocard.panel.vue`, from `VideoCard.info()`. The
 card has no allocator: what it shows of its VRAM is what the card knows lives there.
 
 - The VRAM (320 wide, 819 rows), through the palette or as used (its bytes not 0, the background colour), a strip

@@ -1,5 +1,5 @@
 asm $6000
-; Video card example: DISPLAY, the //e's text scrolled by the card (see docs/VIDEOCARD.md).
+; Video card example: DISPLAY, the //e's text scrolled by the card (see docs/apple2/VIDEOCARD.md).
 ; The text page as it is (a listing, a catalog, the prompt), 40 or 80 columns, moved a dot at a
 ; time in any direction: its 192 lines wrap at the bottom, its columns at the right. No IRQ: the
 ; 6502 polls the VBL register, then sends a DISPLAY for the next frame.

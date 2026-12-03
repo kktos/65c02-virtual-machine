@@ -1,4 +1,4 @@
-// The video card's hardware sprites (docs/VIDEOCARD.md): 32 of them, each a VRAM rect (an image, usually off screen)
+// The video card's hardware sprites (docs/apple2/VIDEOCARD.md): 32 of them, each a VRAM rect (an image, usually off screen)
 // shown at a screen position over the bitmap, its pixels of a key colour left out. SPRITES sets a pending table, shown
 // from the next VBL (like DISPLAY); the picture draws them over each row shown, flipped or not, in layers: the sprites
 // behind the bitmap, the bitmap's pixels not of its background colour (0), the sprites in front; a lower id on top.

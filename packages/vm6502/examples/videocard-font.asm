@@ -1,5 +1,5 @@
 asm $4000
-; Video card example: FONT, the //e's text in a font of the program's (see docs/VIDEOCARD.md).
+; Video card example: FONT, the //e's text in a font of the program's (see docs/apple2/VIDEOCARD.md).
 ; The font is "Return of the Boss" by GameDevDan (FontStruct, 2019, free for non-commercial use:
 ; https://www.fontspace.com/return-of-the-boss-font-f152975), its 11-dot tall capitals reduced
 ; to the card's 8x8 cells: strokes 3 dots thick, capitals 7 rows, lowercase 5, descenders on

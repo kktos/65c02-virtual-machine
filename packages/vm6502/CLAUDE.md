@@ -2,6 +2,11 @@
 
 6502/65C02 emulator (Apple //e, PET…) in a Vue app, with a debugger console and an MCP server (`src/lib/mcp`).
 
+## Tools
+
+[`docs/TOOLS.md`](docs/TOOLS.md): the scripts (`pnpm img2vc`, `bench:cpu`...), the reusable libraries, the console,
+the MCP server. Look there before writing a one-off script; add a tool there when you make one.
+
 ## Before a commit
 
 - `pnpm oxfmt` and `pnpm oxlint` in this package
@@ -10,7 +15,7 @@
 ## The Apple //e's video card
 
 Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots/videocard/`, the spec in
-`docs/VIDEOCARD.md`), an MSX2 / V9938-style coprocessor. "VC" at $CnF0, found by scanning the slots' ROMs.
+`docs/apple2/VIDEOCARD.md`), an MSX2 / V9938-style coprocessor. "VC" at $CnF0, found by scanning the slots' ROMs.
 
 - **Modes**: the //e's own (its text redrawn by the card: a RAM font, a colour per cell, the PR#n console) or
   320x200x8 through a 256-colour palette. 256K of VRAM: a 320-wide surface of 819 rows, the bitmap its first 200,
@@ -20,6 +25,8 @@ Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots
 - **Command lists** in the //e's memory, read by DMA on GO: FILL, TILE, PAT8, COPY (raster ops, transparent colour),
   EXPAND (1bpp), UPLOAD (8bpp from the //e's memory), DISPLAY (hardware scroll / page flip), CYCLE (palette
   cycling), SPRITES (32 hardware sprites, 12-byte entries, flips, behind the bitmap, collision masks), FONT, COLOURS.
+- **Pictures**: `pnpm img2vc <picture>` (`scripts/img2vc.mjs`): a sprite sheet, a screen, a photo to the card's
+  bytes and palette, as a listing or raw bytes.
 - **Examples**: `examples/videocard-*.asm` (sprites: `walk`, `collisions`, `invaders`); a program's frame waits for
   the VBL flag, updates its sprite table, runs one list.
 
