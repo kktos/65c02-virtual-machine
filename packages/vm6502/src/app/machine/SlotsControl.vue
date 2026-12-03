@@ -81,7 +81,7 @@
 			</div>
 		</PopoverContent>
 	</Popover>
-	<CardPanelDialog :panel="openPanel" @close="openPanel = undefined" />
+	<CardPanelWindow :panel="openPanel" @close="openPanel = undefined" />
 </template>
 
 <script lang="ts" setup>
@@ -93,7 +93,7 @@ import { setSlotLayout } from "@/composables/useSlots";
 import { resolveSlotLayout, sameSlotLayout } from "@/lib/slots.lib";
 import type { SlotLayout } from "@/types/machine.interface";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
-import CardPanelDialog, { type OpenPanel } from "./CardPanelDialog.vue";
+import CardPanelWindow, { type OpenPanel } from "./CardPanelWindow.vue";
 
 const vm = inject<Ref<VirtualMachine>>("vm");
 const { loadMachine } = useMachine();

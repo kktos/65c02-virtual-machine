@@ -1,5 +1,5 @@
 <template>
-	<div class="flex flex-col gap-3 text-xs text-gray-300">
+	<div class="flex flex-col gap-3 min-h-0 text-xs text-gray-300">
 		<div v-if="error" class="text-red-400">{{ error }}</div>
 		<div v-else-if="!loaded" class="text-gray-500">Waiting for the machine…</div>
 		<div v-else-if="!info" class="text-gray-500">No video card there.</div>
@@ -19,7 +19,14 @@
 				<span class="text-gray-500">Display</span>
 				<span>row {{ info.display.row }}, column {{ info.display.x }}</span>
 				<span class="text-gray-500">Sprites</span>
-				<span>{{ visibleSprites }} shown, {{ setSprites }} with an image</span>
+				<span>
+					<span class="cursor-help" title="The table's entries with an image (a width and a height not 0)"
+						>{{ setSprites }} / {{ SPRITE_COUNT }} with an image</span
+					>,
+					<span class="cursor-help" title="Those drawn: an image and the visible flag"
+						>{{ visibleSprites }} shown</span
+					>
+				</span>
 				<span class="text-gray-500">Font</span>
 				<span v-if="info.font === undefined">ROM</span>
 				<span v-else class="flex items-center gap-2">
@@ -57,7 +64,7 @@
 				</span>
 			</div>
 
-			<div class="flex items-center gap-3">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<div class="flex rounded border border-gray-700 overflow-hidden">
 					<button
 						v-for="choice in VIEWS"
@@ -79,16 +86,20 @@
 				<span class="flex items-center gap-1"><i class="legend border-pink-400"></i>Colours</span>
 			</div>
 
-			<canvas
-				ref="canvas"
-				:width="CANVAS_WIDTH"
-				:height="VRAM_ROWS"
-				class="self-start [image-rendering:pixelated] cursor-crosshair"
-				@mousemove="hover"
-				@mouseleave="hovered = undefined"
-			></canvas>
+			<!-- The whole VRAM (VRAM_ROWS rows): the window's width, scrolled through -->
+			<div class="flex-1 min-h-0 overflow-auto">
+				<canvas
+					ref="canvas"
+					:width="CANVAS_WIDTH"
+					:height="VRAM_ROWS"
+					class="block w-full h-auto [image-rendering:pixelated] cursor-crosshair"
+					:style="{ minWidth: `${CANVAS_WIDTH}px` }"
+					@mousemove="hover"
+					@mouseleave="hovered = undefined"
+				></canvas>
+			</div>
 
-			<div class="h-4 font-mono text-gray-400">
+			<div class="h-4 shrink-0 font-mono text-gray-400">
 				<template v-if="hovered">
 					{{ hovered.x }},{{ hovered.y }} · ${{ hex(hovered.address, 5) }} = ${{ hex(hovered.value, 2) }}
 					<span v-if="hovered.regions.length" class="text-gray-300">· {{ hovered.regions.join(", ") }}</span>
@@ -107,7 +118,7 @@ import { FONT_SIZE } from "./video.card.font";
 import type { VideoCardInfo } from "./video.card.info";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
-import { SpriteFlag } from "./video.card.sprites";
+import { SPRITE_COUNT, SpriteFlag } from "./video.card.sprites";
 import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_ROWS } from "./video.card.text";
 
 const props = defineProps<PanelProps>();
@@ -290,8 +301,10 @@ watch([info, view, canvas], draw);
 
 const hovered = ref<{ x: number; y: number; address: number; value: number; regions: string[] }>();
 const hover = (event: MouseEvent) => {
-	const x = event.offsetX;
-	const y = event.offsetY;
+	// The canvas stretched to the panel's width: back to its pixels
+	const target = event.currentTarget as HTMLCanvasElement;
+	const x = Math.floor((event.offsetX * CANVAS_WIDTH) / target.clientWidth);
+	const y = Math.floor((event.offsetY * VRAM_ROWS) / target.clientHeight);
 	if (!info.value || x >= BITMAP_WIDTH || y >= VRAM_ROWS) {
 		hovered.value = undefined;
 		return;
