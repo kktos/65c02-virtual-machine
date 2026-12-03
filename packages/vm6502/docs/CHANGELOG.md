@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-03
 
+- **ADDED** the video card's sprites: SCROLLS (flags' bit 5), a position in VRAM rather than on the screen: the
+  sprite scrolls with the bitmap (the display start), wrapping at its seams, its collisions where it shows. A
+  level's still things set once, no work for the 6502 as it scrolls
+    - `placeSprites` in `video.card.sprites.ts`: the visible sprites where they show this frame, for the picture
+      and the collisions
+
 - **CHANGED** the video card: 64 hardware sprites (32 before). The collision masks 16 bytes (COLL_INDEX 0-15):
   sprites 0-31's where they were (0-3 with a sprite, 4-7 with the bitmap), 32-63's at 8-11, 12-15. A save state
   from 32 sprites restores, the others hidden. `docs/apple2/VIDEOCARD.md`: how many sprites a 1 MHz 6502 can move

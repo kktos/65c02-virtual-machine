@@ -6,7 +6,7 @@ import type { VideoCard } from "./video.card";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_ROWS } from "./video.card.commands";
 import { displayedRow } from "./video.card.display";
-import { drawSprites } from "./video.card.sprites";
+import { drawSprites, placeSprites } from "./video.card.sprites";
 import {
 	drawTextPage,
 	FLASH_FRAMES,
@@ -138,9 +138,10 @@ export class VideoCardPicture implements ApplePicture {
 		const pixels = this.screenRow;
 		const left = Math.floor((width - BITMAP_VIEW_WIDTH) / 2);
 		const top = Math.floor((height - BITMAP_VIEW_HEIGHT) / 2);
+		const placed = placeSprites(sprites, dispRow, dispX, VRAM_ROWS);
 		for (let y = 0; y < BITMAP_HEIGHT; y++) {
 			displayedRow(vram, y, dispRow, dispX, VRAM_ROWS, bitmap);
-			drawSprites(vram, sprites, y, bitmap, pixels);
+			drawSprites(vram, placed, y, bitmap, pixels);
 			const dst = (top + y * SCALE) * width + left;
 			for (let x = 0; x < BITMAP_WIDTH; x++) {
 				const color = pixels[x]!;

@@ -17,6 +17,8 @@ export const SpriteFlag = {
 	VISIBLE: 0x80,
 	/** Under the bitmap: shown only where its pixel is of the background colour */
 	BEHIND:  0x40,
+	/** Its position the VRAM's, not the screen's: it scrolls with the bitmap (the display start) */
+	SCROLLS: 0x20,
 	/** Its image upside down */
 	FLIP_V:  0x02,
 	/** Its image mirrored */
@@ -80,23 +82,54 @@ export function decodeSprite(bytes: number[]): Sprite {
 	};
 }
 
+/** A visible sprite where it shows on the screen this frame, its position the screen's */
+export interface PlacedSprite {
+	readonly sprite: Sprite;
+	readonly id: number;
+}
+
+const mod = (value: number, by: number) => ((value % by) + by) % by;
+
 /**
- * Row `y` of the screen into `row`: `bitmap` (its row as shown) and the sprites, in layers: the ones behind it (where
- * its pixel is the background colour), then the ones in front; in each, the highest id first, so a lower one ends up
- * on top. Their pixels of their key colour are left out, the rest clipped to the screen.
+ * The visible sprites where they show on the screen, by id. A SCROLLS one's position is the VRAM's: the display start
+ * (`row`, `x`) taken off, wrapping as the bitmap does, at `rows` and at 320; across a seam, it shows on both sides of
+ * it (its places 320 or `rows` apart: they never overlap). The others' is the screen's.
+ */
+export function placeSprites(sprites: readonly Sprite[], row: number, x: number, rows: number): PlacedSprite[] {
+	const placed: PlacedSprite[] = [];
+	sprites.forEach((sprite, id) => {
+		if (!(sprite.flags & SpriteFlag.VISIBLE)) return;
+		if (!(sprite.flags & SpriteFlag.SCROLLS)) {
+			placed.push({ sprite, id });
+			return;
+		}
+		const left = mod(sprite.x - x, BITMAP_WIDTH);
+		const top = mod(sprite.y - row, rows);
+		for (const atY of [top, top - rows])
+			for (const atX of [left, left - BITMAP_WIDTH])
+				if (atX + sprite.w > 0 && atX < BITMAP_WIDTH && atY + sprite.h > 0 && atY < BITMAP_HEIGHT)
+					placed.push({ sprite: { ...sprite, x: atX, y: atY }, id });
+	});
+	return placed;
+}
+
+/**
+ * Row `y` of the screen into `row`: `bitmap` (its row as shown) and the sprites placed (`placeSprites`), in layers:
+ * the ones behind it (where its pixel is the background colour), then the ones in front; in each, the highest id
+ * first, so a lower one ends up on top. Their pixels of their key colour are left out, the rest clipped to the screen.
  */
 export function drawSprites(
 	vram: Uint8Array,
-	sprites: readonly Sprite[],
+	placed: readonly PlacedSprite[],
 	y: number,
 	bitmap: Uint8Array,
 	row: Uint8Array,
 ) {
 	row.set(bitmap);
 	for (const behind of [SpriteFlag.BEHIND, 0])
-		for (let id = sprites.length - 1; id >= 0; id--) {
-			const sprite = sprites[id]!;
-			if ((sprite.flags & (SpriteFlag.VISIBLE | SpriteFlag.BEHIND)) !== (SpriteFlag.VISIBLE | behind)) continue;
+		for (let at = placed.length - 1; at >= 0; at--) {
+			const { sprite } = placed[at]!;
+			if ((sprite.flags & SpriteFlag.BEHIND) !== behind) continue;
 			forEachPixel(vram, sprite, y, (x, pixel) => {
 				if (!behind || bitmap[x] === BACKGROUND_COLOR) row[x] = pixel;
 			});
@@ -135,7 +168,7 @@ export function findCollisions(
 		const { byte, bit } = collisionBit(id, bitmap);
 		found[byte]! |= bit;
 	};
-	const shown = sprites.flatMap((sprite, id) => (sprite.flags & SpriteFlag.VISIBLE ? [{ sprite, id }] : []));
+	const shown = placeSprites(sprites, row, x, rows);
 	if (!shown.length) return found;
 	const bitmap = new Uint8Array(BITMAP_WIDTH);
 	// The sprite with a pixel there first, on the row being looked at
@@ -150,7 +183,7 @@ export function findCollisions(
 				if (bitmap[at] !== BACKGROUND_COLOR) mark(id, true);
 				const other = owner[at]!;
 				if (other < 0) owner[at] = id;
-				else {
+				else if (other !== id) {
 					mark(id, false);
 					mark(other, false);
 				}

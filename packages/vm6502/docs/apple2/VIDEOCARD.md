@@ -557,18 +557,22 @@ memory, a cycle taken from the 6502 per byte: a program keeps its table in its o
 list at each VBL (64 sprites: 768 bytes, about 4.5% of a frame). They are shown from the next VBL, like DISPLAY: a frame
 never shows a half-updated table. An entry, 12 bytes:
 
-| Offset | Size | Field                                                                        |
-| ------ | ---- | ---------------------------------------------------------------------------- |
-| 0      | 2    | x on the screen, signed: off its edges, it is clipped                        |
-| 2      | 2    | y on the screen, signed                                                      |
-| 4      | 2    | the image's x in VRAM (0-319)                                                |
-| 6      | 2    | the image's y in VRAM (0-818)                                                |
-| 8      | 1    | the width (1-255)                                                            |
-| 9      | 1    | the height (1-255)                                                           |
-| 10     | 1    | the key colour: the image's pixels of it left out                            |
-| 11     | 1    | flags: bit 7 VISIBLE, bit 6 BEHIND, bit 1 FLIP_V, bit 0 FLIP_H; the others 0 |
+| Offset | Size | Field                                                                                       |
+| ------ | ---- | ------------------------------------------------------------------------------------------- |
+| 0      | 2    | x on the screen, signed: off its edges, it is clipped (SCROLLS: in VRAM)                    |
+| 2      | 2    | y on the screen, signed (SCROLLS: in VRAM)                                                  |
+| 4      | 2    | the image's x in VRAM (0-319)                                                               |
+| 6      | 2    | the image's y in VRAM (0-818)                                                               |
+| 8      | 1    | the width (1-255)                                                                           |
+| 9      | 1    | the height (1-255)                                                                          |
+| 10     | 1    | the key colour: the image's pixels of it left out                                           |
+| 11     | 1    | flags: bit 7 VISIBLE, bit 6 BEHIND, bit 5 SCROLLS, bit 1 FLIP_V, bit 0 FLIP_H; the others 0 |
 
-Their position is the screen's, whatever the display start: a scrolling background, the sprites staying put. FLIP_H
+Their position is the screen's, whatever the display start: a scrolling background, the sprites staying put. With
+SCROLLS, it is the VRAM's, as the bitmap's pixels are: the sprite scrolls with the bitmap, shown at its position less
+the display start, wrapping where the bitmap does (at column 320, at the VRAM's last row; across a seam, it shows on
+both sides). A level's blocks, coins, enemies standing still: set once, they follow DISPLAY with no work from the
+6502, and their collisions are where they show. FLIP_H
 mirrors the image, FLIP_V turns it upside down (both: a half turn): one image for a character facing either way.
 
 An animation is a sheet of frames in VRAM, UPLOADed once: the program changes the entry's image (its x, y in VRAM) as
@@ -617,7 +621,7 @@ at each frame is what a game can afford, its logic, sound and input left room; m
 
 Sprites that don't move cost nothing after their first SPRITES: a list may send a part of the table only (`first`,
 `count`), so keep the ones moving at each frame together (0-31, say) and send them alone; the others, sent once,
-stay as they are. Things moving as one (a formation, a row of enemies) can also be one wider sprite (up to 255x255)
+stay as they are; with SCROLLS, they stay put in the level as it scrolls. Things moving as one (a formation, a row of enemies) can also be one wider sprite (up to 255x255)
 rather than several, or be drawn in the bitmap: what the arcades did with a screen full of them.
 
 ### Collisions

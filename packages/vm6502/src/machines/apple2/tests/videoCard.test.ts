@@ -1440,7 +1440,7 @@ describe("VideoCard: its sprites", () => {
 		expect(card.sprites[29]!.flags).toBe(0);
 	});
 
-	it("SPRITES: past the 32nd, unknown flags, a shown one's empty image or off the surface: errors, none set", () => {
+	it("SPRITES: past the 64th, unknown flags, a shown one's empty image or off the surface: errors, none set", () => {
 		const ok = entry(0, 0, 0, 0, 1, 1);
 		const { COUNT, FLAGS, EMPTY, OFF_SURFACE } = VideoCardError.SPRITES;
 		const bad: [number[], number[][], number][] = [
@@ -1588,6 +1588,47 @@ describe("VideoCard: its sprites", () => {
 		expect(shown(0, 0, 6)).toEqual([1, 1, 7, 1, 3, 3]);
 	});
 
+	it("SCROLLS: its position the VRAM's, moved by the display start (the others stay put)", () => {
+		const { VISIBLE, SCROLLS } = SpriteFlag;
+		const { card, go, shown } = setup([
+			entry(100, 210, 0, 300, 2, 1, 0, VISIBLE | SCROLLS),
+			entry(100, 210, 0, 301, 2, 1, 0, VISIBLE),
+		]);
+		image(card, 0, 300, [
+			[1, 2],
+			[3, 4],
+		]);
+		go([...sprites(0, 2), VideoCardCmd.DISPLAY, ...w16(200), ...w16(90)]);
+		nextVbl(card);
+		expect(shown(10, 10, 2)).toEqual([1, 2]);
+		expect(shown(100, 210 - 200, 2)).toEqual([0, 0]);
+		// The display start moves: so does it, not the other (off the screen at 210)
+		go([VideoCardCmd.DISPLAY, ...w16(205), ...w16(95)]);
+		nextVbl(card);
+		expect(shown(5, 5, 2)).toEqual([1, 2]);
+	});
+
+	it("SCROLLS: wrapping as the bitmap does, across its seams on both sides (at 320, at the VRAM's last row)", () => {
+		const { VISIBLE, SCROLLS } = SpriteFlag;
+		const { card, go, shown } = setup([entry(BITMAP_WIDTH - 1, VRAM_ROWS - 2, 0, 300, 2, 2, 0, VISIBLE | SCROLLS)]);
+		image(card, 0, 300, [
+			[1, 2],
+			[3, 4],
+		]);
+		// From the VRAM's last row, column 0: the sprite at (319, 817) shows its bottom row on screen row 0, split at
+		// the column seam
+		go([...sprites(0, 1), VideoCardCmd.DISPLAY, ...w16(VRAM_ROWS - 1), ...w16(0)]);
+		nextVbl(card);
+		expect([shown(0, 0, 1), shown(BITMAP_WIDTH - 1, 0, 1), shown(0, 1, 1)]).toEqual([[4], [3], [0]]);
+		// From column 319: the sprite at the screen's left edge
+		go([VideoCardCmd.DISPLAY, ...w16(VRAM_ROWS - 2), ...w16(BITMAP_WIDTH - 1)]);
+		nextVbl(card);
+		expect([shown(0, 0, 3), shown(0, 1, 3)]).toEqual([
+			[1, 2, 0],
+			[3, 4, 0],
+		]);
+	});
+
 	/** The collision masks, COLL_DATA's 16 bytes from 0 (reading clears them) */
 	const collisions = (card: VideoCard) => {
 		card.writeIo(VideoCardReg.COLL_INDEX, 0);
@@ -1624,6 +1665,21 @@ describe("VideoCard: its sprites", () => {
 		go(sprites(0, SPRITE_COUNT));
 		showFrame(card);
 		expect(collisions(card)).toEqual([0b10, 0, 0, 0, 0, 0, 0, 0, 0, 0b1, 0, 0, 0, 0, 0, 0x80]);
+	});
+
+	it("collisions of a SCROLLS sprite: where it shows, from the display start", () => {
+		const { VISIBLE, SCROLLS } = SpriteFlag;
+		const { card, go } = setup([
+			entry(50, 250, 0, 300, 4, 4, 0, VISIBLE | SCROLLS), // a block of the level, at VRAM (50, 250)
+			entry(10, 10, 0, 300, 4, 4), // the player, at the screen's (10, 10)
+		]);
+		card.vram.fill(1, 300 * BITMAP_WIDTH, 304 * BITMAP_WIDTH);
+		go([...sprites(0, 2), VideoCardCmd.DISPLAY, ...w16(240), ...w16(0)]);
+		showFrame(card);
+		expect(collisions(card)[0]).toBe(0);
+		go([VideoCardCmd.DISPLAY, ...w16(240), ...w16(40)]); // scrolled: the block now at the screen's (10, 10)
+		showFrame(card);
+		expect(collisions(card)[0]).toBe(0b11);
 	});
 
 	it("collisions: only the pixels shown (not of the key colour, on the screen, of the visible sprites)", () => {
