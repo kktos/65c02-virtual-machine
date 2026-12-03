@@ -33,13 +33,15 @@ Before a commit: `pnpm oxfmt` and `pnpm oxlint`.
 
 ## Docs
 
-| File                                   | What it covers                                                                       |
-| -------------------------------------- | ------------------------------------------------------------------------------------ |
-| [CHANGELOG](docs/CHANGELOG.md)         | What's been done, by date, including the `VirtualMachine` code review                |
-| [TODO](docs/TODO.md)                   | Open items and ideas, by date                                                        |
-| [DEVICES](docs/DEVICES.md)             | Machine devices: how they're loaded, and the //e's register window (proposed)        |
-| [IMU](docs/IMU.md)                     | Interrupt Management Unit: vectored interrupts for the 6502 (implemented on the //e) |
-| [MMU](docs/MMU.md)                     | Memory Management Unit: page tables to replace the //e's banking (design)            |
-| [PERF](docs/PERF.md)                   | How the emulator was made faster, how to measure it, the rules to keep, what's next  |
-| [MCP_CHANGELOG](docs/MCP_CHANGELOG.md) | The MCP server and its tools: what's been built                                      |
-| [MCP_TODO](docs/MCP_TODO.md)           | The MCP server: what's next                                                          |
+| File                                         | What it covers                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [CHANGELOG](docs/CHANGELOG.md)               | What's been done, by date, including the `VirtualMachine` code review                |
+| [TODO](docs/TODO.md)                         | Open items and ideas, by date                                                        |
+| [DEVICES](docs/DEVICES.md)                   | Machine devices: how they're loaded, and the //e's register window (proposed)        |
+| [IMU](docs/IMU.md)                           | Interrupt Management Unit: vectored interrupts for the 6502 (implemented on the //e) |
+| [MMU](docs/MMU.md)                           | Memory Management Unit: page tables to replace the //e's banking (design)            |
+| [TOOLS](docs/TOOLS.md)                       | The scripts (img2vc, bench), the reusable libraries, the console, the MCP server     |
+| [apple2/VIDEOCARD](docs/apple2/VIDEOCARD.md) | The //e's video card: its registers, commands, sprites, console; img2vc              |
+| [PERF](docs/PERF.md)                         | How the emulator was made faster, how to measure it, the rules to keep, what's next  |
+| [MCP_CHANGELOG](docs/MCP_CHANGELOG.md)       | The MCP server and its tools: what's been built                                      |
+| [MCP_TODO](docs/MCP_TODO.md)                 | The MCP server: what's next                                                          |

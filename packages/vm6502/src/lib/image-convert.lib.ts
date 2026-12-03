@@ -1,4 +1,4 @@
-// A modern picture to what the //e's video card shows (docs/VIDEOCARD.md): a byte a pixel through its 256-colour
+// A modern picture to what the //e's video card shows (docs/apple2/VIDEOCARD.md): a byte a pixel through its 256-colour
 // palette. For its sprites, tiles and screens: `scripts/img2vc.mjs` is its command line.
 //
 // - The background: the transparent pixels, or else the most common colour of the picture's border; it becomes the

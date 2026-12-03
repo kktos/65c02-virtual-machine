@@ -1,4 +1,4 @@
-// The video card's console (docs/VIDEOCARD.md, The console): the //e's text in colours, the //e's own firmware
+// The video card's console (docs/apple2/VIDEOCARD.md, The console): the //e's text in colours, the //e's own firmware
 // printing it. PR#n hooks the card's ROM (video.card.rom.ts) in front of the firmware: the card takes the colour codes
 // (Ctrl-F, Ctrl-B and a hex digit: the pen), the firmware gets the rest. And the card watches the text page on the bus
 // ($400-$7FF, main and aux as the bus resolves them): what is written there takes the pen's colours in the colour

@@ -1,5 +1,5 @@
-// The video card's ROM, its $Cn00-$CnFF space: what identifies it (docs/VIDEOCARD.md, Identification), and the
-// console's hook (docs/VIDEOCARD.md, The console), the card's output in front of the //e's own.
+// The video card's ROM, its $Cn00-$CnFF space: what identifies it (docs/apple2/VIDEOCARD.md, Identification), and the
+// console's hook (docs/apple2/VIDEOCARD.md, The console), the card's output in front of the //e's own.
 // - The Pascal 1.1 firmware protocol's signature (Apple II Technical Note Misc #8): $Cn05 = $38, $Cn07 = $18,
 //   $Cn0B = $01 (the generic signature), $Cn0C its device signature: class $A (special purpose, none of the
 //   others: not class $8, the 80-column cards, which software would print through), ID $1. Its entry points

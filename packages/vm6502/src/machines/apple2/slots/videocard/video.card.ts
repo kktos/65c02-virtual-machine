@@ -1,7 +1,7 @@
 // A video card: its own output, which the monitor can be plugged into (the monitor selector, see AppleVideo).
 // Its modes: the //e's (their text drawn by the card, in its 8x8 font, the others by the motherboard's picture) or
 // its own 320x200x8, a byte per pixel in its own memory (VRAM, 256K, the bitmap at its start), through its 256-colour
-// palette. The //e's text in its ROM's font or in one in the VRAM (FONT, video.card.font.ts). The 6502 drives it through its registers (video.card.regs.ts, docs/VIDEOCARD.md) and its command lists in
+// palette. The //e's text in its ROM's font or in one in the VRAM (FONT, video.card.font.ts). The 6502 drives it through its registers (video.card.regs.ts, docs/apple2/VIDEOCARD.md) and its command lists in
 // the //e's memory, read by DMA (video.card.commands.ts). Its own frame, timed in the bus clock's cycles: a VBL flag and
 // interrupt, the display start, the font and the palette's cycling taking effect at the VBL (video.card.display.ts). Its
 // hardware sprites over the bitmap, set at the VBL too, their collisions found there (video.card.sprites.ts). Its

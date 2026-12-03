@@ -1,5 +1,5 @@
 asm $6000
-; Video card example: hardware sprites and their collisions (see docs/VIDEOCARD.md), the video
+; Video card example: hardware sprites and their collisions (see docs/apple2/VIDEOCARD.md), the video
 ; tests' COLLISIONS in 6502: 8 balls (sprites 0-7) bouncing across blocks of the bitmap.
 ; At each VBL the 6502 reads the collision masks, lights their bits in the panel at the top
 ; (SPR: a ball hit another, BMP: it hit the bitmap), moves the balls and recolours the ones hit

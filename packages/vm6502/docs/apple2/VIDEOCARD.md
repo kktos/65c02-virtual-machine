@@ -758,7 +758,7 @@ pnpm img2vc sheet.jpg --only 16,22,29 --label aliens --org '$6000' --out aliens.
 
 ## Its panel
 
-From the expansion slots' popover (see DEVICES.md, Panels): `videocard.panel.vue`, from `VideoCard.info()`. The
+From the expansion slots' popover (see ../DEVICES.md, Panels): `videocard.panel.vue`, from `VideoCard.info()`. The
 card has no allocator: what it shows of its VRAM is what the card knows lives there.
 
 - The VRAM (320 wide, 819 rows), through the palette or as used (its bytes not 0, the background colour), a strip

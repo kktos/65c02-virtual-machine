@@ -1,5 +1,5 @@
 asm $4000
-; Video card example: a character walking, a hardware sprite animated (see docs/VIDEOCARD.md).
+; Video card example: a character walking, a hardware sprite animated (see docs/apple2/VIDEOCARD.md).
 ; Its frames, 21x33, in one sheet: 0 standing, 1-8 the walk's 8 poses (contact, down, passing,
 ; up, for each leg). UPLOADed once, off screen at VRAM (0, 200): the 6502 animates it by changing
 ; the entry's image (its x in VRAM, 21 * frame) every few VBLs, turns it by FLIP_H (one sheet for

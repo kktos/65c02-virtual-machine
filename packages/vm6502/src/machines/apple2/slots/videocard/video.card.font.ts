@@ -9,7 +9,7 @@
 // The glyphs are numbered as charset.ts's (GLYPH_MAPS gives a screen code's): 0-255 the primary charset's, 256-287
 // the alt charset's $40-$5F (mouse text), 288-319 its $60-$7F (inverse lowercase, made from the normal ones below).
 //
-// A RAM font (the FONT command, docs/VIDEOCARD.md) has as many glyphs, numbered as the //e's hardware sees them:
+// A RAM font (the FONT command, docs/apple2/VIDEOCARD.md) has as many glyphs, numbered as the //e's hardware sees them:
 // 0-255 the primary charset's codes, $40-$7F among them the flashing ones (shown normal, then their dots inverted:
 // the card flashes them, not the font), 256-319 the alt charset's $40-$7F. FONT_FROM_ROM: this font so laid out.
 

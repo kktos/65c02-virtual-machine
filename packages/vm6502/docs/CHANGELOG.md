@@ -4,7 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-03
 
-- **ADDED** `pnpm img2vc`: a picture to the video card's bytes (VIDEOCARD.md, Pictures). The sprites of a sheet
+- **ADDED** `docs/TOOLS.md`: the scripts, the reusable libraries, the console and the MCP server, linked from
+  `CLAUDE.md` (where to look before writing a one-off script)
+- **CHANGED** `docs/VIDEOCARD.md` moved to `docs/apple2/VIDEOCARD.md` (the //e's own); its references follow
+
+- **ADDED** `pnpm img2vc`: a picture to the video card's bytes (docs/apple2/VIDEOCARD.md, Pictures). The sprites of a sheet
   found on its background (or rects given), resampled by majority (pixel art) or mean (photos, dithered), one palette
   cut by variance; a listing (ASCII art or hex `.DB`, the palette table, UPLOADs) or raw bytes, a PNG preview
     - `scripts/img2vc.mjs`, `src/lib/image-convert.lib.ts`; `decodePng` in `png.lib.ts` (every colour type and
@@ -206,7 +210,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   listing showed "Type '.' on a new line to finish." twice); that hint now shows only for a session the input opened
   and left open (typed by hand), not for a listing that ends it, nor over MCP
     - `CmdConsole.vue` (prints only the new outputs), `useCommands.ts` (the hint from `runNow`)
-- **FIXED** `docs/VIDEOCARD.md`'s findCard with INTCXROM on (the //e's 80-column firmware interrupted by the
+- **FIXED** `docs/apple2/VIDEOCARD.md`'s findCard with INTCXROM on (the //e's 80-column firmware interrupted by the
   debugger's G at the BASIC prompt): it read the internal ROM, found no card; it now turns INTCXROM off for its scan,
   then puts it back as it was
     - tests: `videoCardRom.test.ts`, INTCXROM on and off
@@ -222,7 +226,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   its registers and commands at $CnF0-$CnF2. Its Pascal entry points return IORESULT 3; $Cn00 (PR#n / IN#n) gives
   CSW or KSW back to COUT1 or KEYIN instead of running into a BRK. In the bus's slot ROM space, the debugger's
     - `video.card.rom.ts` (`writeVideoCardRom`), `video.card.ts`, `apple.bus.ts`
-    - `docs/VIDEOCARD.md`: Identification, and `findCard`, the routine that finds its slot
+    - `docs/apple2/VIDEOCARD.md`: Identification, and `findCard`, the routine that finds its slot
     - tests: `videoCardRom.test.ts` (its code and `findCard` run by the CPU)
 - **CHANGED** the video card's tester in its own directory: `slots/videocard/tester/` (`video.card.tester.ts`,
   `.tester.list.ts`, `.tester.display.ts`, `.tester.sprites.ts`)
@@ -230,7 +234,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   the bad command, whose opcode tells what the code means: each command its own codes from $1 (`VideoCardError.TILE`,
   `.COPY`, `.EXPAND`, `.DISPLAY`, `.CYCLE`, `.SPRITES`), the list's own $F (an unknown opcode) and $E (no END)
     - `video.card.commands.ts` (`ListResult.at`), `video.card.ts`, `STATUS_ERROR_CODE`
-    - `docs/VIDEOCARD.md`: STATUS and its codes; the command lists, a section per command with its example
+    - `docs/apple2/VIDEOCARD.md`: STATUS and its codes; the command lists, a section per command with its example
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's video tests for its new features ("Video card → Video Tests"): `FILL, TILE, PAT8`,
   `COPY` (each raster op, the transparent colour), `EXPAND, UPLOAD` (the font, opaque and transparent; an image and
@@ -248,13 +252,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   interrupt, pending after a frame with one, on the card's IRQ line with the VBL's
     - `video.card.sprites.ts` (`findCollisions`; the sprites' pixels walked once for drawing and collisions);
       `VideoCardReg.COLL_*`; RESET and the save state
-    - `docs/VIDEOCARD.md`: the registers, the collisions
+    - `docs/apple2/VIDEOCARD.md`: the registers, the collisions
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's sprites, flipped and behind the bitmap: FLIP_H (mirrored), FLIP_V (upside down), BEHIND
   (shown only where the bitmap is colour 0, its background). The screen in layers: the sprites behind, the bitmap's
   pixels not of colour 0, the sprites in front; a lower id on top in each (no NES quirk)
     - `video.card.sprites.ts` (`SpriteFlag`, `BACKGROUND_COLOR`; `drawSprites` from the bitmap's row into the
-      screen's); `docs/VIDEOCARD.md`
+      screen's); `docs/apple2/VIDEOCARD.md`
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's hardware sprites: 32 over the 320x200x8 bitmap, each a VRAM rect (its image) at a
   signed screen position (clipped; the display start does not move them), its key colour left out, a lower id on
@@ -262,7 +266,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   one is an ERROR and none is set; a hidden one is not checked (a table of zeros hides them all)
     - `video.card.sprites.ts`; `VideoCardCmd.SPRITES`, `CommandTarget.setSprites`; the picture draws them over each
       row; RESET and the save state
-    - `docs/VIDEOCARD.md`: the sprites
+    - `docs/apple2/VIDEOCARD.md`: the sprites
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's display: its own frame in the 6502's cycles (262 lines of 65), the VBL from line 200.
   VBL register ($7): the IRQ pending, enabled, the VBL now; its interrupt on the card's IRQ line (`tick`,
@@ -270,18 +274,18 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   scrolling, page flipping. CYCLE: 4 palette ranges cycling on their own, a step every n frames, up or down
     - `video.card.display.ts`; `VideoCardBus.updateIrq`; the commands act on a `CommandTarget` (the card); the
       picture draws from the display start; RESET and the save state
-    - `docs/VIDEOCARD.md`: the display
+    - `docs/apple2/VIDEOCARD.md`: the display
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's EXPAND and UPLOAD commands: pixels from the //e's memory, by DMA (a cycle taken from the
   6502 per byte, as for the list; only the clipped rect's bytes read). EXPAND: 1bpp in a foreground and a background
   colour, or a transparent background (text: 8 pixels per byte). UPLOAD: a byte a pixel (sprites, tiles)
     - `video.card.commands.ts` (`VideoCardCmd.EXPAND`, `UPLOAD`; `runCommandList` counts the commands' DMA too);
-      `docs/VIDEOCARD.md`
+      `docs/apple2/VIDEOCARD.md`
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's COPY command: a VRAM rect to another (off screen to screen: sprites; overlapping: a
   scroll, the source read first), clipped by both. Its op: COPY, XOR, OR or AND (on the colours' indexes), and
   TRANSPARENT, the source's pixels of a colour left out
-    - `video.card.commands.ts` (`VideoCardCmd.COPY`, `VideoCardRop`); `docs/VIDEOCARD.md`
+    - `video.card.commands.ts` (`VideoCardCmd.COPY`, `VideoCardRop`); `docs/apple2/VIDEOCARD.md`
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's command lists: the 6502 points CMD ($A-$B) at a list in its memory and writes GO ($C);
   the card reads it by DMA (a cycle taken from the 6502 per byte) and runs its commands until END. FILL (a rect in a
@@ -290,7 +294,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   (BUSY, never yet; ERROR, a bad command stopped the list)
     - `video.card.commands.ts` (`VideoCardCmd`, `runCommandList`, `VRAM_ROWS`); the card gets the bus
       (`VideoCardBus`: `read`, its DMA, and `tick`, the cycles it takes); CMD and STATUS in RESET and the save state
-    - `docs/VIDEOCARD.md`: the command lists, their precedents
+    - `docs/apple2/VIDEOCARD.md`: the command lists, their precedents
     - tests: `videoCard.test.ts`
 - **ADDED** the video card's registers: the 6502 drives it (before, only its video tests did). Its 16 I/O bytes,
   `$C080 + slot * $10`: MODE, a 17-bit VRAM address (ADDR), a signed 16-bit step (STEP) the address moves by after
@@ -298,7 +302,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   grows to 128K: the bitmap at its start, the rest off screen
     - `video.card.regs.ts` (`VideoCardReg`, `VRAM_SIZE`), `VideoCard.readIo` / `writeIo`; RESET puts the registers
       back to their power-on values; the save state keeps them (one from before: their power-on values)
-    - `docs/VIDEOCARD.md`: why the card must draw (the 6502's budget), the plan step by step, the registers
+    - `docs/apple2/VIDEOCARD.md`: why the card must draw (the 6502's budget), the plan step by step, the registers
     - tests: `videoCard.test.ts`
 - **ADDED** the video card draws the //e's text itself: in the //e's modes, its full-screen text is drawn by the card
   with an 8x8 font, through its palette, instead of the motherboard's 14x16 glyphs. TEXT320x200 in 40 columns,

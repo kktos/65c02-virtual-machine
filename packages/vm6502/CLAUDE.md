@@ -2,6 +2,11 @@
 
 6502/65C02 emulator (Apple //e, PET…) in a Vue app, with a debugger console and an MCP server (`src/lib/mcp`).
 
+## Tools
+
+[`docs/TOOLS.md`](docs/TOOLS.md): the scripts (`pnpm img2vc`, `bench:cpu`...), the reusable libraries, the console,
+the MCP server. Look there before writing a one-off script; add a tool there when you make one.
+
 ## Before a commit
 
 - `pnpm oxfmt` and `pnpm oxlint` in this package
@@ -10,7 +15,7 @@
 ## The Apple //e's video card
 
 Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots/videocard/`, the spec in
-`docs/VIDEOCARD.md`), an MSX2 / V9938-style coprocessor. "VC" at $CnF0, found by scanning the slots' ROMs.
+`docs/apple2/VIDEOCARD.md`), an MSX2 / V9938-style coprocessor. "VC" at $CnF0, found by scanning the slots' ROMs.
 
 - **Modes**: the //e's own (its text redrawn by the card: a RAM font, a colour per cell, the PR#n console) or
   320x200x8 through a 256-colour palette. 256K of VRAM: a 320-wide surface of 819 rows, the bitmap its first 200,

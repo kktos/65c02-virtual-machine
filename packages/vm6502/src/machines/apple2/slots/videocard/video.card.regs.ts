@@ -1,4 +1,4 @@
-// The video card's registers: its 16 I/O bytes, $C080 + slot * $10 + offset (docs/VIDEOCARD.md).
+// The video card's registers: its 16 I/O bytes, $C080 + slot * $10 + offset (docs/apple2/VIDEOCARD.md).
 
 /** Its memory: 256K, the 320x200x8 bitmap at its start (64000 bytes), the rest off screen (a RAM font among it) */
 export const VRAM_SIZE = 0x40000;

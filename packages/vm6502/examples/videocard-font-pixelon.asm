@@ -1,5 +1,5 @@
 asm $4000
-; Video card example: FONT, the //e's text in a font of the program's (see docs/VIDEOCARD.md);
+; Video card example: FONT, the //e's text in a font of the program's (see docs/apple2/VIDEOCARD.md);
 ; videocard-font.asm's program, another font.
 ; The font is "Pixelon" by StudioAKTYPE (2024, freeware, non-commercial:
 ; https://www.fontspace.com/pixelon-font-f114977), a 5x7 pixel font read dot for dot:

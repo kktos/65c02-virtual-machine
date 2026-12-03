@@ -1,5 +1,5 @@
 asm $4000
-; Video card example: a space invaders proof of concept, all hardware sprites (see docs/VIDEOCARD.md).
+; Video card example: a space invaders proof of concept, all hardware sprites (see docs/apple2/VIDEOCARD.md).
 ; A formation of 24 aliens (4 rows of 6) marching left and right, a step down at each edge, faster
 ; as they fall; the player's ship at the bottom, its shot, the aliens' bombs. 29 sprites: 0-23 the
 ; aliens, 24 the ship, 25 its shot, 26-28 the bombs. One list a VBL sends their table.

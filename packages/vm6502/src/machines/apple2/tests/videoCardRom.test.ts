@@ -287,7 +287,7 @@ describe("VideoCard: its ROM", () => {
 		expect([word(0x36), word(0x38)]).toEqual([CN + 7, 0x9e81]);
 	});
 
-	describe("docs/VIDEOCARD.md's findCard (assembled at $0800)", () => {
+	describe("docs/apple2/VIDEOCARD.md's findCard (assembled at $0800)", () => {
 		// oxfmt-ignore
 		const FIND_CARD = [
 			0xad, 0x15, 0xc0, 0x48, 0x8d, 0x06, 0xc0, 0x20, 0x11, 0x08, 0x68, 0x10, 0x03, 0x8d, 0x07, 0xc0,

@@ -1,4 +1,4 @@
-// A picture to the //e's video card (docs/VIDEOCARD.md): its sprites, tiles or a screen, a byte a pixel through
+// A picture to the //e's video card (docs/apple2/VIDEOCARD.md): its sprites, tiles or a screen, a byte a pixel through
 // one palette, as a listing for the mini-assembler (and tsAsm) or as raw bytes. The work is src/lib/image-convert.lib.ts.
 //
 //   pnpm img2vc <picture> [options]

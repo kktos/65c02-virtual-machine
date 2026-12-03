@@ -1,4 +1,4 @@
-// The video card's command list (docs/VIDEOCARD.md): commands in the //e's memory, read by DMA from CMD_PTR when the
+// The video card's command list (docs/apple2/VIDEOCARD.md): commands in the //e's memory, read by DMA from CMD_PTR when the
 // 6502 writes GO, run one after the other until END. The VRAM is a 320-wide surface (VRAM_ROWS rows): the bitmap is
 // its first 200 rows, the rest off screen. A rect is clipped to it; a pattern is anchored to it (to its 0, 0), so
 // fills side by side join up. COPY moves a rect within the VRAM, a raster op and a transparent colour on the way.
