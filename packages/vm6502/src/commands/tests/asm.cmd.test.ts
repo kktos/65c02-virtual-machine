@@ -79,6 +79,14 @@ describe("ASM", () => {
 		expect(bytes).toEqual([0xa5, 0x12, 0x3b, 0x3b, 0x61, 0x22, 0x3b, 0xd0, 0xf9]);
 	});
 
+	it("keeps a string's spaces, collapses the line's", async () => {
+		const { result, memory } = await assembleListing(0x300, [`:S    .STR   "A  B"`, `      .DB   "\t ",   1`]);
+
+		expect(result).toBe("Assembled $0300-$0306 (7 bytes)");
+		const bytes = Array.from({ length: 7 }, (_, i) => memory.get(0x300 + i));
+		expect(bytes).toEqual([0x41, 0x20, 0x20, 0x42, 0x09, 0x20, 0x01]);
+	});
+
 	it("tells each range written, a .ORG starting another", async () => {
 		const { result } = await assembleListing(0x300, [
 			"        RTS",

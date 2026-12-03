@@ -47,12 +47,32 @@ export function stripComment(text: string) {
 	return text;
 }
 
+/** Runs of whitespace as one space, outside strings ("…" or '…', `\` escaping): a string keeps its spaces */
+export function collapseSpaces(text: string) {
+	let out = "";
+	let quote = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (quote) {
+			out += c;
+			if (c === "\\" && i + 1 < text.length) out += text[++i];
+			else if (c === quote) quote = "";
+		} else if (/\s/.test(c)) {
+			if (!out.endsWith(" ")) out += " ";
+		} else {
+			if (c === '"' || c === "'") quote = c;
+			out += c;
+		}
+	}
+	return out;
+}
+
 function assembleLine(pc: number, text: string, bytes: number[], options: AssemblerOptions): AssemblerLineResult {
 	const { parseExpression, parseExpressions, defineSymbol } = options;
 	const startBytesLen = bytes.length;
 
 	// Normalize spaces
-	let cleanText = stripComment(text).trim().replace(/\s+/g, " ");
+	let cleanText = collapseSpaces(stripComment(text).trim());
 	if (!cleanText) return pc;
 
 	// Handle EQU directive (e.g., "LABEL EQU $10" or "LABEL: EQU $10")
