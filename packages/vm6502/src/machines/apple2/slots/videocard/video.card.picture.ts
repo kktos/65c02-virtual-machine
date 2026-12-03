@@ -11,6 +11,7 @@ import {
 	drawTextPage,
 	FLASH_FRAMES,
 	TEXT_HEIGHT,
+	TEXT_LINES,
 	TEXT_ROWS,
 	TEXT_TOP,
 	TEXT_WIDTH,
@@ -150,16 +151,37 @@ export class VideoCardPicture implements ApplePicture {
 		}
 	}
 
-	/** Each byte of `pixels` (640x200), a palette index, is two lines; the picture centred in the buffer */
+	/**
+	 * The text's scrolling, from the display start (DISPLAY): its 192 lines from the row's (wrapping at 192), each from
+	 * the column's (wrapping at 320, a column two pixels of the 640: a 40-column dot, two 80-column ones). The lines
+	 * above and below the text stay.
+	 */
+	private get textScroll() {
+		return { line: this.card.dispRow % TEXT_LINES, x: this.card.dispX * 2 };
+	}
+
+	/** A line of the 640x200 shown at `y`: the text's scrolled by `line`, the background's above and below as they are */
+	private static scrolledLine(y: number, line: number) {
+		const inText = y >= TEXT_TOP && y < TEXT_TOP + TEXT_LINES;
+		return inText ? TEXT_TOP + ((y - TEXT_TOP + line) % TEXT_LINES) : y;
+	}
+
+	/**
+	 * Each byte of `pixels` (640x200), a palette index, is two lines; scrolled by the display start (textScroll), the
+	 * picture centred in the buffer
+	 */
 	private drawText640(pixels: Uint8Array) {
 		const { buffer, width, height } = this.context;
 		const left = Math.floor((width - BITMAP_VIEW_WIDTH) / 2);
 		const top = Math.floor((height - BITMAP_VIEW_HEIGHT) / 2);
+		const scroll = this.textScroll;
 		for (let y = 0; y < TEXT_HEIGHT; y++) {
 			const dst = (top + y * SCALE) * width + left;
-			const line = pixels.subarray(y * TEXT_WIDTH, (y + 1) * TEXT_WIDTH);
-			buffer.set(line, dst);
-			buffer.set(line, dst + width);
+			const from = VideoCardPicture.scrolledLine(y, scroll.line) * TEXT_WIDTH;
+			const x = y >= TEXT_TOP && y < TEXT_TOP + TEXT_LINES ? scroll.x : 0;
+			buffer.set(pixels.subarray(from + x, from + TEXT_WIDTH), dst);
+			buffer.set(pixels.subarray(from, from + x), dst + TEXT_WIDTH - x);
+			buffer.copyWithin(dst + width, dst, dst + TEXT_WIDTH);
 		}
 	}
 
@@ -184,11 +206,15 @@ export class VideoCardPicture implements ApplePicture {
 		return this.isOwnMode ? undefined : this.motherboard.screenToAddress?.(x, y);
 	}
 
+	/** `x`, `y`: in the 640x400 shown, scrolled (textScroll) */
 	private textToAddress(x: number, y: number) {
+		if (x < 0 || x >= BITMAP_VIEW_WIDTH || y < 0) return undefined;
+		const scroll = this.textScroll;
+		const line = VideoCardPicture.scrolledLine(Math.floor(y / SCALE), scroll.line);
 		const cols = textColumns(this.text80);
-		const col = Math.floor(x / (BITMAP_VIEW_WIDTH / cols));
-		const row = Math.floor((y / SCALE - TEXT_TOP) / FONT_CELL);
-		if (x < 0 || col >= cols || row < 0 || row >= TEXT_ROWS) return undefined;
+		const col = Math.floor(((x + scroll.x) % BITMAP_VIEW_WIDTH) / (BITMAP_VIEW_WIDTH / cols));
+		const row = Math.floor((line - TEXT_TOP) / FONT_CELL);
+		if (row < 0 || row >= TEXT_ROWS) return undefined;
 		const address = textAddress(row, col, this.text80, this.textPage2);
 		const label = this.text80
 			? `TEXT80 row ${row} · col ${col}${col & 1 ? "" : " (aux)"}`
