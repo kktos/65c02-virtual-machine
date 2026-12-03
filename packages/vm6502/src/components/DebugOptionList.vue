@@ -13,7 +13,12 @@
 			</AccordionTrigger>
 			<AccordionContent class="pb-3 pt-1">
 				<div class="space-y-3">
-					<div v-for="(row, rIdx) in group.rows" :key="rIdx" class="flex items-center gap-4 min-h-[24px]">
+					<!-- A row of hidden notes takes no room (its min height and the spacing around it) -->
+					<div
+						v-for="(row, rIdx) in group.rows.filter(isRowShown)"
+						:key="rIdx"
+						class="flex items-center gap-4 min-h-[24px]"
+					>
 						<template v-for="opt in row" :key="opt.id">
 							<!-- Sub-heading: a rule after the text marks the start of a group, with more space above than below -->
 							<div
@@ -23,6 +28,25 @@
 								<span>{{ opt.label }}</span>
 								<span class="flex-1 h-px bg-gray-600" aria-hidden="true"></span>
 							</div>
+							<template v-else-if="opt.type === 'note'">
+								<p
+									v-if="noteText(opt)"
+									class="flex-1 flex items-start gap-1.5 text-[11px] leading-snug select-none"
+									:class="opt.level === 'warning' ? 'text-amber-300' : 'text-gray-400'"
+								>
+									<TriangleAlert
+										v-if="opt.level === 'warning'"
+										class="h-3 w-3 mt-0.5 flex-shrink-0 text-amber-400"
+										aria-hidden="true"
+									/>
+									<Info
+										v-else
+										class="h-3 w-3 mt-0.5 flex-shrink-0 text-cyan-500"
+										aria-hidden="true"
+									/>
+									<span>{{ noteText(opt) }}</span>
+								</p>
+							</template>
 							<div
 								v-else
 								class="flex-1 flex items-center justify-between min-w-0"
@@ -109,7 +133,7 @@
 </template>
 
 <script lang="ts" setup>
-import { Save } from "lucide-vue-next";
+import { Info, Save, TriangleAlert } from "lucide-vue-next";
 import { type PropType, ref, watch } from "vue";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import type { DebugGroup, DebugOption } from "@/types/machine.interface";
@@ -133,6 +157,10 @@ const isDisabled = (opt: DebugOption) => {
 	if (!opt.disableIf) return false;
 	return props.modelValue[opt.disableIf.optionId] === opt.disableIf.value;
 };
+
+const noteText = (opt: DebugOption) => (opt.message ? opt.message(props.modelValue) : opt.label);
+
+const isRowShown = (row: DebugOption[]) => row.some((opt) => opt.type !== "note" || !!noteText(opt));
 
 const openItems = ref<string[]>([]);
 

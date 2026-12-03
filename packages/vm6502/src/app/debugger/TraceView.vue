@@ -1,16 +1,7 @@
 <template>
-	<!-- Same frame and title style as the Stack panel next to it; in a floating panel, neither: the panel has them -->
-	<div
-		class="p-2 bg-black rounded-lg shadow-xl h-full flex flex-col in-[.floating-panel]:p-1 in-[.floating-panel]:rounded-none"
-	>
-		<div
-			class="flex justify-between items-center -mt-1 mb-0.5 shrink-0 in-[.floating-panel]:mt-0 in-[.floating-panel]:justify-end"
-		>
-			<h2
-				class="in-[.floating-panel]:hidden text-[0.65rem] leading-none font-semibold text-cyan-400 uppercase tracking-wider"
-			>
-				Execution Trace
-			</h2>
+	<!-- No frame nor title: the floating panel has them -->
+	<div class="p-1 bg-black h-full flex flex-col">
+		<div class="flex justify-end items-center mb-0.5 shrink-0">
 			<div class="flex items-center space-x-1">
 				<!-- Record / stop: tracing slows the CPU, it is off until started here -->
 				<button

@@ -4,6 +4,28 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-03
 
+- **REMOVED** the docked layouts (Auto, Video full height, Code full width) and their split handles: the debugger
+  is always floating panels over the video. The layout button keeps the panels' opacity, their reset and the themes
+    - `useAppLayout.ts` (no mode, splits, `autoLayout`), `AppLayout.vue` (a slot per panel, no teleports:
+      `layoutTargets.ts` gone), `LayoutPanel.vue` (no `floating` prop), `LayoutPicker.vue`; `TogglableDisplay.vue`
+      and `DebuggerPanelTitle.vue` gone, their docked frames dropped from `RegistersView`, `StackView`, `TraceView`
+- **ADDED** the debugger menu folds to its title bar (a double-click on it, again to unfold; remembered), the bar
+  staying where it is; folded, it still shows the tracing dot. It follows the panels' opacity
+    - `DebuggerMenu.vue`, `MenuPosition.collapsed` in `useAppLayout.ts` (the panels' reset unfolds it)
+
+- **FIXED** the video options' Canvas Size: Custom resized nothing (the video buffer is allocated once, at the
+  machine's size). Width / Height now start at, and can't go below, the machine's own canvas size (its video conf,
+  widened for its video cards); a bigger one is applied at the next machine reboot, a warning under them, while the
+  size asked differs from the one it runs with, saying so
+    - `VirtualMachine` (`options.canvas`, `withCanvasSize`), `savedCanvasSize` in `debug-overrides.lib.ts`; the
+      `"note"` option type, its `message` and `level` (`DebugOptionList.vue`); `apple.video.ts` no longer resizes its renderers
+- **CHANGED** the debug options are saved per machine (`debug-options-<machine>-<category>`); not saved for it yet,
+  those saved before (shared) are read
+    - `useDebugOptions.ts`, `savedDebugOverrides` / `debugOverridesKey` in `debug-overrides.lib.ts`
+- **FIXED** the border sliders stopped at the 640x480 canvas' border (40 / 48): their range and default follow the
+  canvas size; a saved number out of its option's range is brought back in it (a smaller canvas)
+    - `VirtualMachine.withCanvasSize`, `clampToRange` in `useDebugOptions.ts`
+
 - **ADDED** `CLAUDE.md`: the mini-assembler's syntax (labels, directives, numbers, the `<` `>` `^` byte operators)
 - **CHANGED** the `.asm` examples: `#<LABEL` / `#>LABEL`, not `&$FF` / `/256`; the same bytes
 - **FIXED** the mini-assembler took a comment after an instruction as its operand (`LDA :X ; zero page`); a `;` in a

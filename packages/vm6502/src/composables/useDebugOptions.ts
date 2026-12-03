@@ -1,5 +1,5 @@
 import { inject, onScopeDispose, type Ref, ref, watch } from "vue";
-import { registerDebugOverrides } from "@/lib/debug-overrides.lib";
+import { debugOverridesKey, registerDebugOverrides, savedDebugOverrides } from "@/lib/debug-overrides.lib";
 import type { DebugGroup, DebugOption } from "@/types/machine.interface";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import { useMachine } from "./useMachine";
@@ -10,6 +10,19 @@ export function defaultValueOf(opt: DebugOption): unknown {
 	if (opt.type === "select" && opt.options?.length) return opt.options[0]?.value;
 	if (opt.type === "boolean") return false;
 	return undefined;
+}
+
+/** The numbers kept within their option's min / max (the range may have changed since: another canvas size) */
+function clampToRange(values: Record<string, unknown>, groups: DebugGroup[]) {
+	const clamped = { ...values };
+	for (const group of groups)
+		for (const row of group.rows)
+			for (const opt of row) {
+				const value = clamped[opt.id];
+				if (typeof value !== "number" || !Number.isFinite(value)) continue;
+				clamped[opt.id] = Math.min(opt.max ?? Infinity, Math.max(opt.min ?? -Infinity, value));
+			}
+	return clamped;
 }
 
 /**
@@ -27,28 +40,24 @@ export function useDebugOptions(category: string) {
 	// A command (the //e's VIEW) changes them too
 	onScopeDispose(registerDebugOverrides(category, debugOverrides));
 
-	const storageKey = `debug-options-${category}`;
-
-	const savedValues = (): Record<string, unknown> => {
-		const saved = localStorage.getItem(storageKey);
-		if (!saved) return {};
-		try {
-			return JSON.parse(saved);
-		} catch (e) {
-			console.error(`Failed to load ${category} options`, e);
-			return {};
-		}
+	// Saved for each machine
+	const machineName = () => vm?.value?.machineConfig.name;
+	const savedValues = () => {
+		const machine = machineName();
+		return machine ? savedDebugOverrides(machine, category) : {};
 	};
 
 	/** Persists the values of the options flagged `savable` (those not shown now, of another output, are kept) */
 	const saveOptions = () => {
+		const machine = machineName();
+		if (!machine) return;
 		const valuesToSave = savedValues();
 		for (const group of debugOptions.value)
 			for (const row of group.rows)
 				for (const opt of row)
 					if (opt.savable && debugOverrides.value[opt.id] !== undefined)
 						valuesToSave[opt.id] = debugOverrides.value[opt.id];
-		localStorage.setItem(storageKey, JSON.stringify(valuesToSave));
+		localStorage.setItem(debugOverridesKey(machine, category), JSON.stringify(valuesToSave));
 	};
 
 	const resetOptions = () => {
@@ -70,7 +79,7 @@ export function useDebugOptions(category: string) {
 				for (const row of group.rows) for (const opt of row) values[opt.id] = defaultValueOf(opt);
 			defaults.value = values;
 
-			const saved = savedValues();
+			const saved = clampToRange(savedValues(), debugOptions.value);
 			if (newVm !== oldVm) {
 				debugOverrides.value = { ...values, ...saved };
 				return;

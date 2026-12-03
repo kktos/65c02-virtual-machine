@@ -9,8 +9,9 @@ export interface DebugOption {
 	/**
 	 * "label" is a sub-heading inside a group: only its label is shown, it holds no value.
 	 * "slider" is a number picked between `min` and `max`, its value shown beside it.
+	 * "note" is a message line (its label, or `message`), it holds no value either.
 	 */
-	type: "boolean" | "select" | "number" | "slider" | "color" | "label";
+	type: "boolean" | "select" | "number" | "slider" | "color" | "label" | "note";
 	/** A select's choices; `running`: choosing it starts the machine (what it shows needs the CPU running) */
 	options?: { label: string; value: string | number; color?: string; running?: boolean }[];
 	min?: number;
@@ -18,6 +19,10 @@ export interface DebugOption {
 	defaultValue?: string | number | boolean;
 	savable?: boolean;
 	disableIf?: { optionId: string; value: string | number | boolean };
+	/** A note's text from the current values, shown only when there is one (otherwise its label, always) */
+	message?: (values: Record<string, unknown>) => string | undefined;
+	/** A note's look: info (default) or warning */
+	level?: "info" | "warning";
 }
 
 export interface DebugGroup {

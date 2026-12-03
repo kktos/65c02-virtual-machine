@@ -44,61 +44,28 @@
 			<ScreenPicker />
 		</template>
 
+		<template #toolbar>
+			<DebuggerControls :isRunning="isRunning" />
+		</template>
+
 		<template #state>
-			<div class="flex h-full flex-col">
-				<!-- Floating layout: in the top bar, beside the machine toolbar (moved, not remounted) -->
-				<Teleport defer :to="`#${LAYOUT_TOOLBAR_ID}`" :disabled="!floating">
-					<DebuggerControls :isRunning="isRunning" />
-				</Teleport>
-
-				<!--
-					The panel width drives the layout (container query):
-					- narrow: the registers across the top, Stack | Trace below
-					- wide (>= 54rem): 3 columns, Registers | Stack | Trace
-					- floating: the registers alone, the stack and the trace have panels of their own
-					Breakpoints live in a floating window opened from the debugger toolbar.
-				-->
-				<!--
-					Floating, no @container: its inline-size containment would give it no width of its own,
-					and the panel's width fits the registers. A stable gutter: the scrollbar doesn't eat into them.
-				-->
-				<div
-					class="min-h-0 flex-1 p-2"
-					:class="floating ? 'overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]' : '@container'"
-				>
-					<div :class="!floating && DOCKED_STATE_GRID">
-						<!-- Registers, with the status flags beside P (the flags are part of it) -->
-						<RegistersView
-							class="[grid-area:cpu] min-w-0"
-							:registers="registers"
-							:virtual-registers="virtualRegisters"
-						/>
-
-						<!-- Floating: moved to their own panels (not remounted: the trace and the scroll are kept) -->
-						<Teleport defer :to="`#${STACK_PANEL_ID}`" :disabled="!floating">
-							<StackView class="[grid-area:stack] min-h-0" :registers="registers" />
-						</Teleport>
-						<Teleport defer :to="`#${TRACE_PANEL_ID}`" :disabled="!floating">
-							<TraceView class="[grid-area:trace] min-h-0 min-w-0" />
-						</Teleport>
-					</div>
-				</div>
+			<!-- A stable gutter: the scrollbar doesn't eat into the registers (the panel's width fits them) -->
+			<div class="h-full overflow-y-auto overflow-x-hidden p-2 [scrollbar-gutter:stable]">
+				<!-- Registers, with the status flags beside P (the flags are part of it) -->
+				<RegistersView class="min-w-0" :registers="registers" :virtual-registers="virtualRegisters" />
 			</div>
 		</template>
 
-		<!-- Floating: the disassembly and the memory viewer each get a panel; docked: tabs (or split) -->
+		<template #stack>
+			<StackView class="h-full min-h-0" :registers="registers" />
+		</template>
+
+		<template #trace>
+			<TraceView class="h-full min-h-0 min-w-0" />
+		</template>
+
 		<template #code>
-			<DisassemblyView v-if="floating" :address="registers.PC" :memory="vm.sharedMemory" :registers="registers" />
-			<TogglableDisplay v-else id="disasm-mem-view" v-model:activeTab="debuggerTab">
-				<template #tab1-title> Disassembly </template>
-				<template #tab2-title> Memory Viewer </template>
-				<template #tab1-content>
-					<DisassemblyView :address="registers.PC" :memory="vm.sharedMemory" :registers="registers" />
-				</template>
-				<template #tab2-content>
-					<MultiMemoryViewer />
-				</template>
-			</TogglableDisplay>
+			<DisassemblyView :address="registers.PC" :memory="vm.sharedMemory" :registers="registers" />
 		</template>
 
 		<template #memory>
@@ -111,11 +78,8 @@
 import { computed, onMounted, onUnmounted, provide, watch } from "vue";
 import { Toaster } from "vue-sonner";
 import "vue-sonner/style.css";
-import TogglableDisplay from "../components/TogglableDisplay.vue";
 import { useMachine } from "../composables/useMachine";
 import AppLayout from "./layout/AppLayout.vue";
-import { LAYOUT_TOOLBAR_ID, STACK_PANEL_ID, TRACE_PANEL_ID } from "./layout/layoutTargets";
-import { useAppLayout } from "@/composables/useAppLayout";
 import { useDebuggerNav } from "../composables/useDebuggerNav";
 import { availableMachines } from "../machines";
 import type { MachineConfig } from "../types/machine.interface";
@@ -149,11 +113,6 @@ const { vm, registers, selectedMachine, isRunning, videoCanvas, loadMachine, vir
 	useMachine();
 const { showConsole } = useCmdConsole();
 const { logWindows } = useLogWindows();
-const { kind } = useAppLayout();
-const floating = computed(() => kind.value === "floating");
-/** The state panel's grid when docked: see the template */
-const DOCKED_STATE_GRID =
-	"grid h-full gap-2 grid-cols-[16rem_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] [grid-template-areas:'cpu_cpu'_'stack_trace'] @[54rem]:grid-cols-[minmax(13rem,300px)_16rem_minmax(0,1fr)] @[54rem]:grid-rows-[minmax(0,1fr)] @[54rem]:[grid-template-areas:'cpu_stack_trace']";
 
 const hasGamepad = computed(() => vm.value?.inputs.some((d) => d.type === "joystick" || d.type === "gamepad") ?? false);
 // A mouse card's, while one is in a slot (VirtualMachine.inputs): a slot change powers on a new vm
@@ -174,12 +133,7 @@ onUnmounted(() => window.removeEventListener("keydown", handleGlobalKeydown));
 // A file dropped anywhere: a machine's file (a BASIC listing), an .asm listing, a disk image
 useFileDrop(vm);
 
-const { activeTab: activeDebuggerTab, setActiveTab } = useDebuggerNav();
-/** The debugger tabs component only knows "tab1" (disassembly) and "tab2" (memory) */
-const debuggerTab = computed({
-	get: () => (activeDebuggerTab.value === "memory" ? "tab2" : "tab1"),
-	set: (tab: "tab1" | "tab2") => setActiveTab(tab === "tab2" ? "memory" : "disassembly"),
-});
+const { setActiveTab } = useDebuggerNav();
 
 const { requestJump } = useDisassembly();
 const gotoDisassembly = (address: number) => {

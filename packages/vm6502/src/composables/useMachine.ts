@@ -19,6 +19,7 @@ import { monitorFor, slotLayoutFor } from "./useSlots";
 import { useVirtualRegisters } from "./useVirtualRegisters";
 import type { StopInfo } from "@/types/stopinfo.interface";
 import { setHypercallDisassembly } from "@/lib/hypercalls.lib";
+import { savedCanvasSize } from "@/lib/debug-overrides.lib";
 import { applyHypercall } from "@/lib/hypercallEffects";
 import { useMemoryMap } from "./useMemoryMap";
 
@@ -190,7 +191,7 @@ const loadMachine = async (newMachine?: MachineConfig) => {
 	const newVm = new VirtualMachine(
 		selectedMachine.value,
 		{ slots: slotLayoutFor(selectedMachine.value) },
-		{ monitor: monitorFor(selectedMachine.value) },
+		{ monitor: monitorFor(selectedMachine.value), canvas: savedCanvasSize(selectedMachine.value.name) },
 	);
 	vm.value = markRaw<VirtualMachine>(newVm);
 	setupVmListeners(newVm);

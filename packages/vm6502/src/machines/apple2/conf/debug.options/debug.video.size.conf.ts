@@ -1,5 +1,9 @@
 import type { DebugGroup } from "@/types/machine.interface";
 
+/**
+ * Canvas Size: Auto is the machine's own size (its video conf, widened for its video cards), Custom a bigger one,
+ * applied at the next machine reboot (the video buffer is allocated once).
+ */
 export const debugVideoSizeConf: DebugGroup = {
 	label: "Dimensions",
 	category: "video",
@@ -40,7 +44,6 @@ export const debugVideoSizeConf: DebugGroup = {
 				label: "Width",
 				type: "number",
 				savable: true,
-				defaultValue: 640,
 				disableIf: { optionId: "canvasSize", value: "AUTO" },
 			},
 			{
@@ -48,9 +51,11 @@ export const debugVideoSizeConf: DebugGroup = {
 				label: "Height",
 				type: "number",
 				savable: true,
-				defaultValue: 480,
 				disableIf: { optionId: "canvasSize", value: "AUTO" },
 			},
 		],
+		// Their min and default (the machine's own canvas size) and this note (shown when the size changes): see
+		// VirtualMachine.withCanvasSize
+		[{ id: "canvasSizeNote", label: "", type: "note" }],
 	],
 };
