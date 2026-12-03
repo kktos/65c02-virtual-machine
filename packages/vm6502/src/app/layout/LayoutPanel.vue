@@ -1,22 +1,17 @@
 <template>
 	<!--
-		Rendered in every layout, so the slot content keeps its element (no remount, scroll kept):
-		docked, it's a plain grid cell; floating, it's moved out of the grid (fixed) and gets a title bar.
+		A panel floating over the video (fixed), with a title bar to move it and edges to resize it.
 		Closed, it's only hidden (display: none): the content stays mounted, the debugger menu opens it again.
 		No transform / filter / backdrop-filter here: they'd become the containing block of the
 		position: fixed elements inside.
 	-->
 	<div
 		ref="el"
-		class="min-w-0 min-h-0 flex flex-col"
-		:class="
-			floating ? 'floating-panel fixed rounded-md border border-gray-600 bg-black shadow-2xl' : 'overflow-hidden'
-		"
-		:style="floating ? floatingStyle : undefined"
-		@pointerdown.capture="floating && raise()"
+		class="floating-panel fixed flex min-h-0 min-w-0 flex-col rounded-md border border-gray-600 bg-black shadow-2xl"
+		:style="floatingStyle"
+		@pointerdown.capture="raise()"
 	>
 		<div
-			v-if="floating"
 			class="flex h-6 shrink-0 cursor-move select-none items-center gap-1.5 rounded-t-md border-b border-gray-700 bg-gray-800 pl-2 pr-1 text-[11px] font-medium uppercase tracking-wider text-gray-400"
 			title="Drag to move"
 			@pointerdown="startDrag"
@@ -33,19 +28,17 @@
 			</button>
 		</div>
 
-		<div class="flex-1 min-h-0 min-w-0" :class="floating && 'overflow-hidden rounded-b-md'">
+		<div class="min-h-0 min-w-0 flex-1 overflow-hidden rounded-b-md">
 			<slot />
 		</div>
 
-		<template v-if="floating">
-			<div
-				v-for="edge in edges"
-				:key="edge"
-				class="absolute z-10"
-				:class="EDGE_CLASS[edge]"
-				@pointerdown="startResize(edge, $event)"
-			></div>
-		</template>
+		<div
+			v-for="edge in edges"
+			:key="edge"
+			class="absolute z-10"
+			:class="EDGE_CLASS[edge]"
+			@pointerdown="startResize(edge, $event)"
+		></div>
 	</div>
 </template>
 
@@ -60,7 +53,6 @@ import { clamp, snapToEdge as snap, trackPointer } from "./trackPointer";
 const props = defineProps<{
 	id: PanelId;
 	title: string;
-	floating: boolean;
 	/** The area the panel floats over (the layout's size, px) */
 	bounds: { width: number; height: number };
 	minWidth?: number;
@@ -123,16 +115,16 @@ const zIndex = ref(0);
 const raise = () => {
 	zIndex.value = nextZIndex();
 };
-// Above the floating windows already open when the panels show up, or when it's opened again
+// Above the floating windows already open when the panel shows up, or when it's opened again
 watch(
-	() => props.floating && geometry.value.open,
+	() => geometry.value.open,
 	(shown) => shown && raise(),
 	{ immediate: true },
 );
 
 // Asked for (a jump to the disassembly / memory…): opened, to the front
 watch(revealed, (value) => {
-	if (!props.floating || value?.id !== props.id) return;
+	if (value?.id !== props.id) return;
 	raise();
 	if (!geometry.value.open) setPanelOpen(props.id, true);
 });
@@ -146,7 +138,6 @@ const floatingStyle = computed(() => ({
 	maxWidth: fitWidth.value ? `${props.bounds.width}px` : undefined,
 	maxHeight: fitHeight.value ? `${props.bounds.height}px` : undefined,
 	zIndex: zIndex.value,
-	// Plays along with a v-show on the component (stack / trace): either one hides it
 	...(geometry.value.open ? {} : { display: "none" }),
 	"--panel-opacity": opacity.value,
 }));

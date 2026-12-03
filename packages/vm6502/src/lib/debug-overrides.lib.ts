@@ -27,3 +27,33 @@ export function updateDebugOverrides(category: string, values: Values): boolean 
 	current.value = { ...current.value, ...values };
 	return true;
 }
+
+/** Where the panel saves the category's values for that machine (each machine has its own) */
+export const debugOverridesKey = (machine: string, category: string) => `debug-options-${machine}-${category}`;
+
+/**
+ * The category's values saved by its panel for that machine (`useDebugOptions` saveOptions), {} if none. Not saved
+ * for it yet: those saved for all machines, before they had their own.
+ */
+export function savedDebugOverrides(machine: string, category: string): Values {
+	try {
+		const saved =
+			localStorage.getItem(debugOverridesKey(machine, category)) ??
+			localStorage.getItem(`debug-options-${category}`);
+		return saved ? JSON.parse(saved) : {};
+	} catch (e) {
+		console.error(`Failed to load ${category} options`, e);
+		return {};
+	}
+}
+
+/**
+ * The canvas size the user asked for that machine in the video options (Canvas Size: Custom), undefined for Auto. The
+ * machine gets it when built: its video buffer is allocated once, so a change takes effect at the next machine reboot.
+ */
+export function savedCanvasSize(machine: string): { width: number; height: number } | undefined {
+	const { canvasSize, customWidth, customHeight } = savedDebugOverrides(machine, "video");
+	if (canvasSize !== "CUSTOM") return undefined;
+	const size = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value) : 0);
+	return { width: size(customWidth), height: size(customHeight) };
+}

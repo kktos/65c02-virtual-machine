@@ -1,9 +1,6 @@
 <template>
-	<!-- In a floating panel: no frame nor title, the panel has them -->
-	<div
-		class="p-2 bg-black rounded-lg shadow-xl flex flex-col h-full in-[.floating-panel]:p-0 in-[.floating-panel]:rounded-none"
-	>
-		<DebuggerPanelTitle class="in-[.floating-panel]:hidden" title="Stack" />
+	<!-- No frame nor title: the floating panel has them -->
+	<div class="bg-black flex flex-col h-full">
 		<!-- Exactly the rows that fit (ROW_HEIGHT each): no scrollbar, the wheel moves the window over the stack -->
 		<div
 			ref="list"
@@ -84,7 +81,6 @@ import { computed, inject, onMounted, onUnmounted, type Ref, ref, watch } from "
 import { useDebuggerNav } from "@/composables/useDebuggerNav";
 import type { EmulatorRegisters } from "@/types/emulatorstate.interface";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
-import DebuggerPanelTitle from "./DebuggerPanelTitle.vue";
 import { formatAddress, toHex } from "@/lib/hex.utils";
 import { useAddressHistory } from "@/composables/useAddressHistory.ts";
 import { useMachine } from "@/composables/useMachine";

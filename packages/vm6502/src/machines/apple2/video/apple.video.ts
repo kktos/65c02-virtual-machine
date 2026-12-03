@@ -47,9 +47,6 @@ interface AppleVideoOverrides {
 	textFgColor: number;
 	textBgColor: number;
 	mouseChars?: "AUTO" | "ON" | "OFF";
-	canvasSize?: "AUTO" | "CUSTOM";
-	customWidth?: number;
-	customHeight?: number;
 	runTest?: string;
 	isMonochrome?: boolean;
 	wannaShowDebug?: boolean;
@@ -109,9 +106,6 @@ export class AppleVideo implements Video {
 
 	private targetWidth: number;
 	private targetHeight: number;
-
-	private defaultWidth: number;
-	private defaultHeight: number;
 
 	private overrides: AppleVideoOverrides = {
 		borderColor: -1,
@@ -173,8 +167,6 @@ export class AppleVideo implements Video {
 		this.targetWidth = width;
 		this.targetHeight = height;
 		this.viewRect = { x: 0, y: 0, width: width, height: height };
-		this.defaultWidth = width;
-		this.defaultHeight = height;
 
 		// The FONT text renderer must not draw before its fonts are in: a canvas context resolves a font
 		// once and keeps it, so text drawn while the font is loading would use the fallback (missing
@@ -303,17 +295,6 @@ export class AppleVideo implements Video {
 			this.wannaShowDebug = !!this.overrides.wannaShowDebug;
 			this.borderOverrideColorLatch = true;
 		}
-
-		let newWidth = this.defaultWidth;
-		let newHeight = this.defaultHeight;
-
-		if (this.overrides.canvasSize === "CUSTOM" && this.overrides.customWidth && this.overrides.customHeight) {
-			newWidth = this.overrides.customWidth;
-			newHeight = this.overrides.customHeight;
-		}
-
-		this.motherboard.resize(newWidth, newHeight);
-		this.debugText.resize(newWidth, newHeight);
 
 		this.motherboard.setTextRenderer(this.overrides.textRenderer === "FONT" ? "FONT" : "BITMAP");
 		this.updateViewRect();

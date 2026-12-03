@@ -1,7 +1,6 @@
 <template>
 	<!-- In a floating panel: no frame nor title, the panel has them -->
-	<div class="p-2 bg-black rounded-lg shadow-lg in-[.floating-panel]:p-0 in-[.floating-panel]:rounded-none">
-		<DebuggerPanelTitle class="in-[.floating-panel]:hidden" title="Registers" />
+	<div class="bg-black">
 		<!--
 			A X Y / PC SP / P and the flags / the virtual registers (wrapping).
 			Each cell is sized to its content: label + 2 hex digits per byte.
@@ -57,7 +56,6 @@ import { computed, inject, type Ref } from "vue";
 import { useMachine } from "@/composables/useMachine";
 import type { EmulatorRegisters } from "@/types/emulatorstate.interface";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
-import DebuggerPanelTitle from "./DebuggerPanelTitle.vue";
 import StatusFlagsView from "./StatusFlagsView.vue";
 import type { RegisterDescriptor } from "@/types/registers";
 

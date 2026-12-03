@@ -88,6 +88,8 @@ export class VirtualMachine {
 	private _monitor: number;
 	/** The machine's video, its buffer large enough for the pictures of its video cards (if any). */
 	private readonly video?: VideoConfig;
+	/** The machine's own canvas size (its video conf, widened for its video cards): the smallest it can have */
+	private readonly baseVideoSize?: { width: number; height: number };
 	private readonly videoBuffer?: SharedArrayBuffer;
 	private readonly videoMemory?: Uint8Array;
 	private videoOutput?: VideoOutput;
@@ -136,17 +138,30 @@ export class VirtualMachine {
 	/**
 	 * `busOptions`: the machine as the user set it up (its slots…), for its bus on both threads. `options.monitor`: the
 	 * output the monitor is plugged into, as the user left it (see `setMonitor`; not there any more: the default).
+	 * `options.canvas`: the canvas size the user asked for (video options, Canvas Size: Custom), never smaller than the
+	 * machine's own; the video buffer is allocated here, once.
 	 */
 	constructor(
 		machineConfig: MachineConfig,
 		public readonly busOptions: BusOptions = {},
-		options: { monitor?: number } = {},
+		options: { monitor?: number; canvas?: { width: number; height: number } } = {},
 	) {
 		this.machineConfig = machineConfig;
 		this.slotLayout = busOptions.slots ?? machineConfig.slots?.default; // before the inputs: its cards' are among them
 		this.input.joystick.configure(this.joystickControls(), loadKeyboardJoystickConfig(machineConfig.name));
 		this._monitor = resolveMonitor(machineConfig.slots, this.slotLayout, options.monitor);
-		this.video = machineConfig.video && videoConfigFor(machineConfig.video, machineConfig.slots, this.slotLayout);
+		const video = machineConfig.video && videoConfigFor(machineConfig.video, machineConfig.slots, this.slotLayout);
+		if (video) {
+			this.baseVideoSize = { width: video.width, height: video.height };
+			// Only for a machine that offers Canvas Size (the saved values of before, shared, may come from another)
+			const offered = machineConfig.debug?.options?.some((group) =>
+				group.rows.some((row) => row.some((opt) => opt.id === "canvasSize")),
+			);
+			if (!offered) options = { ...options, canvas: undefined };
+			const width = Math.max(video.width, options.canvas?.width ?? 0);
+			const height = Math.max(video.height, options.canvas?.height ?? 0);
+			this.video = width === video.width && height === video.height ? video : { ...video, width, height };
+		}
 		if (this.video) this._videoAspect = this.video.width / this.video.height;
 
 		this.client = new WorkerClient((event) => this.handleWorkerMessage(event));
@@ -787,7 +802,52 @@ export class VirtualMachine {
 		);
 		// Only the machine's own output has tests
 		const tests = this._monitor === 0 ? (this.video?.tests ?? []) : [];
-		return [...(this.machineConfig.debug?.options ?? []), ...cardOptions, ...tests];
+		return [...(this.machineConfig.debug?.options ?? []), ...cardOptions, ...tests].map((group) =>
+			group.category === "video" ? this.withCanvasSize(group) : group,
+		);
+	}
+
+	/**
+	 * The Canvas Size options as this machine has them: Width / Height start at, and can't go below, its own canvas
+	 * size; the border sliders reach the canvas' full border. The note warns when the values ask for another size than the one it runs with: applied at the next reboot
+	 * (the video buffer is allocated once).
+	 */
+	private withCanvasSize(group: DebugGroup): DebugGroup {
+		const base = this.baseVideoSize;
+		const video = this.video;
+		if (!base || !video) return group;
+		const sizes: Record<string, number> = { customWidth: base.width, customHeight: base.height };
+		// The border sliders' range is the machine's at its conf size: as much again as the canvas has more, each side
+		const conf = this.machineConfig.video ?? video;
+		const borderGrowth: Record<string, number> = {
+			borderWidth: Math.floor((video.width - conf.width) / 2),
+			borderHeight: Math.floor((video.height - conf.height) / 2),
+		};
+		// The size the next machine gets from these values: see the constructor and savedCanvasSize
+		const message = (values: Record<string, unknown>) => {
+			const custom = values.canvasSize === "CUSTOM";
+			const size = (value: unknown, min: number) =>
+				custom && typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.round(value)) : min;
+			const width = size(values.customWidth, base.width);
+			const height = size(values.customHeight, base.height);
+			if (width === video.width && height === video.height) return undefined;
+			return `Canvas ${width}×${height} after a machine reboot (now ${video.width}×${video.height}).`;
+		};
+		return {
+			...group,
+			rows: group.rows.map((row) =>
+				row.map((opt) => {
+					if (opt.id === "canvasSizeNote") return { ...opt, message, level: "warning" as const };
+					const growth = borderGrowth[opt.id];
+					if (growth !== undefined && opt.max !== undefined) {
+						const max = Math.max(opt.min ?? 0, opt.max + growth);
+						return { ...opt, max, defaultValue: max }; // the full border, by default
+					}
+					const size = sizes[opt.id];
+					return size === undefined ? opt : { ...opt, min: size, defaultValue: size };
+				}),
+			),
+		};
 	}
 
 	/** The video cards plugged in (they have an output of their own), by slot */
