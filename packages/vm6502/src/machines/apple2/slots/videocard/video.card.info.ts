@@ -13,7 +13,7 @@ export interface VideoCardInfo {
 	palette: Uint8Array;
 	/** The display start shown: the 320x200 bitmap from this row and column, wrapping at VRAM_ROWS and at 320 */
 	display: { row: number; x: number };
-	/** The sprites shown (their table's 32, the hidden ones too: their image rect may still be set) */
+	/** The sprites shown (their table's 64, the hidden ones too: their image rect may still be set) */
 	sprites: Sprite[];
 	/** The //e's text's RAM font shown, its VRAM address (FONT_SIZE bytes from there); undefined: the ROM's */
 	font: number | undefined;

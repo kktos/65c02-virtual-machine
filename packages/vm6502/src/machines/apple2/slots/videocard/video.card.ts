@@ -150,7 +150,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	/** The sprites shown, and the ones SPRITES set, shown from the next VBL */
 	public readonly sprites: Sprite[] = hiddenSprites();
 	private readonly nextSprites: Sprite[] = hiddenSprites();
-	/** The collisions found since read (COLL_DATA): the sprite-sprite mask (bytes 0-3), the sprite-bitmap one (4-7) */
+	/** The collisions found since read (COLL_DATA): sprites 0-31 with a sprite (bytes 0-3), with the bitmap (4-7); 32-63 likewise (8-15) */
 	public readonly collisions = new Uint8Array(COLL_BYTES);
 	/** The byte COLL_DATA reads next */
 	public collIndex = 0;
@@ -262,11 +262,8 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	private addCollisions() {
 		if (this.mode !== VideoCardMode.BITMAP_320X200X8) return;
 		const found = findCollisions(this.vram, this.sprites, this.dispRow, this.dispX, VRAM_ROWS);
-		if (!found.sprites && !found.bitmap) return;
-		for (let byte = 0; byte < 4; byte++) {
-			this.collisions[byte]! |= found.sprites >>> (byte * 8);
-			this.collisions[byte + 4]! |= found.bitmap >>> (byte * 8);
-		}
+		if (!found.some(Boolean)) return;
+		for (let byte = 0; byte < COLL_BYTES; byte++) this.collisions[byte]! |= found[byte]!;
 		this.collIrqPending = true;
 	}
 
@@ -596,12 +593,15 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			cycles.forEach((range, index) => (this.cycles[index] = { ...range }));
 		}
 		if (sprites) {
-			this.sprites.splice(0, Infinity, ...sprites.shown.map((sprite) => ({ ...sprite })));
-			this.nextSprites.splice(0, Infinity, ...sprites.next.map((sprite) => ({ ...sprite })));
+			// A state from 32 sprites: the others hidden
+			const table = (saved: Sprite[]) =>
+				hiddenSprites().map((hidden, id) => (saved[id] ? { ...saved[id] } : hidden));
+			this.sprites.splice(0, Infinity, ...table(sprites.shown));
+			this.nextSprites.splice(0, Infinity, ...table(sprites.next));
 		}
 		if (collisions) {
 			const { masks, ...rest } = collisions;
-			this.collisions.set(masks);
+			this.collisions.fill(0).set(masks); // a state from 32 sprites: 8 bytes
 			Object.assign(this, rest);
 		}
 		if (font) {

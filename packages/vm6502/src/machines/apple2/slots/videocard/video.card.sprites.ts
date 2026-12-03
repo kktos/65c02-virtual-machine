@@ -1,4 +1,4 @@
-// The video card's hardware sprites (docs/apple2/VIDEOCARD.md): 32 of them, each a VRAM rect (an image, usually off screen)
+// The video card's hardware sprites (docs/apple2/VIDEOCARD.md): 64 of them, each a VRAM rect (an image, usually off screen)
 // shown at a screen position over the bitmap, its pixels of a key colour left out. SPRITES sets a pending table, shown
 // from the next VBL (like DISPLAY); the picture draws them over each row shown, flipped or not, in layers: the sprites
 // behind the bitmap, the bitmap's pixels not of its background colour (0), the sprites in front; a lower id on top.
@@ -7,7 +7,7 @@
 import { displayedRow } from "./video.card.display";
 import { BITMAP_HEIGHT, BITMAP_WIDTH } from "./video.card.modes";
 
-export const SPRITE_COUNT = 32;
+export const SPRITE_COUNT = 64;
 /** An entry in the //e's memory: x, y (signed), the image's x, y (16 bits each), w, h, key, flags (a byte each) */
 export const SPRITE_ENTRY_SIZE = 12;
 
@@ -17,6 +17,8 @@ export const SpriteFlag = {
 	VISIBLE: 0x80,
 	/** Under the bitmap: shown only where its pixel is of the background colour */
 	BEHIND:  0x40,
+	/** Its position the VRAM's, not the screen's: it scrolls with the bitmap (the display start) */
+	SCROLLS: 0x20,
 	/** Its image upside down */
 	FLIP_V:  0x02,
 	/** Its image mirrored */
@@ -33,8 +35,17 @@ export const BACKGROUND_COLOR = 0;
 export const COLL_IRQ_PENDING = 0x80;
 /** COLL register: the interrupt enabled */
 export const COLL_IRQ_ENABLED = 0x40;
-/** The collision masks' bytes (COLL_DATA): the sprites that hit another (0-3), that hit the bitmap (4-7) */
-export const COLL_BYTES = 8;
+/**
+ * The collision masks' bytes (COLL_DATA), in halves of 32 sprites, the first one's as with 32 sprites: sprites 0-31
+ * that hit another (0-3), that hit the bitmap (4-7); sprites 32-63 likewise (8-11, 12-15)
+ */
+export const COLL_BYTES = 16;
+
+/** A sprite's byte and bit in the masks: in the sprite-sprite one (`bitmap` false) or the sprite-bitmap one */
+export const collisionBit = (id: number, bitmap: boolean) => ({
+	byte: (id >> 5) * 8 + (bitmap ? 4 : 0) + ((id >> 3) & 3),
+	bit: 1 << (id & 7),
+});
 
 export interface Sprite {
 	/** Where it is on the screen (signed: off its edges), whatever the display start */
@@ -71,23 +82,54 @@ export function decodeSprite(bytes: number[]): Sprite {
 	};
 }
 
+/** A visible sprite where it shows on the screen this frame, its position the screen's */
+export interface PlacedSprite {
+	readonly sprite: Sprite;
+	readonly id: number;
+}
+
+const mod = (value: number, by: number) => ((value % by) + by) % by;
+
 /**
- * Row `y` of the screen into `row`: `bitmap` (its row as shown) and the sprites, in layers: the ones behind it (where
- * its pixel is the background colour), then the ones in front; in each, the highest id first, so a lower one ends up
- * on top. Their pixels of their key colour are left out, the rest clipped to the screen.
+ * The visible sprites where they show on the screen, by id. A SCROLLS one's position is the VRAM's: the display start
+ * (`row`, `x`) taken off, wrapping as the bitmap does, at `rows` and at 320; across a seam, it shows on both sides of
+ * it (its places 320 or `rows` apart: they never overlap). The others' is the screen's.
+ */
+export function placeSprites(sprites: readonly Sprite[], row: number, x: number, rows: number): PlacedSprite[] {
+	const placed: PlacedSprite[] = [];
+	sprites.forEach((sprite, id) => {
+		if (!(sprite.flags & SpriteFlag.VISIBLE)) return;
+		if (!(sprite.flags & SpriteFlag.SCROLLS)) {
+			placed.push({ sprite, id });
+			return;
+		}
+		const left = mod(sprite.x - x, BITMAP_WIDTH);
+		const top = mod(sprite.y - row, rows);
+		for (const atY of [top, top - rows])
+			for (const atX of [left, left - BITMAP_WIDTH])
+				if (atX + sprite.w > 0 && atX < BITMAP_WIDTH && atY + sprite.h > 0 && atY < BITMAP_HEIGHT)
+					placed.push({ sprite: { ...sprite, x: atX, y: atY }, id });
+	});
+	return placed;
+}
+
+/**
+ * Row `y` of the screen into `row`: `bitmap` (its row as shown) and the sprites placed (`placeSprites`), in layers:
+ * the ones behind it (where its pixel is the background colour), then the ones in front; in each, the highest id
+ * first, so a lower one ends up on top. Their pixels of their key colour are left out, the rest clipped to the screen.
  */
 export function drawSprites(
 	vram: Uint8Array,
-	sprites: readonly Sprite[],
+	placed: readonly PlacedSprite[],
 	y: number,
 	bitmap: Uint8Array,
 	row: Uint8Array,
 ) {
 	row.set(bitmap);
 	for (const behind of [SpriteFlag.BEHIND, 0])
-		for (let id = sprites.length - 1; id >= 0; id--) {
-			const sprite = sprites[id]!;
-			if ((sprite.flags & (SpriteFlag.VISIBLE | SpriteFlag.BEHIND)) !== (SpriteFlag.VISIBLE | behind)) continue;
+		for (let at = placed.length - 1; at >= 0; at--) {
+			const { sprite } = placed[at]!;
+			if ((sprite.flags & SpriteFlag.BEHIND) !== behind) continue;
 			forEachPixel(vram, sprite, y, (x, pixel) => {
 				if (!behind || bitmap[x] === BACKGROUND_COLOR) row[x] = pixel;
 			});
@@ -108,14 +150,6 @@ function forEachPixel(vram: Uint8Array, sprite: Sprite, y: number, visit: (x: nu
 	}
 }
 
-/** A frame's collisions: a bit per sprite (bit n, sprite n) */
-export interface Collisions {
-	/** Its pixels over another sprite's */
-	sprites: number;
-	/** Its pixels over the bitmap's not of the background colour (in front or behind) */
-	bitmap: number;
-}
-
 /**
  * The collisions of the frame shown: the visible sprites' pixels on the screen (not of their key colour), over each
  * other's or over the bitmap's (shown from the display start `row`, `x`, its rows wrapping at `rows`)
@@ -126,9 +160,15 @@ export function findCollisions(
 	row: number,
 	x: number,
 	rows: number,
-): Collisions {
-	const found: Collisions = { sprites: 0, bitmap: 0 };
-	const shown = sprites.flatMap((sprite, id) => (sprite.flags & SpriteFlag.VISIBLE ? [{ sprite, id }] : []));
+): Uint8Array {
+	// The masks' bytes (COLL_DATA's layout): a sprite's pixels over another sprite's; over the bitmap's not of the
+	// background colour (in front or behind)
+	const found = new Uint8Array(COLL_BYTES);
+	const mark = (id: number, bitmap: boolean) => {
+		const { byte, bit } = collisionBit(id, bitmap);
+		found[byte]! |= bit;
+	};
+	const shown = placeSprites(sprites, row, x, rows);
 	if (!shown.length) return found;
 	const bitmap = new Uint8Array(BITMAP_WIDTH);
 	// The sprite with a pixel there first, on the row being looked at
@@ -140,11 +180,14 @@ export function findCollisions(
 		owner.fill(-1);
 		for (const { sprite, id } of onRow)
 			forEachPixel(vram, sprite, y, (at) => {
-				if (bitmap[at] !== BACKGROUND_COLOR) found.bitmap |= 1 << id;
+				if (bitmap[at] !== BACKGROUND_COLOR) mark(id, true);
 				const other = owner[at]!;
 				if (other < 0) owner[at] = id;
-				else found.sprites |= (1 << id) | (1 << other);
+				else if (other !== id) {
+					mark(id, false);
+					mark(other, false);
+				}
 			});
 	}
-	return { sprites: found.sprites >>> 0, bitmap: found.bitmap >>> 0 };
+	return found;
 }
