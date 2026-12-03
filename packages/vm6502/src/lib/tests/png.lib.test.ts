@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bytesToBase64, crc32, encodeIndexedPng } from "@/lib/png.lib";
+import { bytesToBase64, crc32, decodePng, encodeIndexedPng } from "@/lib/png.lib";
 import { cropVideoBuffer, grayscalePalette } from "@/virtualmachine/video/video.output";
 
 type Chunk = { type: string; data: Uint8Array; crcOk: boolean };
@@ -49,6 +49,92 @@ describe("encodeIndexedPng", () => {
 	it("rejects a bad size or too few pixels", async () => {
 		await expect(encodeIndexedPng(0, 2, new Uint8Array(4), grayscalePalette())).rejects.toThrow("bad size");
 		await expect(encodeIndexedPng(4, 4, new Uint8Array(4), grayscalePalette())).rejects.toThrow("pixels");
+	});
+});
+
+const deflate = async (data: Uint8Array) => {
+	const stream = new Blob([data.slice()]).stream().pipeThrough(new CompressionStream("deflate"));
+	return new Uint8Array(await new Response(stream).arrayBuffer());
+};
+
+/** A PNG from its IHDR's fields and its filtered rows (each with its filter byte), more chunks before IDAT */
+async function makePng(
+	width: number,
+	height: number,
+	depth: number,
+	type: number,
+	rows: number[],
+	more: [string, number[]][] = [],
+	interlace = 0,
+) {
+	const chunk = (name: string, data: Uint8Array) => {
+		const out = new Uint8Array(12 + data.length);
+		const view = new DataView(out.buffer);
+		view.setUint32(0, data.length);
+		for (let i = 0; i < 4; i++) out[4 + i] = name.charCodeAt(i);
+		out.set(data, 8);
+		view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+		return [...out];
+	};
+	const ihdr = new Uint8Array(13);
+	new DataView(ihdr.buffer).setUint32(0, width);
+	new DataView(ihdr.buffer).setUint32(4, height);
+	ihdr.set([depth, type, 0, 0, interlace], 8);
+	return Uint8Array.from([
+		0x89,
+		0x50,
+		0x4e,
+		0x47,
+		0x0d,
+		0x0a,
+		0x1a,
+		0x0a,
+		...chunk("IHDR", ihdr),
+		...more.flatMap(([name, data]) => chunk(name, Uint8Array.from(data))),
+		...chunk("IDAT", await deflate(Uint8Array.from(rows))),
+		...chunk("IEND", new Uint8Array(0)),
+	]);
+}
+
+describe("decodePng", () => {
+	it("reads back what encodeIndexedPng wrote, through its palette", async () => {
+		const palette = new Uint8Array(256 * 4);
+		palette.set([0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255]);
+		const png = await encodeIndexedPng(3, 1, Uint8Array.from([2, 1, 0]), palette);
+
+		const img = await decodePng(png);
+
+		expect([img.width, img.height]).toEqual([3, 1]);
+		expect([...img.rgba]).toEqual([0, 255, 0, 255, 255, 0, 0, 255, 0, 0, 0, 255]);
+	});
+
+	it("undoes the filters: sub, up, average, Paeth (RGBA)", async () => {
+		// 2x4 RGBA, every pixel (10, 20, 30, 255) + its x * 5; row 0 sub, 1 up, 2 average, 3 Paeth
+		const px = (x: number) => [10 + x * 5, 20 + x * 5, 30 + x * 5, 255 + x * 5].map((v) => v & 255);
+		const row = [...px(0), ...px(1)];
+		const sub = row.map((v, i) => (i < 4 ? v : (v - (row[i - 4] as number)) & 255));
+		const up = row.map(() => 0);
+		const avg = row.map((v, i) => (v - (((i < 4 ? 0 : (row[i - 4] as number)) + (row[i] as number)) >> 1)) & 255);
+		// Paeth: up is the same row, so b predicts exactly when a == c (x 1) and at x 0 (a = c = 0, b nearest)
+		const paeth = row.map(() => 0);
+		const png = await makePng(2, 4, 8, 6, [1, ...sub, 2, ...up, 3, ...avg, 4, ...paeth]);
+
+		const img = await decodePng(png);
+
+		expect([...img.rgba]).toEqual([...row, ...row, ...row, ...row]);
+	});
+
+	it("reads 1-bit grey scaled to 0-255, and RGB's tRNS colour as transparent", async () => {
+		const grey = await decodePng(await makePng(4, 1, 1, 0, [0, 0b10100000]));
+		expect([...grey.rgba]).toEqual([255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255]);
+
+		const rgb = await decodePng(await makePng(2, 1, 8, 2, [0, 1, 2, 3, 4, 5, 6], [["tRNS", [0, 4, 0, 5, 0, 6]]]));
+		expect([...rgb.rgba]).toEqual([1, 2, 3, 255, 4, 5, 6, 0]);
+	});
+
+	it("refuses an interlaced picture, or what is not a PNG", async () => {
+		await expect(decodePng(await makePng(1, 1, 8, 0, [0, 0], [], 1))).rejects.toThrow("interlaced");
+		await expect(decodePng(Uint8Array.from([1, 2, 3]))).rejects.toThrow("not a PNG");
 	});
 });
 

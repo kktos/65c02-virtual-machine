@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-03
 
+- **ADDED** `pnpm img2vc`: a picture to the video card's bytes (VIDEOCARD.md, Pictures). The sprites of a sheet
+  found on its background (or rects given), resampled by majority (pixel art) or mean (photos, dithered), one palette
+  cut by variance; a listing (ASCII art or hex `.DB`, the palette table, UPLOADs) or raw bytes, a PNG preview
+    - `scripts/img2vc.mjs`, `src/lib/image-convert.lib.ts`; `decodePng` in `png.lib.ts` (every colour type and
+      depth, tRNS; no dependency)
+
 - **ADDED** `examples/videocard-invaders.asm`: a space invaders proof of concept, 29 hardware sprites (24 aliens
   marching and stepping down, faster as they fall; the ship, its shot, 3 bombs). The hits from the card's sprite
   with sprite mask; the explosion's 3 frames; the HUD EXPANDed from the card's font; the speaker's sounds. Its 16x16

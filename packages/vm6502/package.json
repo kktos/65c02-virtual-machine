@@ -9,6 +9,7 @@
 		"test": "vitest",
 		"roms:pet": "node scripts/fetch-pet-roms.mjs",
 		"bench:cpu": "node scripts/bench-cpu.mjs",
+		"img2vc": "node scripts/img2vc.mjs",
 		"oxlint": "oxlint",
 		"oxfmt": "oxfmt -c ../../.oxfmtrc.json",
 		"preview": "vite preview"
