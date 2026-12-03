@@ -12,7 +12,7 @@ asm $6000
 ; It assumes the card's default palette (a reset keeps the palette).
 ;
 ; Mini-assembler: comments on lines of their own, labels local (":") so none is saved
-; as a symbol, and no < / > operators (&$FF, /256).
+; as a symbol.
 ;
 ; Registers, at $C080 + slot * $10 + offset: X holds slot * $10
 :MODE     EQU $C080
@@ -80,8 +80,8 @@ asm $6000
         ; 320x200x8, the screen set up by the first list
         LDA #1
         STA :MODE,X
-        LDA #:SETUP&$FF
-        LDY #:SETUP/256
+        LDA #<:SETUP
+        LDY #>:SETUP
         JSR :RUN
         ; A bad command: a beep
         LDA :GO,X
@@ -119,15 +119,15 @@ asm $6000
         JSR :PANEL
         JSR :MOVE
         ; The panel and the sprites, in one list
-        LDA #:FRAMELIST&$FF
-        LDY #:FRAMELIST/256
+        LDA #<:FRAMELIST
+        LDY #>:FRAMELIST
         JSR :RUN
         JMP :FRAME
 ;
 ; A key: the strobe cleared, the sprites hidden, the //e's modes back
 :QUIT   STA :KBDSTRB
-        LDA #:QUITLIST&$FF
-        LDY #:QUITLIST/256
+        LDA #<:QUITLIST
+        LDY #>:QUITLIST
         JSR :RUN
         LDA #0
         STA :MODE,X
@@ -330,9 +330,9 @@ asm $6000
         ; PTR = LINE + n
         TYA
         CLC
-        ADC #:LINE&$FF
+        ADC #<:LINE
         STA :PTR
-        LDA #:LINE/256
+        LDA #>:LINE
         ADC #0
         STA :PTR+1
         ; Its 8 rows, a row every LEN bytes

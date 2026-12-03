@@ -4,6 +4,7 @@ import { defineCommand } from "@/composables/useCommands";
 import { ExpressionParser, TokenType } from "@/lib/expressionParser/expressionParser";
 import { miniAssemblerTokenizer } from "@/lib/mini-assembler/tokenizer";
 import { assemble } from "@/lib/mini-assembler/mini-assembler";
+import { toHex } from "@/lib/hex.utils";
 
 const { addSymbol, getAddressForLabel } = useSymbols();
 
@@ -109,15 +110,20 @@ export const asmCmd = defineCommand({
 
 				if (typeof result === "string") return { error: result };
 
-				let totalBytes = 0;
+				// A range and its byte count per block of bytes in a row: a .ORG starts another
+				const ranges: string[] = [];
 				for (const segment of result.segments) {
-					for (let i = 0; i < segment.bytes.length; i++) {
-						vm.writePhysical(segment.address + i, segment.bytes[i]);
-						totalBytes++;
-					}
+					const count = segment.bytes.length;
+					if (!count) continue;
+					for (let i = 0; i < count; i++) vm.writePhysical(segment.address + i, segment.bytes[i]);
+					const end = segment.address + count - 1;
+					ranges.push(
+						`$${toHex(segment.address, 4)}-$${toHex(end, 4)} (${count} byte${count > 1 ? "s" : ""})`,
+					);
 				}
 
-				return `Assembly finished. ${totalBytes} bytes written across ${result.segments.length} segment(s).`;
+				if (!ranges.length) return "Assembled: no bytes";
+				return `Assembled ${ranges.join(", ")}`;
 			},
 		};
 	},

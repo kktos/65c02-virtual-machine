@@ -28,7 +28,7 @@ describe("ASM", () => {
 			":AFTER  RTS",
 		]);
 
-		expect(result).toMatch(/^Assembly finished/);
+		expect(result).toMatch(/^Assembled \$/);
 		// LDA $0309 (3 bytes), .DW (4), .DB (2): AFTER at $0309
 		const bytes = Array.from({ length: 10 }, (_, i) => memory.get(0x300 + i));
 		expect(bytes).toEqual([0xad, 0x09, 0x03, 0x09, 0x03, 0x02, 0x00, 0x09, 0x01, 0x60]);
@@ -47,7 +47,7 @@ describe("ASM", () => {
 			"        .DB 7%%11, (9)%2, %11%2",
 		]);
 
-		expect(result).toMatch(/^Assembly finished/);
+		expect(result).toMatch(/^Assembled \$/);
 		const bytes = Array.from({ length: 8 }, (_, i) => memory.get(0x300 + i));
 		expect(bytes).toEqual([0x7c, 0x81, 0x01, 0xa9, 0x0f, 0x01, 0x01, 0x01]);
 	});
@@ -60,9 +60,33 @@ describe("ASM", () => {
 			":AFTER  RTS",
 		]);
 
-		expect(result).toMatch(/^Assembly finished/);
+		expect(result).toMatch(/^Assembled \$/);
 		// AFTER at $0309; >AFTER+1 is (>AFTER)+1: the unary operators bind first
 		const bytes = Array.from({ length: 10 }, (_, i) => memory.get(0x300 + i));
 		expect(bytes).toEqual([0xa9, 0x09, 0xa0, 0x03, 0xc0, 0xf5, 0x03, 0x04, 0xff, 0x60]);
+	});
+
+	it("drops a comment after an instruction, not a ; in a string", async () => {
+		const { result, memory } = await assembleListing(0x300, [
+			":X EQU $12 ; a value",
+			"        LDA :X ; zero page",
+			`:L      .DB ";", ';', "a\\";" ; three strings`,
+			"        BNE :L;no space",
+		]);
+
+		expect(result).toBe("Assembled $0300-$0308 (9 bytes)");
+		const bytes = Array.from({ length: 9 }, (_, i) => memory.get(0x300 + i));
+		expect(bytes).toEqual([0xa5, 0x12, 0x3b, 0x3b, 0x61, 0x22, 0x3b, 0xd0, 0xf9]);
+	});
+
+	it("tells each range written, a .ORG starting another", async () => {
+		const { result } = await assembleListing(0x300, [
+			"        RTS",
+			"        .ORG $2000",
+			"        NOP",
+			"        NOP",
+		]);
+
+		expect(result).toBe("Assembled $0300-$0300 (1 byte), $2000-$2001 (2 bytes)");
 	});
 });

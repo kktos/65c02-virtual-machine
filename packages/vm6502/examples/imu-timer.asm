@@ -9,7 +9,7 @@ asm $300
 ; A reset stops the timer and turns vectoring off.
 ;
 ; Mini-assembler: comments on lines of their own, labels local (":") so none is saved
-; as a symbol, and no < / > operators (&$FF, /256).
+; as a symbol.
 ;
 ; IMU registers: INDEX, DATA LO, DATA HI, CURRENT (read) / EOI (write)
 :IMU_INDEX EQU $C0B0
@@ -26,9 +26,9 @@ asm $300
 ; HANDLER 8 ($20 + ID): DATA LO is staged, DATA HI commits
  LDA #$28
  STA :IMU_INDEX
- LDA #:TICK&$FF
+ LDA #<:TICK
  STA :IMU_DATALO
- LDA #:TICK/256
+ LDA #>:TICK
  STA :IMU_DATAHI
 ; CTRL: vectoring on
  LDA #$00

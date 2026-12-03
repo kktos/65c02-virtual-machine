@@ -19,7 +19,7 @@ asm $4000
 ; It finds the card's slot (its ROM's ID bytes); without one, it beeps and returns.
 ;
 ; Mini-assembler: comments on lines of their own, labels local (":") so none is saved
-; as a symbol, and no < / > operators (&$FF, /256).
+; as a symbol.
 ;
 ; Registers, at $C080 + slot * $10 + offset: X holds slot * $10
 :MODE     EQU $C080
@@ -81,8 +81,8 @@ asm $4000
         ; 320x200x8, the screen set up by the first list
         LDA #1
         STA :MODE,X
-        LDA #:SETUP&$FF
-        LDY #:SETUP/256
+        LDA #<:SETUP
+        LDY #>:SETUP
         JSR :RUN
         ; A bad command: a beep
         LDA :GO,X
@@ -99,14 +99,14 @@ asm $4000
         STA :VBL,X
         JSR :WALK
         BCS :QUIT
-        LDA #:FRAMELIST&$FF
-        LDY #:FRAMELIST/256
+        LDA #<:FRAMELIST
+        LDY #>:FRAMELIST
         JSR :RUN
         JMP :FRAME
 ;
 ; Esc: the sprite hidden, colour 0 black again, the //e's modes back
-:QUIT   LDA #:QUITLIST&$FF
-        LDY #:QUITLIST/256
+:QUIT   LDA #<:QUITLIST
+        LDY #>:QUITLIST
         JSR :RUN
         LDA #0
         STA :PAL_IX,X
