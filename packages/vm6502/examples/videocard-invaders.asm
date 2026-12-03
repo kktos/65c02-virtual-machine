@@ -63,7 +63,7 @@ asm $4000
 :SHIP     EQU $7D20
 :SHOT     EQU $7D2C
 :BOMB0    EQU $7D38
-; 384 bytes of 0: a table hiding the 32 sprites
+; 384 bytes of 0: a table hiding sprites 0-31 (the only ones used)
 :ZEROS    EQU $7E00
 ; The HUD's list, built by PRINT: an EXPAND a character
 :PRTBUF   EQU $7800
@@ -1164,7 +1164,7 @@ asm $4000
         .DB 8, 1, 0, 1, 0, 0
         .DB 8, 2, 0, 1, 0, 0
         .DB 8, 3, 0, 1, 0, 0
-; SPRITES: the 32 hidden
+; SPRITES: 0-31 hidden
         .DB 9, 0, 32
         .DW :ZEROS
 ; UPLOAD: the 8 images, 16x16 each, one after the other in memory (pitch 16)
@@ -1202,7 +1202,7 @@ asm $4000
         .DW :TABLE
         .DB 0
 ;
-; The last list: the 32 sprites hidden
+; The last list: sprites 0-31 hidden
 :QUITLIST
         .DB 9, 0, 32
         .DW :ZEROS

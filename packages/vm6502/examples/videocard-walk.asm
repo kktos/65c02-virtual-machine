@@ -55,7 +55,7 @@ asm $4000
 ; The palette's entries COLOURS sets
 :NCOLOURS EQU 35
 ;
-; The sprite's entry (12 bytes), the variables, 384 bytes of 0 (a table hiding the 32 sprites)
+; The sprite's entry (12 bytes), the variables, 384 bytes of 0 (a table hiding sprites 0-31 (the only ones used))
 :TABLE    EQU $7C00
 :SLOT16   EQU $7C10
 :POSE     EQU $7C11
@@ -275,7 +275,7 @@ asm $4000
         .DB 8, 1, 0, 1, 0, 0
         .DB 8, 2, 0, 1, 0, 0
         .DB 8, 3, 0, 1, 0, 0
-; SPRITES: the 32 hidden
+; SPRITES: 0-31 hidden
         .DB 9, 0, 32
         .DW :ZEROS
 ; UPLOAD: the sheet, its three blocks of three frames side by side (189x33)

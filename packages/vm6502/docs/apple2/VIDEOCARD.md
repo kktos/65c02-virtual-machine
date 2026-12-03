@@ -23,7 +23,7 @@ commands and the card draws, as on the MSX2's V9938.
    transparent background): 8 pixels per byte; text. UPLOAD, bytes from the //e's memory: sprites, tiles.
 5. **Display** (done): its own frame, a VBL flag and interrupt; DISPLAY, the display start (hardware scrolling, page
    flipping); CYCLE, the palette's ranges cycling on their own.
-6. **Sprites**: hardware ones, 32, over the bitmap.
+6. **Sprites**: hardware ones, 64 (32 at first), over the bitmap.
     - 6a (done): their table, SPRITES (from the //e's memory, at the next VBL), position, image, key colour, order.
     - 6b (done): flips, behind the bitmap.
     - 6c (done): collisions, read back through the registers, their interrupt.
@@ -127,8 +127,8 @@ and the palette.
 | $9     | PAL_DATA   | Red, green, blue in turn, then the next entry                                                                         |
 | $A-$B  | CMD        | The command list's address in the //e's memory; after an error, the bad command's                                     |
 | $C     | GO         | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never yet), bit 6 ERROR, bits 0-3 why ([STATUS](#status))    |
-| $D     | COLL_INDEX | The sprites' collision masks' byte COLL_DATA reads (0-7)                                                              |
-| $E     | COLL_DATA  | Read: the masks' byte at COLL_INDEX, then cleared, COLL_INDEX moving on (wraps at 8)                                  |
+| $D     | COLL_INDEX | The sprites' collision masks' byte COLL_DATA reads (0-15)                                                             |
+| $E     | COLL_DATA  | Read: the masks' byte at COLL_INDEX, then cleared, COLL_INDEX moving on (wraps at 16)                                 |
 | $F     | COLL       | Read: bit 7 IRQ pending, bit 6 IRQ enabled. Written: bit 7 clears the pending IRQ, bit 6 enables it                   |
 
 ### The //e's mode switches
@@ -182,7 +182,7 @@ command. A list that runs to END clears them all, and so does RESET. The command
 | CYCLE   | $1   | the range 4 or more                                                 |
 |         | $2   | the first entry not below the last                                  |
 |         | $3   | the flags' bits other than 0 (BACKWARD) set                         |
-| SPRITES | $1   | first + count over 32                                               |
+| SPRITES | $1   | first + count over 64                                               |
 |         | $2   | an entry's unknown flags                                            |
 |         | $3   | a shown entry's image empty (w or h 0)                              |
 |         | $4   | a shown entry's image off the surface                               |
@@ -390,14 +390,14 @@ list    .db 8            ; CYCLE: water, entries 32-47 moving up every 4 frames
 
 ### SPRITES ($09)
 
-Sprites from a table in the //e's memory: the first sprite (0-31) and the count, a byte each (first + count at most
-32), then the table's address. The entries are read by DMA and all checked first: a bad one is an ERROR and none is
+Sprites from a table in the //e's memory: the first sprite (0-63) and the count, a byte each (first + count at most
+64), then the table's address. The entries are read by DMA and all checked first: a bad one is an ERROR and none is
 set. They are shown from the next VBL; the entries and their use: [Sprites](#sprites).
 
 ```asm
 list    .db 9            ; SPRITES: hide them all
-        .db 0, 32        ; from sprite 0, 32 of them
-        .dw zeros        ; 384 bytes of 0: hidden
+        .db 0, 64        ; from sprite 0, 64 of them
+        .dw zeros        ; 768 bytes of 0: hidden
         .db 0            ; END
 ```
 
@@ -546,15 +546,15 @@ list    .db 7          ; DISPLAY
 
 ## Sprites
 
-32 hardware sprites (`video.card.sprites.ts`), drawn over the 320x200x8 bitmap as it is shown: nothing is written to
+64 hardware sprites (`video.card.sprites.ts`), drawn over the 320x200x8 bitmap as it is shown: nothing is written to
 the VRAM, so moving one is changing its position, the bitmap under it untouched. A sprite is a VRAM rect, its image
 (off screen, UPLOADed there, usually), shown at a position on the screen, its pixels of its key colour left out.
 Precedents: the NES's OAM and its DMA ($4014: a page of the 6502's memory to the PPU), the C64's VIC-II, the MSX's
 TMS9918.
 
-SPRITES sets `count` of them from `first` (first + count at most 32), their entries read by DMA from the //e's
+SPRITES sets `count` of them from `first` (first + count at most 64), their entries read by DMA from the //e's
 memory, a cycle taken from the 6502 per byte: a program keeps its table in its own memory and runs the same 6-byte
-list at each VBL (32 sprites: 384 bytes, about 2% of a frame). They are shown from the next VBL, like DISPLAY: a frame
+list at each VBL (64 sprites: 768 bytes, about 4.5% of a frame). They are shown from the next VBL, like DISPLAY: a frame
 never shows a half-updated table. An entry, 12 bytes:
 
 | Offset | Size | Field                                                                        |
@@ -608,13 +608,30 @@ table   .dw 0, 0        ; x, y
         .db $80         ; VISIBLE
 ```
 
+### How many to move
+
+The card draws 64 at no cost to the 6502, with no limit per line (the NES: 8 a line, the Mega Drive: 20). The 6502
+is the limit: a frame is about 17,030 cycles at 1.02 MHz, and moving a sprite is computing its entry (its x and y,
+16 bits each, its image for an animation, its hits) before the table is sent. About 32 sprites moving on their own
+at each frame is what a game can afford, its logic, sound and input left room; more is likely to drop frames.
+
+Sprites that don't move cost nothing after their first SPRITES: a list may send a part of the table only (`first`,
+`count`), so keep the ones moving at each frame together (0-31, say) and send them alone; the others, sent once,
+stay as they are. Things moving as one (a formation, a row of enemies) can also be one wider sprite (up to 255x255)
+rather than several, or be drawn in the bitmap: what the arcades did with a screen full of them.
+
 ### Collisions
 
 At each VBL's start, the card finds the collisions of the frame just shown (the table, the display start and the VRAM
-it was shown with), as the C64's VIC-II does: two masks, a bit per sprite (bit n, sprite n), 32 bits each.
+it was shown with), as the C64's VIC-II does: two masks, a bit per sprite (bit n, sprite n), 64 bits each.
 
-- sprite with sprite (COLL_DATA's bytes 0-3, low byte first): its pixels over another sprite's;
-- sprite with the bitmap (bytes 4-7): its pixels over the bitmap's not of colour 0, the sprite in front or behind.
+- sprite with sprite (COLL_DATA's bytes 0-3 for sprites 0-31, low byte first; 8-11 for 32-63): its pixels over
+  another sprite's;
+- sprite with the bitmap (bytes 4-7 for sprites 0-31; 12-15 for 32-63): its pixels over the bitmap's not of colour 0,
+  the sprite in front or behind.
+
+Sprites 0-31's bytes are where they were with 32 sprites: a program using only those reads 0-7 as before. A
+sprite's byte: `(id / 32) * 8 + (bitmap ? 4 : 0) + (id / 8) % 4`, its bit `id % 8`.
 
 Only the pixels shown count: the visible sprites', on the screen, not of their key colour. A mask says which sprites
 hit something, not which pair: two sprites' bounding boxes then tell. The masks add up from frame to frame until read:

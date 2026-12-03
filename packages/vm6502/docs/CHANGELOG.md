@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-03
 
+- **CHANGED** the video card: 64 hardware sprites (32 before). The collision masks 16 bytes (COLL_INDEX 0-15):
+  sprites 0-31's where they were (0-3 with a sprite, 4-7 with the bitmap), 32-63's at 8-11, 12-15. A save state
+  from 32 sprites restores, the others hidden. `docs/apple2/VIDEOCARD.md`: how many sprites a 1 MHz 6502 can move
+  (about 32 at each frame), sending only the part of the table that moves
+    - `SPRITE_COUNT`, `COLL_BYTES`, `collisionBit` in `video.card.sprites.ts`; `findCollisions` returns the masks'
+      bytes
+
 - **ADDED** `docs/TOOLS.md`: the scripts, the reusable libraries, the console and the MCP server, linked from
   `CLAUDE.md` (where to look before writing a one-off script)
 - **CHANGED** `docs/VIDEOCARD.md` moved to `docs/apple2/VIDEOCARD.md` (the //e's own); its references follow

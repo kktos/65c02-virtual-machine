@@ -47,7 +47,7 @@ asm $6000
 ; The text's line: 31 glyphs of 8x8 side by side, a row every 31 bytes
 :LINE     EQU $6800
 :LEN      EQU 31
-; 384 bytes of 0: a table hiding the 32 sprites
+; 384 bytes of 0: a table hiding sprites 0-31 (the only ones used)
 :ZEROS    EQU $6900
 ; The sprites' table (8 entries of 12 bytes), then the balls' speeds, signed: DX, DY
 :TABLE    EQU $6A80
@@ -366,7 +366,7 @@ asm $6000
         .DB 8, 1, 0, 1, 0, 0
         .DB 8, 2, 0, 1, 0, 0
         .DB 8, 3, 0, 1, 0, 0
-; SPRITES: the 32 hidden
+; SPRITES: 0-31 hidden
         .DB 9, 0, 32
         .DW :ZEROS
 ; EXPAND: the texts, from the line (TRANSPARENT): "SPR", "BMP" light grey (10) left of the
@@ -457,7 +457,7 @@ asm $6000
 ; END
         .DB 0
 ;
-; The last list: the 32 sprites hidden
+; The last list: sprites 0-31 hidden
 :QUITLIST
         .DB 9, 0, 32
         .DW :ZEROS

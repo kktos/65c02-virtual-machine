@@ -1,4 +1,4 @@
-// The video card's hardware sprites (docs/apple2/VIDEOCARD.md): 32 of them, each a VRAM rect (an image, usually off screen)
+// The video card's hardware sprites (docs/apple2/VIDEOCARD.md): 64 of them, each a VRAM rect (an image, usually off screen)
 // shown at a screen position over the bitmap, its pixels of a key colour left out. SPRITES sets a pending table, shown
 // from the next VBL (like DISPLAY); the picture draws them over each row shown, flipped or not, in layers: the sprites
 // behind the bitmap, the bitmap's pixels not of its background colour (0), the sprites in front; a lower id on top.
@@ -7,7 +7,7 @@
 import { displayedRow } from "./video.card.display";
 import { BITMAP_HEIGHT, BITMAP_WIDTH } from "./video.card.modes";
 
-export const SPRITE_COUNT = 32;
+export const SPRITE_COUNT = 64;
 /** An entry in the //e's memory: x, y (signed), the image's x, y (16 bits each), w, h, key, flags (a byte each) */
 export const SPRITE_ENTRY_SIZE = 12;
 
@@ -33,8 +33,17 @@ export const BACKGROUND_COLOR = 0;
 export const COLL_IRQ_PENDING = 0x80;
 /** COLL register: the interrupt enabled */
 export const COLL_IRQ_ENABLED = 0x40;
-/** The collision masks' bytes (COLL_DATA): the sprites that hit another (0-3), that hit the bitmap (4-7) */
-export const COLL_BYTES = 8;
+/**
+ * The collision masks' bytes (COLL_DATA), in halves of 32 sprites, the first one's as with 32 sprites: sprites 0-31
+ * that hit another (0-3), that hit the bitmap (4-7); sprites 32-63 likewise (8-11, 12-15)
+ */
+export const COLL_BYTES = 16;
+
+/** A sprite's byte and bit in the masks: in the sprite-sprite one (`bitmap` false) or the sprite-bitmap one */
+export const collisionBit = (id: number, bitmap: boolean) => ({
+	byte: (id >> 5) * 8 + (bitmap ? 4 : 0) + ((id >> 3) & 3),
+	bit: 1 << (id & 7),
+});
 
 export interface Sprite {
 	/** Where it is on the screen (signed: off its edges), whatever the display start */
@@ -108,14 +117,6 @@ function forEachPixel(vram: Uint8Array, sprite: Sprite, y: number, visit: (x: nu
 	}
 }
 
-/** A frame's collisions: a bit per sprite (bit n, sprite n) */
-export interface Collisions {
-	/** Its pixels over another sprite's */
-	sprites: number;
-	/** Its pixels over the bitmap's not of the background colour (in front or behind) */
-	bitmap: number;
-}
-
 /**
  * The collisions of the frame shown: the visible sprites' pixels on the screen (not of their key colour), over each
  * other's or over the bitmap's (shown from the display start `row`, `x`, its rows wrapping at `rows`)
@@ -126,8 +127,14 @@ export function findCollisions(
 	row: number,
 	x: number,
 	rows: number,
-): Collisions {
-	const found: Collisions = { sprites: 0, bitmap: 0 };
+): Uint8Array {
+	// The masks' bytes (COLL_DATA's layout): a sprite's pixels over another sprite's; over the bitmap's not of the
+	// background colour (in front or behind)
+	const found = new Uint8Array(COLL_BYTES);
+	const mark = (id: number, bitmap: boolean) => {
+		const { byte, bit } = collisionBit(id, bitmap);
+		found[byte]! |= bit;
+	};
 	const shown = sprites.flatMap((sprite, id) => (sprite.flags & SpriteFlag.VISIBLE ? [{ sprite, id }] : []));
 	if (!shown.length) return found;
 	const bitmap = new Uint8Array(BITMAP_WIDTH);
@@ -140,11 +147,14 @@ export function findCollisions(
 		owner.fill(-1);
 		for (const { sprite, id } of onRow)
 			forEachPixel(vram, sprite, y, (at) => {
-				if (bitmap[at] !== BACKGROUND_COLOR) found.bitmap |= 1 << id;
+				if (bitmap[at] !== BACKGROUND_COLOR) mark(id, true);
 				const other = owner[at]!;
 				if (other < 0) owner[at] = id;
-				else found.sprites |= (1 << id) | (1 << other);
+				else {
+					mark(id, false);
+					mark(other, false);
+				}
 			});
 	}
-	return { sprites: found.sprites >>> 0, bitmap: found.bitmap >>> 0 };
+	return found;
 }

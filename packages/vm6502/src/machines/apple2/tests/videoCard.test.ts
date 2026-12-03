@@ -27,6 +27,7 @@ import {
 import {
 	BACKGROUND_COLOR,
 	BITMAP_WIDTH,
+	COLL_BYTES,
 	COLL_IRQ_ENABLED,
 	COLL_IRQ_PENDING,
 	CYCLE_BACKWARD,
@@ -37,6 +38,7 @@ import {
 	VBL_IRQ_PENDING,
 	SPRITE_COUNT,
 	SPRITE_ENTRY_SIZE,
+	type Sprite,
 	SpriteFlag,
 	VBL_START,
 	VideoCard,
@@ -1586,10 +1588,10 @@ describe("VideoCard: its sprites", () => {
 		expect(shown(0, 0, 6)).toEqual([1, 1, 7, 1, 3, 3]);
 	});
 
-	/** The collision masks, COLL_DATA's 8 bytes from 0 (reading clears them) */
+	/** The collision masks, COLL_DATA's 16 bytes from 0 (reading clears them) */
 	const collisions = (card: VideoCard) => {
 		card.writeIo(VideoCardReg.COLL_INDEX, 0);
-		return Array.from({ length: 8 }, () => card.readIo(VideoCardReg.COLL_DATA));
+		return Array.from({ length: COLL_BYTES }, () => card.readIo(VideoCardReg.COLL_DATA));
 	};
 	/** The table shown from a VBL, its frame's collisions found at the next */
 	const showFrame = (card: VideoCard) => {
@@ -1605,10 +1607,23 @@ describe("VideoCard: its sprites", () => {
 		card.vram.fill(1, 300 * BITMAP_WIDTH, 304 * BITMAP_WIDTH);
 		go(sprites(0, SPRITE_COUNT));
 		nextVbl(card);
-		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 		nextVbl(card);
-		expect(collisions(card)).toEqual([0b101, 0b10, 0, 0x80, 0, 0, 0, 0]);
-		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+		expect(collisions(card)).toEqual([0b101, 0b10, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+	});
+
+	it("collisions of sprites 32-63: bytes 8-11 with a sprite, 12-15 with the bitmap; 0-7 as with 32", () => {
+		const table = Array.from({ length: SPRITE_COUNT }, () => entry(0, 0, 0, 0, 0, 0, 0, 0)); // hidden
+		table[1] = entry(10, 100, 0, 300, 4, 4); // over sprite 40
+		table[40] = entry(12, 100, 0, 300, 4, 4);
+		table[63] = entry(200, 50, 0, 300, 4, 4); // over the bitmap
+		const { card, go } = setup(table);
+		card.vram.fill(1, 300 * BITMAP_WIDTH, 304 * BITMAP_WIDTH);
+		card.vram.fill(2, 50 * BITMAP_WIDTH, 51 * BITMAP_WIDTH);
+		go(sprites(0, SPRITE_COUNT));
+		showFrame(card);
+		expect(collisions(card)).toEqual([0b10, 0, 0, 0, 0, 0, 0, 0, 0, 0b1, 0, 0, 0, 0, 0, 0x80]);
 	});
 
 	it("collisions: only the pixels shown (not of the key colour, on the screen, of the visible sprites)", () => {
@@ -1623,7 +1638,7 @@ describe("VideoCard: its sprites", () => {
 		card.vram.set([1, 1, 9, 9], 300 * BITMAP_WIDTH);
 		go(sprites(0, 6));
 		showFrame(card);
-		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	});
 
 	it("collisions with the bitmap: over its pixels not of the background colour, behind it too", () => {
@@ -1637,7 +1652,7 @@ describe("VideoCard: its sprites", () => {
 		card.vram[10] = 5;
 		go(sprites(0, 3));
 		showFrame(card);
-		expect(collisions(card)).toEqual([0, 0, 0, 0, 0b11, 0, 0, 0]);
+		expect(collisions(card)).toEqual([0, 0, 0, 0, 0b11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	});
 
 	it("collisions with the bitmap as shown: from the display start", () => {
@@ -1657,8 +1672,8 @@ describe("VideoCard: its sprites", () => {
 		go(sprites(0, 1, TABLE + 2 * SPRITE_ENTRY_SIZE)); // sprite 0 hidden: no more collisions
 		nextVbl(card);
 		nextVbl(card);
-		card.writeIo(VideoCardReg.COLL_INDEX, 7);
-		expect(card.readIo(VideoCardReg.COLL_INDEX)).toBe(7);
+		card.writeIo(VideoCardReg.COLL_INDEX, 15);
+		expect(card.readIo(VideoCardReg.COLL_INDEX)).toBe(15);
 		expect(card.readIo(VideoCardReg.COLL_DATA)).toBe(0);
 		expect(card.readIo(VideoCardReg.COLL_INDEX)).toBe(0);
 		expect(card.readIo(VideoCardReg.COLL_DATA)).toBe(0b11);
@@ -1694,7 +1709,7 @@ describe("VideoCard: its sprites", () => {
 		card.setMode(VideoCardMode.APPLE);
 		go(sprites(0, 2));
 		showFrame(card);
-		expect([card.collIrqPending, ...collisions(card)]).toEqual([false, 0, 0, 0, 0, 0, 0, 0, 0]);
+		expect([card.collIrqPending, ...collisions(card)]).toEqual([false, ...Array(COLL_BYTES).fill(0)]);
 	});
 
 	it("RESET hides them, the pending ones too", () => {
@@ -1719,14 +1734,7 @@ describe("VideoCard: its sprites", () => {
 			false,
 			0,
 			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
+			...Array(COLL_BYTES).fill(0),
 		]);
 	});
 
@@ -1748,6 +1756,26 @@ describe("VideoCard: its sprites", () => {
 		expect(card.sprites[0]!.flags).toBe(0);
 	});
 
+	it("a save state from 32 sprites: the others hidden, 8 bytes of masks", () => {
+		const { card, go } = setup([entry(3, 4, 0, 0, 1, 1)]);
+		go(sprites(40, 1));
+		nextVbl(card);
+		card.collisions.fill(0xff);
+		const state = card.snapshot() as unknown as {
+			sprites: { shown: Sprite[]; next: Sprite[] };
+			collisions: { masks: Uint8Array };
+		};
+		state.sprites.shown = state.sprites.shown.slice(0, 32);
+		state.sprites.next = state.sprites.next.slice(0, 32);
+		state.collisions.masks = new Uint8Array(8).fill(1);
+		card.restoreSnapshot(state);
+		expect([card.sprites.length, card.sprites[40]!.flags]).toEqual([SPRITE_COUNT, 0]);
+		expect([...card.collisions]).toEqual([...Array(8).fill(1), ...Array(8).fill(0)]);
+		go(sprites(40, 1));
+		nextVbl(card);
+		expect(card.sprites[40]).toMatchObject({ x: 3, y: 4 });
+	});
+
 	it("a save state: the collisions, their index, their interrupt; one from before: none", () => {
 		const { card, go } = setup([entry(0, 0, 0, 300, 1, 1), entry(0, 0, 0, 300, 1, 1)]);
 		card.vram[300 * BITMAP_WIDTH] = 1;
@@ -1758,7 +1786,12 @@ describe("VideoCard: its sprites", () => {
 		const state = card.snapshot();
 		card.reset();
 		card.restoreSnapshot(state);
-		expect([card.irq, card.collIndex, ...card.collisions]).toEqual([true, 2, 0b11, 0, 0, 0, 0, 0, 0, 0]);
+		expect([card.irq, card.collIndex, ...card.collisions]).toEqual([
+			true,
+			2,
+			0b11,
+			...Array(COLL_BYTES - 1).fill(0),
+		]);
 
 		const { collisions: _, ...old } = state;
 		card.restoreSnapshot(old);
