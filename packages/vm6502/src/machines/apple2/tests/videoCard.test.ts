@@ -583,6 +583,34 @@ describe("VideoCard: the //e's text in 320x200", () => {
 		expect(p.screenToAddress?.(639, 8)?.address).toBe(0x400 + 39);
 	});
 
+	it("DISPLAY scrolls the text: its 192 lines from the row (wrapping at 192), from the column (at 320)", () => {
+		const { card, context, picture: p } = setup();
+		context.ram[0x400] = 0xc1; // row 0, col 0
+		context.ram[0x480 + 2] = 0xc1; // row 1, col 2
+		card.setDisplay(8 + 192 * 2, 16); // a text row down (192 lines wrap: 392 is 8), 2 cells right
+		card.tick(card.nextEvent());
+		p.draw(textFrame);
+		// Row 1, col 2 at the top left; row 0, col 0 wrapped to the bottom right
+		expect(cell(context.buffer, 0, 0)).toEqual(A);
+		expect(cell(context.buffer, 38, 23)).toEqual(A);
+		// The 4 lines above and below the text stay the background
+		expect(context.buffer[40 * WIDTH]).toBe(BG);
+		expect(context.buffer[439 * WIDTH + 639]).toBe(BG);
+		// The memory behind a point: the cell scrolled there
+		expect(p.screenToAddress?.(0, 8)?.address).toBe(0x480 + 2);
+		expect(p.screenToAddress?.(38 * 16, 8 + 23 * 16)?.address).toBe(0x400);
+		expect(p.screenToAddress?.(0, 7)).toBeUndefined();
+
+		// 80 columns: a column two dots, so 16 is 4 cells of 8
+		context.ram.fill(0xa0, 0x400, 0x800);
+		context.ram[0x480 + 2] = 0xc1; // row 1, col 5 (main: odd)
+		p.draw({ ...textFrame, is80Col: true });
+		const line = 40 + 4 * 2; // the text's first line, scrolled: row 1's first
+		let bits = 0;
+		for (let x = 0; x < 8; x++) if (context.buffer[line * WIDTH + 8 + x] === FG) bits |= 0x80 >> x;
+		expect(bits).toBe(A[0]); // col 5 - 4 = the 2nd cell
+	});
+
 	it("its tests: the //e's modes, the default palette, the //e's TEXT40 / TEXT80 test", () => {
 		const { card, context, picture: p } = setup();
 		card.setMode(VideoCardMode.BITMAP_320X200X8);

@@ -16,8 +16,10 @@ export const TEXT_ROWS = 24;
 /** The text's pixels: 640x200 */
 export const TEXT_WIDTH = 640;
 export const TEXT_HEIGHT = BITMAP_HEIGHT;
+/** The text's lines: 192, where DISPLAY's scrolling wraps */
+export const TEXT_LINES = TEXT_ROWS * FONT_CELL;
 /** The first line of row 0 */
-export const TEXT_TOP = (TEXT_HEIGHT - TEXT_ROWS * FONT_CELL) / 2;
+export const TEXT_TOP = (TEXT_HEIGHT - TEXT_LINES) / 2;
 /** In the colour plane (COLOURS), a row's backgrounds: after its 80 foregrounds, a row every 320 bytes */
 export const COLOUR_PLANE_BG = 80;
 /** The colour plane's bytes from its address: 24 rows of 320, the last one's 160 */

@@ -361,6 +361,12 @@ list    .db 6              ; UPLOAD: the 2nd 16x16 frame of a 64x16 sheet, off s
 The display start: its row (0-818), its column (0-319); out of range, an ERROR. It takes effect at the next VBL:
 hardware scrolling, page flipping (see [The display](#the-display)).
 
+The //e's text, the card drawing it (40 and 80 columns), scrolls by it too: its lines from the row's, wrapping at
+the text's own height (its rows * 8: 192, the 4 lines above and below not moving), each line from the column's,
+wrapping at 320 (a column two of the 640's pixels: a 40-column dot, two 80-column ones). The text page's cells stay
+where they are in the //e's memory; only the picture moves (`examples/videocard-scroll-text.asm`: the text page
+moved by the arrows, polling the VBL, no IRQ).
+
 ```asm
 list    .db 7            ; DISPLAY: the second screen, at row 200
         .dw 200, 0       ; row, column
@@ -504,6 +510,8 @@ timing. At each VBL's start:
 - the display start set by DISPLAY takes effect: the picture's first row (0-818) and first column (0-319), the rows
   wrapping at the VRAM's 819th, each row's columns at its 320th. Changing it is hardware scrolling, both ways, at no
   cost; a second screen at row 200 is page flipping (a ring of 819 rows, the screen 200 of them).
+  In the //e's text, its lines from the row's, wrapping at the text's height (192), its columns from the column's
+  ([DISPLAY](#display-07)).
 - the font set by FONT takes effect.
 - the palette's cycling ranges (4) step: a range moves its colours up (each entry gets the one before's, the first
   the last's) or down (CYCLE's flags, bit 0 BACKWARD) every `frames` frames, on its own; 0 stops it.

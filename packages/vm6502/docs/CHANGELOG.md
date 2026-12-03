@@ -2,6 +2,14 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-03
+
+- **ADDED** the video card's DISPLAY scrolls the //e's text, the card drawing it, 40 and 80 columns: its lines from
+  the display start's row, wrapping at the text's height (rows * 8: 192; the background above and below not moving),
+  its columns from the column's, wrapping at 320 (two of the 640's pixels). The memory behind a point follows it
+    - `video.card.picture.ts` (`textScroll`, `drawText640`, `textToAddress`); `TEXT_LINES` in `video.card.text.ts`;
+      `examples/videocard-scroll-text.asm`: the text page scrolled by the arrows, polling the VBL (no IRQ)
+
 ### 2026-12-02
 
 - **ADDED** `examples/videocard-colours-40.bas`, `examples/videocard-colours-80.bas`: the video card's console in
