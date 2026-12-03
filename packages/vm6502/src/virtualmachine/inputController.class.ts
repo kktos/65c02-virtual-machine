@@ -75,8 +75,11 @@ export class InputController {
 			return;
 		}
 
+		// Cmd / Win: the host's shortcuts (Cmd-V pastes, Cmd-C copies), not a machine key (the Apple keys are on Alt)
+		if (event.metaKey) return;
+
 		// A key of the keyboard joystick: the joystick's, not the machine keyboard's (shortcuts still pass)
-		if (!event.ctrlKey && !event.metaKey && this.joystick.handleKey(event.code, true)) {
+		if (!event.ctrlKey && this.joystick.handleKey(event.code, true)) {
 			event.preventDefault();
 			return;
 		}
@@ -93,7 +96,7 @@ export class InputController {
 		});
 
 		// Prevent default browser actions for handled keys (except F-keys, etc)
-		if (!event.metaKey && (!event.altKey || event.key === "Alt")) {
+		if (!event.altKey || event.key === "Alt") {
 			if (
 				event.key.length === 1 ||
 				["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Backspace", "Enter"].includes(event.key)
@@ -106,7 +109,7 @@ export class InputController {
 	private onKeyUp = (event: KeyboardEvent) => {
 		if (isPageInput(event)) return;
 
-		// A joystick key pressed with Ctrl / Cmd went down on the machine's keyboard: it goes up there too
+		// A joystick key pressed with Ctrl went down on the machine's keyboard: it goes up there too
 		const joystickKey = this.joystick.handleKey(event.code, false);
 		const sentDown = this.keysSentDown.delete(event.code);
 		if (joystickKey && !sentDown) return;

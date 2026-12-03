@@ -1,5 +1,14 @@
 # TODO
 
+### 2026-12-03
+
+- keyboard, pasting on any OS: Cmd (Windows key) combinations are now the host's (`inputController.class.ts`), so
+  Cmd-V on macOS pastes with no stray `v` typed. On Windows / Linux, pasting is Ctrl-V: its keydown still reaches the
+  machine as Ctrl-V ($16) before the pasted text, and Ctrl is a real Apple II key, so it can't simply go to the host.
+  To think about: a paste shortcut that doesn't collide with any machine key on every OS (Ctrl+Shift+V? a setting?),
+  or dropping the keydown when a `paste` event follows it (the key already latched by then?). The toolbar's paste
+  button works everywhere meanwhile
+
 ### 2026-11-17
 
 - //e devices as virtual slots: a SELECT register at `$C0B4` (the device number = its IMU ID, 8–15) and an 11-register
