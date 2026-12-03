@@ -10,7 +10,7 @@ asm $6000
 ; It leaves the card in 320x200x8: a reset gives the //e's modes back.
 ;
 ; Mini-assembler: comments on lines of their own, labels local (":") so none is saved
-; as a symbol, and no < / > operators (&$FF, /256).
+; as a symbol.
 ;
 ; Registers, at $C080 + slot * $10 + offset: X holds slot * $10
 :MODE     EQU $C080
@@ -53,9 +53,9 @@ asm $6000
         LDA #1
         STA :MODE,X
         ; Run the list: the card reads it, then the bitmaps, by DMA
-        LDA #:LIST&$FF
+        LDA #<:LIST
         STA :CMD_LO,X
-        LDA #:LIST/256
+        LDA #>:LIST
         STA :CMD_HI,X
         STA :GO,X
         RTS
@@ -102,9 +102,9 @@ asm $6000
 ; The frame's bitmap at FRAME: rows 0-1 and 22-23 full,
 ; the others a dot pair at each end ($C0 ... $03)
 :DRAWFRAME
-        LDA #:FRAME&$FF
+        LDA #<:FRAME
         STA :PTR
-        LDA #:FRAME/256
+        LDA #>:FRAME
         STA :PTR+1
         LDX #0
 :FROW   LDY #:FRAME_W-1
@@ -158,9 +158,9 @@ asm $6000
         ; PTR = LINE + n
         TYA
         CLC
-        ADC #:LINE&$FF
+        ADC #<:LINE
         STA :PTR
-        LDA #:LINE/256
+        LDA #>:LINE
         ADC #0
         STA :PTR+1
         ; Its 8 rows, a row every LEN bytes

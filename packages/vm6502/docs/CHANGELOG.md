@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-03
 
+- **ADDED** `CLAUDE.md`: the mini-assembler's syntax (labels, directives, numbers, the `<` `>` `^` byte operators)
+- **CHANGED** the `.asm` examples: `#<LABEL` / `#>LABEL`, not `&$FF` / `/256`; the same bytes
+- **FIXED** the mini-assembler took a comment after an instruction as its operand (`LDA :X ; zero page`); a `;` in a
+  string still a character
+    - `mini-assembler.ts` (`stripComment`); tests: `asm.cmd.test.ts`
+- **CHANGED** ASM's report: each range written with its byte count (`Assembled $0300-$0300 (1 byte), $2000-$2001 (2 bytes)`),
+  not a count of segments
+    - `asm.cmd.ts`
 - **ADDED** the video card's DISPLAY scrolls the //e's text, the card drawing it, 40 and 80 columns: its lines from
   the display start's row, wrapping at the text's height (rows * 8: 192; the background above and below not moving),
   its columns from the column's, wrapping at 320 (two of the 640's pixels). The memory behind a point follows it

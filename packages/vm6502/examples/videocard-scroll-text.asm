@@ -11,7 +11,7 @@ asm $6000
 ; the Monitor. It finds the card's slot (its ROM's ID bytes); without one, it beeps and returns.
 ;
 ; Mini-assembler: comments on lines of their own, labels local (":") so none is saved
-; as a symbol, and no < / > operators (&$FF, /256).
+; as a symbol.
 ;
 ; Registers, at $C080 + slot * $10 + offset: X holds slot * $10
 :VBL      EQU $C087
@@ -74,9 +74,9 @@ asm $6000
         STA :ROW
         STA :COL
         STA :COL+1
-:SEND   LDA #:DLIST&$FF
+:SEND   LDA #<:DLIST
         STA :CMD_LO,X
-        LDA #:DLIST/256
+        LDA #>:DLIST
         STA :CMD_HI,X
         STA :GO,X
         RTS
@@ -159,22 +159,22 @@ asm $6000
         BPL :COLHI
         CLC
         LDA :COL
-        ADC #320&$FF
+        ADC #<320
         STA :COL
         LDA :COL+1
-        ADC #320/256
+        ADC #>320
         STA :COL+1
         RTS
         ; 320 or more: back by 320
-:COLHI  CMP #320/256
+:COLHI  CMP #>320
         BCC :COLOK
         LDA :COL
-        CMP #320&$FF
+        CMP #<320
         BCC :COLOK
-        SBC #320&$FF
+        SBC #<320
         STA :COL
         LDA :COL+1
-        SBC #320/256
+        SBC #>320
         STA :COL+1
 :COLOK  RTS
 ;

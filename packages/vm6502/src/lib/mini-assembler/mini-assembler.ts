@@ -33,12 +33,26 @@ type AssemblerOptions = {
 	isPass1?: boolean;
 };
 
+/** The line without its comment: from a `;` outside a string ("…" or '…', `\` escaping) to the end */
+export function stripComment(text: string) {
+	let quote = "";
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (quote) {
+			if (c === "\\") i++;
+			else if (c === quote) quote = "";
+		} else if (c === '"' || c === "'") quote = c;
+		else if (c === ";") return text.slice(0, i);
+	}
+	return text;
+}
+
 function assembleLine(pc: number, text: string, bytes: number[], options: AssemblerOptions): AssemblerLineResult {
 	const { parseExpression, parseExpressions, defineSymbol } = options;
 	const startBytesLen = bytes.length;
 
 	// Normalize spaces
-	let cleanText = text.trim().replace(/\s+/g, " ");
+	let cleanText = stripComment(text).trim().replace(/\s+/g, " ");
 	if (!cleanText) return pc;
 
 	// Handle EQU directive (e.g., "LABEL EQU $10" or "LABEL: EQU $10")
