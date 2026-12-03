@@ -7,6 +7,22 @@
 - `pnpm oxfmt` and `pnpm oxlint` in this package
 - Tests: `npx vitest run <path>`; changes go in `docs/CHANGELOG.md` (and `docs/MCP_CHANGELOG.md` for MCP tools)
 
+## The Apple //e's video card
+
+Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots/videocard/`, the spec in
+`docs/VIDEOCARD.md`), an MSX2 / V9938-style coprocessor. "VC" at $CnF0, found by scanning the slots' ROMs.
+
+- **Modes**: the //e's own (its text redrawn by the card: a RAM font, a colour per cell, the PR#n console) or
+  320x200x8 through a 256-colour palette. 256K of VRAM: a 320-wide surface of 819 rows, the bitmap its first 200,
+  the rest off screen (images, tiles, font, colour plane).
+- **Registers** at `$C080 + slot * $10`: MODE, ADDR/STEP/DATA (a VRAM port), VBL (flag + IRQ), the palette's port,
+  CMD/GO (a command list), the collision masks.
+- **Command lists** in the //e's memory, read by DMA on GO: FILL, TILE, PAT8, COPY (raster ops, transparent colour),
+  EXPAND (1bpp), UPLOAD (8bpp from the //e's memory), DISPLAY (hardware scroll / page flip), CYCLE (palette
+  cycling), SPRITES (32 hardware sprites, 12-byte entries, flips, behind the bitmap, collision masks), FONT, COLOURS.
+- **Examples**: `examples/videocard-*.asm` (sprites: `walk`, `collisions`, `invaders`); a program's frame waits for
+  the VBL flag, updates its sprite table, runs one list.
+
 ## The mini-assembler
 
 The console's `ASM <address>` (`src/commands/asm.cmd.ts`, `src/lib/mini-assembler/`, expressions in

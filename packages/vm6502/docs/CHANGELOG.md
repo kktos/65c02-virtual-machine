@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-03
 
+- **ADDED** `examples/videocard-invaders.asm`: a space invaders proof of concept, 29 hardware sprites (24 aliens
+  marching and stepping down, faster as they fall; the ship, its shot, 3 bombs). The hits from the card's sprite
+  with sprite mask; the explosion's 3 frames; the HUD EXPANDed from the card's font; the speaker's sounds. Its 16x16
+  images reduced from a free pixel-art sheet (ASCII art, a letter a palette entry)
+- **FIXED** the mini-assembler collapsed the spaces inside a string (`.STR "A   B"` gave `A B`): only the line's
+  whitespace outside strings is collapsed now
+    - `collapseSpaces` in `mini-assembler.ts`
+- **CHANGED** `CLAUDE.md`: what the //e's video card is (the emulator's own), where its spec and examples are
+
 - **REMOVED** the docked layouts (Auto, Video full height, Code full width) and their split handles: the debugger
   is always floating panels over the video. The layout button keeps the panels' opacity, their reset and the themes
     - `useAppLayout.ts` (no mode, splits, `autoLayout`), `AppLayout.vue` (a slot per panel, no teleports:
