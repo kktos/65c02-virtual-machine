@@ -144,7 +144,7 @@ describe("VirtualMachine.terminate", () => {
 });
 
 describe("VirtualMachine keyboard", () => {
-	const key = (type: "keydown" | "keyup", code: string, mods: { ctrlKey?: boolean } = {}) =>
+	const key = (type: "keydown" | "keyup", code: string, mods: { ctrlKey?: boolean; metaKey?: boolean } = {}) =>
 		listeners.get(type)?.({
 			type,
 			code,
@@ -174,6 +174,12 @@ describe("VirtualMachine keyboard", () => {
 		key("keydown", "ArrowLeft");
 		key("keyup", "ArrowLeft");
 		expect(keyMessages()).toEqual([]);
+	});
+
+	it("keeps a Cmd shortcut away from the machine keyboard: Cmd-V pastes, no v typed", () => {
+		new VirtualMachine(machine());
+		key("keydown", "v", { metaKey: true });
+		expect(keyMessages().filter((m) => m === "keydown")).toEqual([]);
 	});
 });
 
