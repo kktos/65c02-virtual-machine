@@ -281,6 +281,16 @@ export class AppleBus implements IBus {
 		this.lastAuxBank = Math.max(1, Math.floor((memory.length - RAM_OFFSET) / 0x10000) - 1);
 		this.searchRegions = appleSearchRegions(this.lastAuxBank);
 
+		// Power on: the DRAMs come up holding garbage, shown on the text page (main and aux) until the ROM clears it:
+		// runs of $00 and $FF (vertical stripes, their width random), a few bits flipped
+		const run = 1 << ((Math.random() * 3) | 0);
+		for (const base of [RAM_OFFSET, RAM_OFFSET + 0x10000])
+			for (let addr = 0x400; addr < 0x800; addr++) {
+				let value = (addr / run) & 1 ? 0xff : 0x00;
+				if (Math.random() < 0.04) value ^= 1 << ((Math.random() * 8) | 0);
+				memory[base + addr] = value;
+			}
+
 		// Map Bank 2 and ROM to the beginning of shared memory
 		// Main Bank 2: 0x0000 - 0x0FFF (4KB)
 		this.bank2 = this.memory.subarray(LC_MAIN_BANK2_OFFSET, LC_MAIN_BANK2_OFFSET + 0x1000);
