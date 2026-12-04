@@ -367,6 +367,21 @@ wrapping at 320 (a column two of the 640's pixels: a 40-column dot, two 80-colum
 where they are in the //e's memory; only the picture moves (`examples/videocard-scroll-text.asm`: the text page
 moved by the arrows, polling the VBL, no IRQ).
 
+The wrap is what scrolls a window with new content, as a terminal does, at no cost: the VRAM a ring, the screen 200
+rows of it, a new line drawn just below the screen (off it), then the display start moved down until it shows; the
+rows that left at the top reused, much later, for the lines arriving. A line of 9 rows never straddles the ring's
+seam (819 = 9 * 91): one rect. `examples/videocard-scroll-log.asm`: a log, its lines arriving at random, scrolled
+in with an ease-out (the distance / 8 + 1 rows a frame).
+
+The //e's text has no rows off screen: its 192 lines are all shown, so scrolled by a few dots, its top row shows at
+both ends, its last lines at the top, its first ones at the bottom. A new line written there would show at the top
+too. The way out is soft characters: while it scrolls, that row gets glyphs of its own in a RAM font, one a
+column, their first lines the new line's characters', the others the old one's; each frame, a line more turns new.
+`examples/videocard-scroll-log-text.asm` (40 or 80 columns): the glyphs made by the card, a COPY a column (a glyph
+is an 8x1 rect of the font's 8 rows), the 6502 patching their widths. Two fonts, the one not shown written, then
+DISPLAY and FONT sent in one list: a glyph changes at once and a display start only at the VBL, so a font written
+while shown would be one frame ahead of its display start. Both taken at the same VBL, they change together.
+
 ```asm
 list    .db 7            ; DISPLAY: the second screen, at row 200
         .dw 200, 0       ; row, column
