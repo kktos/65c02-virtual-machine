@@ -34,8 +34,14 @@ const disasmLabels = ref(true);
 const expanded = reactive(new Set<string>());
 /** The files ticked in the directory shown, by id: to copy */
 const selected = reactive(new Set<string>());
-/** A panel over the editor: making a blank disk, copying files (by id) to another disk */
-export type DiskEditorPanel = { kind: "new" } | { kind: "copy"; ids: string[] };
+/**
+ * A panel over the editor: making a blank disk, copying files (by id) to another disk, adding files from the
+ * computer to a directory of this one (`files`: the ones dropped on it, else picked in the panel)
+ */
+export type DiskEditorPanel =
+	| { kind: "new" }
+	| { kind: "copy"; ids: string[] }
+	| { kind: "import"; dirId: string; files: File[] };
 const panel = shallowRef<DiskEditorPanel | null>(null);
 
 /** The machine's viewers (ids), as its config lists them */

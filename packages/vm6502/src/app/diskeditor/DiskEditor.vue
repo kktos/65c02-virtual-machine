@@ -129,13 +129,14 @@
 				</ResizablePanel>
 			</ResizablePanelGroup>
 
-			<!-- Making a disk, copying files: over the editor, inside its window -->
+			<!-- Making a disk, copying files, adding the computer's: over the editor, inside its window -->
 			<div
 				v-if="panel"
 				class="absolute inset-0 z-30 flex items-start justify-center bg-black/60 pt-12 px-4"
 				@click.self="panel = null"
 			>
 				<DiskNewPanel v-if="panel.kind === 'new'" />
+				<DiskImportPanel v-else-if="panel.kind === 'import' && analysis" />
 				<DiskCopyPanel v-else-if="analysis" />
 			</div>
 		</div>
@@ -153,6 +154,7 @@ import type { StoredDisk } from "@/composables/useDiskStorage";
 import { useMachine } from "@/composables/useMachine";
 import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
 import DiskCopyPanel from "./DiskCopyPanel.vue";
+import DiskImportPanel from "./DiskImportPanel.vue";
 import DiskDirectoryView from "./DiskDirectoryView.vue";
 import DiskFileView from "./DiskFileView.vue";
 import DiskNewPanel from "./DiskNewPanel.vue";
