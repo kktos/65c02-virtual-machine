@@ -4,7 +4,8 @@ asm $7400
 ; 4-channel MODs (M.K.), 31 samples, read from a ProDOS disk into the card's RAM.
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $7400; then BSAVE MODPLAYER,A$7400,L4394 (its $7400-$8529). examples/soundcard-modplay.bas is its menu.
+; $7400; then BSAVE MODPLAYER,A$7400,L4394 (its $7400-$8529). examples/soundcard-modplay.bas is its menu (it
+; BLOADs MODPLAYER, unless the player is in memory already: just assembled, not saved).
 ;
 ; Using it, from BASIC (HIMEM: 29696 first: it is above, with its buffers, up to $95FF):
 ;   PRINT CHR$(4)"BLOAD MODPLAYER,A$7400"
