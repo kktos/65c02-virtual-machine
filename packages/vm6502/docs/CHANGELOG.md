@@ -12,6 +12,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
     - `LDA #$1234`: assembled `LDA #$34`, now an error (the range check never fired)
     - `.ORG` on an unknown symbol or beyond $FFFF: now an error (bytes written at NaN before)
     - `.DB`/`.DW` errors without their stray leading `"`
+    - `LDA $1234, X`: assembled `LDA $1234` (the space hid the index, `X` read as the CPU's X), now `,X`; spaces
+      around an operand's `,` `(` `)` dropped
+    - an operand of more than one value (`LDA #1,2`): an error, not its first value
+    - A, X, Y, SP, PC, P, FLAGS and the VR command's registers: names like the others in an operand, not the
+      machine's registers (`readsRegisters` on `ExpressionParser`)
 - **CHANGED** the mini-assembler takes `parseExpressions` alone (an operand: its first value); `asm.cmd.ts`'s
   helpers as module functions, one expression parser per assembly. `ASM`'s unused `SHOW` param dropped
 

@@ -155,4 +155,23 @@ describe("ASM", () => {
 		expect(unknown.result).toEqual({ error: expect.stringContaining(".ORG: unknown symbol") });
 		expect(outOfRange.result).toEqual({ error: expect.stringContaining(".ORG: address $10000 out of range") });
 	});
+
+	it("takes spaces around an operand's , ( )", async () => {
+		const { result, memory } = await assembleListing(0x300, ["        LDA $1234, X", "        LDA ( $10 ) , Y"]);
+
+		expect(result).toMatch(/^Assembled \$/);
+		expect(bytesAt(memory, 0x300, 5)).toEqual([0xbd, 0x34, 0x12, 0xb1, 0x10]);
+	});
+
+	it("refuses an operand of more than one value", async () => {
+		const { result } = await assembleListing(0x300, ["        LDA #1,2"]);
+
+		expect(result).toEqual({ error: expect.stringContaining("One value expected: 1,2") });
+	});
+
+	it("reads a register's name as a symbol, not the CPU's register", async () => {
+		const { result } = await assembleListing(0x300, ["        LDA X"]);
+
+		expect(result).toEqual({ error: expect.stringContaining("Invalid operand value or symbol: LDA X") });
+	});
 });

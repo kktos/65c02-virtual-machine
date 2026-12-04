@@ -47,6 +47,7 @@ export const asmCmd = defineCommand({
 /** One parser for the whole assembly: each expression is a new input; a `:local` label is looked up in its scope */
 function createState(vm: VirtualMachine): AsmState {
 	const parser = new ExpressionParser("", vm, miniAssemblerTokenizer);
+	parser.readsRegisters = false;
 	const state: AsmState = { parser, localSymbols: new Map(), global: "" };
 	parser.resolveSymbol = (label: string, namespace?: string) =>
 		label.startsWith(":")

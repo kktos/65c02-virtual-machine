@@ -85,9 +85,12 @@ function assembleLine(
 	line: LineInfo,
 ): AssemblerLineResult {
 	const parseExpressions = (expr: string) => options.parseExpressions(expr, pass.scope);
-	// An operand is one number: its first value (a string isn't one)
+	// An operand is one number (a string isn't one). More than one value (`LDA #1,2`): `extraValues`, an error
+	let extraValues: string | undefined;
 	const parseExpression = (expr: string) => {
-		const [value] = parseExpressions(expr);
+		const values = parseExpressions(expr);
+		if (values.length > 1) extraValues ??= `One value expected: ${expr}`;
+		const [value] = values;
 		return typeof value === "number" ? value : NaN;
 	};
 	const defineSymbol = (name: string, value: number, isLocal: boolean) =>
@@ -110,6 +113,7 @@ function assembleLine(
 		const labelName = equMatch[1];
 		const valueExpr = equMatch[2];
 		const val = parseExpression(valueExpr);
+		if (extraValues) return extraValues;
 		defineSymbol(labelName, val, labelName.startsWith(":"));
 		return pc;
 	}
@@ -135,7 +139,7 @@ function assembleLine(
 
 	const spaceIdx = cleanText.indexOf(" ");
 	let mnemonic = (spaceIdx === -1 ? cleanText : cleanText.substring(0, spaceIdx)).toUpperCase();
-	const operandStr = spaceIdx === -1 ? "" : cleanText.substring(spaceIdx + 1).trim();
+	let operandStr = spaceIdx === -1 ? "" : cleanText.substring(spaceIdx + 1).trim();
 
 	if (mnemonic.startsWith(".")) {
 		const compileString = (str: string) => {
@@ -147,6 +151,7 @@ function assembleLine(
 		switch (mnemonic) {
 			case ".ORG": {
 				const address = parseExpression(operandStr);
+				if (extraValues) return extraValues;
 				// In pass 1, a symbol defined later: the addresses after it are pass 2's
 				if (Number.isNaN(address)) return pass.isPass1 ? address : ".ORG: unknown symbol";
 				if (address < 0 || address > 0xffff) return `.ORG: address $${toHex(address)} out of range`;
@@ -193,6 +198,9 @@ function assembleLine(
 		}
 		return pc + (bytes.length - startBytesLen);
 	}
+
+	// An instruction's operand without spaces around `,` `(` `)`: `($10), Y` is `($10),Y` (no strings to keep in it)
+	operandStr = operandStr.replace(/\s*([,()])\s*/g, "$1");
 
 	// Handle suffixes
 	let forceMode: "byte" | "word" | null = null;
@@ -255,6 +263,7 @@ function assembleLine(
 			mode = modes.has("REL") ? "REL" : zeroPageOrAbsolute("ZP", "ABS");
 		}
 	}
+	if (extraValues) return extraValues;
 
 	// If we are in Pass 1 and the value is unknown, we still need to return the estimated PC
 	if (pass.isPass1 && Number.isNaN(value)) {
