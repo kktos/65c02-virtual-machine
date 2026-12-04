@@ -769,7 +769,10 @@ CSW at $C307, then prints it. The card's ROM does the same: PR#n points CSW at $
 (a write to $CnF8, the card's), points CSW at $Cn07 and KSW at $Cn05 (the input too, as PR#3 does), and goes on at
 $Cn07. DOS 3.3 and BASIC.SYSTEM keep $Cn00 in their own vector and copy CSW and KSW back after each call: it
 initialises once, $Cn07 and $Cn05 after (BASIC.SYSTEM's VECTOUT and VECTIN checked). IN#n (KSW at $Cn00 itself)
-points KSW at $Cn05 and goes on there; any other call is PR#n's.
+points KSW at $Cn05 and goes on there; any other call is PR#n's. KSW is taken from a ROM routine only (KEYIN,
+$C305, $Cn05: $C000 and up), never from a hook in RAM: Applesoft's own PR# (a lowercase `pr#1`, which DOS 3.3
+doesn't recognise) calls $Cn00 with DOS's hooks in CSW and KSW, DOS not wrapping the call; DOS's input hook
+overwritten, DOS would be gone (`?SYNTAX ERROR` on the next CATALOG), as a lowercase `pr#3` does on a real //e.
 
 The initialisation: without a plane, one at row 731 ($391C0), filled with the //e's text colours (TBCOLOR's, as the
 monitor shows them), the pen too: the screen looks the same until a colour code. A plane already set (COLOURS) is
@@ -793,7 +796,7 @@ output  BCS input
 cout1   PLA
         JMP COUT1        ; the 40-column screen prints it
 done    RTS
-input   JMP $Cn60        ; the input (The cursor)
+input   JMP $Cn70        ; the input (The cursor)
 ```
 
 The card's side is served at once, as its command lists are: its controller holding the 6502, the DMA's story. Its 16
@@ -837,10 +840,10 @@ version at $CnF0), then PR#n (80 columns: PR#3 first), through `CHR$(4)` under P
 The enhanced //e's 40-column KEYIN ($C25C in its internal ROM) blinks the cursor by counting: the checkerboard ($FF)
 and the character under it swapped each time RNDH's bit 6 changes, 16384 rounds of a 15-cycle loop, about 0.25 s at
 1 MHz. At 4 MHz, 60 ms: it hardly blinks. The card draws it instead, at the frame's pace. $Cn05 (SEC, then on to
-$Cn60), RDKEY's KSW, A the character under the cursor (RDKEY made its cell flash):
+$Cn70), RDKEY's KSW, A the character under the cursor (RDKEY made its cell flash):
 
 ```asm
-$Cn60   BIT RD80VID      ; 80 columns: the //e's KEYIN (the 80-column firmware's solid cursor, ESC editing)
+$Cn70   BIT RD80VID      ; 80 columns: the //e's KEYIN (the 80-column firmware's solid cursor, ESC editing)
         BMI keyin
         PHA              ; the character
         STA $CnFB        ; CURSOR_ON: the card's cursor at BASL + CH (the card reads them)

@@ -8,7 +8,9 @@
 // - $Cn00, where PR#n / IN#n send COUT / RDKEY. IN#n (KSW at it, $Cn00): KSW pointed at $Cn05, on to the input.
 //   Any other call is PR#n's (CSW at it, or DOS 3.3's and BASIC.SYSTEM's own vectors, which then pick CSW and KSW
 //   up): the console initialised (a write to INIT, the card's), CSW pointed at $Cn07, KSW at $Cn05 (the input too,
-//   as PR#3 does), the character printed through $Cn07.
+//   as PR#3 does), the character printed through $Cn07. KSW taken from a ROM routine only (KEYIN, $C305, $Cn05: at
+//   $C000 and up), not from a hook in RAM: Applesoft's own PR# (lowercase `pr#1`, which DOS 3.3 doesn't take) calls
+//   $Cn00 with DOS's hooks in place, DOS not wrapping the call; its input hook overwritten, DOS would be gone.
 // - $Cn07, the output entry (the Pascal signature's CLC, as the 80-column firmware's $C307): the character written to
 //   CHAR, the card's (it takes the colour codes); TAKEN read: bit 7 set, taken, done; clear, on to the //e's
 //   firmware: $C307 while the 80-column firmware is active (MODE, $4FB: bits $D6 clear, as the //e's ROM tests it),
@@ -64,8 +66,8 @@ export const VIDEOCARD_CURSOR_OFF_OFFSET = 0xfc;
 
 const PASCAL_ERROR = 0x12;
 const HOOK = 0x15;
-const OUTPUT = 0x40;
-const INPUT = 0x60;
+const OUTPUT = 0x48;
+const INPUT = 0x70;
 
 const lo = (word: number) => word & 0xff;
 const hi = (word: number) => word >> 8;
@@ -106,9 +108,12 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 		0x8d, VIDEOCARD_INIT_OFFSET, cn,// print: STA INIT     the console initialised
 		0xa9, 0x07, 0x85, CSWL,         // CSW = $Cn07
 		0xa9, cn, 0x85, CSWH,
+		0xa5, KSWH,                     // LDA KSWH
+		0xc9, 0xc0,                     // CMP #$C0
+		0x90, 0x08,                     // BCC keep        a hook in RAM (DOS's): left alone
 		0xa9, 0x05, 0x85, KSWL,         // KSW = $Cn05     the input too, as PR#3
 		0xa9, cn, 0x85, KSWH,
-		0x68,                           // PLA
+		0x68,                           // keep: PLA
 		0x4c, 0x07, cn,                 // JMP $Cn07       the character printed
 	];
 

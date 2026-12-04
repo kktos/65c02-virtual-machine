@@ -8,7 +8,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   PR#3 does (BASIC.SYSTEM picks it up); IN#n (KSW at $Cn00) the same, no longer KEYIN. In 40 columns the cursor
   drawn by the card, the checkerboard over the cell blinking at the frame's pace: the //e's KEYIN blinks by counting
   loops, a blur at 4 MHz. RNDL / RNDH still counted; in 80 columns the //e's KEYIN. The ROM's CURSOR_ON ($CnFB,
-  the card reading BASL + CH) and CURSOR_OFF ($CnFC); `ConsoleState.cursor`, in the save state
+  the card reading BASL + CH) and CURSOR_OFF ($CnFC); `ConsoleState.cursor`, in the save state. KSW taken from a
+  ROM routine only (KEYIN, $C305, $Cn05), never from a hook in RAM: under DOS 3.3 a lowercase `pr#1` (Applesoft's
+  PR#, DOS not wrapping the call) would overwrite DOS's input hook, `CATALOG` a `?SYNTAX ERROR` after. DOS 3.3 and
+  BASIC.SYSTEM checked: both pick up $Cn07 and $Cn05
 - **ADDED** the //e's power on: the text page ($400-$7FF, main and aux) holds runs of $00 and $FF (vertical
   stripes, 1, 2 or 4 bytes wide, picked at random), a few bits flipped, as the DRAMs come up, not the
   inverse @ of a zeroed memory (`AppleBus`'s constructor)

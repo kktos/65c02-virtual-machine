@@ -204,7 +204,7 @@ describe("VideoCard: its ROM", () => {
 		it("40 columns: the card's cursor at BASL + CH while the key is waited for (RNDL / RNDH counting)", () => {
 			rdkey();
 			steps(200);
-			expect(pc()).toBeGreaterThanOrEqual(CN + 0x60);
+			expect(pc()).toBeGreaterThanOrEqual(CN + 0x70);
 			expect(card().console.cursor).toBe(0x405);
 			expect(bus.read(0x4f)).toBe(0x13);
 			bus.pressKey("B", "KeyB");
@@ -330,7 +330,7 @@ describe("VideoCard: its ROM", () => {
 	it("IN#n: KSW at $Cn05, on to the input; the console not initialised", () => {
 		setHooks(COUT1, CN);
 		call(CN);
-		expect(runTo(COUT1, KEYIN, CN + 0x60)).toBe(CN + 0x60);
+		expect(runTo(COUT1, KEYIN, CN + 0x70)).toBe(CN + 0x70);
 		expect([word(0x36), word(0x38)]).toEqual([COUT1, CN + 5]);
 		expect((bus.slots[SLOT] as VideoCard).watchingText).toBe(false);
 	});
@@ -342,13 +342,20 @@ describe("VideoCard: its ROM", () => {
 		expect((bus.slots[SLOT] as VideoCard).watchingText).toBe(true);
 	});
 
-	it("through DOS's vectors (neither hook at it): PR#n's, CSW at $Cn07, KSW at $Cn05 for DOS to pick up, the character printed", () => {
+	it("DOS's hooks in place (Applesoft's own PR#, a lowercase pr#1): PR#n's, CSW at $Cn07, DOS's input hook kept", () => {
 		setHooks(0x9ebd, 0x9e81);
 		regs.setUint8(REG_A_OFFSET, 0xc1);
 		call(CN);
 		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
 		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
-		expect([word(0x36), word(0x38)]).toEqual([CN + 7, CN + 5]);
+		expect([word(0x36), word(0x38)]).toEqual([CN + 7, 0x9e81]);
+	});
+
+	it("PR#n after PR#3: the 80-column firmware's input ($C305) taken", () => {
+		setHooks(CN, 0xc305);
+		call(CN);
+		runTo(COUT1, KEYIN);
+		expect(word(0x38)).toBe(CN + 5);
 	});
 
 	describe("docs/apple2/VIDEOCARD.md's findCard (assembled at $0800)", () => {
