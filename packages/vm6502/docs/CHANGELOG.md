@@ -4,6 +4,17 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **REMOVED** the video card panel's RAM / ROM switch (the text in the ROM's font, a view over the card's): a
+  double-click on Fonts' ROM shows it for real. `VideoCard.romFontShown`, `VideoCardInfo.romFontShown` and the
+  `romFont` action gone
+- **ADDED** the video card's panel: its RAM fonts defined (their bytes not all 0), a button each after the ROM's,
+  the shown one outlined. A click picks the font of the Glyphs tab (the lower part's VRAM / Glyphs tabs): its 320
+  glyphs, 40 a row, a glyph's number and code on hover. A double-click shows that font, at once. Every font defined
+  outlined in the VRAM view, dashed when not shown
+    - `VideoCardInfo.fonts`; `video.card.font.ts`: `definedFonts`, `fontAt`; the card's `font` action
+- **ADDED** `examples/videocard-fonts.asm`: the //e's text in four fonts, a key switching between them (FONT):
+  the ROM's, and in RAM fonts 0-2 Return of the Boss, Pixelon and the emulator's debug bar's (arcade.font.ts,
+  its lowercase drawn as capitals, its missing codes a solid block). Their glyphs as hex, a line a glyph
 - **ADDED** the video card's TEXT command ($0C, version 5): a string from the //e's memory in one of the card's
   fonts (the ROM's, $FF, or a RAM one, 0-7): x, y, its address, its length (0: up to a 0 byte), the font, the
   advance (a cell's width: 8, 7 the //e's spacing, 6...), fg, bg, flags (RAW screen codes, ALT the alt charset's

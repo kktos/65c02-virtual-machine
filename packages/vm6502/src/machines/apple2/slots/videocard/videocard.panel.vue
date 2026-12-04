@@ -42,26 +42,30 @@
 					</span>
 					<span class="text-gray-500">Font</span>
 					<span v-if="info.font === undefined">ROM</span>
-					<span v-else class="flex items-center gap-2">
-						RAM{{ fontNumber(info.font) === undefined ? "" : ` ${fontNumber(info.font)}` }} at ${{
+					<span v-else>
+						RAM{{ fontAt(info.font) === undefined ? "" : ` ${fontAt(info.font)}` }} at ${{
 							hex(info.font, 5)
 						}}
-						<span class="flex rounded border border-gray-700 overflow-hidden font-sans">
-							<button
-								v-for="choice in FONT_CHOICES"
-								:key="choice.label"
-								class="px-1.5 leading-4"
-								:class="
-									info.romFontShown === choice.rom
-										? 'bg-gray-700 text-gray-100'
-										: 'text-gray-400 hover:text-gray-200'
-								"
-								:title="choice.title"
-								@click="action('romFont', choice.rom)"
-							>
-								{{ choice.label }}
-							</button>
-						</span>
+					</span>
+					<span class="text-gray-500">Fonts</span>
+					<span class="flex flex-wrap items-center gap-1 font-sans">
+						<button
+							v-for="font in fontChoices"
+							:key="font.id"
+							class="px-1.5 leading-4 rounded border"
+							:class="[
+								previewFont === font.id
+									? 'bg-gray-700 text-gray-100'
+									: 'text-gray-400 hover:text-gray-200',
+								font.shown ? 'border-violet-400' : 'border-gray-700',
+							]"
+							:title="font.title"
+							@click="previewFont = font.id"
+							@dblclick="action('font', font.id === 'rom' ? FONT_ROM : font.id)"
+						>
+							{{ font.label }}
+						</button>
+						<span v-if="!info.fonts.length" class="text-gray-500">no RAM font defined</span>
 					</span>
 					<span class="text-gray-500">Colour planes</span>
 					<span v-if="info.colours === undefined">none</span>
@@ -98,7 +102,41 @@
 				</div>
 			</div>
 
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+			<!-- The lower part: the VRAM, or the glyphs of the font picked in Fonts -->
+			<div class="flex border-b border-gray-700">
+				<button
+					v-for="tab in TABS"
+					:key="tab.id"
+					class="px-3 py-0.5 -mb-px border-b-2"
+					:class="
+						lowerTab === tab.id
+							? 'border-cyan-400 text-gray-100'
+							: 'border-transparent text-gray-400 hover:text-gray-200'
+					"
+					:title="tab.title"
+					@click="lowerTab = tab.id"
+				>
+					{{ tab.id === "glyphs" ? `Glyphs: ${previewTitle}` : tab.label }}
+				</button>
+			</div>
+
+			<!-- The font picked in Fonts: its 320 glyphs, 40 a row, as numbered -->
+			<div v-show="lowerTab === 'glyphs'" class="flex flex-col gap-0.5">
+				<span class="text-gray-500"
+					>320 glyphs, 40 a row: rows 0-5 the primary charset, 6-7 the alt's $40-$7F</span
+				>
+				<canvas
+					ref="glyphCanvas"
+					:width="GLYPHS_WIDTH"
+					:height="GLYPHS_HEIGHT"
+					class="block border border-gray-700 [image-rendering:pixelated] cursor-crosshair self-start"
+					:style="{ width: `${GLYPHS_WIDTH * GLYPH_SCALE}px`, height: `${GLYPHS_HEIGHT * GLYPH_SCALE}px` }"
+					@mousemove="hoverGlyph"
+					@mouseleave="hoveredGlyph = undefined"
+				></canvas>
+			</div>
+
+			<div v-show="lowerTab === 'vram'" class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<div class="flex rounded border border-gray-700 overflow-hidden">
 					<button
 						v-for="choice in VIEWS"
@@ -124,12 +162,15 @@
 				<span class="flex items-center gap-1"
 					><i class="legend border-dashed border-gray-400"></i>Hidden sprite</span
 				>
-				<span class="flex items-center gap-1"><i class="legend border-violet-400"></i>Font</span>
+				<span class="flex items-center gap-1"><i class="legend border-violet-400"></i>Font shown</span>
+				<span class="flex items-center gap-1"
+					><i class="legend border-dashed border-violet-400"></i>Font, not shown</span
+				>
 				<span class="flex items-center gap-1"><i class="legend border-pink-400"></i>Colours</span>
 			</div>
 
 			<!-- The whole VRAM (VRAM_ROWS rows): the window's width, scrolled through -->
-			<div class="flex-1 min-h-0 overflow-auto">
+			<div v-show="lowerTab === 'vram'" class="flex-1 min-h-0 overflow-auto">
 				<canvas
 					ref="canvas"
 					:width="CANVAS_WIDTH"
@@ -142,7 +183,10 @@
 			</div>
 
 			<div class="h-4 shrink-0 font-mono text-gray-400">
-				<template v-if="hoveredEntry">
+				<template v-if="hoveredGlyph !== undefined">
+					glyph {{ hoveredGlyph }} (${{ hex(hoveredGlyph, 3) }}) · {{ glyphName(hoveredGlyph) }}
+				</template>
+				<template v-else-if="hoveredEntry">
 					palette ${{ hex(hoveredEntry.index, 2) }} ({{ hoveredEntry.index }}) = #{{ hoveredEntry.rgb }}
 				</template>
 				<template v-else-if="hovered">
@@ -159,7 +203,7 @@ import { computed, ref, watch } from "vue";
 import { useCardPanel } from "@/composables/useCardPanel";
 import type { PanelProps } from "@/types/panel.interface";
 import { VRAM_ROWS } from "./video.card.commands";
-import { FONT_COUNT, FONT_SIZE, fontAddress } from "./video.card.font";
+import { FONT_CELL, FONT_FROM_ROM, FONT_ROM, FONT_SIZE, fontAddress, fontAt } from "./video.card.font";
 import type { VideoCardInfo } from "./video.card.info";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
@@ -168,23 +212,20 @@ import { SPRITE_COUNT, SpriteFlag } from "./video.card.sprites";
 import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_LINES, TEXT_ROWS } from "./video.card.text";
 
 const props = defineProps<PanelProps>();
-
-/** The RAM font at `address`: its number; undefined for an address of none (a save state from before the numbers) */
-const fontNumber = (address: number) =>
-	Array.from({ length: FONT_COUNT }, (_, n) => n).find((n) => fontAddress(n) === address);
 const { info, loaded, error, action } = useCardPanel<VideoCardInfo>(props.target);
-
-/** The text shown in the RAM font or the ROM's: the debugger's view, the card's font unchanged */
-const FONT_CHOICES = [
-	{ label: "RAM", rom: false, title: "The text in the program's font" },
-	{ label: "ROM", rom: true, title: "The text in the ROM's font (a view: the program's font stays set)" },
-] as const;
 
 const VIEWS = [
 	{ id: "colours", label: "Colours", title: "The VRAM through the palette" },
 	{ id: "used", label: "Used", title: "The bytes not 0, the background colour" },
 ] as const;
 const view = ref<(typeof VIEWS)[number]["id"]>("colours");
+
+/** The lower part's tabs: the VRAM, or a font's glyphs (on demand) */
+const TABS = [
+	{ id: "vram", label: "VRAM", title: "The whole VRAM, its regions outlined" },
+	{ id: "glyphs", label: "Glyphs", title: "The glyphs of the font picked in Fonts" },
+] as const;
+const lowerTab = ref<(typeof TABS)[number]["id"]>("vram");
 
 /** The VRAM, then a gap, then a strip marking its rows not all 0 */
 const STRIP_X = BITMAP_WIDTH + 4;
@@ -263,11 +304,105 @@ const runRects = (start: number, length: number) => {
 	return rects;
 };
 
-/** The RAM font's bytes (more than a row) */
-const fontRects = computed<Rect[]>(() => {
-	const start = info.value?.font;
-	return start === undefined ? [] : runRects(start, FONT_SIZE);
+/** The RAM fonts defined, and the one shown (one at an address of its own, a save state's from before the numbers) */
+const fontRegions = computed(() => {
+	if (!info.value) return [];
+	const { font: shown, fonts } = info.value;
+	const regions = fonts.map((font) => ({
+		label: `font ${font}`,
+		shown: fontAddress(font) === shown,
+		rects: runRects(fontAddress(font), FONT_SIZE),
+	}));
+	if (shown !== undefined && fontAt(shown) === undefined)
+		regions.push({ label: "font", shown: true, rects: runRects(shown, FONT_SIZE) });
+	return regions;
 });
+
+/** Fonts' buttons: the ROM's, then the RAM fonts defined; the one shown marked */
+const fontChoices = computed(() => {
+	if (!info.value) return [];
+	const shown = info.value.font;
+	return [
+		{
+			id: "rom" as const,
+			label: "ROM",
+			shown: shown === undefined,
+			title: "The ROM's font ($FF). Click: its glyphs (the Glyphs tab); double-click: shown",
+		},
+		...info.value.fonts.map((font) => ({
+			id: font,
+			label: String(font),
+			shown: fontAddress(font) === shown,
+			title: `Font ${font}, at $${hex(fontAddress(font), 5)}${fontAddress(font) === shown ? ", shown" : ""}. Click: its glyphs (the Glyphs tab); double-click: shown`,
+		})),
+	];
+});
+
+/** The font previewed: the ROM's or a RAM one; the one shown at first, then the one clicked */
+const previewFont = ref<"rom" | number>();
+watch(
+	() => [info.value?.font, info.value?.fonts.join()],
+	() => {
+		const current = previewFont.value;
+		if (current === "rom" || (current !== undefined && info.value?.fonts.includes(current))) return;
+		const shown = info.value?.font;
+		previewFont.value = shown === undefined ? "rom" : (fontAt(shown) ?? "rom");
+	},
+	{ immediate: true },
+);
+const previewTitle = computed(() => (previewFont.value === "rom" ? "The ROM's font" : `Font ${previewFont.value}`));
+
+const GLYPHS_PER_ROW = 40;
+const GLYPH_COUNT = FONT_SIZE / FONT_CELL;
+const GLYPHS_WIDTH = GLYPHS_PER_ROW * FONT_CELL;
+const GLYPHS_HEIGHT = (GLYPH_COUNT / GLYPHS_PER_ROW) * FONT_CELL;
+const GLYPH_SCALE = 2;
+const glyphCanvas = ref<HTMLCanvasElement>();
+let glyphImage: ImageData | undefined;
+
+const drawGlyphs = () => {
+	const ctx = glyphCanvas.value?.getContext("2d");
+	if (!ctx || !info.value || previewFont.value === undefined) return;
+	const rom = previewFont.value === "rom";
+	const start = rom ? 0 : fontAddress(previewFont.value as number);
+	const bytes = rom ? FONT_FROM_ROM : info.value.vram;
+	glyphImage ??= ctx.createImageData(GLYPHS_WIDTH, GLYPHS_HEIGHT);
+	const pixels = glyphImage.data;
+	for (let glyph = 0; glyph < GLYPH_COUNT; glyph++) {
+		const left = (glyph % GLYPHS_PER_ROW) * FONT_CELL;
+		const top = Math.floor(glyph / GLYPHS_PER_ROW) * FONT_CELL;
+		// A glyph's cell on a checkerboard of two greys, its dots white
+		const cell = (glyph + Math.floor(glyph / GLYPHS_PER_ROW)) & 1 ? 0x1f : 0x37;
+		for (let line = 0; line < FONT_CELL; line++) {
+			const bits = bytes[start + glyph * FONT_CELL + line]!;
+			for (let dot = 0; dot < FONT_CELL; dot++) {
+				const out = ((top + line) * GLYPHS_WIDTH + left + dot) * 4;
+				const grey = bits & (0x80 >> dot) ? 0xf3 : cell;
+				pixels[out] = grey;
+				pixels[out + 1] = grey;
+				pixels[out + 2] = grey;
+				pixels[out + 3] = 0xff;
+			}
+		}
+	}
+	ctx.putImageData(glyphImage, 0, 0);
+};
+
+watch([info, previewFont, glyphCanvas], drawGlyphs);
+
+/** A glyph's code, as the //e shows it: `$C1 normal`, `alt charset $5B` */
+const glyphName = (glyph: number) => {
+	if (glyph >= 256) return `alt charset $${hex(glyph - 256 + 0x40, 2)}`;
+	const kind = glyph < 0x40 ? "inverse" : glyph < 0x80 ? "flashing" : "normal";
+	return `$${hex(glyph, 2)} ${kind}`;
+};
+const hoveredGlyph = ref<number>();
+const hoverGlyph = (event: MouseEvent) => {
+	const x = Math.floor(event.offsetX / GLYPH_SCALE / FONT_CELL);
+	const y = Math.floor(event.offsetY / GLYPH_SCALE / FONT_CELL);
+	const glyph = y * GLYPHS_PER_ROW + x;
+	hoveredGlyph.value = x >= 0 && x < GLYPHS_PER_ROW && glyph >= 0 && glyph < GLYPH_COUNT ? glyph : undefined;
+};
 
 /**
  * The colour plane: its foregrounds' and its backgrounds' blocks, 80x24 side by side; its rows' runs when a row's
@@ -349,7 +484,8 @@ const draw = () => {
 	for (const rect of displayRects.value) strokeRect(ctx, rect, "#22d3ee");
 	for (const sprite of sprites.value)
 		strokeRect(ctx, imageRect(sprite), isVisible(sprite.flags) ? "#fbbf24" : "#9ca3af", !isVisible(sprite.flags));
-	for (const rect of fontRects.value) strokeRect(ctx, rect, "#a78bfa");
+	for (const region of fontRegions.value)
+		for (const rect of region.rects) strokeRect(ctx, rect, "#a78bfa", !region.shown);
 	for (const rect of colourRects.value) strokeRect(ctx, rect, "#f472b6");
 };
 
@@ -401,7 +537,9 @@ const hover = (event: MouseEvent) => {
 	const regions = [
 		...(displayRects.value.some((rect) => inside(rect, x, y)) ? ["display"] : []),
 		...(!isBitmap.value && y < BITMAP_HEIGHT ? ["bitmap, not shown"] : []),
-		...(fontRects.value.some((rect) => inside(rect, x, y)) ? ["font"] : []),
+		...fontRegions.value
+			.filter((region) => region.rects.some((rect) => inside(rect, x, y)))
+			.map((region) => `${region.label}${region.shown ? " (shown)" : ""}`),
 		...colourCell(address),
 		...sprites.value
 			.filter((sprite) => inside(imageRect(sprite), x, y))

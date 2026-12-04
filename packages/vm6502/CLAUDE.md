@@ -30,8 +30,8 @@ Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots
 - **Pictures**: `pnpm img2vc <picture>` (`scripts/img2vc.mjs`): a sprite sheet, a screen, a photo to the card's
   bytes and palette, as a listing or raw bytes.
 - **Examples**: `examples/videocard-*.asm` (sprites: `walk`, `collisions`, `invaders`; scrolling: `scroll-text`,
-  `scroll-log`, `scroll-log-text`, `platformer`, horizontal); a program's frame waits for the VBL flag, updates
-  its sprite table, runs one list.
+  `scroll-log`, `scroll-log-text`, `platformer`, horizontal; fonts: `font`, `font-pixelon`, `fonts`, four of
+  them switched); a program's frame waits for the VBL flag, updates its sprite table, runs one list.
 
 ## The mini-assembler
 

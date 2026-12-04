@@ -472,7 +472,8 @@ The program then changes glyphs: `$3F5C0 + glyph * 8` for font 0, through ADDR /
 the program's (`examples/videocard-font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over
 the codes that show them, inverted for the inverse ones ($00-$3F, the alt's $60-$7F), as they are for the flashing
 and the normal ones; a key, FONT 0 or $FF. `examples/videocard-font-pixelon.asm`: the same program, another font
-(Pixelon, a 5x7 pixel font). Errors: FLAGS, an unknown flag, or LOAD_ROM with $FF; FONT, a number neither 0-7 nor $FF.
+(Pixelon, a 5x7 pixel font). `examples/videocard-fonts.asm`: both, and the debug bar's, in fonts 0-2, a key switching
+between them and the ROM's. Errors: FLAGS, an unknown flag, or LOAD_ROM with $FF; FONT, a number neither 0-7 nor $FF.
 
 ```asm
 ; slot 1: glyph $C1 (A) of font 0 as a smiley, 8 bytes at $3F5C0 + $C1 * 8 = $3FBC8
@@ -880,10 +881,12 @@ card has no allocator: what it shows of its VRAM is what the card knows lives th
   marking its rows not all 0.
 - The bitmap shown (cyan): 200 rows from the display start, wrapping (DISPLAY).
 - The sprites' images (amber; dashed grey: a hidden sprite whose image is still set).
-- The RAM font shown (violet): its 2560 bytes, over the rows they lie on; its address beside the mode, with a RAM / ROM
-  switch: the text in the ROM's font, the card's own still the RAM one (FONT's, nothing the 6502 sees changes): to
-  compare, or to read a program's text its font garbles (`VideoCard.romFontShown`, the panel's `romFont` action;
-  off at RESET, not saved).
+- The font shown: Font, the ROM's or a RAM font's number and address.
+- The RAM fonts defined (`VideoCardInfo.fonts`, `definedFonts`: a font's 2560 bytes not all 0; the card can't tell
+  a font from other bytes there): Fonts, a button each after the ROM's, the one shown outlined in violet; their
+  bytes outlined in the VRAM, dashed when not shown. A click picks the font the Glyphs tab shows (beside the VRAM's):
+  its 320 glyphs, 40 a row (the primary charset's 256, then the alt's $40-$7F), a glyph's number and code on hover.
+  A double-click shows that font, as FONT would but at once (the panel's `font` action: a number, $FF the ROM's).
 - The colour plane shown (pink): its foregrounds' and backgrounds' blocks, 80x24 side by side (a row's 160 bytes over
   two of the surface's, its rows' runs); its address beside the font's, the console's pen, and whether the text page
   is watched (tracking). Under the pointer, the cell a byte colours: `colours row 3 · col 12 fg`.

@@ -2268,6 +2268,19 @@ describe("VideoCard: its RAM font", () => {
 		expect(fontAddress(0) + FONT_SIZE).toBeLessThanOrEqual(VRAM_SIZE);
 	});
 
+	it("its panel: the RAM fonts defined, their bytes not all 0", () => {
+		const { card, go } = setup([
+			...font(VideoCardFont.LOAD_ROM, 2),
+			...font(VideoCardFont.LOAD_ROM, 0),
+			VideoCardCmd.END,
+		]);
+		expect(card.info().fonts).toEqual([]);
+		go();
+		expect(card.info().fonts).toEqual([0, 2]);
+		card.vram[fontAddress(7) + FONT_SIZE - 1] = 1;
+		expect(card.info().fonts).toEqual([0, 2, 7]);
+	});
+
 	it("FONT n: from the next VBL; FONT_ROM: the ROM's again; a cycle per byte read", () => {
 		const { card, bus, memory, go, nextVbl } = setup([...font(0, 3), VideoCardCmd.END]);
 		go();

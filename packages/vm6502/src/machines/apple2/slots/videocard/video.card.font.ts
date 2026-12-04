@@ -35,6 +35,20 @@ export const FONTS_ROW = Math.floor(VRAM_SIZE / BITMAP_WIDTH) - FONT_COUNT * FON
 /** RAM font `font`'s VRAM address: font 0 in the VRAM's last full 8 rows, the others below it */
 export const fontAddress = (font: number) => (FONTS_ROW + (FONT_COUNT - 1 - font) * FONT_ROWS) * BITMAP_WIDTH;
 
+/** The RAM font at `address`: its number; undefined for an address that is none's */
+export const fontAt = (address: number) =>
+	Array.from({ length: FONT_COUNT }, (_, font) => font).find((font) => fontAddress(font) === address);
+
+/**
+ * The RAM fonts defined, by number: their bytes not all 0. The card can't tell a font from other bytes (a ring over
+ * the whole VRAM): the bytes at a font's place make it one.
+ */
+export function definedFonts(vram: Uint8Array) {
+	return Array.from({ length: FONT_COUNT }, (_, font) => font).filter((font) =>
+		vram.subarray(fontAddress(font), fontAddress(font) + FONT_SIZE).some((byte) => byte !== 0),
+	);
+}
+
 // oxfmt-ignore
 const GLYPHS = [
 	0xc7, 0xbb, 0xab, 0xa3, 0xa7, 0xbf, 0xc3, 0xff, // $00 inverse @
