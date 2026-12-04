@@ -156,3 +156,26 @@ describe("VIEW", () => {
 		await expect(run("VIEW", id("HGR"))).rejects.toThrow("No Video panel");
 	});
 });
+
+describe("MONITOR", () => {
+	const panel = ref<Record<string, unknown>>({});
+	let unregister = () => {};
+	beforeEach(() => {
+		panel.value = { monitor: "COLOR", other: 1 };
+		unregister = registerDebugOverrides("video", panel);
+	});
+
+	it("sets the Video panel's Monitor option; no argument says which one", async () => {
+		expect(await run("MONITOR")).toBe("Monitor: colour");
+		expect(await run("MONITOR", id("green"))).toBe("Monitor: monochrome, green");
+		expect(panel.value).toEqual({ monitor: "GREEN", other: 1 });
+		await run("MONITOR", id("colour"));
+		expect(panel.value.monitor).toBe("COLOR");
+	});
+
+	it("refuses an unknown monitor, and works only with a Video panel", async () => {
+		await expect(run("MONITOR", id("BLUE"))).rejects.toThrow("Unknown monitor 'BLUE'");
+		unregister();
+		await expect(run("MONITOR", id("AMBER"))).rejects.toThrow("No Video panel");
+	});
+});

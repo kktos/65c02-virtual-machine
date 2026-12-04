@@ -4,6 +4,7 @@
 // - MODE sets the video card's mode (its MODE register), the card found in its slot; the //e's mode switches
 //   (TEXT, GR, HGR…) put it back to the //e's modes.
 // - VIEW shows a mode / page without touching them (the Video panel's Mode options): the program runs as it was.
+// - MONITOR: a colour or a monochrome monitor (the Video panel's Display, Monitor).
 // No import of the debugger's composables: the machine config is loaded by the tests and the benches too.
 
 import type { CommandContext, CommandDef } from "@/types/command";
@@ -170,6 +171,34 @@ const viewCmd: CommandDef = {
 	},
 };
 
+// The Video panel's Display, Monitor (debug.video.display.conf.ts)
+const MONITORS: Record<string, string> = {
+	COLOR: "colour",
+	WHITE: "monochrome, B&W",
+	GREEN: "monochrome, green",
+	AMBER: "monochrome, amber",
+};
+
+const monitorCmd: CommandDef = {
+	description:
+		"The //e's monitor (the Video panel's Display, Monitor): COLOR, or a monochrome one, WHITE, GREEN or AMBER " +
+		"(the graphics as dots, everything in its phosphor). No argument: the one shown.",
+	paramDef: ["name?"],
+	paramHelp: "[COLOR|WHITE|GREEN|AMBER]",
+	group: GROUP,
+	fn: ({ params }: CommandContext) => {
+		const current = getDebugOverrides("video");
+		if (!current) throw new Error("No Video panel: its options can't be set.");
+
+		const word = wordOf(params[0]);
+		if (word === undefined) return `Monitor: ${MONITORS[String(current.monitor ?? "COLOR")] ?? current.monitor}`;
+		const monitor = word === "COLOUR" ? "COLOR" : word;
+		if (!(monitor in MONITORS)) throw new Error(`Unknown monitor '${word}': COLOR, WHITE, GREEN or AMBER.`);
+		updateDebugOverrides("video", { monitor });
+		return `Monitor: ${MONITORS[monitor]}`;
+	},
+};
+
 export const appleCommands: Record<string, CommandDef> = {
 	...Object.fromEntries(
 		(["TEXT", "GR", "HGR"] as const).flatMap((mode) => [
@@ -181,4 +210,5 @@ export const appleCommands: Record<string, CommandDef> = {
 	MODE: modeCmd,
 	MIXED: mixedCmd,
 	VIEW: viewCmd,
+	MONITOR: monitorCmd,
 };

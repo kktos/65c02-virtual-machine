@@ -93,7 +93,7 @@ export class MotherboardPicture implements ApplePicture {
 		}
 		if (isHgr)
 			this.hgrRenderer.render(isMixed, isPage2, isDblRes && is80Col, frame.isMonochrome, frame.video7Register);
-		else this.lowGrRenderer.render(isMixed, isPage2, isDblRes);
+		else this.lowGrRenderer.render(isMixed, isPage2, isDblRes, frame.isMonochrome);
 		if (isMixed) this.drawText(20, frame);
 	}
 

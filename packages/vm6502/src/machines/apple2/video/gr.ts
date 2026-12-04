@@ -1,4 +1,5 @@
 import { NATIVE_VIEW_HEIGHT, NATIVE_VIEW_WIDTH, textScreenLineOffsets } from "./constants";
+import { drawDotLine } from "./hgr";
 
 const GR_WIDTH = 40;
 const GR_LINES = 48;
@@ -31,9 +32,13 @@ export class LowGrRenderer {
 		this.offsetY = Math.floor((this.bufferHeight - NATIVE_VIEW_HEIGHT) / 2);
 	}
 
-	public render(isMixed: boolean, isPage2: boolean, isDblRes: boolean): void {
+	public render(isMixed: boolean, isPage2: boolean, isDblRes: boolean, isMonochrome = false): void {
 		const pageOffset = isPage2 ? 0x400 : 0;
 		const endLine = isMixed ? GR_MIXED_LINES : GR_LINES;
+		if (isMonochrome) {
+			this.renderMono(endLine, pageOffset, isDblRes);
+			return;
+		}
 
 		for (let y = 0; y < endLine; y++) {
 			const textRow = y >> 1;
@@ -66,6 +71,31 @@ export class LowGrRenderer {
 					this.drawBlock(i, startY, endY, blockWidth, color);
 				}
 			}
+		}
+	}
+
+	// A line's dots
+	private dots = new Uint8Array(560);
+
+	/**
+	 * GR on a monochrome monitor: a block shows its colour's 4 bits over and over, a bit per dot, as a colour monitor
+	 * turns them into its colour (the bit of dot x is x mod 4, so a colour is the same pattern in every column). DGR:
+	 * 7 dots per block, aux then main.
+	 */
+	private renderMono(endLine: number, pageOffset: number, isDblRes: boolean) {
+		const dots = this.dots;
+		const blockDots = isDblRes ? 7 : 14;
+		for (let y = 0; y < endLine; y++) {
+			const shift = y & 1 ? 4 : 0;
+			const lineBase = (textScreenLineOffsets[y >> 1] ?? 0) + pageOffset;
+			for (let block = 0; block < dots.length / blockDots; block++) {
+				const col = isDblRes ? block >> 1 : block;
+				const isAux = isDblRes && (block & 1) === 0;
+				const color = ((this.ram[(isAux ? AUX_BANK_OFFSET : 0) + lineBase + col] ?? 0) >> shift) & 0x0f;
+				const start = block * blockDots;
+				for (let x = start; x < start + blockDots; x++) dots[x] = (color >> (x & 3)) & 1;
+			}
+			drawDotLine(this.buffer, this.bufferWidth, this.offsetX, this.offsetY, y, this.scaleY, dots);
 		}
 	}
 

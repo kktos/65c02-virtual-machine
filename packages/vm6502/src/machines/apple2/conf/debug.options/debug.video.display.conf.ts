@@ -7,9 +7,19 @@ export const debugVideoDisplayConf: DebugGroup = {
 	rows: [
 		[
 			{
-				id: "isMonochrome",
-				label: "Monochrome",
-				type: "boolean",
+				// A monochrome monitor shows the dots, not the colours they make on a colour one (HGR, GR), in
+				// its phosphor's colour
+				id: "monitor",
+				label: "Monitor",
+				type: "select",
+				defaultValue: "COLOR",
+				savable: true,
+				options: [
+					{ label: "Colour", value: "COLOR" },
+					{ label: "B&W", value: "WHITE" },
+					{ label: "Green", value: "GREEN" },
+					{ label: "Amber", value: "AMBER" },
+				],
 			},
 		],
 		[

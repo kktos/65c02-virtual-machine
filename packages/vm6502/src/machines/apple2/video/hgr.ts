@@ -4,6 +4,11 @@ const HGR_WIDTH = 280;
 const HGR_LINES = 192;
 const HGR_MIXED_LINES = 160;
 const AUX_BANK_OFFSET = 0x10000;
+// The dots in a line, as a monochrome monitor shows them (14 MHz, the width of the picture)
+const DOTS_PER_LINE = 560;
+// DHGR's white and black, the dots of a monochrome picture (a monochrome monitor shows them in its phosphor)
+export const MONO_DOT_ON = 47;
+export const MONO_DOT_OFF = 32;
 
 // Pre-calculated line base addresses for HGR screen memory
 export const HGR_LINE_ADDRS: ReadonlyArray<number> = Object.freeze([
@@ -89,8 +94,37 @@ export class HGRRenderer {
 					this.renderDblHGRMono(endLine);
 					break;
 			}
+		} else if (isMonochromeOverride) {
+			this.renderHGRMono(endLine, baseAddr);
 		} else {
 			this.renderHGR(endLine, baseAddr);
+		}
+	}
+
+	// A line's dots (one over: the last dot of a delayed byte, cut at the edge)
+	private dots = new Uint8Array(DOTS_PER_LINE + 1);
+
+	/**
+	 * HGR on a monochrome monitor: each bit is 2 dots, half a dot (1 dot) later when the byte's bit 7 is set, with no
+	 * colour and so no fringe. Before a delayed byte, the //e holds the previous byte's last bit for that dot.
+	 */
+	private renderHGRMono(endLine: number, baseAddr: number) {
+		const dots = this.dots;
+		for (let y = 0; y < endLine; y++) {
+			const lineBase = baseAddr + (HGR_LINE_ADDRS[y] ?? 0);
+			let prevBit6 = 0;
+			for (let byteX = 0; byteX < 40; byteX++) {
+				const value = this.ram[lineBase + byteX] ?? 0;
+				let dot = byteX * 14;
+				if (value & 0x80) dots[dot++] = prevBit6;
+				for (let bit = 0; bit < 7; bit++) {
+					const isSet = (value >> bit) & 1;
+					dots[dot++] = isSet;
+					dots[dot++] = isSet;
+				}
+				prevBit6 = (value >> 6) & 1;
+			}
+			drawDotLine(this.buffer, this.targetWidth, this.destOffsetX, this.destOffsetY, y, baseScaleY, dots);
 		}
 	}
 
@@ -198,7 +232,7 @@ export class HGRRenderer {
 
 					const startX = Math.floor(this.destOffsetX + dot * monoPixelWidth);
 					const endX = Math.floor(this.destOffsetX + (dot + 1) * monoPixelWidth);
-					const paletteIdx = isSet ? 47 : 32; // White : Black
+					const paletteIdx = isSet ? MONO_DOT_ON : MONO_DOT_OFF;
 
 					for (let dy = startY; dy < endY; dy++) {
 						const rowOffset = dy * this.targetWidth;
@@ -231,7 +265,7 @@ export class HGRRenderer {
 
 						const startX = Math.floor(this.destOffsetX + dot * monoPixelWidth);
 						const endX = Math.floor(this.destOffsetX + (dot + 1) * monoPixelWidth);
-						const paletteIdx = isSet ? 47 : 32; // White : Black
+						const paletteIdx = isSet ? MONO_DOT_ON : MONO_DOT_OFF;
 
 						for (let dy = startY; dy < endY; dy++) {
 							const rowOffset = dy * this.targetWidth;
@@ -346,7 +380,7 @@ export class HGRRenderer {
 					const dotX = col * 14 + i;
 					const startX = Math.floor(this.destOffsetX + dotX * pixelWidth);
 					const endX = Math.floor(this.destOffsetX + (dotX + 1) * pixelWidth);
-					const paletteIdx = isSet ? 47 : 32; // White : Black
+					const paletteIdx = isSet ? MONO_DOT_ON : MONO_DOT_OFF;
 
 					for (let dy = startY; dy < endY; dy++) {
 						const rowOffset = dy * this.targetWidth;
@@ -357,5 +391,24 @@ export class HGRRenderer {
 				}
 			}
 		}
+	}
+}
+
+/** Draws a line of `DOTS_PER_LINE` dots (1: on), each one buffer pixel wide, `scaleY` pixels high */
+export function drawDotLine(
+	buffer: Uint8Array,
+	bufferWidth: number,
+	offsetX: number,
+	offsetY: number,
+	y: number,
+	scaleY: number,
+	dots: Uint8Array,
+) {
+	const startY = Math.floor(offsetY + y * scaleY);
+	const endY = Math.floor(offsetY + (y + 1) * scaleY);
+	const left = Math.floor(offsetX);
+	for (let dy = startY; dy < endY; dy++) {
+		const rowOffset = dy * bufferWidth + left;
+		for (let x = 0; x < DOTS_PER_LINE; x++) buffer[rowOffset + x] = dots[x] ? MONO_DOT_ON : MONO_DOT_OFF;
 	}
 }
