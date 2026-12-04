@@ -81,8 +81,8 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 		return this.mockingboard.nextEvent();
 	}
 
-	render(out: Float32Array, start: number, count: number, sampleRate: number) {
-		this.mockingboard.render(out, start, count, sampleRate);
+	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number) {
+		this.mockingboard.render(left, right, start, count, sampleRate);
 	}
 
 	readRom(offset: number): number {

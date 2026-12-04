@@ -6,9 +6,9 @@ const CHUNK_SIZE = 512;
 // The clock used when the machine runs at "Max" speed (no fixed rate): the main thread drops what it can't play.
 const DEFAULT_CLOCK_HZ = 1_023_000;
 
-/** A sound source the speaker mixes in: adds `count` samples, from `start`, to `out`. */
+/** A sound source the speaker mixes in: adds `count` samples, from `start`, to the left and right channels. */
 export interface AudioSource {
-	render(out: Float32Array, start: number, count: number, sampleRate: number): void;
+	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number): void;
 }
 
 export class Speaker {
@@ -22,7 +22,9 @@ export class Speaker {
 	public readonly tickHandler = this.tick.bind(this);
 	private isEnabled = false;
 
-	private sampleBuffer = new Float32Array(CHUNK_SIZE);
+	/** The chunk being filled: stereo, the speaker's own sound in both (it's in the middle) */
+	private left = new Float32Array(CHUNK_SIZE);
+	private right = new Float32Array(CHUNK_SIZE);
 	private bufferIndex = 0;
 
 	private sources: AudioSource[] = [];
@@ -81,14 +83,17 @@ export class Speaker {
 		// Fills the buffer, sending each chunk as it's full
 		while (samplesToGenerate > 0) {
 			const count = Math.min(samplesToGenerate, CHUNK_SIZE - this.bufferIndex);
-			this.sampleBuffer.fill(value, this.bufferIndex, this.bufferIndex + count);
+			this.left.fill(value, this.bufferIndex, this.bufferIndex + count);
+			this.right.fill(value, this.bufferIndex, this.bufferIndex + count);
 			for (let index = 0; index < this.sources.length; index++)
-				this.sources[index]!.render(this.sampleBuffer, this.bufferIndex, count, this.sampleRate);
+				this.sources[index]!.render(this.left, this.right, this.bufferIndex, count, this.sampleRate);
 			this.bufferIndex += count;
 			samplesToGenerate -= count;
 
 			if (this.bufferIndex === CHUNK_SIZE) {
-				self.postMessage({ type: "audio", buffer: this.sampleBuffer.slice() });
+				const left = this.left.slice();
+				const right = this.right.slice();
+				self.postMessage({ type: "audio", left, right }, { transfer: [left.buffer, right.buffer] });
 				this.bufferIndex = 0;
 			}
 		}

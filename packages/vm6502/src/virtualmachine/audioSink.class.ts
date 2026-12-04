@@ -23,7 +23,8 @@ export class AudioSink {
 		return audioCtx.sampleRate;
 	}
 
-	queue(samples: Float32Array) {
+	/** A chunk, stereo: its left and right channels, the same length */
+	queue(left: Float32Array, right: Float32Array) {
 		const ctx = this.ctx;
 		if (!ctx || this.closed) return;
 
@@ -36,8 +37,9 @@ export class AudioSink {
 		if (this.nextStartTime < currentTime) this.nextStartTime = currentTime + AUDIO_PREBUFFER;
 		else if (this.nextStartTime - currentTime > AUDIO_MAX_LATENCY) return;
 
-		const audioBuffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
-		audioBuffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+		const audioBuffer = ctx.createBuffer(2, left.length, ctx.sampleRate);
+		audioBuffer.copyToChannel(left as Float32Array<ArrayBuffer>, 0);
+		audioBuffer.copyToChannel(right as Float32Array<ArrayBuffer>, 1);
 
 		const source = ctx.createBufferSource();
 		source.buffer = audioBuffer;

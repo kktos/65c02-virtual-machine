@@ -35,7 +35,8 @@ const DC_SETTLED = 1e-6;
  * an AY register is written by: ORA = register, ORB = 7 (latch address), ORB = 4 (inactive), ORA = value,
  * ORB = 6 (write), ORB = 4. Music drivers run from the VIAs' timer 1 interrupts (both VIAs drive the IRQ line).
  *
- * The AYs are mixed (mono) into the speaker's output, sample-synchronized with it.
+ * The AYs are mixed into the speaker's output, sample-synchronized with it: the first on the left, the second on
+ * the right, as the Mockingboard's two outputs (its stereo).
  */
 export class MockingboardCard implements ISlotCard, AudioSource {
 	private vias: VIA6522[];
@@ -43,8 +44,9 @@ export class MockingboardCard implements ISlotCard, AudioSource {
 	/** The AY's address latch: a register, if its upper bits are 0 (else the AY isn't selected). */
 	private latches = [0, 0];
 
-	private dcInput = 0;
-	private dcOutput = 0;
+	/** The DC blocker's last input and output, a channel each (left, right) */
+	private dcInput = [0, 0];
+	private dcOutput = [0, 0];
 	private mixBuffer = new Float32Array(512);
 
 	constructor(
@@ -110,24 +112,33 @@ export class MockingboardCard implements ISlotCard, AudioSource {
 		return Math.min(this.vias[0]!.nextEvent(), this.vias[1]!.nextEvent());
 	}
 
-	render(out: Float32Array, start: number, count: number, sampleRate: number) {
-		// Both AYs silent, the DC blocker settled: nothing to add (most of the time, for a program not using the card)
-		if (this.ays[0]!.silent && this.ays[1]!.silent && Math.abs(this.dcOutput) < DC_SETTLED) {
-			this.dcInput = 0;
-			this.dcOutput = 0;
+	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number) {
+		this.renderChannel(0, left, start, count, sampleRate);
+		this.renderChannel(1, right, start, count, sampleRate);
+	}
+
+	/** An AY on its channel, through the channel's DC blocker */
+	private renderChannel(index: number, out: Float32Array, start: number, count: number, sampleRate: number) {
+		// The AY silent, the DC blocker settled: nothing to add (most of the time, for a program not using the card)
+		if (this.ays[index]!.silent && Math.abs(this.dcOutput[index]!) < DC_SETTLED) {
+			this.dcInput[index] = 0;
+			this.dcOutput[index] = 0;
 			return;
 		}
 		if (this.mixBuffer.length < count) this.mixBuffer = new Float32Array(count);
 		const mix = this.mixBuffer;
 		mix.fill(0, 0, count);
-		this.ays[0]!.render(mix, 0, count, sampleRate, AY_LEVEL);
-		this.ays[1]!.render(mix, 0, count, sampleRate, AY_LEVEL);
-		for (let index = 0; index < count; index++) {
-			const input = mix[index]!;
-			this.dcOutput = input - this.dcInput + DC_POLE * this.dcOutput;
-			this.dcInput = input;
-			out[start + index]! += this.dcOutput;
+		this.ays[index]!.render(mix, 0, count, sampleRate, AY_LEVEL);
+		let dcInput = this.dcInput[index]!;
+		let dcOutput = this.dcOutput[index]!;
+		for (let sample = 0; sample < count; sample++) {
+			const input = mix[sample]!;
+			dcOutput = input - dcInput + DC_POLE * dcOutput;
+			dcInput = input;
+			out[start + sample]! += dcOutput;
 		}
+		this.dcInput[index] = dcInput;
+		this.dcOutput[index] = dcOutput;
 	}
 
 	readRom(offset: number): number {
