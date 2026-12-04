@@ -8,12 +8,14 @@
 // //e's text's font: the ROM's or one of the VRAM's, which it can load with the ROM's glyphs (video.card.font.ts).
 // COLOURS sets the //e's text's colours: the //e's, or a colour plane in the VRAM, a cell's own (video.card.text.ts).
 // TEXT draws a string from the //e's memory in one of the card's fonts: EXPAND, the glyphs the card's own.
+// CURSOR sets the console's 40-column cursor (video.card.console.ts): its glyph, how it is drawn, its blink.
 
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { CYCLE_BACKWARD, CYCLE_RANGES } from "./video.card.display";
 import { FONT_CELL, FONT_COUNT, FONT_FROM_ROM, FONT_ROM, fontAddress } from "./video.card.font";
 import { VRAM_SIZE } from "./video.card.regs";
 import { COLOUR_PLANE_SIZE, RAM_MAPS } from "./video.card.text";
+import { CURSOR_FLAGS, VideoCardCursor } from "./video.card.console";
 import {
 	decodeSprite,
 	SPRITE_COUNT,
@@ -64,6 +66,11 @@ export const VideoCardCmd = {
 	 * fg, bg colours, flags (VideoCardText)
 	 */
 	TEXT: 0x0c,
+	/**
+	 * The console's cursor (40 columns), at once: its glyph (a screen code, through the font shown), flags
+	 * (VideoCardCursor), frames on then off blinking (1-255; any with STEADY or HIDDEN)
+	 */
+	CURSOR: 0x0d,
 } as const;
 
 /** FONT's flags */
@@ -109,6 +116,7 @@ export interface CommandTarget {
 	setFont(address: number | undefined): void;
 	/** `address`: the colour plane's; undefined: the //e's colours. `track`: the text page watched (with a plane) */
 	setColours(address: number | undefined, track: boolean): void;
+	setCursor(glyph: number, flags: number, frames: number): void;
 }
 
 /** COPY's op: what a source pixel does to the destination's (bits 0-1) */
@@ -193,6 +201,12 @@ export const VideoCardError = {
 		/** The advance 0 */
 		ADVANCE: 0x3,
 	},
+	CURSOR: {
+		/** The flags' unknown bits set */
+		FLAGS:  0x1,
+		/** The frames 0, blinking */
+		FRAMES: 0x2,
+	},
 } as const;
 
 /** The parameters' size of each command, its opcode excluded */
@@ -209,6 +223,7 @@ const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.FONT]: 2,
 	[VideoCardCmd.COLOURS]: 4,
 	[VideoCardCmd.TEXT]: 12,
+	[VideoCardCmd.CURSOR]: 3,
 };
 
 /**
@@ -371,6 +386,14 @@ function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: numbe
 				bg,
 				flags,
 			);
+			return VideoCardError.NONE;
+		}
+		case VideoCardCmd.CURSOR: {
+			const [glyph, flags, frames] = params as [number, number, number];
+			if (flags & ~CURSOR_FLAGS) return VideoCardError.CURSOR.FLAGS;
+			const blinking = !(flags & (VideoCardCursor.STEADY | VideoCardCursor.HIDDEN));
+			if (blinking && frames === 0) return VideoCardError.CURSOR.FRAMES;
+			card.setCursor(glyph, flags, frames);
 			return VideoCardError.NONE;
 		}
 	}

@@ -61,8 +61,17 @@ export function textCell(address: number, aux: boolean, is80Col: boolean) {
 	return row * BITMAP_WIDTH + col;
 }
 
-/** The cursor's: the //e's checkerboard */
-export const CURSOR_CODE = 0xff;
+/**
+ * The console's cursor, as drawn: its cell's address (40 columns, main memory), the character there (the one before
+ * RDKEY made it flash), the cursor's glyph when shown (undefined: the blink's off phase), XORed over the character
+ * (`overlay`) or in its place
+ */
+export interface TextCursor {
+	address: number;
+	char: number;
+	glyph?: number;
+	overlay: boolean;
+}
 
 /** The codes the //e's alt charset and its flashing apply to: $40-$7F */
 const isFlashingCode = (code: number) => (code & 0xc0) === 0x40;
@@ -85,8 +94,7 @@ function glyphMap(isRamFont: boolean, isAltCharset: boolean, flashOn: boolean) {
  * $10000. `flashOn`: the flashing characters ($40-$7F of the primary charset) shown inverse, normal otherwise.
  * `ramFont`: the RAM font's FONT_SIZE bytes; the ROM's without one. `colours`: the colour plane's COLOUR_PLANE_SIZE
  * bytes, the cell (row, col)'s foreground at row * 320 + col, its background COLOUR_PLANE_BG further; the //e's
- * colours without one (and above and below the rows with one). `cursor`: a text page address (40 columns, main
- * memory) shown as the checkerboard (CURSOR_CODE) in its cell's colours; -1, none.
+ * colours without one (and above and below the rows with one). `cursor`: the console's, in its cell's colours.
  */
 export function drawTextPage(
 	pixels: Uint8Array,
@@ -95,7 +103,7 @@ export function drawTextPage(
 	flashOn: boolean,
 	ramFont?: Uint8Array,
 	colours?: Uint8Array,
-	cursor = -1,
+	cursor?: TextCursor,
 ) {
 	const { is80Col, isPage2, isAltCharset, bgIdx, fgIdx } = frame;
 	const font = ramFont ?? FONT_8X8;
@@ -116,12 +124,19 @@ export function drawTextPage(
 			const fg = colours ? colours[at]! : fgIdx;
 			const bg = colours ? colours[at + COLOUR_PLANE_BG]! : bgIdx;
 			const address = textAddress(row, col, is80Col, isPage2);
-			const code = address === cursor ? CURSOR_CODE : (ram[address] ?? 0);
+			const atCursor = address === cursor?.address;
+			let code = atCursor ? cursor!.char : (ram[address] ?? 0);
+			// The cursor's glyph XORed over the character: OVERLAY
+			let over = -1;
+			if (atCursor && cursor!.glyph !== undefined) {
+				if (cursor!.overlay) over = map[cursor!.glyph]! * FONT_CELL;
+				else code = cursor!.glyph;
+			}
 			const glyph = map[code]! * FONT_CELL;
 			const invert = flashing && isFlashingCode(code) ? 0xff : 0;
 			let dst = top + col * cellWidth;
 			for (let line = 0; line < FONT_CELL; line++, dst += TEXT_WIDTH) {
-				const bits = font[glyph + line]! ^ invert;
+				const bits = font[glyph + line]! ^ invert ^ (over < 0 ? 0 : font[over + line]!);
 				for (let x = 0; x < cellWidth; x++) pixels[dst + x] = bits & (0x80 >> ((x / dotWidth) | 0)) ? fg : bg;
 			}
 		}

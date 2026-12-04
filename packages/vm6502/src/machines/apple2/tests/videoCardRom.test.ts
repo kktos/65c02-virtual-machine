@@ -205,7 +205,7 @@ describe("VideoCard: its ROM", () => {
 			rdkey();
 			steps(200);
 			expect(pc()).toBeGreaterThanOrEqual(CN + 0x70);
-			expect(card().console.cursor).toBe(0x405);
+			expect(card().console).toMatchObject({ cursor: 0x405, cursorChar: 0xc1 });
 			expect(bus.read(0x4f)).toBe(0x13);
 			bus.pressKey("B", "KeyB");
 			expect(runTo(0x0303)).toBe(0x0303);

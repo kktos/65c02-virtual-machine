@@ -17,7 +17,9 @@ import {
 	TEXT_WIDTH,
 	textAddress,
 	textColumns,
+	type TextCursor,
 } from "./video.card.text";
+import { VideoCardCursor } from "./video.card.console";
 import { FONT_CELL } from "./video.card.font";
 
 /** Its debug options (videocard.debug.conf.ts) */
@@ -51,6 +53,10 @@ export class VideoCardPicture implements ApplePicture {
 	private readonly screenRow = new Uint8Array(BITMAP_WIDTH);
 	private flashFrames = 0;
 	private flashOn = false;
+	// The console's cursor's blink: its frames, its phase, the address it was at (moved: shown at once)
+	private cursorFrames = 0;
+	private cursorOn = true;
+	private cursorAt = -1;
 	// The text page the last frame showed, for screenToAddress
 	private textPage2 = false;
 	private text80 = false;
@@ -123,10 +129,33 @@ export class VideoCardPicture implements ApplePicture {
 		}
 		this.textPage2 = frame.isPage2;
 		this.text80 = frame.is80Col;
-		const { ramFont, colourPlane, console } = this.card;
-		// The console's cursor (40 columns): the checkerboard half the time, the character under it the other half
-		const cursor = this.flashOn && !frame.is80Col ? console.cursor : -1;
-		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn, ramFont, colourPlane, cursor);
+		const { ramFont, colourPlane } = this.card;
+		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn, ramFont, colourPlane, this.cursor(frame));
+	}
+
+	/**
+	 * The console's cursor (40 columns): its glyph shown `cursorFrames` frames, then not as many (STEADY: always;
+	 * HIDDEN: never, the character under it shown). Moved (a key typed), shown at once, its blink from there.
+	 */
+	private cursor(frame: AppleFrame): TextCursor | undefined {
+		const { cursor: address, cursorChar, cursorGlyph, cursorFlags, cursorFrames } = this.card.console;
+		if (address !== this.cursorAt) {
+			this.cursorAt = address;
+			this.cursorFrames = 0;
+			this.cursorOn = true;
+		} else if (++this.cursorFrames >= cursorFrames) {
+			this.cursorFrames = 0;
+			this.cursorOn = !this.cursorOn;
+		}
+		if (address < 0 || frame.is80Col) return undefined;
+		const shown =
+			!(cursorFlags & VideoCardCursor.HIDDEN) && (cursorFlags & VideoCardCursor.STEADY || this.cursorOn);
+		return {
+			address,
+			char: cursorChar,
+			glyph: shown ? cursorGlyph : undefined,
+			overlay: (cursorFlags & VideoCardCursor.OVERLAY) !== 0,
+		};
 	}
 
 	/**

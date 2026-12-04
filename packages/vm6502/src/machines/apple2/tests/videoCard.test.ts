@@ -55,11 +55,15 @@ import {
 	FONT_SIZE,
 	COLOUR_PLANE_BG,
 	COLOUR_PLANE_SIZE,
+	CONSOLE_CURSOR,
 	CONSOLE_FG,
 	CONSOLE_PLANE,
+	VIDEOCARD_CURSOR_OFF_OFFSET,
+	VIDEOCARD_CURSOR_ON_OFFSET,
+	VideoCardCursor,
 	VideoCardColours,
 } from "../slots/videocard/video.card";
-import { consoleChar } from "../slots/videocard/video.card.console";
+import { consoleChar, initialConsole } from "../slots/videocard/video.card.console";
 import { FONT_8X8, FONT_COUNT, FONT_ROM, FONT_ROWS, FONTS_ROW, fontAddress } from "../slots/videocard/video.card.font";
 import { videoCardDebugConf } from "../slots/videocard/videocard.debug.conf";
 import { GLYPH_COUNT } from "../video/charset";
@@ -551,21 +555,70 @@ describe("VideoCard: the //e's text in 320x200", () => {
 		expect(shown()).toEqual(A);
 	});
 
-	it("the console's cursor: the checkerboard 16 frames, the character under it 16", () => {
-		const { card, context, picture: p } = setup();
-		context.ram[0x405] = 0x41; // a flashing A, RDKEY's
-		card.console.cursor = 0x405;
-		const checkerboard = [...FONT_8X8.subarray(0xff * 8, 0x100 * 8)];
-		const shown = () => cell(context.buffer, 5, 0);
-		for (let i = 0; i < 15; i++) p.draw(textFrame);
-		expect(shown()).toEqual(A);
-		p.draw(textFrame);
-		expect(shown()).toEqual(checkerboard);
-		for (let i = 0; i < 16; i++) p.draw(textFrame);
-		expect(shown()).toEqual(A);
-		card.console.cursor = -1;
-		for (let i = 0; i < 16; i++) p.draw(textFrame);
-		expect(shown()).toEqual(A.map((bits) => bits ^ 0xff));
+	describe("the console's cursor", () => {
+		const CHECKERBOARD = [...FONT_8X8.subarray(0xff * 8, 0x100 * 8)];
+		const UNDERSCORE = [...FONT_8X8.subarray(0xdf * 8, 0xe0 * 8)];
+		const LOWER_A = [...FONT_8X8.subarray(0xe1 * 8, 0xe2 * 8)];
+		/** The cursor on at row 0, col 5, over a lowercase a (the text page holding RDKEY's flashing A) */
+		const cursorOn = () => {
+			const s = setup();
+			s.context.ram[0x405] = 0x41;
+			s.card.writeRom(VIDEOCARD_CURSOR_ON_OFFSET, 0xe1);
+			s.card.console.cursor = 0x405; // no bus to read BASL / CH from (the ROM's tests: videoCardRom.test.ts)
+			return { ...s, shown: () => cell(s.context.buffer, 5, 0) };
+		};
+		const draw = (p: ApplePicture, frames: number) => {
+			for (let i = 0; i < frames; i++) p.draw(textFrame);
+		};
+
+		it("the checkerboard at once, 16 frames; then the character under it, as it was before RDKEY, 16", () => {
+			const { card, picture: p, shown } = cursorOn();
+			draw(p, 1);
+			expect(shown()).toEqual(CHECKERBOARD);
+			draw(p, 15);
+			expect(shown()).toEqual(CHECKERBOARD);
+			draw(p, 1);
+			expect(shown()).toEqual(LOWER_A);
+			draw(p, 16);
+			expect(shown()).toEqual(CHECKERBOARD);
+			card.writeRom(VIDEOCARD_CURSOR_OFF_OFFSET, 0);
+			draw(p, 16);
+			expect(shown()).toEqual(A.map((bits) => bits ^ 0xff)); // the text page's flashing A
+		});
+
+		it("moved (a key typed): shown at once, its blink from there", () => {
+			const { card, context, picture: p } = cursorOn();
+			draw(p, 20);
+			expect(cell(context.buffer, 5, 0)).toEqual(LOWER_A);
+			card.console.cursor = 0x406;
+			draw(p, 1);
+			expect(cell(context.buffer, 6, 0)).toEqual(CHECKERBOARD);
+		});
+
+		it("OVERLAY: its glyph XORed over the character; STEADY: not blinking; HIDDEN: the character only", () => {
+			const { card, picture: p, shown } = cursorOn();
+			card.setCursor(0xdf, VideoCardCursor.OVERLAY, 4);
+			const underlined = LOWER_A.map((bits, line) => bits ^ UNDERSCORE[line]!);
+			draw(p, 4);
+			expect(shown()).toEqual(underlined);
+			draw(p, 1);
+			expect(shown()).toEqual(LOWER_A);
+			card.setCursor(0xdf, VideoCardCursor.OVERLAY | VideoCardCursor.STEADY, 0);
+			draw(p, 40);
+			expect(shown()).toEqual(underlined);
+			expect(card.console.cursorFrames).toBe(4);
+			card.setCursor(0xdf, VideoCardCursor.HIDDEN, 0);
+			draw(p, 40);
+			expect(shown()).toEqual(LOWER_A);
+		});
+
+		it("not in 80 columns", () => {
+			const { context, picture: p } = cursorOn();
+			p.draw({ ...textFrame, is80Col: true });
+			// 80 columns: col 11 is $405 (main, the odd columns), 4 dots wide; not the checkerboard
+			expect(context.buffer.some((v) => v !== 0)).toBe(true);
+			expect(cell(context.buffer, 5, 0)).not.toEqual(CHECKERBOARD);
+		});
 	});
 
 	it("the memory behind a point: the text page's", () => {
@@ -2658,13 +2711,50 @@ describe("VideoCard: its console", () => {
 	});
 
 	it("the colour codes: Ctrl-F / Ctrl-B, then a hex digit (either case, bit 7 or not); another character dropped", () => {
-		const state = { fg: 15, bg: 0, pending: 0, tracking: false, cursor: -1 };
+		const state = initialConsole();
 		const send = (...chars: number[]) => chars.map((char) => consoleChar(state, char));
 		expect(send(CONSOLE_FG, 0x61, 0x82, 0xb7)).toEqual([true, true, true, true]); // a, 7
 		expect([state.fg, state.bg]).toEqual([10, 7]);
 		expect(send(0x86, 0xc7, 0xc1)).toEqual([true, false, false]); // G: not a digit, printed
 		expect([state.fg, state.pending]).toEqual([10, 0]);
 		expect(send(0x8d, 0xa0)).toEqual([false, false]);
+	});
+
+	it("the cursor code: Ctrl-C, its flags (a hex digit, 0-7), its glyph (any character); else dropped", () => {
+		const state = initialConsole();
+		const send = (...chars: number[]) => chars.map((char) => consoleChar(state, char));
+		expect(send(CONSOLE_CURSOR | 0x80, 0xb1, 0xdf)).toEqual([true, true, true]); // 1, _
+		expect([state.cursorFlags, state.cursorGlyph, state.pending]).toEqual([VideoCardCursor.OVERLAY, 0xdf, 0]);
+		expect(send(CONSOLE_CURSOR, 0x30, CONSOLE_FG)).toEqual([true, true, true]); // its glyph, even a code
+		expect([state.cursorFlags, state.cursorGlyph]).toEqual([0, CONSOLE_FG]);
+		expect(send(CONSOLE_CURSOR, 0xb8, 0xc1)).toEqual([true, false, false]); // 8: not a flag, printed
+		expect(send(CONSOLE_CURSOR, 0xc7)).toEqual([true, false]);
+		expect([state.cursorFlags, state.cursorGlyph, state.pending]).toEqual([0, CONSOLE_FG, 0]);
+	});
+
+	it("CURSOR: its glyph, flags and frames, at once; unknown flags, no frames blinking are errors", () => {
+		const { card, memory, go } = setup();
+		const cursor = (glyph: number, flags: number, frames: number) =>
+			memory.set([VideoCardCmd.CURSOR, glyph, flags, frames, VideoCardCmd.END], LIST);
+		cursor(0xdf, VideoCardCursor.OVERLAY, 8);
+		go();
+		expect(card.status).toBe(0);
+		expect(card.console).toMatchObject({
+			cursorGlyph: 0xdf,
+			cursorFlags: VideoCardCursor.OVERLAY,
+			cursorFrames: 8,
+		});
+		for (const [flags, frames, error] of [
+			[0x08, 8, VideoCardError.CURSOR.FLAGS],
+			[0, 0, VideoCardError.CURSOR.FRAMES],
+			[VideoCardCursor.STEADY, 0, 0],
+			[VideoCardCursor.HIDDEN, 0, 0],
+		] as const) {
+			cursor(0xff, flags, frames);
+			go();
+			expect(card.status).toBe(error ? STATUS_ERROR | error : 0);
+		}
+		expect(card.console.cursorFrames).toBe(8);
 	});
 
 	it("COLOURS TRACK: the text page watched at once (the plane set, not yet shown); without ON, not", () => {
@@ -2739,13 +2829,14 @@ describe("VideoCard: its console", () => {
 	it("RESET: not watched, the pen back; a save state: the console", () => {
 		const { card } = setup();
 		card.setColours(PLANE, true);
-		Object.assign(card.console, { fg: 9, bg: 6, pending: CONSOLE_FG, cursor: 0x405 });
+		Object.assign(card.console, { fg: 9, bg: 6, pending: CONSOLE_FG, cursor: 0x405, cursorGlyph: 0xdf });
 		const state = card.snapshot();
 		card.reset();
-		expect(card.console).toEqual({ fg: 15, bg: 0, pending: 0, tracking: false, cursor: -1 });
+		expect(card.console).toEqual(initialConsole());
 		expect(card.watchingText).toBe(false);
 		card.restoreSnapshot(state);
-		expect(card.console).toEqual({ fg: 9, bg: 6, pending: CONSOLE_FG, tracking: true, cursor: 0x405 });
+		expect(card.console).toMatchObject({ fg: 9, bg: 6, pending: CONSOLE_FG, tracking: true, cursor: 0x405 });
+		expect(card.console.cursorGlyph).toBe(0xdf);
 		const { console: _, ...old } = state;
 		card.restoreSnapshot(old);
 		expect(card.console.tracking).toBe(false);
