@@ -4,6 +4,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **CHANGED** the video card's panel: `Colour planes`, `none` or the foreground's and the background's addresses
+  (the plane's and 80 further, an 80x24 block each, a row every 320 bytes), not `//e's` / `plane at`
 - **FIXED** the video card's panel in the //e's modes: the Display frame drawn over the VRAM, though DISPLAY
   scrolls the //e's text there (the frame moving over a bitmap left by an earlier program, as if the VRAM showed
   the text). Now no frame; `text scroll: line N, column X`; the VRAM's first 200 rows dimmed, "Bitmap, not shown"
