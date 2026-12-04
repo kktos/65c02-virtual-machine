@@ -551,6 +551,23 @@ describe("VideoCard: the //e's text in 320x200", () => {
 		expect(shown()).toEqual(A);
 	});
 
+	it("the console's cursor: the checkerboard 16 frames, the character under it 16", () => {
+		const { card, context, picture: p } = setup();
+		context.ram[0x405] = 0x41; // a flashing A, RDKEY's
+		card.console.cursor = 0x405;
+		const checkerboard = [...FONT_8X8.subarray(0xff * 8, 0x100 * 8)];
+		const shown = () => cell(context.buffer, 5, 0);
+		for (let i = 0; i < 15; i++) p.draw(textFrame);
+		expect(shown()).toEqual(A);
+		p.draw(textFrame);
+		expect(shown()).toEqual(checkerboard);
+		for (let i = 0; i < 16; i++) p.draw(textFrame);
+		expect(shown()).toEqual(A);
+		card.console.cursor = -1;
+		for (let i = 0; i < 16; i++) p.draw(textFrame);
+		expect(shown()).toEqual(A.map((bits) => bits ^ 0xff));
+	});
+
 	it("the memory behind a point: the text page's", () => {
 		const { picture: p } = setup();
 		p.draw({ ...textFrame, isPage2: true });
@@ -2641,7 +2658,7 @@ describe("VideoCard: its console", () => {
 	});
 
 	it("the colour codes: Ctrl-F / Ctrl-B, then a hex digit (either case, bit 7 or not); another character dropped", () => {
-		const state = { fg: 15, bg: 0, pending: 0, tracking: false };
+		const state = { fg: 15, bg: 0, pending: 0, tracking: false, cursor: -1 };
 		const send = (...chars: number[]) => chars.map((char) => consoleChar(state, char));
 		expect(send(CONSOLE_FG, 0x61, 0x82, 0xb7)).toEqual([true, true, true, true]); // a, 7
 		expect([state.fg, state.bg]).toEqual([10, 7]);
@@ -2722,13 +2739,13 @@ describe("VideoCard: its console", () => {
 	it("RESET: not watched, the pen back; a save state: the console", () => {
 		const { card } = setup();
 		card.setColours(PLANE, true);
-		Object.assign(card.console, { fg: 9, bg: 6, pending: CONSOLE_FG });
+		Object.assign(card.console, { fg: 9, bg: 6, pending: CONSOLE_FG, cursor: 0x405 });
 		const state = card.snapshot();
 		card.reset();
-		expect(card.console).toEqual({ fg: 15, bg: 0, pending: 0, tracking: false });
+		expect(card.console).toEqual({ fg: 15, bg: 0, pending: 0, tracking: false, cursor: -1 });
 		expect(card.watchingText).toBe(false);
 		card.restoreSnapshot(state);
-		expect(card.console).toEqual({ fg: 9, bg: 6, pending: CONSOLE_FG, tracking: true });
+		expect(card.console).toEqual({ fg: 9, bg: 6, pending: CONSOLE_FG, tracking: true, cursor: 0x405 });
 		const { console: _, ...old } = state;
 		card.restoreSnapshot(old);
 		expect(card.console.tracking).toBe(false);

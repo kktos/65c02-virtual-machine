@@ -5,13 +5,19 @@
 //   others: not class $8, the 80-column cards, which software would print through), ID $1. Its entry points
 //   ($Cn0D-$Cn10: init, read, write, status) return IORESULT 3 (illegal I/O request) in X.
 // - Its own: "VC" and the version of its registers and commands at $CnF0-$CnF2, this card and no other of class $A.
-// - $Cn00, where PR#n / IN#n send COUT / RDKEY. IN#n (KSW at it): KSW given back to KEYIN, which reads the key. Any
-//   other call is PR#n's (CSW at it, or DOS 3.3's and BASIC.SYSTEM's own vectors, which then pick CSW up): the
-//   console initialised (a write to INIT, the card's), CSW pointed at $Cn07, the character printed through it.
+// - $Cn00, where PR#n / IN#n send COUT / RDKEY. IN#n (KSW at it, $Cn00): KSW pointed at $Cn05, on to the input.
+//   Any other call is PR#n's (CSW at it, or DOS 3.3's and BASIC.SYSTEM's own vectors, which then pick CSW and KSW
+//   up): the console initialised (a write to INIT, the card's), CSW pointed at $Cn07, KSW at $Cn05 (the input too,
+//   as PR#3 does), the character printed through $Cn07.
 // - $Cn07, the output entry (the Pascal signature's CLC, as the 80-column firmware's $C307): the character written to
 //   CHAR, the card's (it takes the colour codes); TAKEN read: bit 7 set, taken, done; clear, on to the //e's
 //   firmware: $C307 while the 80-column firmware is active (MODE, $4FB: bits $D6 clear, as the //e's ROM tests it),
-//   COUT1 otherwise. $Cn05, the input entry, goes to KEYIN.
+//   COUT1 otherwise.
+// - $Cn05, the input entry: in 80 columns (80VID), on to KEYIN (the 80-column firmware's: its cursor, ESC editing).
+//   In 40, the //e's 40-column KEYIN, its cursor the card's: CURSOR_ON (the card draws its checkerboard over the
+//   cell at BASL + CH, blinking at the frame's pace, not the CPU's), the key waited for (RNDL / RNDH counting, as
+//   KEYIN does), CURSOR_OFF, the character RDKEY made flash put back, the key read and its strobe cleared. The
+//   //e's own blink counts the 6502's cycles: 4 MHz, 4 times as fast.
 
 /** The device signature at $Cn0C: class $A (special purpose), ID $1 */
 export const VIDEOCARD_PASCAL_ID = 0xa1;
@@ -21,17 +27,25 @@ export const VIDEOCARD_ID = [0x56, 0x43];
 /**
  * The version of its registers and commands, at $CnF2. 1: the commands $01-$09, 128K of VRAM. 2: FONT ($0A), 256K of
  * VRAM (ADDR_HI's bit 1). 3: COLOURS ($0B). 4: COLOURS' TRACK, the console (PR#n). 5: the fonts numbered (FONT takes
- * one), TEXT ($0C)
+ * one), TEXT ($0C). 6: the console's input
+ * (PR#n hooks KSW too, the card's cursor)
  */
 export const VIDEOCARD_VERSION_OFFSET = 0xf2;
-export const VIDEOCARD_VERSION = 5;
+export const VIDEOCARD_VERSION = 6;
 
 const CSWL = 0x36;
 const CSWH = 0x37;
 const KSWL = 0x38;
 const KSWH = 0x39;
+const CH = 0x24;
+const BASL = 0x28;
+const RNDL = 0x4e;
+const RNDH = 0x4f;
 const COUT1 = 0xfdf0;
 const KEYIN = 0xfd1b;
+const KBD = 0xc000;
+const KBDSTRB = 0xc010;
+const RD80VID = 0xc01f;
 
 const MODE = 0x4fb;
 const MODE_INACTIVE = 0xd6;
@@ -43,10 +57,15 @@ export const VIDEOCARD_INIT_OFFSET = 0xf8;
 export const VIDEOCARD_CHAR_OFFSET = 0xf9;
 /** Read: bit 7 set, the last character taken by the card (a colour code); clear, for the //e's firmware */
 export const VIDEOCARD_TAKEN_OFFSET = 0xfa;
+/** Written: the cursor on, at BASL + CH (the card reads them) */
+export const VIDEOCARD_CURSOR_ON_OFFSET = 0xfb;
+/** Written: the cursor off */
+export const VIDEOCARD_CURSOR_OFF_OFFSET = 0xfc;
 
 const PASCAL_ERROR = 0x12;
 const HOOK = 0x15;
-const OUTPUT = 0x3a;
+const OUTPUT = 0x40;
+const INPUT = 0x60;
 
 const lo = (word: number) => word & 0xff;
 const hi = (word: number) => word >> 8;
@@ -76,16 +95,19 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 	// oxfmt-ignore
 	const hook = [
 		0x48,                           // PHA
+		0xa5, KSWL,                     // LDA KSWL
+		0xd0, 0x0e,                     // BNE print
 		0xa5, KSWH,                     // LDA KSWH
 		0xc9, cn,                       // CMP #$Cn
-		0xd0, 0x0c,                     // BNE print       IN#n: KSW at the card
-		0xa9, lo(KEYIN), 0x85, KSWL,    // KSW = KEYIN
-		0xa9, hi(KEYIN), 0x85, KSWH,
+		0xd0, 0x08,                     // BNE print       IN#n: KSW at $Cn00
+		0xa9, 0x05, 0x85, KSWL,         // KSW = $Cn05
 		0x68,                           // PLA
-		0x4c, lo(KEYIN), hi(KEYIN),     // JMP KEYIN
+		0x4c, INPUT, cn,                // JMP input
 		0x8d, VIDEOCARD_INIT_OFFSET, cn,// print: STA INIT     the console initialised
 		0xa9, 0x07, 0x85, CSWL,         // CSW = $Cn07
 		0xa9, cn, 0x85, CSWH,
+		0xa9, 0x05, 0x85, KSWL,         // KSW = $Cn05     the input too, as PR#3
+		0xa9, cn, 0x85, KSWH,
 		0x68,                           // PLA
 		0x4c, 0x07, cn,                 // JMP $Cn07       the character printed
 	];
@@ -105,12 +127,36 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 		0x68,                           // cout1: PLA
 		0x4c, lo(COUT1), hi(COUT1),     // JMP COUT1
 		0x60,                           // done: RTS
-		0x4c, lo(KEYIN), hi(KEYIN),     // input: JMP KEYIN
+		0x4c, INPUT, cn,                // input: JMP input
+	];
+
+	// RDKEY's: A the character under the cursor, the cell holding it flashing
+	// oxfmt-ignore
+	const input = [
+		0x2c, lo(RD80VID), hi(RD80VID), // BIT RD80VID
+		0x30, 0x20,                     // BMI keyin       80 columns: the firmware's
+		0x48,                           // PHA             the character
+		0x8d, VIDEOCARD_CURSOR_ON_OFFSET, cn, // STA CURSOR_ON
+		0xe6, RNDL,                     // wait: INC RNDL
+		0xd0, 0x02,                     // BNE key
+		0xe6, RNDH,                     // INC RNDH
+		0xad, lo(KBD), hi(KBD),         // key: LDA KBD
+		0x10, 0xf5,                     // BPL wait
+		0x8d, VIDEOCARD_CURSOR_OFF_OFFSET, cn, // STA CURSOR_OFF
+		0xa4, CH,                       // LDY CH
+		0xb1, BASL,                     // LDA (BASL),Y    read: the console keeps the cell's colours
+		0x68,                           // PLA
+		0x91, BASL,                     // STA (BASL),Y    the character back
+		0xad, lo(KBD), hi(KBD),         // LDA KBD
+		0x2c, lo(KBDSTRB), hi(KBDSTRB), // BIT KBDSTRB
+		0x60,                           // RTS
+		0x4c, lo(KEYIN), hi(KEYIN),     // keyin: JMP KEYIN
 	];
 
 	rom.set(head, 0);
 	rom.set(hook, HOOK);
 	rom.set(output, OUTPUT);
+	rom.set(input, INPUT);
 	rom.set(VIDEOCARD_ID, VIDEOCARD_ID_OFFSET);
 	rom[VIDEOCARD_VERSION_OFFSET] = VIDEOCARD_VERSION;
 }

@@ -32,7 +32,9 @@ commands and the card draws, as on the MSX2's V9938.
     - 8a (done): COLOURS, a colour plane in VRAM, the text drawn through it; FILL and COPY colour it already.
     - 8b (done): the console, PR#n: the colour codes taken, the rest printed by the //e's firmware; the card
       colouring what is written to the text page (COLOURS' TRACK), 40 and 80 columns.
-    - 8c (dropped): an input handler. The //e's own (KEYIN, its 80-column cursor, ESC editing) works under the console.
+    - 8c (done): the console's input ([The cursor](#the-cursor)): PR#n hooks KSW too, as PR#3 does. In 40 columns
+      the cursor drawn by the card, blinking at the frame's pace (the //e's blink counts the 6502's cycles, too fast
+      at 4 MHz); in 80, the //e's own KEYIN (its solid cursor, ESC editing).
 9. **VRAM management** (done, [The VRAM's layout](#the-vrams-layout)): the VRAM's regions laid out by the card, not
    each program. Fonts first: a font anywhere is no use, and the card can't tell a font from other bytes once FONT
    points elsewhere. 8 fonts, each a number, at addresses fixed in the card's code: 8 rows each at the VRAM's end,
@@ -60,13 +62,14 @@ Its ROM, $Cn00-$CnFF (`video.card.rom.ts`), tells what it is, and holds the cons
 | $Cn0C       | $A1     | The device signature: class $A (special purpose), ID 1                                  |
 | $Cn0D-$Cn10 |         | The init, read, write and status entry points (low bytes): IORESULT 3 in X, illegal I/O |
 | $CnF0-$CnF1 | $56 $43 | "VC": this card, not another of class $A                                                |
-| $CnF2       | $05     | The version: 5, the commands $01-$0C, the fonts numbered (FONT, TEXT), the console      |
+| $CnF2       | $06     | The version: 6, the commands $01-$0C, the fonts numbered (FONT, TEXT), the console      |
 
 Not class $8, the 80-column cards: software looking for one would print through it. $Cn00, where PR#n and IN#n
-send COUT and RDKEY: IN#n gives KSW back to the keyboard (KEYIN, $FD1B), which reads the key; PR#n hooks the console
-([The console](#the-console)). The versions: 1, the commands $01-$09, 128K of VRAM; 2, FONT ($0A), 256K; 3, COLOURS
+send COUT and RDKEY: IN#n points KSW at $Cn05, the console's input ([The cursor](#the-cursor)); PR#n hooks the
+console, its output and its input ([The console](#the-console)). The versions: 1, the commands $01-$09, 128K of VRAM; 2, FONT ($0A), 256K; 3, COLOURS
 ($0B); 4, COLOURS' TRACK and the console; 5, the fonts numbered (FONT takes a number, not an address), TEXT ($0C),
-the console's plane at row 731. The card's panel shows it.
+the console's plane at row 731; 6, the console's input (PR#n hooks KSW too, the card's cursor). The card's panel
+shows it.
 
 A program finds the card's slot rather than assuming one. The slots' ROMs show with INTCXROM off: findCard turns it
 off for its scan and puts it back as it was. It can be on: the //e's 80-column firmware runs in the internal ROM, its
@@ -763,9 +766,10 @@ own firmware still printing it (`video.card.console.ts`). Notes from the design 
 
 The 80-column firmware's way: PR#3 points CSW at $C300; the first character goes there, which initialises, points
 CSW at $C307, then prints it. The card's ROM does the same: PR#n points CSW at $Cn00, which initialises the console
-(a write to $CnF8, the card's), points CSW at $Cn07 and goes on there. DOS 3.3 and BASIC.SYSTEM keep $Cn00 in their own
-vector and copy CSW back after each call: it initialises once, $Cn07 after. IN#n (KSW at the card) gives KSW back to
-KEYIN.
+(a write to $CnF8, the card's), points CSW at $Cn07 and KSW at $Cn05 (the input too, as PR#3 does), and goes on at
+$Cn07. DOS 3.3 and BASIC.SYSTEM keep $Cn00 in their own vector and copy CSW and KSW back after each call: it
+initialises once, $Cn07 and $Cn05 after (BASIC.SYSTEM's VECTOUT and VECTIN checked). IN#n (KSW at $Cn00 itself)
+points KSW at $Cn05 and goes on there; any other call is PR#n's.
 
 The initialisation: without a plane, one at row 731 ($391C0), filled with the //e's text colours (TBCOLOR's, as the
 monitor shows them), the pen too: the screen looks the same until a colour code. A plane already set (COLOURS) is
@@ -774,7 +778,7 @@ kept, and the pen. TRACK set either way: the card watches the text page.
 $Cn07 is the output entry, the Pascal signature's CLC, as $C307 is the 80-column firmware's:
 
 ```asm
-$Cn07   CLC              ; output ($Cn05 SEC: input, on to KEYIN)
+$Cn07   CLC              ; output ($Cn05 SEC: input, see The cursor)
 $Cn08   JMP output
 output  BCS input
         STA $CnF9        ; CHAR: the card sees the character
@@ -789,6 +793,7 @@ output  BCS input
 cout1   PLA
         JMP COUT1        ; the 40-column screen prints it
 done    RTS
+input   JMP $Cn60        ; the input (The cursor)
 ```
 
 The card's side is served at once, as its command lists are: its controller holding the 6502, the DMA's story. Its 16
@@ -801,7 +806,7 @@ Not the card owning the output, as a Videx card does: the //e's own routines do 
 Applesoft's HOME, the Monitor's SCROLL, CLREOL, CLREOP, and KEYIN go straight to the internal firmware (GOTOCX,
 $C100), which picks its 40- or 80-column code from MODE, not from CSW. A console of the card's own would leave them
 clearing half an 80-column screen, or, with MODE faked, the plane out of step. So the //e's firmware prints, all of
-it: 40 and 80 columns, its control codes, HOME, ESC editing, its cursor (no input handler: 8c dropped). The card only
+it: 40 and 80 columns, its control codes, HOME, ESC editing, its 80-column cursor. The card only
 takes its colour codes, and watches the text page to keep the plane in step.
 
 ### The colour codes
@@ -826,6 +831,39 @@ PRINT CHR$(6)"C"CHR$(2)"6"" LIGHT GREEN ON MEDIUM BLUE "CHR$(6)"F"CHR$(2)"0"
 prompt, then run): the 16 pens, a pen a character, a background a cell, inverse, then the screen scrolled, the colours
 with it; in 80 columns, the 256 pairs of a foreground and a background. Each finds the card's slot ("VC" and its
 version at $CnF0), then PR#n (80 columns: PR#3 first), through `CHR$(4)` under ProDOS.
+
+### The cursor
+
+The enhanced //e's 40-column KEYIN ($C25C in its internal ROM) blinks the cursor by counting: the checkerboard ($FF)
+and the character under it swapped each time RNDH's bit 6 changes, 16384 rounds of a 15-cycle loop, about 0.25 s at
+1 MHz. At 4 MHz, 60 ms: it hardly blinks. The card draws it instead, at the frame's pace. $Cn05 (SEC, then on to
+$Cn60), RDKEY's KSW, A the character under the cursor (RDKEY made its cell flash):
+
+```asm
+$Cn60   BIT RD80VID      ; 80 columns: the //e's KEYIN (the 80-column firmware's solid cursor, ESC editing)
+        BMI keyin
+        PHA              ; the character
+        STA $CnFB        ; CURSOR_ON: the card's cursor at BASL + CH (the card reads them)
+wait    INC RNDL         ; RNDL / RNDH counting, as KEYIN does (Applesoft's RND, games' seeds)
+        BNE key
+        INC RNDH
+key     LDA KBD
+        BPL wait
+        STA $CnFC        ; CURSOR_OFF
+        LDY CH
+        LDA (BASL),Y     ; read: the console keeps the cell's colours
+        PLA
+        STA (BASL),Y     ; the character back
+        LDA KBD
+        BIT KBDSTRB      ; the key, its strobe cleared
+        RTS
+keyin   JMP KEYIN
+```
+
+The card's output draws the checkerboard over the cell 16 frames, the character under it 16 (the flashing
+characters' pace), in the cell's colours, through the font shown (a RAM font's glyph $FF). The text page isn't
+written: the motherboard's output shows the cell flashing, as RDKEY left it. The cursor's address, in the console's
+state: RESET clears it, a save state keeps it.
 
 ### The text page watched
 

@@ -21,7 +21,10 @@ interface LastRead {
 	value: number;
 }
 
-/** What the console keeps: the pen, the colour code waiting for its digit, whether the text page is watched */
+/**
+ * What the console keeps: the pen, the colour code waiting for its digit, whether the text page is watched, the
+ * cursor
+ */
 export interface ConsoleState {
 	fg: number;
 	bg: number;
@@ -29,9 +32,11 @@ export interface ConsoleState {
 	pending: number;
 	/** The text page's writes coloured in the plane (COLOURS' TRACK) */
 	tracking: boolean;
+	/** The cursor's text page address (BASL + CH), drawn blinking by the card while its input waits; -1: none */
+	cursor: number;
 }
 
-export const initialConsole = (): ConsoleState => ({ fg: 15, bg: 0, pending: 0, tracking: false });
+export const initialConsole = (): ConsoleState => ({ fg: 15, bg: 0, pending: 0, tracking: false, cursor: -1 });
 
 /** A hex digit's value (0-9, A-F, a-f; bit 7 ignored); -1 for another character */
 function hexDigit(char: number) {

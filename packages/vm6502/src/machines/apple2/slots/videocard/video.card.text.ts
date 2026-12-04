@@ -24,7 +24,7 @@ export const TEXT_TOP = (TEXT_HEIGHT - TEXT_LINES) / 2;
 export const COLOUR_PLANE_BG = 80;
 /** The colour plane's bytes from its address: 24 rows of 320, the last one's 160 */
 export const COLOUR_PLANE_SIZE = (TEXT_ROWS - 1) * BITMAP_WIDTH + 2 * COLOUR_PLANE_BG;
-/** Frames between two flips of the flashing characters (the motherboard's text renderer's) */
+/** Frames between two flips of the flashing characters (the motherboard's text renderer's), and of the cursor */
 export const FLASH_FRAMES = 16;
 
 /** The aux memory, in the linear addresses (bank 1) */
@@ -61,6 +61,9 @@ export function textCell(address: number, aux: boolean, is80Col: boolean) {
 	return row * BITMAP_WIDTH + col;
 }
 
+/** The cursor's: the //e's checkerboard */
+export const CURSOR_CODE = 0xff;
+
 /** The codes the //e's alt charset and its flashing apply to: $40-$7F */
 const isFlashingCode = (code: number) => (code & 0xc0) === 0x40;
 
@@ -82,7 +85,8 @@ function glyphMap(isRamFont: boolean, isAltCharset: boolean, flashOn: boolean) {
  * $10000. `flashOn`: the flashing characters ($40-$7F of the primary charset) shown inverse, normal otherwise.
  * `ramFont`: the RAM font's FONT_SIZE bytes; the ROM's without one. `colours`: the colour plane's COLOUR_PLANE_SIZE
  * bytes, the cell (row, col)'s foreground at row * 320 + col, its background COLOUR_PLANE_BG further; the //e's
- * colours without one (and above and below the rows with one).
+ * colours without one (and above and below the rows with one). `cursor`: a text page address (40 columns, main
+ * memory) shown as the checkerboard (CURSOR_CODE) in its cell's colours; -1, none.
  */
 export function drawTextPage(
 	pixels: Uint8Array,
@@ -91,6 +95,7 @@ export function drawTextPage(
 	flashOn: boolean,
 	ramFont?: Uint8Array,
 	colours?: Uint8Array,
+	cursor = -1,
 ) {
 	const { is80Col, isPage2, isAltCharset, bgIdx, fgIdx } = frame;
 	const font = ramFont ?? FONT_8X8;
@@ -110,7 +115,8 @@ export function drawTextPage(
 			const at = row * BITMAP_WIDTH + col;
 			const fg = colours ? colours[at]! : fgIdx;
 			const bg = colours ? colours[at + COLOUR_PLANE_BG]! : bgIdx;
-			const code = ram[textAddress(row, col, is80Col, isPage2)] ?? 0;
+			const address = textAddress(row, col, is80Col, isPage2);
+			const code = address === cursor ? CURSOR_CODE : (ram[address] ?? 0);
 			const glyph = map[code]! * FONT_CELL;
 			const invert = flashing && isFlashingCode(code) ? 0xff : 0;
 			let dst = top + col * cellWidth;

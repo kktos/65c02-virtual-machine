@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the video card's console input (version 6, VIDEOCARD.md's The cursor): PR#n points KSW at $Cn05 too, as
+  PR#3 does (BASIC.SYSTEM picks it up); IN#n (KSW at $Cn00) the same, no longer KEYIN. In 40 columns the cursor
+  drawn by the card, the checkerboard over the cell blinking at the frame's pace: the //e's KEYIN blinks by counting
+  loops, a blur at 4 MHz. RNDL / RNDH still counted; in 80 columns the //e's KEYIN. The ROM's CURSOR_ON ($CnFB,
+  the card reading BASL + CH) and CURSOR_OFF ($CnFC); `ConsoleState.cursor`, in the save state
 - **ADDED** the //e's power on: the text page ($400-$7FF, main and aux) holds runs of $00 and $FF (vertical
   stripes, 1, 2 or 4 bytes wide, picked at random), a few bits flipped, as the DRAMs come up, not the
   inverse @ of a zeroed memory (`AppleBus`'s constructor)
