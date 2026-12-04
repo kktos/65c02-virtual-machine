@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** `examples/videocard-platformer.asm`: horizontal scrolling, a side-scrolling platformer's proof of
+  concept. A level of 160 tile columns (8 screens), the camera following the hero both ways. The VRAM's rows are
+  the screen's 320: a ring, world column x at VRAM x mod 320, DISPLAY's column the camera's mod 320; a 16x200
+  black sprite masks the screen's left 16 columns (the NES's way), the columns under it redrawn (a TILE a run of
+  tiles down a column) with the world's 320 further on (going right) or their own (going left). Blobs as SCROLLS
+  sprites, stomped; ? blocks bumped, redrawn in the ring
 - **CHANGED** the video card's panel: `Colour planes`, `none` or the foreground's and the background's addresses
   (the plane's and 80 further, an 80x24 block each, a row every 320 bytes), not `//e's` / `plane at`
 - **FIXED** the video card's panel in the //e's modes: the Display frame drawn over the VRAM, though DISPLAY

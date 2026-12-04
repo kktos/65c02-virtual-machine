@@ -378,6 +378,14 @@ rows that left at the top reused, much later, for the lines arriving. A line of 
 seam (819 = 9 * 91): one rect. `examples/videocard-scroll-log.asm`: a log, its lines arriving at random, scrolled
 in with an ease-out (the distance / 8 + 1 rows a frame).
 
+Horizontally there is no such room: the rows are the screen's 320, so the column leaving at one edge is the one
+coming in at the other, and the screen is drawn from the VRAM at any time, not at the VBL. A sprite masking a few
+columns at an edge makes the room, as the NES's left 8: the VRAM's columns under it are redrawn there, ahead of the
+scroll. `examples/videocard-platformer.asm`: a level 8 screens wide, the VRAM a ring of its columns (world x at
+x mod 320), a 16-wide black sprite at the screen's left, the columns passing under it redrawn with the world's 320
+further on (going right) or their own (going left), a TILE a run of the same tile down a column (TILE's anchor
+makes a slice of a tile column right at any x); the enemies SCROLLS sprites, at their world x mod 320.
+
 The //e's text has no rows off screen: its 192 lines are all shown, so scrolled by a few dots, its top row shows at
 both ends, its last lines at the top, its first ones at the bottom. A new line written there would show at the top
 too. The way out is soft characters: while it scrolls, that row gets glyphs of its own in a RAM font, one a
