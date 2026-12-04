@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** TRACKER (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): the MOD player's viewer on the
+  video card's 320x200x8, in the aux memory ($4000, BRUN once, run by the library's XCALL). The pattern scrolling
+  smoothly (a ring of 32 rows in the VRAM, a song's row drawn once as it comes in, one COPY a frame, TICK's
+  fraction), the row playing through a bar; each channel's sample (number, name), its shape (64x16, from the
+  card's RAM), its level; the title, position, pattern, speed, BPM. Pixelon in the card's font 7. Keys: ESC, space
+  (PAUSE / RESUME), 1-4 (MUTE), the arrows (SETPOS). The menu (`examples/soundcard-modplay.bas`) BRUNs it and runs
+  it once a song plays; without a video card, a key stops the song as before. Tried on AXEL.F.MOD.
 - **CHANGED** the MOD player (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 7, Its API) is a library in the
   aux memory: a BIN at $2000 BRUN once (its installer: a 128K //e, the card, ProDOS's /RAM disconnected, its
   interrupt handler given to ProDOS once), a 2.5K stub in the main memory ($9000-$99FF: LOAD's MLI part, its

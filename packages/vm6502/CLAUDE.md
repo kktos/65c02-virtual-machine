@@ -43,7 +43,8 @@ Its AYs left and right (the audio is stereo). The MOD player runs on the
 6502 (the Amiga's way): `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM in the aux memory (MODPLAYER,
 BRUN at $2000: a stub at main $9000-$99FF, its code at aux $0800, one entry point `JSR $9800` in both banks,
 STATUS for a viewer) reading the song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`;
-its viewer to come, `docs/apple2/TRACKER.md`. Its panel (`soundcard.panel.vue`): voices (mute, solo),
+its viewer, TRACKER (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): aux $4000, run by XCALL, the
+patterns scrolling on the video card's 320x200x8 (a VRAM ring of rows, one COPY a frame). Its panel (`soundcard.panel.vue`): voices (mute, solo),
 samples' waveforms, the sample RAM's map.
 
 ## The mini-assembler
