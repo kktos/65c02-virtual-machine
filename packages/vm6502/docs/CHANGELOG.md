@@ -4,6 +4,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the video card's panel: its palette, the 256 entries as a 16x16 grid (refreshed with the panel: the
+  palette port's writes and CYCLE shown), an entry's index and RGB on hover
 - **ADDED** `examples/videocard-platformer.asm`: horizontal scrolling, a side-scrolling platformer's proof of
   concept. A level of 160 tile columns (8 screens), the camera following the hero both ways. The VRAM's rows are
   the screen's 320: a ring, world column x at VRAM x mod 320, DISPLAY's column the camera's mod 320; a 16x200
