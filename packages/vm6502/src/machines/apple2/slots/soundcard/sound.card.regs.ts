@@ -8,9 +8,9 @@ export const SAMPLE_RAM_SIZE = 0x100000;
 export const SOUNDCARD_ID = [0x53, 0x43] as const;
 /**
  * VERSION: 1, the Mockingboard, the sample RAM, UPLOAD; 2, the voices (SAMPLE, PLAY, SET, STOP, ENDED); 3, PLAY's
- * offset (its parameters 3 bytes longer)
+ * offset (its parameters 3 bytes longer); 4, MIXER
  */
-export const SOUNDCARD_VERSION = 0x03;
+export const SOUNDCARD_VERSION = 0x04;
 
 // oxfmt-ignore
 export const SoundCardReg = {

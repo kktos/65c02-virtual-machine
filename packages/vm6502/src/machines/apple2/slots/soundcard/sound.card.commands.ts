@@ -1,7 +1,7 @@
 // The sound card's command list (docs/apple2/SOUNDCARD.md): commands in the //e's memory, read by DMA from CMD when
 // the 6502 writes GO, run one after the other until END, as the video card's. UPLOAD copies the //e's memory to the
 // sample RAM. SAMPLE defines a sample, PLAY starts a voice on one, SET changes a playing voice, STOP stops voices
-// (sound.card.voices.ts).
+// (sound.card.voices.ts). MIXER sets the output's levels and the AYs' channels' pans.
 
 import { SAMPLE_RAM_SIZE } from "./sound.card.regs";
 import {
@@ -35,7 +35,15 @@ export const SoundCardCmd = {
 	SET:    0x04,
 	/** Voices stopped: 32 bits, bit n voice n */
 	STOP:   0x05,
+	/** The output: the master, AYs' and voices' levels (0-255); each AY channel's pan (A, B, C of the first, then the second's) */
+	MIXER:  0x06,
 } as const;
+
+/** The card's output: the levels, 255 full (MIXER_FULL); the AYs' channels' pans */
+export type Mixer = { master: number; ays: number; voices: number; pans: number[] };
+
+/** MIXER's level at full */
+export const MIXER_FULL = 255;
 
 /** STATUS' error code (bits 0-3): the bad command's own, $E and $F the list's */
 // oxfmt-ignore
@@ -78,12 +86,14 @@ const PARAMS_SIZE: Record<number, number> = {
 	[SoundCardCmd.PLAY]: 10,
 	[SoundCardCmd.SET]: 6,
 	[SoundCardCmd.STOP]: 4,
+	[SoundCardCmd.MIXER]: 9,
 };
 
 /** What the commands act on */
 export interface SoundCommandTarget {
 	readonly sampleRam: Uint8Array;
 	readonly voices: Voices;
+	readonly mixer: Mixer;
 }
 
 type ListResult = { bytesRead: number; error: number; at: number };
@@ -117,9 +127,9 @@ export function runSoundCommandList(
 }
 
 const word = (params: number[], at: number) => params[at]! | (params[at + 1]! << 8);
-/** A sample RAM address: 3 bytes, low first, 20 bits */
 /** 3 bytes, low first */
 const triple = (params: number[], at: number) => word(params, at) | (params[at + 2]! << 16);
+/** A sample RAM address: 3 bytes, low first, 20 bits */
 const ramAddress = (params: number[], at: number) =>
 	(word(params, at) | (params[at + 2]! << 16)) & (SAMPLE_RAM_SIZE - 1);
 
@@ -175,6 +185,10 @@ function runCommand(card: SoundCommandTarget, dma: Dma, opcode: number, params: 
 		}
 		case SoundCardCmd.STOP:
 			card.voices.stop(word(params, 0) | (word(params, 2) << 16));
+			return SoundCardError.NONE;
+		case SoundCardCmd.MIXER:
+			[card.mixer.master, card.mixer.ays, card.mixer.voices] = params as [number, number, number];
+			card.mixer.pans.splice(0, 6, ...params.slice(3));
 			return SoundCardError.NONE;
 	}
 	return SoundCardError.OPCODE;

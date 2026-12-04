@@ -38,9 +38,10 @@ Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots
 Not real hardware either (`src/machines/apple2/slots/soundcard/`, the spec in `docs/apple2/SOUNDCARD.md`): a
 Mockingboard (its VIAs and AYs at `$Cn00`/`$Cn80`, `MockingboardCard` inside) and, at `$C080 + slot * $10`, its
 own registers: `"SC"` at `$E-$F`, 1M of sample RAM (ADDR/DATA), command lists (CMD/GO, UPLOAD by DMA), its IRQ;
-32 voices (SAMPLE, PLAY, SET, STOP, ENDED). Its AYs left and right (the audio is stereo). The MOD player runs on the
+32 voices (SAMPLE, PLAY, SET, STOP, ENDED); MIXER, the levels and each AY channel's pan (`MockingboardCard.pans`).
+Its AYs left and right (the audio is stereo). The MOD player runs on the
 6502 (the Amiga's way): `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM (MODPLAYER at $7800) reading the
-song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`. Planned: a mixer, its panel.
+song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`. Planned: its panel.
 
 ## The mini-assembler
 

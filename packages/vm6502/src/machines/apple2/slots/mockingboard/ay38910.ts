@@ -46,6 +46,8 @@ export class AY38910 {
 
 	private prescaler = 0; // clock/8 steps, the noise and envelope advance every other one
 	private phase = 0; // the clock cycles not yet stepped
+	/** The channels' outputs at the last step (output) */
+	private levels = [0, 0, 0];
 
 	public reset() {
 		this.regs.fill(0);
@@ -67,27 +69,53 @@ export class AY38910 {
 		return this.regs[reg]!;
 	}
 
-	/** Adds `count` samples (from `start`) of `level` times the output (0..1 summed over the 3 channels, /3). */
 	/** Its 3 channels at volume 0, none on the envelope: it outputs nothing, whatever its oscillators do. */
 	public get silent() {
 		return (this.regs[REG_AMPLITUDE_A]! | this.regs[REG_AMPLITUDE_A + 1]! | this.regs[REG_AMPLITUDE_A + 2]!) === 0;
 	}
 
-	public render(out: Float32Array, start: number, count: number, sampleRate: number, level: number) {
+	/**
+	 * Adds `count` samples (from `start`) of its 3 channels (each 0..1) to the left and right channels, channel n
+	 * times `leftGains[n]` and `rightGains[n]` (its level and pan).
+	 */
+	public render(
+		left: Float32Array,
+		right: Float32Array,
+		start: number,
+		count: number,
+		sampleRate: number,
+		leftGains: readonly number[],
+		rightGains: readonly number[],
+	) {
 		// Silent: not stepped (its oscillators' phases, not seen by the program, only shape what is heard)
 		if (this.silent) return;
 		const cyclesPerSample = AY_CLOCK_HZ / sampleRate;
+		const levels = this.levels;
 		for (let index = start; index < start + count; index++) {
 			this.phase += cyclesPerSample;
-			let sum = 0;
+			let sumA = 0;
+			let sumB = 0;
+			let sumC = 0;
 			let steps = 0;
 			while (this.phase >= 8) {
 				this.phase -= 8;
 				this.step();
-				sum += this.output();
+				this.output();
+				sumA += levels[0]!;
+				sumB += levels[1]!;
+				sumC += levels[2]!;
 				steps++;
 			}
-			out[index]! += (steps ? sum / steps : this.output()) * level;
+			if (steps) {
+				sumA /= steps;
+				sumB /= steps;
+				sumC /= steps;
+			} else {
+				this.output();
+				[sumA, sumB, sumC] = levels as [number, number, number];
+			}
+			left[index]! += sumA * leftGains[0]! + sumB * leftGains[1]! + sumC * leftGains[2]!;
+			right[index]! += sumA * rightGains[0]! + sumB * rightGains[1]! + sumC * rightGains[2]!;
 		}
 	}
 
@@ -151,18 +179,16 @@ export class AY38910 {
 		return this.envAttack ? this.envStep : 15 - this.envStep;
 	}
 
-	/** The 3 channels mixed, 0..1. */
-	private output(): number {
+	/** The 3 channels' outputs, 0..1 each, in `levels`. */
+	private output() {
 		const mixer = this.regs[REG_MIXER]!;
 		const noise = (this.rng & 1) !== 0;
-		let sum = 0;
 		for (let channel = 0; channel < 3; channel++) {
 			const toneOff = (mixer & (1 << channel)) !== 0;
 			const noiseOff = (mixer & (8 << channel)) !== 0;
-			if (!((toneOff || this.toneOut[channel]) && (noiseOff || noise))) continue;
 			const amplitude = this.regs[REG_AMPLITUDE_A + channel]!;
-			sum += VOLUMES[amplitude & 0x10 ? this.envLevel : amplitude & 0x0f]!;
+			const on = (toneOff || this.toneOut[channel]) && (noiseOff || noise);
+			this.levels[channel] = on ? VOLUMES[amplitude & 0x10 ? this.envLevel : amplitude & 0x0f]! : 0;
 		}
-		return sum / 3;
 	}
 }

@@ -26,7 +26,8 @@ const writeAy = (card: MockingboardCard, reg: number, value: number, base = 0) =
 
 const render = (ay: AY38910, samples: number) => {
 	const out = new Float32Array(samples);
-	ay.render(out, 0, samples, SAMPLE_RATE, 1);
+	// Its 3 channels summed, /3, on the left
+	ay.render(out, new Float32Array(samples), 0, samples, SAMPLE_RATE, [1 / 3, 1 / 3, 1 / 3], [0, 0, 0]);
 	return out;
 };
 

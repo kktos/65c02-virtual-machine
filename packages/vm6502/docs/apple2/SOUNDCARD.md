@@ -42,7 +42,7 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
 4. **The MOD player** (done, version 3, [The MOD player](#the-mod-player)): on the 6502, not in the card. PLAY's
    offset (a MOD's 9xx); `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM reading the song from a ProDOS
    disk; its menu, `examples/soundcard-modplay.bas`.
-5. **The mixer**: MIXER.
+5. **The mixer** (done, version 4): MIXER.
 6. **Its panel**: its voices, its sample RAM.
 
 ## The Mockingboard
@@ -58,10 +58,10 @@ The Mockingboard has no ROM: its VIAs take the whole $Cn00-$CnFF, so no signatur
 `"VC"` at $CnF0). The card's own is in its registers, at `$C080 + slot * $10`, which the Mockingboard doesn't
 decode.
 
-| Offset | Value   | What                                                                                       |
-| ------ | ------- | ------------------------------------------------------------------------------------------ |
-| $D     | $03     | The version (1: the Mockingboard, the sample RAM, UPLOAD; 2: the voices; 3: PLAY's offset) |
-| $E-$F  | $53 $43 | `"SC"`: this sound card                                                                    |
+| Offset | Value   | What                                                                                                 |
+| ------ | ------- | ---------------------------------------------------------------------------------------------------- |
+| $D     | $04     | The version (1: the Mockingboard, the sample RAM, UPLOAD; 2: the voices; 3: PLAY's offset; 4: MIXER) |
+| $E-$F  | $53 $43 | `"SC"`: this sound card                                                                              |
 
 A program finds a Mockingboard as it does now (its VIA's timer counting down, at $Cn04), then reads $C08E/$C08F
 of that slot: `"SC"`, this card. Not every slot: another card's $C0nX can have side effects (a Disk II's motor and
@@ -69,8 +69,8 @@ latches).
 
 ## Registers
 
-`$C080 + slot * $10 + offset`. RESET puts them back to their power-on values, stops the voices, keeps the sample
-RAM and the samples' definitions (SAMPLE).
+`$C080 + slot * $10 + offset`. RESET puts them and the mixer back to their power-on values, stops the voices, keeps
+the sample RAM and the samples' definitions (SAMPLE).
 
 | Offset | Name    | Read / write                                                                                                       |
 | ------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -82,7 +82,7 @@ RAM and the samples' definitions (SAMPLE).
 | $9     |         | Reserved                                                                                                           |
 | $A-$B  | CMD     | The command list's address in the //e's memory; after an error, the bad command's                                  |
 | $C     | GO      | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never), bit 6 ERROR, bits 0-3 why, as the video card's    |
-| $D     | VERSION | Read: $03                                                                                                          |
+| $D     | VERSION | Read: $04                                                                                                          |
 | $E-$F  | ID      | Read: `"SC"`                                                                                                       |
 
 The IRQ is the card's own, ORed with its VIAs' on the //e's IRQ line: a program on the Mockingboard's timers sees
@@ -125,8 +125,8 @@ code, its opcode at CMD telling which; $E and $F the list's.
 |         | $3   | which's bits other than 0-3 set                               |
 |         | $4   | with RATE, the rate (or the period) 0                         |
 
-Never an error: UPLOAD, STOP, PLAY of a sample not defined (length 0: it ends at once), SET of a voice stopped (its
-fields kept for nothing: PLAY sets them all).
+Never an error: UPLOAD, STOP, MIXER, PLAY of a sample not defined (length 0: it ends at once), SET of a voice
+stopped (its fields kept for nothing: PLAY sets them all).
 
 ### UPLOAD ($01)
 
@@ -149,7 +149,7 @@ at once): its rate, in Hz (1-65535), or with flags' bit 0 (PERIOD) an Amiga peri
 (the rate 3,546,895 / period, PAL), what a MOD's notes are; the volume 0-64 (a MOD's); the pan, 0 left, 128 the
 centre, 255 right (a balance: the centre at full on both sides). Resampled with a linear interpolation, at the
 card's 48 kHz (the emulator's: at its output's rate). A voice at full volume is as loud as the //e's speaker: 32 of
-them can clip, MIXER to come. A sample without a loop ends: the voice stops, its bit set in ENDED, the IRQ's bit 0.
+them can clip, MIXER lowers them. A sample without a loop ends: the voice stops, its bit set in ENDED, the IRQ's bit 0.
 The voices move on with the sound off too (unheard): a program waiting for ENDED doesn't hang.
 
 ### SET ($04)
@@ -163,8 +163,19 @@ The voices of its 32 bits stopped at once (bit n: voice n): not ended, nothing i
 
 ### MIXER ($06)
 
-The output: the master level, the AYs' and the voices' (their balance); each AY channel's pan (A, B, C of the
-first, then the second's), the Mockingboard C's at power on (left, left, left, right, right, right).
+The card's output: the master level, the AYs' and the voices' (their balance), each 0-255, 255 full (the power on's):
+the AYs at master × AYs / 255², the voices at master × voices / 255². Then each AY channel's pan (A, B, C of the
+first, then the second's), as a voice's (0 left, 128 the centre at full on both sides, 255 right), the Mockingboard
+C's at power on: 0, 0, 0, 255, 255, 255. The //e's speaker isn't the card's: its level stays. Set at once, kept
+until the next MIXER or RESET.
+
+```asm
+; 8 voices playing: each at a quarter, the AYs at full, each AY's channel B in the middle
+mixer   .db $06, 255, 255, 64      ; MIXER: master, AYs, voices
+        .db 0, 128, 0              ; the first AY's A, B, C
+        .db 255, 128, 255          ; the second's
+        .db 0                      ; END
+```
 
 ## The MOD player
 
