@@ -64,8 +64,7 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
    `open_file({ path })` (2026-12-02): same mechanism, the file opened as if dropped on the app (`useFileOpen`,
    shared with the drop): a kind of file the machine takes (`MachineConfig.files`: the //e's and the PET's `.bas`,
    typed after `NEW`, then `RUN`), an `.asm` listing run in the console (its `output` returned), or a disk image
-   put in the drive. Returns `as`, `message`, `queued` / `skipped` for a typed file. Since 2026-12-04, also a kind
-   of file a card in the slots takes (`SlotCardType.files`): the //e's sound card's `.mod`, in its RAM at 0.
+   put in the drive. Returns `as`, `message`, `queued` / `skipped` for a typed file.
 2. **Execution trace**: `get_trace({ enable?, size?, count? })`. The existing trace (`vm.getTrace`, `TraceView`)
    only logs JSR / JMP, so this is a new one: a ring buffer in the worker (`cpu/instructionTrace.ts`, 2 words per
    entry, default 4096, max 65536) of every executed instruction with A X Y P SP _before_ it, recorded in

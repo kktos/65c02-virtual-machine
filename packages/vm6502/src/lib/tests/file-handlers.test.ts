@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { acceptedExtensions, extensionOf, routeFile, typedFileText } from "../file-handlers.lib";
-import type { CardFileHandler, FileHandlerConfig } from "@/types/machine.interface";
+import type { FileHandlerConfig } from "@/types/machine.interface";
 
 const basic: FileHandlerConfig = {
 	extensions: ["bas"],
@@ -24,17 +24,6 @@ describe("file handlers", () => {
 		// No handler, no drive
 		expect(routeFile("hello.bas")).toBeUndefined();
 		expect(routeFile("conan.po")).toBeUndefined();
-	});
-
-	it("routes a card's files to its slot, after the machine's own", () => {
-		const mod: CardFileHandler = { extensions: ["MOD"], label: "MOD", action: "load" };
-		const cards = [{ slot: 4, handler: mod }];
-		expect(routeFile("song.mod", [basic], disks, cards)).toEqual({ kind: "card", slot: 4, handler: mod });
-		expect(routeFile("song.mod", [{ ...basic, extensions: ["mod"] }], disks, cards)).toMatchObject({
-			kind: "machine",
-		});
-		expect(routeFile("song.mod", [basic], disks)).toBeUndefined();
-		expect(acceptedExtensions([basic], disks, cards)).toEqual([".bas", ".mod", ".asm", ".po", ".2mg"]);
 	});
 
 	it("a machine's handler may take an app's extension", () => {

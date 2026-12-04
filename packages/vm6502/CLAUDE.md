@@ -39,8 +39,8 @@ Not real hardware either (`src/machines/apple2/slots/soundcard/`, the spec in `d
 Mockingboard (its VIAs and AYs at `$Cn00`/`$Cn80`, `MockingboardCard` inside) and, at `$C080 + slot * $10`, its
 own registers: `"SC"` at `$E-$F`, 1M of sample RAM (ADDR/DATA), command lists (CMD/GO, UPLOAD by DMA), its IRQ;
 32 voices (SAMPLE, PLAY, SET, STOP, ENDED). Its AYs left and right (the audio is stereo). The MOD player runs on the
-6502 (`examples/soundcard-mod.asm`, the Amiga's way), the `.mod` dropped on the app in the card's RAM. Planned: a
-mixer, its panel.
+6502 (the Amiga's way): `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM (MODPLAYER at $7400) reading the
+song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`. Planned: a mixer, its panel.
 
 ## The mini-assembler
 

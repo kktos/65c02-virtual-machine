@@ -40,7 +40,8 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
    on the Mockingboard (the Mockingboard card's too, not only this one's).
 3. **Voices** (done, version 2): SAMPLE, PLAY, SET, STOP; ENDED and its IRQ.
 4. **The MOD player** (done, version 3, [The MOD player](#the-mod-player)): on the 6502, not in the card. PLAY's
-   offset (a MOD's 9xx); `examples/soundcard-mod.asm`; a `.mod` dropped on the emulator in the card's RAM.
+   offset (a MOD's 9xx); `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM reading the song from a ProDOS
+   disk; its menu, `examples/soundcard-modplay.bas`.
 5. **The mixer**: MIXER.
 6. **Its panel**: its voices, its sample RAM.
 
@@ -171,26 +172,32 @@ On the 6502 (`examples/soundcard-mod.asm`), not in the card: the Amiga's way, it
 playing the samples. The card stays a sound chip; the program has the song in hand (its own sync points, effects,
 formats; sound effects on the voices after the song's).
 
-- **The song in the card's RAM**: the MOD as is, at 0 (UPLOADed by the program, a part at a time from a disk; in the
-  emulator, a `.mod` dropped on it, or MCP's `open_file`: the card's `load` action, `SlotCardType.files`). The
-  player reads its headers and orders through ADDR/DATA, defines its 31 samples (SAMPLE 1-31: after the patterns,
-  1084 + patterns * 1024), then reads a row's 16 bytes at each row. The //e keeps only the player: its code and
-  tables ($6000-$6FFF), its variables ($7C00-$7E3F).
-- **Its ticks**: the Mockingboard's first VIA (the card's), T1 free-running at the tempo (125 BPM: 50 Hz; F with 32
-  or more, the latch from a table), its interrupt through $3FE. A tick: a row's notes on its first (every SPEED
-  ticks), then the effects, then one command list for the 4 voices (PLAY a note, from its offset; else SET its
-  period, volume, pan), run by GO. The Amiga's periods go to the card as they are (PERIOD): no division on the 6502.
-- **INTCXROM**: the //e's ROM turns it on before calling the $3FE handler (its IRQ entry, $C3FA), and the console's
-  G starts a program with it on (the //e's keyboard loop runs in its internal ROM): the slots' ROMs, the VIA, hidden.
-  START, STOP and the handler turn it off ($C006) for the VIA, then back as they found it (the handler: on, for the
-  ROM's return). The interrupts not the player's go on to the handler $3FE had (ProDOS's); STOP puts it back.
+- **A library under BASIC.SYSTEM**: MODPLAYER, a BIN at $7400 (assembled from the listing, then BSAVEd), its
+  variables and buffers up to $95FF (HIMEM: 29696 below it). Its entry points: LOAD ($7400), START ($7403), STOP
+  ($7406); ERR ($7409) says why one failed (a ProDOS error, $FE no sound card, $FD over 1M, $FC no song loaded);
+  PATH ($7410) the pathname LOAD reads. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the directory, a file
+  asked for, played until a key. A game can use it the same way, with its own menu.
+- **LOAD**: the card found (a VIA at $Cn00, then `"SC"` in that slot's I/O), the file read through ProDOS's MLI
+  (OPEN, GET_EOF, READ 1.5K at a time, CLOSE), each part UPLOADed to the card's RAM after the one before: the MOD as
+  is, at 0. Then its headers and orders read back through ADDR/DATA, its 31 samples defined (SAMPLE 1-31: after the
+  patterns, 1084 + patterns * 1024). Put on the disk from the computer by the disk editor's Add files.
+- **Its ticks**: START gives ProDOS its interrupt handler (ALLOC_INTERRUPT; STOP, DEALLOC_INTERRUPT), the
+  Mockingboard's first VIA (the card's) interrupting at the tempo, T1 free-running (125 BPM: 50 Hz; F with 32 or
+  more, the latch from a table). A tick: a row's notes on its first (every SPEED ticks, read through ADDR/DATA),
+  then the effects, then one command list for the 4 voices (PLAY a note, from its offset; else SET its period,
+  volume, pan), run by GO. The Amiga's periods go to the card as they are (PERIOD): no division on the 6502.
+- **INTCXROM**: the //e's ROM turns it on before $3FE (its IRQ entry, $C3FA: ProDOS's dispatch then the handler),
+  and the console's G starts a program with it on (the //e's keyboard loop runs in its internal ROM): the slots'
+  ROMs, the VIA, hidden. LOAD, START, STOP and the handler turn it off ($C006) for the VIA, then back as they found
+  it.
 - **Its effects**: 0 arpeggio, 1 / 2 portamento, 3 tone portamento, 4 vibrato, 5 / 6, 8 pan (the card's), 9 sample
   offset, A volume slide, B position jump, C volume, D pattern break, E1 / E2, E6 pattern loop, E9 retrigger,
   EA / EB, EC note cut, ED note delay, EE pattern delay, F speed / tempo; the finetunes (their periods computed:
   within one of ProTracker's tables). Not: 7 tremolo, E3 E4 E5 E7 EF. 4 channels (M.K.), on voices 0-3, panned
   left, right, right, left (at $40 / $C0: not fully). The song loops at its end.
 - **Its cost**: 11.7% of the 6502 at 1 MHz on a busy song (a note every row on the 4 channels, an effect each), its
-  longest tick 4,707 cycles (a quarter of one at 125 BPM). Measured in the emulator.
+  longest tick 4,707 cycles (a quarter of one at 125 BPM). Measured in the emulator, its handler on $3FE then:
+  ProDOS's dispatch adds a little.
 
 ```asm
 ; slot 4: the 6502's list at a tick, a note on voice 0, voice 1 sliding

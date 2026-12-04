@@ -130,14 +130,6 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 		return 0;
 	}
 
-	/**
-	 * Its panel's actions (and its files': SlotCardType.files). `load`: the bytes (a MOD) in the sample RAM from 0, cut
-	 * at its end; the rest kept. Not the program's doing: the emulator's, as a disk put in a drive.
-	 */
-	action(name: string, value?: unknown) {
-		if (name === "load" && value instanceof Uint8Array) this.sampleRam.set(value.subarray(0, SAMPLE_RAM_SIZE));
-	}
-
 	/** GO: the list at CMD, read by DMA; the 6502 halted a cycle per byte read. The commands run at once. */
 	private runList() {
 		const { bytesRead, error, at } = runSoundCommandList(this, (address) => this.bus.read(address), this.cmdPtr);

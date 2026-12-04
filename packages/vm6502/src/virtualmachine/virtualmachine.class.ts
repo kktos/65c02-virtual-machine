@@ -44,7 +44,6 @@ import {
 	saveKeyboardJoystickConfig,
 } from "./keyboardJoystick";
 import { encodeIndexedPng } from "@/lib/png.lib";
-import type { CardFile } from "@/lib/file-handlers.lib";
 import { resolveMonitor, videoConfigFor, videoOutputs } from "@/lib/slots.lib";
 import type { InterruptsState } from "@/types/interrupts.interface";
 import type { PanelTarget } from "@/types/panel.interface";
@@ -751,15 +750,6 @@ export class VirtualMachine {
 			category,
 			overrides: { ...overrides },
 		});
-	}
-
-	/** The kinds of files its cards take (SlotCardType.files), each with its card's slot (the first, if several) */
-	public get cardFiles(): CardFile[] {
-		const layout = this.slotLayout ?? {};
-		const types = this.machineConfig.slots?.cards ?? [];
-		return Object.entries(layout).flatMap(([slot, id]) =>
-			(types.find((card) => card.id === id)?.files ?? []).map((handler) => ({ slot: Number(slot), handler })),
-		);
 	}
 
 	/** The card types in its slots (one per type, however many slots it is in). */
