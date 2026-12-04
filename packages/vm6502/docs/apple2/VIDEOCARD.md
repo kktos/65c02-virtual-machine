@@ -33,6 +33,11 @@ commands and the card draws, as on the MSX2's V9938.
     - 8b (done): the console, PR#n: the colour codes taken, the rest printed by the //e's firmware; the card
       colouring what is written to the text page (COLOURS' TRACK), 40 and 80 columns.
     - 8c (dropped): an input handler. The //e's own (KEYIN, its 80-column cursor, ESC editing) works under the console.
+9. **VRAM management**: the VRAM's regions laid out by the card, not each program. Fonts first: a font anywhere is
+   no use, and the card can't tell a font from other bytes once FONT points elsewhere. Up to N fonts (N to decide),
+   each a number, at addresses fixed in the card's code: 8 rows each at the VRAM's end, from row 811 down (font 0
+   at 811, font 1 at 803...). FONT takes a font's number, not an address; LOAD_ROM loads it there. Everything
+   below the fonts' region, from row 200, is the program's: sprites, tiles, images, up to the first font's row.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
