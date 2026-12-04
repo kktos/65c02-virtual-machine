@@ -35,7 +35,7 @@ import {
 	VBL_IRQ_PENDING,
 	VBL_START,
 } from "./video.card.display";
-import { definedFonts, FONT_SIZE } from "./video.card.font";
+import { definedFonts, FONT_COUNT, FONT_ROM, FONT_SIZE, fontAddress } from "./video.card.font";
 import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_ROWS } from "./video.card.text";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 import {
@@ -536,9 +536,18 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		};
 	}
 
-	/** Its panel's actions: `romFont`, the ROM's font shown over a RAM one (true) or not (romFontShown) */
+	/**
+	 * Its panel's actions: `romFont`, the ROM's font shown over a RAM one (true) or not (romFontShown); `font`, the
+	 * font shown set as FONT would (a RAM font's number, FONT_ROM the ROM's), at once: the debugger's, the machine
+	 * maybe paused
+	 */
 	public action(name: string, value?: unknown) {
 		if (name === "romFont") this.romFontShown = !!value;
+		if (name === "font" && typeof value === "number") {
+			const address = value === FONT_ROM ? undefined : value < FONT_COUNT ? fontAddress(value) : null;
+			if (address === null) return;
+			this.fontAddress = this.nextFont = address;
+		}
 	}
 
 	public snapshot() {

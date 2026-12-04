@@ -77,6 +77,7 @@
 							]"
 							:title="font.title"
 							@click="previewFont = font.id"
+							@dblclick="action('font', font.id === 'rom' ? FONT_ROM : font.id)"
 						>
 							{{ font.label }}
 						</button>
@@ -117,11 +118,28 @@
 				</div>
 			</div>
 
+			<!-- The lower part: the VRAM, or the glyphs of the font picked in Fonts -->
+			<div class="flex border-b border-gray-700">
+				<button
+					v-for="tab in TABS"
+					:key="tab.id"
+					class="px-3 py-0.5 -mb-px border-b-2"
+					:class="
+						lowerTab === tab.id
+							? 'border-cyan-400 text-gray-100'
+							: 'border-transparent text-gray-400 hover:text-gray-200'
+					"
+					:title="tab.title"
+					@click="lowerTab = tab.id"
+				>
+					{{ tab.id === "glyphs" ? `Glyphs: ${previewTitle}` : tab.label }}
+				</button>
+			</div>
+
 			<!-- The font picked in Fonts: its 320 glyphs, 40 a row, as numbered -->
-			<div class="flex flex-col gap-0.5">
+			<div v-show="lowerTab === 'glyphs'" class="flex flex-col gap-0.5">
 				<span class="text-gray-500"
-					>{{ previewTitle }}: its 320 glyphs, 40 a row (rows 0-5 the primary charset, 6-7 the alt's
-					$40-$7F)</span
+					>320 glyphs, 40 a row: rows 0-5 the primary charset, 6-7 the alt's $40-$7F</span
 				>
 				<canvas
 					ref="glyphCanvas"
@@ -134,7 +152,7 @@
 				></canvas>
 			</div>
 
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+			<div v-show="lowerTab === 'vram'" class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<div class="flex rounded border border-gray-700 overflow-hidden">
 					<button
 						v-for="choice in VIEWS"
@@ -168,7 +186,7 @@
 			</div>
 
 			<!-- The whole VRAM (VRAM_ROWS rows): the window's width, scrolled through -->
-			<div class="flex-1 min-h-0 overflow-auto">
+			<div v-show="lowerTab === 'vram'" class="flex-1 min-h-0 overflow-auto">
 				<canvas
 					ref="canvas"
 					:width="CANVAS_WIDTH"
@@ -201,7 +219,7 @@ import { computed, ref, watch } from "vue";
 import { useCardPanel } from "@/composables/useCardPanel";
 import type { PanelProps } from "@/types/panel.interface";
 import { VRAM_ROWS } from "./video.card.commands";
-import { FONT_CELL, FONT_FROM_ROM, FONT_SIZE, fontAddress, fontAt } from "./video.card.font";
+import { FONT_CELL, FONT_FROM_ROM, FONT_ROM, FONT_SIZE, fontAddress, fontAt } from "./video.card.font";
 import type { VideoCardInfo } from "./video.card.info";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
@@ -223,6 +241,13 @@ const VIEWS = [
 	{ id: "used", label: "Used", title: "The bytes not 0, the background colour" },
 ] as const;
 const view = ref<(typeof VIEWS)[number]["id"]>("colours");
+
+/** The lower part's tabs: the VRAM, or a font's glyphs (on demand) */
+const TABS = [
+	{ id: "vram", label: "VRAM", title: "The whole VRAM, its regions outlined" },
+	{ id: "glyphs", label: "Glyphs", title: "The glyphs of the font picked in Fonts" },
+] as const;
+const lowerTab = ref<(typeof TABS)[number]["id"]>("vram");
 
 /** The VRAM, then a gap, then a strip marking its rows not all 0 */
 const STRIP_X = BITMAP_WIDTH + 4;
@@ -320,12 +345,17 @@ const fontChoices = computed(() => {
 	if (!info.value) return [];
 	const shown = info.value.font;
 	return [
-		{ id: "rom" as const, label: "ROM", shown: shown === undefined, title: "The ROM's font ($FF)" },
+		{
+			id: "rom" as const,
+			label: "ROM",
+			shown: shown === undefined,
+			title: "The ROM's font ($FF). Click: its glyphs (the Glyphs tab); double-click: shown",
+		},
 		...info.value.fonts.map((font) => ({
 			id: font,
 			label: String(font),
 			shown: fontAddress(font) === shown,
-			title: `Font ${font}, at $${hex(fontAddress(font), 5)}${fontAddress(font) === shown ? ": shown" : ""}`,
+			title: `Font ${font}, at $${hex(fontAddress(font), 5)}${fontAddress(font) === shown ? ", shown" : ""}. Click: its glyphs (the Glyphs tab); double-click: shown`,
 		})),
 	];
 });

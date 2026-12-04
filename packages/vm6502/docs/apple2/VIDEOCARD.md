@@ -887,8 +887,9 @@ card has no allocator: what it shows of its VRAM is what the card knows lives th
   off at RESET, not saved).
 - The RAM fonts defined (`VideoCardInfo.fonts`, `definedFonts`: a font's 2560 bytes not all 0; the card can't tell
   a font from other bytes there): Fonts, a button each after the ROM's, the one shown outlined in violet; their
-  bytes outlined in the VRAM, dashed when not shown. A button shows its font's 320 glyphs, 40 a row (the primary
-  charset's 256, then the alt's $40-$7F), a glyph's number and code on hover.
+  bytes outlined in the VRAM, dashed when not shown. A click picks the font the Glyphs tab shows (beside the VRAM's):
+  its 320 glyphs, 40 a row (the primary charset's 256, then the alt's $40-$7F), a glyph's number and code on hover.
+  A double-click shows that font, as FONT would but at once (the panel's `font` action: a number, $FF the ROM's).
 - The colour plane shown (pink): its foregrounds' and backgrounds' blocks, 80x24 side by side (a row's 160 bytes over
   two of the surface's, its rows' runs); its address beside the font's, the console's pen, and whether the text page
   is watched (tracking). Under the pointer, the cell a byte colours: `colours row 3 · col 12 fg`.

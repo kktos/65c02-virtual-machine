@@ -8,7 +8,15 @@ import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
 import { slotsConfig } from "../conf/slots.conf";
 import { RAM_OFFSET } from "../shared-memory.consts";
-import { BITMAP_WIDTH, FONT_SIZE, SpriteFlag, type VideoCard, type VideoCardInfo } from "../slots/videocard/video.card";
+import {
+	BITMAP_WIDTH,
+	FONT_ROM,
+	FONT_SIZE,
+	fontAddress,
+	SpriteFlag,
+	type VideoCard,
+	type VideoCardInfo,
+} from "../slots/videocard/video.card";
 
 const MEMORY_128K = RAM_OFFSET + 2 * 0x10000;
 /** The panels in src/machines, as useCardPanel finds them (not loaded) */
@@ -94,6 +102,20 @@ describe("AppleBus.panelAction", () => {
 		bus.panelAction({ slot: 1 }, "romFont", true);
 		card.reset();
 		expect(card.romFontShown).toBe(false);
+	});
+
+	it("the video card's font: the font shown set at once, a RAM one by number or the ROM's; another number ignored", () => {
+		const card = bus.slots[1] as VideoCard;
+		bus.panelAction({ slot: 1 }, "font", 2);
+		expect(card.fontAddress).toBe(fontAddress(2));
+		card.tick(card.nextEvent());
+		expect(card.fontAddress).toBe(fontAddress(2));
+		bus.panelAction({ slot: 1 }, "font", 8);
+		expect(card.fontAddress).toBe(fontAddress(2));
+		bus.panelAction({ slot: 1 }, "font", FONT_ROM);
+		expect(card.fontAddress).toBeUndefined();
+		card.tick(card.nextEvent());
+		expect(card.fontAddress).toBeUndefined();
 	});
 
 	it("false: an empty slot, a card or a device without action(), a device it doesn't have", () => {
