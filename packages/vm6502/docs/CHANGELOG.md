@@ -4,6 +4,19 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the //e's console commands `BSAVE name start:end` and `BLOAD name [address]`
+  (`machines/apple2/commands/disk.commands.ts`): BASIC.SYSTEM's, without it, on the ProDOS disk in the drive as it
+  is now (the machine paused meanwhile). BSAVE writes a BIN file (aux type: the start address), replacing a BIN
+  file of that name; BLOAD loads at the aux type of a BIN file, any file at the address given, and says what didn't
+  take (ROM, I/O). A name, or a pathname in quotes (`"/VOL/DIR/NAME"`, `"DIR/NAME"`). No disk, not a ProDOS one:
+  an error. The worker's `getMedia` / `setMedia` (`vm.getDisk` / `vm.setDisk`): the drive's live disk, and new
+  bytes for it, saved as the drive's writes are. ProDOS lib: `findPath`, `deleteFile`
+- **ADDED** writes on the SmartPort card: WRITE (ProDOS block interface and SmartPort) writes the block, STATUS no
+  longer says write-protected (BSAVE, SAVE… on a ProDOS disk). The block goes where it is in the file (a DOS-order
+  .dsk reordered, a .2mg after its header); once the drive is idle (250 ms) or on an eject / insert, the card sends
+  the file to the app (`mediaChanged`, with the key the disk was inserted with), which saves it to the library. A
+  URL disk keeps its writes until ejected. A snapshot shares the disk: the next write copies it first, a state
+  restored brings back the disk as it was. DOS 3.3's RWTS writes are still refused (write protected)
 - **ADDED** a MOD player for the sound card, on the 6502 (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 4,
   The MOD player): the Amiga's split, the in-card player (MOD, MODCTRL, SYNC / POS / ROW) dropped from the spec.
   MODPLAYER, a library under BASIC.SYSTEM at $7800 (BSAVEd; HIMEM: 29696, BASIC.SYSTEM's 1K buffer at $7400 under

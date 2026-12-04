@@ -91,7 +91,8 @@ const urlFileName = (url: string) => {
 };
 
 export function useDiskDrive() {
-	const { saveDisk, saveUrlDisk, loadDisk, getAllDisks, deleteDisk, renameDisk, touchDisk } = useDiskStorage();
+	const { saveDisk, saveUrlDisk, loadDisk, getAllDisks, deleteDisk, renameDisk, touchDisk, updateDiskData } =
+		useDiskStorage();
 	const { addSymbolsFromText, setDiskKey: symbolsSetDiskKey } = useSymbols();
 	const { setDiskKey: formattingsSetDiskKey } = useFormatting();
 	const { setDiskKey: notesSetDiskKey } = useNotes();
@@ -101,9 +102,12 @@ export function useDiskDrive() {
 		await Promise.all([symbolsSetDiskKey(key), formattingsSetDiskKey(key), notesSetDiskKey(key)]);
 	};
 
-	/** `mediaName` is the file name: the drive looks at its extension (`.2mg` has a header). */
+	/**
+	 * `mediaName` is the file name: the drive looks at its extension (`.2mg` has a header). The key comes back
+	 * with the drive's writes (`saveWrites`).
+	 */
 	const insert = async (vm: VirtualMachine, disk: InsertedDisk, data: ArrayBuffer, mediaName: string) => {
-		vm.insertDisk(new Uint8Array(data), { name: mediaName });
+		vm.insertDisk(new Uint8Array(data), { name: mediaName, key: disk.key });
 		inserted.value = disk;
 		await setMetadataDisk(String(disk.key));
 	};
@@ -213,6 +217,20 @@ export function useDiskDrive() {
 		}
 	};
 
+	/**
+	 * The drive wrote to its disk (`mediaChanged` from the worker): the new bytes go to the library, under the key
+	 * it was inserted with (still that disk's, even if another was inserted since). A URL disk isn't in the
+	 * library: its writes last until it is ejected.
+	 */
+	const saveWrites = async (key: IDBValidKey | undefined, data: Uint8Array) => {
+		const disk = key === undefined ? undefined : await loadDisk(key);
+		if (disk?.type !== "physical") {
+			console.warn(`Disk drive: ${String(key ?? "the disk")} isn't a library disk, its writes aren't saved`);
+			return;
+		}
+		await updateDiskData(key as IDBValidKey, data.slice().buffer);
+	};
+
 	/** The library disks the machine's drive takes. */
 	const listDisks = async (vm: VirtualMachine) => (await getAllDisks()).filter((disk) => isDiskFor(vm, disk.path));
 
@@ -227,5 +245,6 @@ export function useDiskDrive() {
 		eject,
 		rename,
 		restoreLastDisk,
+		saveWrites,
 	};
 }

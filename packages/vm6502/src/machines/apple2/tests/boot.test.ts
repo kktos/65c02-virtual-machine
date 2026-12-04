@@ -351,17 +351,17 @@ describe("SmartPort calls ($C50D) report one drive: ProDOS 2.x mirrors any other
 		expect(m.regs.getUint8(REG_X_OFFSET)).toBe(8);
 	});
 
-	it("STATUS unit 1: the drive, 280 blocks", () => {
+	it("STATUS unit 1: the drive, writable, 280 blocks", () => {
 		const { error, list } = call(0x00, 1);
 		expect(error).toBe(0);
-		expect(list(4)).toEqual([0xfc, 0x18, 0x01, 0x00]);
+		expect(list(4)).toEqual([0xf8, 0x18, 0x01, 0x00]);
 	});
 
 	it("STATUS unit 1 DIB: status, ID string, then type", () => {
 		const { error, list } = call(0x00, 1, 0x03);
 		expect(error).toBe(0);
 		const dib = list(25);
-		expect(dib.slice(0, 4)).toEqual([0xfc, 0x18, 0x01, 0x00]);
+		expect(dib.slice(0, 4)).toEqual([0xf8, 0x18, 0x01, 0x00]);
 		expect(String.fromCharCode(...dib.slice(5, 5 + (dib[4] ?? 0)))).toBe("VM6502 SP DRIVE");
 		expect(dib[21]).toBe(0x02);
 	});

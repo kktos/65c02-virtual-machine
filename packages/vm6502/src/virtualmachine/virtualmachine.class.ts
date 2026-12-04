@@ -11,7 +11,7 @@ import type {
 	SlotLayout,
 	VideoConfig,
 } from "@/types/machine.interface";
-import type { IBus, KeyboardState } from "@/types/bus.interface";
+import type { IBus, KeyboardState, MediaFile } from "@/types/bus.interface";
 import type { ScreenLocation } from "@/types/video.interface";
 import {
 	INPUT_ANALOG_0_OFFSET,
@@ -517,6 +517,14 @@ export class VirtualMachine {
 	}
 	public ejectDisk(metadata: Dict = {}) {
 		this.client.post({ command: "ejectMedia", metadata });
+	}
+	/** The disk in the drive as it is now (its writes in): a copy. Null: no disk. */
+	public async getDisk(metadata: Dict = {}): Promise<MediaFile | null> {
+		return (await this.request<{ media: MediaFile | null }>("getMedia", { metadata })).media;
+	}
+	/** New bytes for the disk in the drive (`getDisk`'s, changed); saved to the library as its writes are. */
+	public async setDisk(data: Uint8Array, metadata: Dict = {}): Promise<boolean> {
+		return (await this.request<{ done: boolean }>("setMedia", { data, metadata })).done;
 	}
 
 	/** Instructions the trace switch keeps (the instruction trace's size, rounded up to a power of 2). */

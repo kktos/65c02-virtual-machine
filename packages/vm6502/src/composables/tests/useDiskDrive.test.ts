@@ -83,7 +83,10 @@ describe("useDiskDrive", () => {
 
 		expect(disk).toEqual({ key: "game.2mg", name: "My game", size: 1024, type: "physical" });
 		expect(drive.inserted.value).toEqual(disk);
-		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "game.2mg" });
+		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), {
+			name: "game.2mg",
+			key: expect.anything(),
+		});
 		expect(events).toEqual(expect.arrayContaining(["symbols:game.2mg", "formats:game.2mg", "notes:game.2mg"]));
 		expect(storage.get(APPLE_KEY)).toBe("game.2mg");
 		expect(touched).toEqual(["game.2mg"]); // up the library's recent disks
@@ -148,7 +151,10 @@ describe("useDiskDrive", () => {
 		expect(drive.inserted.value).toBeNull();
 		expect(events).toEqual(expect.arrayContaining(["symbols:*"])); // not the Apple disk's labels
 		await drive.insertFromLibrary(asPet, "games.d64");
-		expect(pet.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "games.d64" });
+		expect(pet.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), {
+			name: "games.d64",
+			key: expect.anything(),
+		});
 
 		await drive.restoreLastDisk(asVm);
 		expect(drive.inserted.value?.key).toBe("a.po");
@@ -204,7 +210,7 @@ describe("useDiskDrive", () => {
 		expect(events.indexOf("symbols:https://example.com/disks/game.po?x=1")).toBeLessThan(
 			events.indexOf("sym:SYMS"),
 		);
-		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "game.po" });
+		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "game.po", key: expect.anything() });
 		expect(library.get("https://example.com/disks/game.po?x=1")).toMatchObject({ type: "url" });
 		expect(storage.get(APPLE_URL_KEY)).toBe("https://example.com/disks/game.po?x=1");
 	});
@@ -258,6 +264,6 @@ describe("useDiskDrive", () => {
 
 		await drive.restoreLastDisk(asVm);
 		expect(drive.inserted.value).toMatchObject({ key: url, name: "My game" });
-		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "game.po" });
+		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "game.po", key: expect.anything() });
 	});
 });

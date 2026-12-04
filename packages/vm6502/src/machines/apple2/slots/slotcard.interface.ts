@@ -1,3 +1,4 @@
+import type { MediaFile } from "@/types/bus.interface";
 import type { Dict } from "@/types/dict.type";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 import type { ApplePicture, PictureContext } from "../video/picture";
@@ -18,6 +19,10 @@ export interface ISlotCard {
 	setCpuRegisters?(registers: CpuRegisters): void;
 	insertMedia?(data: Uint8Array, metadata?: Record<string, unknown>): void;
 	ejectMedia?(): void;
+	/** The disk as it is now, see IBus.getMedia */
+	getMedia?(): MediaFile | null;
+	/** New bytes for the disk, see IBus.setMedia */
+	setMedia?(data: Uint8Array): boolean;
 	/** The cycles gone by since its last tick: batched, and before any access to its I/O or ROM spaces. */
 	tick?(cycles: number): void;
 	/** The cycles until it must be ticked (it raises an interrupt), Infinity when nothing is coming. */
