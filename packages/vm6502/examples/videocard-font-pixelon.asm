@@ -16,13 +16,13 @@ asm $4000
 ;   $40-$7F  flashing, the same          normal (the card inverts them every 16 frames)
 ;   $80-$FF  normal @-_, space-?, @-_, `-DEL
 ;   alt $60-$7F (256 + $20)              inverse lowercase (ALTCHARSET, 80 columns)
-; The font sits in the VRAM's last 8 rows ($3F5C0), out of the bitmap's way.
+; The font is the card's font 0, the VRAM's last 8 rows ($3F5C0), out of the bitmap's way.
 ;
-; It prints a sample, then any key switches between the ROM's font and this one (FONT with the
-; RAM flag or not: the VRAM keeps the glyphs); Esc returns, the font shown kept: BASIC's prompt
+; It prints a sample, then any key switches between the ROM's font and this one (FONT, font 0
+; or the ROM's, $FF: the VRAM keeps the glyphs); Esc returns, the font shown kept: BASIC's prompt
 ; and listings in it. RESET puts the ROM's back.
 ; Drop this file on the emulator or paste it in the debugger console (it assembles at $4000
-; with the mini-assembler, $4000-$4554), then 4000G in the console, CALL 16384 from BASIC or
+; with the mini-assembler, $4000-$4550), then 4000G in the console, CALL 16384 from BASIC or
 ; 4000G from the Monitor. It finds the card's slot (its ROM's ID bytes); without one, it beeps and returns.
 ;
 ; Mini-assembler: comments on lines of their own, labels local (":") so none is saved
@@ -52,7 +52,7 @@ asm $4000
 :COUT     EQU $FDED
 :INVFLG   EQU $32
 ;
-; The font in VRAM: its glyph 0, and the alt charset's $60 (glyph 288 = $120 * 8 = $900 on)
+; The font in VRAM, font 0: its glyph 0, and the alt charset's $60 (glyph 288 = $120 * 8 = $900 on)
 :FONT_AT  EQU $3F5C0
 :ALT60_AT EQU $3FEC0
 ; Zero page: a pointer, a counter, the EOR of a page written, slot * $10
@@ -73,9 +73,7 @@ asm $4000
         ASL
         STA :SLOT16
         TAX
-        ; FONT: the ROM's glyphs written at FONT_AT, the font there shown from the next VBL
-        LDA #$81
-        STA :FONTLIST+1
+        ; FONT: the ROM's glyphs written in font 0 (FONT_AT), shown from the next VBL
         LDA #<:FONTLIST
         LDY #>:FONTLIST
         JSR :RUN
@@ -87,16 +85,17 @@ asm $4000
 :LOADED JSR :WRITE
         JSR :SAMPLE
 ;
-; A key: Esc returns; another switches between the fonts (FONT's RAM flag, LOAD_ROM no more)
+; A key: Esc returns; another switches between the fonts (font 0 or $FF, LOAD_ROM no more)
 :KEY    LDA :KBD
         BPL :KEY
         STA :KBDSTRB
         CMP #:ESC
         BEQ :DONE
-        LDA :FONTLIST+1
-        AND #$01
-        EOR #$01
+        LDA #0
         STA :FONTLIST+1
+        LDA :FONTLIST+2
+        EOR #$FF
+        STA :FONTLIST+2
         LDX :SLOT16
         LDA #<:FONTLIST
         LDY #>:FONTLIST
@@ -235,10 +234,9 @@ asm $4000
 :IDOFS  .DB $05,$07,$0B,$0C,$F0,$F1
 :IDVALS .DB $38,$18,$01,$A1,$56,$43
 ;
-; FONT: flags (RAM $01, LOAD_ROM $80), the font's VRAM address (3 bytes); END
+; FONT: flags (LOAD_ROM $80), the font (0-7, $FF the ROM's); END
 :FONTLIST
-        .DB 10, $81
-        .DB <:FONT_AT, >:FONT_AT, ^:FONT_AT
+        .DB 10, $80, 0
         .DB 0
 ;
 ; The sample's text: 13 a new line

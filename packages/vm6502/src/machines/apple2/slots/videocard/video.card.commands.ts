@@ -5,14 +5,15 @@
 // EXPAND and UPLOAD take their pixels from the //e's memory, by DMA too: 1bpp in two colours, or a byte each.
 // DISPLAY and CYCLE set the display (video.card.display.ts): where the picture starts, the palette's cycling.
 // SPRITES sets the sprites (video.card.sprites.ts) from a table in the //e's memory, read by DMA. FONT sets the
-// //e's text's font: the ROM's or one in the VRAM, which it can load with the ROM's glyphs (video.card.font.ts).
+// //e's text's font: the ROM's or one of the VRAM's, which it can load with the ROM's glyphs (video.card.font.ts).
 // COLOURS sets the //e's text's colours: the //e's, or a colour plane in the VRAM, a cell's own (video.card.text.ts).
+// TEXT draws a string from the //e's memory in one of the card's fonts: EXPAND, the glyphs the card's own.
 
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { CYCLE_BACKWARD, CYCLE_RANGES } from "./video.card.display";
-import { FONT_FROM_ROM, FONT_SIZE } from "./video.card.font";
+import { FONT_CELL, FONT_COUNT, FONT_FROM_ROM, FONT_ROM, fontAddress } from "./video.card.font";
 import { VRAM_SIZE } from "./video.card.regs";
-import { COLOUR_PLANE_SIZE } from "./video.card.text";
+import { COLOUR_PLANE_SIZE, RAM_MAPS } from "./video.card.text";
 import {
 	decodeSprite,
 	SPRITE_COUNT,
@@ -50,27 +51,41 @@ export const VideoCardCmd = {
 	CYCLE: 0x08,
 	/** Sprites from a table in the //e's memory, from the next VBL: the first's id, their count, the table's address */
 	SPRITES: 0x09,
-	/**
-	 * The //e's text's font, from the next VBL: flags (VideoCardFont), its VRAM address (18 bits: 3 bytes, low first),
-	 * used by RAM and LOAD_ROM only
-	 */
+	/** The //e's text's font, from the next VBL: flags (VideoCardFont), the font (0 to FONT_COUNT - 1, FONT_ROM) */
 	FONT: 0x0a,
 	/**
 	 * The //e's text's colours, from the next VBL: flags (VideoCardColours), the colour plane's VRAM address (18 bits:
 	 * 3 bytes, low first), used by ON only
 	 */
 	COLOURS: 0x0b,
+	/**
+	 * A string from the //e's memory in a font's glyphs, a cell `advance` dots wide, 8 high: x, y, the string's address
+	 * (16 bits each), its length (0: up to a 0 byte), the font (0 to FONT_COUNT - 1, FONT_ROM), the advance (1-255),
+	 * fg, bg colours, flags (VideoCardText)
+	 */
+	TEXT: 0x0c,
 } as const;
 
 /** FONT's flags */
-// oxfmt-ignore
 export const VideoCardFont = {
-	/** The font at the address (FONT_SIZE bytes); without it, the ROM's */
-	RAM:      0x01,
-	/** The ROM's glyphs written at the address first, laid out as a RAM font (FONT_FROM_ROM): a font to edit */
+	/** The ROM's glyphs written in the RAM font first, laid out as one (FONT_FROM_ROM): a font to edit */
 	LOAD_ROM: 0x80,
 } as const;
-const FONT_FLAGS = VideoCardFont.RAM | VideoCardFont.LOAD_ROM;
+const FONT_FLAGS = VideoCardFont.LOAD_ROM;
+
+/** TEXT's flags */
+// oxfmt-ignore
+export const VideoCardText = {
+	/** The characters are screen codes, a RAM font's numbering (inverse, flashing shown normal); without it, ASCII */
+	RAW:         0x01,
+	/** With RAW: the alt charset's, $40-$7F the mouse text and the inverse lowercase */
+	ALT:         0x02,
+	/** The bg pixels left out */
+	TRANSPARENT: 0x80,
+} as const;
+const TEXT_FLAGS = VideoCardText.RAW | VideoCardText.ALT | VideoCardText.TRANSPARENT;
+/** TEXT: a string's characters, at most (its length's, or up to a 0) */
+const TEXT_MAX = 255;
 
 /** COLOURS' flags */
 export const VideoCardColours = {
@@ -159,16 +174,24 @@ export const VideoCardError = {
 		OFF_SURFACE: 0x4,
 	},
 	FONT: {
-		/** The flags' unknown bits set */
-		FLAGS:   0x1,
-		/** The font past the VRAM's end (RAM or LOAD_ROM) */
-		ADDRESS: 0x2,
+		/** The flags' unknown bits set; LOAD_ROM with the ROM's font */
+		FLAGS: 0x1,
+		/** No such font: neither a RAM one's number nor FONT_ROM */
+		FONT:  0x2,
 	},
 	COLOURS: {
 		/** The flags' unknown bits set */
 		FLAGS:   0x1,
 		/** The plane past the VRAM's end (ON) */
 		ADDRESS: 0x2,
+	},
+	TEXT: {
+		/** The flags' unknown bits set; ALT without RAW */
+		FLAGS:   0x1,
+		/** No such font: neither a RAM one's number nor FONT_ROM */
+		FONT:    0x2,
+		/** The advance 0 */
+		ADVANCE: 0x3,
 	},
 } as const;
 
@@ -183,8 +206,9 @@ const PARAMS_SIZE: Record<number, number> = {
 	[VideoCardCmd.DISPLAY]: 4,
 	[VideoCardCmd.CYCLE]: 5,
 	[VideoCardCmd.SPRITES]: 4,
-	[VideoCardCmd.FONT]: 4,
+	[VideoCardCmd.FONT]: 2,
 	[VideoCardCmd.COLOURS]: 4,
+	[VideoCardCmd.TEXT]: 12,
 };
 
 /**
@@ -300,12 +324,16 @@ function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: numbe
 			return VideoCardError.NONE;
 		}
 		case VideoCardCmd.FONT: {
-			const flags = params[0]!;
-			const address = word(params, 1) | (params[3]! << 16);
+			const [flags, font] = params as [number, number];
 			if (flags & ~FONT_FLAGS) return VideoCardError.FONT.FLAGS;
-			if (flags && address + FONT_SIZE > VRAM_SIZE) return VideoCardError.FONT.ADDRESS;
-			if (flags & VideoCardFont.LOAD_ROM) vram.set(FONT_FROM_ROM, address);
-			card.setFont(flags & VideoCardFont.RAM ? address : undefined);
+			if (font === FONT_ROM) {
+				if (flags) return VideoCardError.FONT.FLAGS;
+				card.setFont(undefined);
+				return VideoCardError.NONE;
+			}
+			if (font >= FONT_COUNT) return VideoCardError.FONT.FONT;
+			if (flags & VideoCardFont.LOAD_ROM) vram.set(FONT_FROM_ROM, fontAddress(font));
+			card.setFont(fontAddress(font));
 			return VideoCardError.NONE;
 		}
 		case VideoCardCmd.COLOURS: {
@@ -315,6 +343,34 @@ function runCommand(card: CommandTarget, dma: Dma, opcode: number, params: numbe
 			const on = (flags & VideoCardColours.ON) !== 0;
 			if (on && address + COLOUR_PLANE_SIZE > VRAM_SIZE) return VideoCardError.COLOURS.ADDRESS;
 			card.setColours(on ? address : undefined, on && (flags & VideoCardColours.TRACK) !== 0);
+			return VideoCardError.NONE;
+		}
+		case VideoCardCmd.TEXT: {
+			const [length, font, advance, fg, bg, flags] = params.slice(6) as [
+				number,
+				number,
+				number,
+				number,
+				number,
+				number,
+			];
+			if (flags & ~TEXT_FLAGS) return VideoCardError.TEXT.FLAGS;
+			if (flags & VideoCardText.ALT && !(flags & VideoCardText.RAW)) return VideoCardError.TEXT.FLAGS;
+			if (font >= FONT_COUNT && font !== FONT_ROM) return VideoCardError.TEXT.FONT;
+			if (advance === 0) return VideoCardError.TEXT.ADVANCE;
+			const glyphs = font === FONT_ROM ? FONT_FROM_ROM : vram.subarray(fontAddress(font));
+			text(
+				vram,
+				dma,
+				{ x: word(params, 0), y: word(params, 2) },
+				word(params, 4),
+				length,
+				glyphs,
+				advance,
+				fg,
+				bg,
+				flags,
+			);
 			return VideoCardError.NONE;
 		}
 	}
@@ -438,4 +494,47 @@ function spriteError({ imageX, imageY, w, h, flags }: Sprite) {
 	if (w === 0 || h === 0) return VideoCardError.SPRITES.EMPTY;
 	if (imageX + w > BITMAP_WIDTH || imageY + h > VRAM_ROWS) return VideoCardError.SPRITES.OFF_SURFACE;
 	return VideoCardError.NONE;
+}
+
+/** A TEXT character's glyph: ASCII, its normal one (bit 7 ignored); RAW, the screen code's, in the primary or the alt charset */
+function textGlyph(char: number, flags: number) {
+	if (!(flags & VideoCardText.RAW)) return char | 0x80;
+	return flags & VideoCardText.ALT ? RAM_MAPS.alt[char]! : char;
+}
+
+/**
+ * The string at `address` (`length` characters, 0: up to a 0 byte, TEXT_MAX at most) from (x, y), a cell `advance`
+ * dots wide each: a glyph's 8 dots (`glyphs`, a font's), bg past them; clipped to the surface. The characters drawn
+ * only are read: none when the row is off the surface, none past its right edge.
+ */
+function text(
+	vram: Uint8Array,
+	dma: Dma,
+	{ x, y }: { x: number; y: number },
+	address: number,
+	length: number,
+	glyphs: Uint8Array,
+	advance: number,
+	fg: number,
+	bg: number,
+	flags: number,
+) {
+	const h = Math.min(FONT_CELL, VRAM_ROWS - y);
+	if (h <= 0) return;
+	const transparent = (flags & VideoCardText.TRANSPARENT) !== 0;
+	const count = length || TEXT_MAX;
+	for (let i = 0, left = x; i < count && left < BITMAP_WIDTH; i++, left += advance) {
+		const char = dma(address + i);
+		if (length === 0 && char === 0) return;
+		const glyph = textGlyph(char, flags) * FONT_CELL;
+		const w = Math.min(advance, BITMAP_WIDTH - left);
+		for (let row = 0; row < h; row++) {
+			const bits = glyphs[glyph + row]!;
+			const line = (y + row) * BITMAP_WIDTH + left;
+			for (let col = 0; col < w; col++) {
+				if (col < FONT_CELL && bits & (0x80 >> col)) vram[line + col] = fg;
+				else if (!transparent) vram[line + col] = bg;
+			}
+		}
+	}
 }

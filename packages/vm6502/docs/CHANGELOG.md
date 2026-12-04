@@ -4,6 +4,20 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the video card's TEXT command ($0C, version 5): a string from the //e's memory in one of the card's
+  fonts (the ROM's, $FF, or a RAM one, 0-7): x, y, its address, its length (0: up to a 0 byte), the font, the
+  advance (a cell's width: 8, 7 the //e's spacing, 6...), fg, bg, flags (RAW screen codes, ALT the alt charset's
+  mouse text, TRANSPARENT). A cycle a character read; clipped, the characters past the right edge not read.
+  Errors: FLAGS, FONT, ADVANCE. The card's tests: `TEXT`
+- **CHANGED** the video card's fonts numbered (VIDEOCARD.md's step 9, The VRAM's layout): 8 RAM fonts at fixed
+  places, 8 rows each from the VRAM's end down (font 0 at row 811, font 7 at 755). FONT takes flags (LOAD_ROM) and
+  a font number (0-7, $FF the ROM's), 3 bytes, not an address (its RAM flag gone; FONT.ADDRESS now FONT.FONT).
+  The console's default colour plane moved below the fonts, row 731 ($391C0, was 787)
+    - `video.card.font.ts`: `FONT_COUNT`, `FONT_ROM`, `FONT_ROWS`, `FONTS_ROW`, `fontAddress(n)`
+- **CHANGED** the examples printing in 320x200x8 (`videocard-expand`, `-collisions`, `-scroll-log`, `-invaders`):
+  their texts a TEXT a string in the ROM's font; their glyph tables and line-building routines gone. The FONT ones
+  (`videocard-font`, `-font-pixelon`, `-scroll-log-text`): font numbers
+- **ADDED** the video card's panel: its version (as at $CnF2), the RAM font's number
 - **ADDED** the video card's panel: its palette, the 256 entries as a 16x16 grid (refreshed with the panel: the
   palette port's writes and CYCLE shown), an entry's index and RGB on hover
 - **ADDED** `examples/videocard-platformer.asm`: horizontal scrolling, a side-scrolling platformer's proof of

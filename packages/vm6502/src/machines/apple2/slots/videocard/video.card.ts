@@ -55,9 +55,10 @@ export {
 	VideoCardError,
 	VideoCardFont,
 	VideoCardRop,
+	VideoCardText,
 	VRAM_ROWS,
 } from "./video.card.commands";
-export { FONT_FROM_ROM, FONT_SIZE } from "./video.card.font";
+export { FONT_COUNT, FONT_FROM_ROM, FONT_ROM, FONT_SIZE, fontAddress } from "./video.card.font";
 export { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE } from "./video.card.text";
 export {
 	VIDEOCARD_CHAR_OFFSET,

@@ -5,7 +5,7 @@ asm $6000
 ;
 ; The trick, the one the 8-bit consoles used: the VRAM is a ring of 819 rows, the screen a
 ; window of 200 on it. A new line is drawn just below the window (off screen), then the display
-; start moves down until it shows: nothing is copied, a line costs one FILL and two EXPANDs. The
+; start moves down until it shows: nothing is copied, a line costs one FILL and two TEXTs. The
 ; rows that left at the top are reused, much later, for the lines arriving at the bottom.
 ; A line is 9 rows: 819 = 9 * 91, so the ring holds 91 lines exactly and none ever straddles
 ; its seam (the last row, back to the first): a line is always one rect.
@@ -40,22 +40,17 @@ asm $6000
 :RING_LO  EQU $33
 :RING_HI  EQU $03
 :LINE_H   EQU 9
-; A line's characters: its number (4 digits), a space, its message (33)
-:LEN      EQU 38
-:MSG_LEN  EQU 33
 ; The window's distance to the last line, at most: 24 lines ahead (with the 23 shown, far from
 ; the ring's 91: a line is never drawn over one still shown)
 :DMAX     EQU 216
 ; A line arrives on a frame when the random byte is below this: about 3 a second
 :CHANCE   EQU 12
-; The line's text and its glyphs' rows (1bpp, a row every LEN bytes)
+; The line's number, its 4 digits
 :LBUF     EQU $6E00
-:BITS     EQU $6E40
-; Zero page: a glyph's pointer, the bits' pointer, slot * $10, a counter
+; Zero page: a pointer, slot * $10, a counter
 :GLY      EQU $06
 :SLOT16   EQU $08
 :I        EQU $09
-:DST      EQU $FA
 ;
 :MAIN   JSR :FINDCARD
         BCC :FOUNDCARD
@@ -198,8 +193,6 @@ asm $6000
         JSR :DIGITS
         LDA :NUM
         JSR :DIGITS
-        LDA #$20
-        STA :LBUF,Y
         ; Its message, its colour: the random byte mixed with the frame's count (after a line
         ; arrived at random, the byte was below CHANCE: the LFSR's next one, alone, is one of few)
         JSR :RANDOM
@@ -207,17 +200,11 @@ asm $6000
         AND #$0F
         TAX
         LDA :MSGLO,X
-        STA :GLY
+        STA :MSGAT
         LDA :MSGHI,X
-        STA :GLY+1
+        STA :MSGAT+1
         LDA :MSGCOL,X
         STA :LCOL
-        LDY #0
-:MCOPY  LDA (:GLY),Y
-        STA :LBUF+5,Y
-        INY
-        CPY #:MSG_LEN
-        BCC :MCOPY
         ; Its band: odd numbers black, even ones a dark blue
         LDA :NUM
         AND #1
@@ -238,7 +225,6 @@ asm $6000
         ADC #0
         STA :NUMY+1
         STA :TEXTY+1
-        JSR :RENDER
         LDX :SLOT16
         LDA #<:LLIST
         LDY #>:LLIST
@@ -275,58 +261,6 @@ asm $6000
         ORA #$30
         STA :LBUF,Y
         INY
-        RTS
-;
-; The line's glyphs at BITS: character n's 8 rows at BITS+n, BITS+n+LEN... BITS+n+7*LEN
-:RENDER LDA #0
-        STA :I
-:RCHAR  LDY :I
-        ; Its glyph: FONT + (the character - $20) * 8
-        LDA :LBUF,Y
-        SEC
-        SBC #$20
-        STA :GLY
-        LDA #0
-        STA :GLY+1
-        ASL :GLY
-        ROL :GLY+1
-        ASL :GLY
-        ROL :GLY+1
-        ASL :GLY
-        ROL :GLY+1
-        CLC
-        LDA :GLY
-        ADC #<:FONT
-        STA :GLY
-        LDA :GLY+1
-        ADC #>:FONT
-        STA :GLY+1
-        ; DST = BITS + n
-        TYA
-        CLC
-        ADC #<:BITS
-        STA :DST
-        LDA #>:BITS
-        ADC #0
-        STA :DST+1
-        ; Its 8 rows, a row every LEN bytes (X 0: (DST,X) is (DST))
-        LDX #0
-        LDY #0
-:RROW   LDA (:GLY),Y
-        STA (:DST,X)
-        CLC
-        LDA :DST
-        ADC #:LEN
-        STA :DST
-        BCC :RNEXT
-        INC :DST+1
-:RNEXT  INY
-        CPY #8
-        BCC :RROW
-        INC :I
-        LDA :I
-        CMP #:LEN
-        BCC :RCHAR
         RTS
 ;
 ; Finds the video card: X its slot (1-7), carry clear; carry set without one.
@@ -410,17 +344,19 @@ asm $6000
 :FILLY  .DW 0
         .DW 320, :LINE_H
 :BAND   .DB 0
-; EXPAND: the number, 4 glyphs, light blue, TRANSPARENT (only the glyphs' dots drawn)
-        .DB 5
+; TEXT: the number, its 4 digits, in the ROM's font ($FF), 8 dots a character, light blue,
+; TRANSPARENT (only the glyphs' dots drawn)
+        .DB 12
         .DW 8
 :NUMY   .DW 0
-        .DW 32, 8, :BITS, :LEN
-        .DB 7, 0, $80
-; EXPAND: the message, 33 glyphs from the 6th, its level's colour, TRANSPARENT
-        .DB 5
+        .DW :LBUF
+        .DB 4, $FF, 8, 7, 0, $80
+; TEXT: the message, its 33 characters from the 6th column, its level's colour, TRANSPARENT
+        .DB 12
         .DW 48
 :TEXTY  .DW 0
-        .DW 264, 8, :BITS+5, :LEN
+:MSGAT  .DW 0
+        .DB 33, $FF, 8
 :LCOL   .DB 15
         .DB 0, $80
         .DB 0
@@ -448,103 +384,4 @@ asm $6000
 :MSGHI  .DB >:MSG0,>:MSG1,>:MSG2,>:MSG3,>:MSG4,>:MSG5,>:MSG6,>:MSG7
         .DB >:MSG8,>:MSG9,>:MSGA,>:MSGB,>:MSGC,>:MSGD,>:MSGE,>:MSGF
 :MSGCOL .DB 10,12,10,12,13,10,12,9,10,12,10,13,12,10,9,12
-;
-; The glyphs of $20-$7F (ASCII: space to DEL): the card's font (video.card.font.ts), 8 rows each
-; from the top, bit 7 the left dot
-:FONT   .DB $00,$00,$00,$00,$00,$00,$00,$00
-        .DB $10,$10,$10,$10,$10,$00,$10,$00
-        .DB $28,$28,$28,$00,$00,$00,$00,$00
-        .DB $28,$28,$7C,$28,$7C,$28,$28,$00
-        .DB $10,$3C,$50,$38,$14,$78,$10,$00
-        .DB $60,$64,$08,$10,$20,$4C,$0C,$00
-        .DB $20,$50,$50,$20,$54,$48,$34,$00
-        .DB $10,$10,$10,$00,$00,$00,$00,$00
-        .DB $10,$20,$40,$40,$40,$20,$10,$00
-        .DB $10,$08,$04,$04,$04,$08,$10,$00
-        .DB $10,$54,$38,$10,$38,$54,$10,$00
-        .DB $00,$10,$10,$7C,$10,$10,$00,$00
-        .DB $00,$00,$00,$00,$10,$10,$20,$00
-        .DB $00,$00,$00,$7C,$00,$00,$00,$00
-        .DB $00,$00,$00,$00,$00,$00,$10,$00
-        .DB $00,$04,$08,$10,$20,$40,$00,$00
-        .DB $38,$44,$4C,$54,$64,$44,$38,$00
-        .DB $10,$30,$10,$10,$10,$10,$38,$00
-        .DB $38,$44,$04,$18,$20,$40,$7C,$00
-        .DB $7C,$04,$08,$18,$04,$44,$38,$00
-        .DB $08,$18,$28,$48,$7C,$08,$08,$00
-        .DB $7C,$40,$78,$04,$04,$44,$38,$00
-        .DB $1C,$20,$40,$78,$44,$44,$38,$00
-        .DB $7C,$04,$08,$10,$20,$20,$20,$00
-        .DB $38,$44,$44,$38,$44,$44,$38,$00
-        .DB $38,$44,$44,$3C,$04,$08,$70,$00
-        .DB $00,$00,$10,$00,$10,$00,$00,$00
-        .DB $00,$00,$10,$00,$10,$10,$20,$00
-        .DB $08,$10,$20,$40,$20,$10,$08,$00
-        .DB $00,$00,$7C,$00,$7C,$00,$00,$00
-        .DB $20,$10,$08,$04,$08,$10,$20,$00
-        .DB $38,$44,$08,$10,$10,$00,$10,$00
-        .DB $38,$44,$54,$5C,$58,$40,$3C,$00
-        .DB $10,$28,$44,$44,$7C,$44,$44,$00
-        .DB $78,$44,$44,$78,$44,$44,$78,$00
-        .DB $38,$44,$40,$40,$40,$44,$38,$00
-        .DB $78,$44,$44,$44,$44,$44,$78,$00
-        .DB $7C,$40,$40,$78,$40,$40,$7C,$00
-        .DB $7C,$40,$40,$78,$40,$40,$40,$00
-        .DB $3C,$40,$40,$40,$4C,$44,$3C,$00
-        .DB $44,$44,$44,$7C,$44,$44,$44,$00
-        .DB $38,$10,$10,$10,$10,$10,$38,$00
-        .DB $04,$04,$04,$04,$04,$44,$38,$00
-        .DB $44,$48,$50,$60,$50,$48,$44,$00
-        .DB $40,$40,$40,$40,$40,$40,$7C,$00
-        .DB $44,$6C,$54,$54,$44,$44,$44,$00
-        .DB $44,$44,$64,$54,$4C,$44,$44,$00
-        .DB $38,$44,$44,$44,$44,$44,$38,$00
-        .DB $78,$44,$44,$78,$40,$40,$40,$00
-        .DB $38,$44,$44,$44,$54,$48,$34,$00
-        .DB $78,$44,$44,$78,$50,$48,$44,$00
-        .DB $38,$44,$40,$38,$04,$44,$38,$00
-        .DB $7C,$10,$10,$10,$10,$10,$10,$00
-        .DB $44,$44,$44,$44,$44,$44,$38,$00
-        .DB $44,$44,$44,$44,$44,$28,$10,$00
-        .DB $44,$44,$44,$54,$54,$6C,$44,$00
-        .DB $44,$44,$28,$10,$28,$44,$44,$00
-        .DB $44,$44,$28,$10,$10,$10,$10,$00
-        .DB $7C,$04,$08,$10,$20,$40,$7C,$00
-        .DB $7C,$60,$60,$60,$60,$60,$7C,$00
-        .DB $00,$40,$20,$10,$08,$04,$00,$00
-        .DB $7C,$0C,$0C,$0C,$0C,$0C,$7C,$00
-        .DB $00,$00,$10,$28,$44,$00,$00,$00
-        .DB $00,$00,$00,$00,$00,$00,$00,$FF
-        .DB $20,$10,$08,$00,$00,$00,$00,$00
-        .DB $00,$00,$38,$04,$3C,$44,$3C,$00
-        .DB $40,$40,$78,$44,$44,$44,$78,$00
-        .DB $00,$00,$3C,$40,$40,$40,$3C,$00
-        .DB $04,$04,$3C,$44,$44,$44,$3C,$00
-        .DB $00,$00,$38,$44,$7C,$40,$3C,$00
-        .DB $18,$24,$20,$78,$20,$20,$20,$00
-        .DB $00,$00,$38,$44,$44,$3C,$04,$38
-        .DB $40,$40,$78,$44,$44,$44,$44,$00
-        .DB $10,$00,$30,$10,$10,$10,$38,$00
-        .DB $08,$00,$18,$08,$08,$08,$48,$30
-        .DB $40,$40,$44,$48,$70,$48,$44,$00
-        .DB $30,$10,$10,$10,$10,$10,$38,$00
-        .DB $00,$00,$6C,$54,$54,$54,$44,$00
-        .DB $00,$00,$78,$44,$44,$44,$44,$00
-        .DB $00,$00,$38,$44,$44,$44,$38,$00
-        .DB $00,$00,$78,$44,$44,$78,$40,$40
-        .DB $00,$00,$3C,$44,$44,$3C,$04,$04
-        .DB $00,$00,$5C,$60,$40,$40,$40,$00
-        .DB $00,$00,$3C,$40,$38,$04,$78,$00
-        .DB $20,$20,$78,$20,$20,$24,$18,$00
-        .DB $00,$00,$44,$44,$44,$4C,$34,$00
-        .DB $00,$00,$44,$44,$44,$28,$10,$00
-        .DB $00,$00,$44,$44,$54,$54,$6C,$00
-        .DB $00,$00,$44,$28,$10,$28,$44,$00
-        .DB $00,$00,$44,$44,$44,$3C,$04,$38
-        .DB $00,$00,$7C,$08,$10,$20,$7C,$00
-        .DB $1C,$30,$30,$60,$30,$30,$1C,$00
-        .DB $10,$10,$10,$10,$10,$10,$10,$10
-        .DB $70,$18,$18,$0C,$18,$18,$70,$00
-        .DB $34,$58,$00,$00,$00,$00,$00,$00
-        .DB $00,$54,$28,$54,$28,$54,$00,$00
 .

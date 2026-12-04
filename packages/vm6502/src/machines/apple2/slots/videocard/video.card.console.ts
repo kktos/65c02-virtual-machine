@@ -4,13 +4,12 @@
 // ($400-$7FF, main and aux as the bus resolves them): what is written there takes the pen's colours in the colour
 // plane, or the colours of the cell the character was just read from (a scroll's copy keeps them).
 
-import { VRAM_ROWS } from "./video.card.commands";
-import { FONT_SIZE } from "./video.card.font";
+import { FONTS_ROW } from "./video.card.font";
 import { BITMAP_WIDTH } from "./video.card.modes";
 import { COLOUR_PLANE_BG, TEXT_ROWS, textCell } from "./video.card.text";
 
-/** The plane PR#n sets when there is none: the 24 rows above the font's 8, the VRAM's last (row 787, $3D7C0) */
-export const CONSOLE_PLANE = (VRAM_ROWS - FONT_SIZE / BITMAP_WIDTH - TEXT_ROWS) * BITMAP_WIDTH;
+/** The plane PR#n sets when there is none: the 24 rows just above the fonts' (row 731, $391C0) */
+export const CONSOLE_PLANE = (FONTS_ROW - TEXT_ROWS) * BITMAP_WIDTH;
 
 /** The colour codes: the next character a hex digit, the pen's foreground or background */
 export const CONSOLE_FG = 0x06;

@@ -17,7 +17,7 @@ asm $6000
 ; its sources set once, then each frame only their widths (j) and a GO. The 6502 never reads a
 ; glyph.
 ;
-; Two fonts, A at row 811, B at 803: a double buffer. A glyph written in the font shown shows at
+; Two fonts, A (the card's font 0, row 811) and B (font 1, row 803): a double buffer. A glyph written in the font shown shows at
 ; once, its display start only from the next VBL: a frame with the new glyph's line at the old
 ; place (the top line showing a sliver of the new text). So each step writes the font not shown,
 ; then one list sends DISPLAY and FONT (that font): both taken at the same VBL, together.
@@ -59,7 +59,8 @@ asm $6000
 ; The Monitor's HOME
 :HOME     EQU $FC58
 ;
-; The fonts' rows in the VRAM, low bytes (high 3): A 811 ($3F5C0, the last 8), B 803 ($3EBC0);
+; The fonts' rows in the VRAM, low bytes (high 3): A, font 0, 811 ($3F5C0, the last 8), B, font 1,
+; 803 ($3EBC0);
 ; a glyph's y, the row + g / 40
 :FONT_Y   EQU $2B
 :FONTB_Y  EQU $23
@@ -210,8 +211,7 @@ asm $6000
         JSR :RUN
         ; Shown from the next VBL, together: that font, the display start
         LDX :BACK
-        LDA :FONTMID,X
-        STA :DFONT+1
+        STX :DFONT
         TXA
         EOR #1
         STA :BACK
@@ -711,19 +711,17 @@ asm $6000
 :NUM    .DW 0
 :GX     .DW 0
 :GY     .DB 0
-; The font not shown (0 A, 1 B: written, then sent), a list's (font 0 A, 1 B; LBASE's), a font
-; (INIT's)
+; The font not shown (0 A, 1 B: the card's font numbers; written, then sent), a list's (font 0 A,
+; 1 B; LBASE's), a font (INIT's)
 :BACK   .DB 1
 :LBLO   .DB 0
 :LBHI   .DB 0
 :FONT   .DB 0
-; The fonts' addresses' middle bytes (low $C0, high 3): A $3F5C0, B $3EBC0
-:FONTMID .DB $F5, $EB
 ;
-; The first list. FONT: the ROM's glyphs loaded at row 803 ($3EBC0), B, then at row 811
-; ($3F5C0), A, shown (RAM | LOAD_ROM: at once in the VRAM, shown from the next VBL)
-:SETUP  .DB 10, $81, $C0, $EB, $03
-        .DB 10, $81, $C0, $F5, $03
+; The first list. FONT: the ROM's glyphs loaded in font 1, B, then in font 0, A, shown (LOAD_ROM:
+; at once in the VRAM, shown from the next VBL)
+:SETUP  .DB 10, $80, 1
+        .DB 10, $80, 0
 ; DISPLAY: 0, 0
         .DB 7
         .DW 0, 0
@@ -732,18 +730,18 @@ asm $6000
         .DB 0
 ;
 ; The list of each step: DISPLAY, the display start (row 0-191, column 0); FONT, the one just
-; written (RAM); END. Both from the next VBL
+; written (0 or 1); END. Both from the next VBL
 :DLIST  .DB 7
 :ROW    .DW 0
         .DW 0
-        .DB 10, $01
-:DFONT  .DB $C0, $F5, $03
+        .DB 10, 0
+:DFONT  .DB 0
         .DB 0
 ;
 ; The last list: DISPLAY 0, 0; FONT: the ROM's
 :QLIST  .DB 7
         .DW 0, 0
-        .DB 10, 0, 0, 0, 0
+        .DB 10, 0, $FF
         .DB 0
 ;
 ; The messages, 33 characters each

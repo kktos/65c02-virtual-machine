@@ -5,8 +5,8 @@
 import { ALT_GLYPH_BASE } from "../../../video/charset";
 import type { PictureContext } from "../../../video/picture";
 import type { VideoCard } from "../video.card";
-import { VideoCardColours, VideoCardFont, VideoCardRop, VRAM_ROWS } from "../video.card.commands";
-import { FONT_CELL, FONT_FROM_ROM, FONT_SIZE } from "../video.card.font";
+import { VideoCardColours, VideoCardRop, VideoCardText } from "../video.card.commands";
+import { FONT_CELL, FONT_FROM_ROM, FONT_ROM, FONT_ROWS, fontAddress } from "../video.card.font";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "../video.card.modes";
 import { CONSOLE_PLANE } from "../video.card.console";
 import { COLOUR_PLANE_BG, TEXT_ROWS } from "../video.card.text";
@@ -151,13 +151,13 @@ function testExpand(card: VideoCard) {
 		.text(4, 16, "EXPAND: 1BPP, A FG AND A BG COLOUR", Color.LIGHT_GRAY);
 	for (let line = 0; line < 3; line++) {
 		const chars = Array.from({ length: 32 }, (_, i) => String.fromCharCode(0x20 + line * 32 + i)).join("");
-		list.text(32, 28 + line * 8, chars, Color.YELLOW, Color.DARK_BLUE);
+		list.expandText(32, 28 + line * 8, chars, Color.YELLOW, Color.DARK_BLUE);
 	}
 
 	list.text(4, 60, "EXPAND: ITS BACKGROUND TRANSPARENT", Color.LIGHT_GRAY);
 	for (let i = 0; i < 16; i++) list.fill(i * 20, 72, 20, 24, 16 + i);
 	const through = "THE BARS SHOW THROUGH";
-	list.text(centred(BITMAP_WIDTH / 2, through), 80, through, cube(5, 0, 0));
+	list.expandText(centred(BITMAP_WIDTH / 2, through), 80, through, cube(5, 0, 0));
 
 	const pixels = plasma();
 	list.text(4, 104, "UPLOAD: A BYTE A PIXEL, ITS PITCH", Color.LIGHT_GRAY)
@@ -194,10 +194,10 @@ function testFont(card: VideoCard, context: PictureContext) {
 		const inverse = glyph < 0x40 || glyph >= ALT_GLYPH_BASE + 0x20;
 		return inverse ? ~bold(~bits & 0xff) & 0xff : bold(bits);
 	});
-	const row = VRAM_ROWS - FONT_SIZE / BITMAP_WIDTH;
+	const row = fontAddress(0) / BITMAP_WIDTH;
 	startTest(card, VideoCardMode.APPLE)
-		.upload(0, row, BITMAP_WIDTH, FONT_SIZE / BITMAP_WIDTH, font, BITMAP_WIDTH)
-		.font(VideoCardFont.RAM, row * BITMAP_WIDTH)
+		.upload(0, row, BITMAP_WIDTH, FONT_ROWS, font, BITMAP_WIDTH)
+		.font(0, 0)
 		.run(card);
 	context.runTest("TEXT40");
 }
@@ -207,7 +207,7 @@ function testFont(card: VideoCard, context: PictureContext) {
  * but black, in turn), the background black but a dark blue box (columns 10-29, rows 8-15). From the next VBL
  */
 function testColours(card: VideoCard, context: PictureContext) {
-	// The console's plane: the 24 rows above the font's 8, the VRAM's last
+	// The console's plane: the 24 rows above the fonts'
 	const y = CONSOLE_PLANE / BITMAP_WIDTH;
 	const list = startTest(card, VideoCardMode.APPLE);
 	for (let row = 0; row < TEXT_ROWS; row++) list.fill(0, y + row, COLOUR_PLANE_BG, 1, (row % 15) + 1);
@@ -217,11 +217,59 @@ function testColours(card: VideoCard, context: PictureContext) {
 	context.runTest("TEXT40");
 }
 
+/**
+ * TEXT: strings in the card's fonts. The ROM's, its cells 8, 7 and 6 dots wide; screen codes (RAW): inverse, the alt
+ * charset's mouse text (ALT); a transparent background over bars; a RAM font (font 2: the ROM's glyphs, made bold)
+ */
+function testText(card: VideoCard) {
+	const BOLD_FONT = 2;
+	const sample = "THE QUICK BROWN FOX, 0123456789";
+	const list = startTest(card, VideoCardMode.BITMAP_320X200X8)
+		.text(4, 2, "TEXT: A STRING IN ONE OF THE CARD'S FONTS", Color.WHITE)
+		.text(4, 16, "THE ROM'S FONT, ITS CELLS 8, 7, 6 DOTS WIDE", Color.LIGHT_GRAY)
+		.text(16, 28, sample, Color.YELLOW, Color.DARK_BLUE)
+		.text(16, 38, sample.toLowerCase(), Color.YELLOW, Color.DARK_BLUE, FONT_ROM, 7)
+		.text(16, 48, sample, Color.YELLOW, Color.DARK_BLUE, FONT_ROM, 6)
+		.text(4, 64, "RAW: SCREEN CODES, INVERSE; ALT: MOUSE TEXT", Color.LIGHT_GRAY)
+		.text(
+			16,
+			76,
+			Array.from("INVERSE", (c) => c.charCodeAt(0) & 0x3f),
+			Color.WHITE,
+			Color.BLACK,
+			FONT_ROM,
+			8,
+			VideoCardText.RAW,
+		)
+		.text(
+			84,
+			76,
+			Array.from({ length: 32 }, (_, i) => 0x40 + i),
+			Color.LIGHT_GREEN,
+			Color.BLACK,
+			FONT_ROM,
+			7,
+			VideoCardText.RAW | VideoCardText.ALT,
+		)
+		.text(4, 92, "ITS BACKGROUND TRANSPARENT", Color.LIGHT_GRAY);
+	for (let i = 0; i < 16; i++) list.fill(i * 20, 104, 20, 16, 16 + i);
+	const through = "THE BARS SHOW THROUGH";
+	list.text(centred(BITMAP_WIDTH / 2, through), 108, through, cube(5, 0, 0));
+
+	const bold = FONT_FROM_ROM.map((bits) => bits | (bits >> 1));
+	list.text(4, 128, "A RAM FONT: FONT 2, THE ROM'S MADE BOLD", Color.LIGHT_GRAY)
+		.upload(0, fontAddress(BOLD_FONT) / BITMAP_WIDTH, BITMAP_WIDTH, FONT_ROWS, bold, BITMAP_WIDTH)
+		.text(16, 140, sample, Color.WHITE, undefined, BOLD_FONT)
+		.text(16, 150, sample.toLowerCase(), cube(5, 3, 0), undefined, BOLD_FONT)
+		.run(card);
+}
+
 const TESTS: Record<string, (card: VideoCard, context: PictureContext) => TestAnimation | void> = {
 	BITMAP320: testBitmap320,
 	DRAW: testDraw,
 	COPY: testCopy,
 	EXPAND: testExpand,
+	TEXT: testText,
 	CYCLE: testCycle,
 	SCROLL: testScroll,
 	SPRITES: testSprites,

@@ -44,9 +44,6 @@ asm $6000
 :WHITE    EQU 15
 :RED      EQU 212
 ;
-; The text's line: 31 glyphs of 8x8 side by side, a row every 31 bytes
-:LINE     EQU $6800
-:LEN      EQU 31
 ; 384 bytes of 0: a table hiding sprites 0-31 (the only ones used)
 :ZEROS    EQU $6900
 ; The sprites' table (8 entries of 12 bytes), then the balls' speeds, signed: DX, DY
@@ -74,7 +71,6 @@ asm $6000
         ASL
         ASL
         STA :SLOT16
-        JSR :DRAWTEXT
         JSR :INIT
         LDX :SLOT16
         ; 320x200x8, the screen set up by the first list
@@ -310,48 +306,6 @@ asm $6000
 :IDOFS  .DB $05,$07,$0B,$0C,$F0,$F1
 :IDVALS .DB $38,$18,$01,$A1,$56,$43
 ;
-; The text's bitmap at LINE: glyph n's 8 rows at LINE+n, LINE+n+LEN... LINE+n+7*LEN
-:DRAWTEXT
-        LDA #0
-        STA :CNT
-:CHAR   LDY :CNT
-        LDA :TEXT,Y
-        ; Its glyph: its index in CHARS (one not there: 0, the space)
-        LDX #14
-:FIND   CMP :CHARS,X
-        BEQ :FOUND
-        DEX
-        BNE :FIND
-:FOUND  TXA
-        ASL
-        ASL
-        ASL
-        TAX
-        ; PTR = LINE + n
-        TYA
-        CLC
-        ADC #<:LINE
-        STA :PTR
-        LDA #>:LINE
-        ADC #0
-        STA :PTR+1
-        ; Its 8 rows, a row every LEN bytes
-        LDY #0
-:GROW   LDA :FONT,X
-        STA (:PTR),Y
-        INX
-        TYA
-        CLC
-        ADC #:LEN
-        TAY
-        CPY #:LEN*8
-        BCC :GROW
-        INC :CNT
-        LDA :CNT
-        CMP #:LEN
-        BCC :CHAR
-        RTS
-;
 ; The first list: the VRAM cleared, the display start at 0, 0, the palette's cycling stopped,
 ; the sprites hidden (what a program before left); the texts, the balls' images, the blocks
 ; FILL: the VRAM, its 409 rows, black
@@ -369,20 +323,20 @@ asm $6000
 ; SPRITES: 0-31 hidden
         .DB 9, 0, 32
         .DW :ZEROS
-; EXPAND: the texts, from the line (TRANSPARENT): "SPR", "BMP" light grey (10) left of the
-; panel, "COLLISIONS," and "A BIT A SPRITE" white right of it
-        .DB 5
-        .DW 4, 4, 24, 8, :LINE, :LEN
-        .DB 10, 0, $80
-        .DB 5
-        .DW 4, 14, 24, 8, :LINE+3, :LEN
-        .DB 10, 0, $80
-        .DB 5
-        .DW 144, 4, 88, 8, :LINE+6, :LEN
-        .DB :WHITE, 0, $80
-        .DB 5
-        .DW 144, 14, 112, 8, :LINE+17, :LEN
-        .DB :WHITE, 0, $80
+; TEXT: the texts, in the ROM's font ($FF), 8 dots a character, TRANSPARENT: "SPR", "BMP" light
+; grey (10) left of the panel, "COLLISIONS," and "A BIT A SPRITE" white right of it
+        .DB 12
+        .DW 4, 4, :TEXT
+        .DB 3, $FF, 8, 10, 0, $80
+        .DB 12
+        .DW 4, 14, :TEXT+3
+        .DB 3, $FF, 8, 10, 0, $80
+        .DB 12
+        .DW 144, 4, :TEXT+6
+        .DB 11, $FF, 8, :WHITE, 0, $80
+        .DB 12
+        .DW 144, 14, :TEXT+17
+        .DB 14, $FF, 8, :WHITE, 0, $80
 ; FILL: a grey line under the panel
         .DB 1
         .DW 0, 25, 320, 1
@@ -490,21 +444,4 @@ asm $6000
         .DB $FF,$FF,$FF,$FF,$FF,$FF,$7F,$FE,$7F,$FE,$3F,$FC,$1F,$F8,$07,$E0
 ;
 :TEXT   .STR "SPRBMPCOLLISIONS,A BIT A SPRITE"
-:CHARS  .STR " SPRBMCOLIN,ATE"
-; The glyphs, in CHARS' order: the card's font (video.card.font.ts), bit 7 the left dot
-:FONT   .DB $00,$00,$00,$00,$00,$00,$00,$00
-        .DB $38,$44,$40,$38,$04,$44,$38,$00
-        .DB $78,$44,$44,$78,$40,$40,$40,$00
-        .DB $78,$44,$44,$78,$50,$48,$44,$00
-        .DB $78,$44,$44,$78,$44,$44,$78,$00
-        .DB $44,$6C,$54,$54,$44,$44,$44,$00
-        .DB $38,$44,$40,$40,$40,$44,$38,$00
-        .DB $38,$44,$44,$44,$44,$44,$38,$00
-        .DB $40,$40,$40,$40,$40,$40,$7C,$00
-        .DB $38,$10,$10,$10,$10,$10,$38,$00
-        .DB $44,$44,$64,$54,$4C,$44,$44,$00
-        .DB $00,$00,$00,$00,$10,$10,$20,$00
-        .DB $10,$28,$44,$44,$7C,$44,$44,$00
-        .DB $7C,$10,$10,$10,$10,$10,$10,$00
-        .DB $7C,$40,$40,$78,$40,$40,$7C,$00
 .

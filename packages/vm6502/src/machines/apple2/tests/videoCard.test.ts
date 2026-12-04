@@ -45,6 +45,7 @@ import {
 	VideoCardCmd,
 	VideoCardError,
 	VideoCardFont,
+	VideoCardText,
 	VideoCardMode,
 	VideoCardReg,
 	VideoCardRop,
@@ -59,7 +60,7 @@ import {
 	VideoCardColours,
 } from "../slots/videocard/video.card";
 import { consoleChar } from "../slots/videocard/video.card.console";
-import { FONT_8X8 } from "../slots/videocard/video.card.font";
+import { FONT_8X8, FONT_COUNT, FONT_ROM, FONT_ROWS, FONTS_ROW, fontAddress } from "../slots/videocard/video.card.font";
 import { videoCardDebugConf } from "../slots/videocard/videocard.debug.conf";
 import { GLYPH_COUNT } from "../video/charset";
 import { AppleVideo } from "../video/apple.video";
@@ -1164,6 +1165,120 @@ describe("VideoCard: its command lists", () => {
 		expect(row(card, 0, 0, 2)).toEqual([7, 8]);
 	});
 
+	const STR = 0x7100;
+	/** TEXT at x, y: the string at STR, its length, font, advance, fg, bg, flags */
+	const text = (x: number, y: number, length: number, font = FONT_ROM, advance = 8, fg = 15, bg = 1, flags = 0) => [
+		VideoCardCmd.TEXT,
+		...w16(x),
+		...w16(y),
+		...w16(STR),
+		length,
+		font,
+		advance,
+		fg,
+		bg,
+		flags,
+	];
+	/** A glyph's 8 rows, from a font's bytes */
+	const glyphOf = (font: Uint8Array, glyph: number) => [...font.subarray(glyph * 8, glyph * 8 + 8)];
+	/** The rows drawn at x, y, `w` dots: a byte a row, bit 7 the left, set where fg (15) */
+	const drawn = (card: VideoCard, x: number, y: number, w = 8) =>
+		Array.from({ length: 8 }, (_, line) =>
+			row(card, x, y + line, w).reduce((bits, pixel, col) => (pixel === 15 ? bits | (0x80 >> col) : bits), 0),
+		);
+
+	it("TEXT: a string in the ROM's font, ASCII its normal glyphs (bit 7 ignored); a cycle per character read", () => {
+		const list = [...text(4, 2, 3), VideoCardCmd.END];
+		const { card, bus, ram, go } = setup(list);
+		ram.set([0x41, 0xc1, 0x61], STR); // A, A, a
+		go();
+		expect(card.status).toBe(0);
+		expect(drawn(card, 4, 2)).toEqual(glyphOf(FONT_FROM_ROM, 0xc1));
+		expect(drawn(card, 12, 2)).toEqual(glyphOf(FONT_FROM_ROM, 0xc1));
+		expect(drawn(card, 20, 2)).toEqual(glyphOf(FONT_FROM_ROM, 0xe1));
+		expect(vramAt(card, 4, 2)).toBe(1); // the bg
+		expect([vramAt(card, 3, 2), vramAt(card, 28, 2), vramAt(card, 4, 10)]).toEqual([0, 0, 0]);
+		expect(bus.tick).toHaveBeenCalledWith(list.length + 3);
+	});
+
+	it("TEXT: the advance, a cell's width: the glyph's 8th dot left out below 8, bg past it above", () => {
+		const { card, ram, go } = setup([
+			...text(0, 0, 2, FONT_ROM, 6),
+			...text(0, 10, 1, FONT_ROM, 10),
+			VideoCardCmd.END,
+		]);
+		ram.set([0xdf, 0xdf], STR); // _ _: a line 7 dots wide, the 8th repeated
+		go();
+		expect(row(card, 0, 7, 13)).toEqual([...Array(12).fill(15), 0]);
+		expect(row(card, 0, 17, 11)).toEqual([...Array(8).fill(15), 1, 1, 0]);
+	});
+
+	it("TEXT: length 0, up to a 0 byte", () => {
+		const list = [...text(0, 0, 0), VideoCardCmd.END];
+		const { card, bus, ram, go } = setup(list);
+		ram.set([0x48, 0x49, 0, 0x4a], STR); // H I
+		go();
+		expect(drawn(card, 8, 0)).toEqual(glyphOf(FONT_FROM_ROM, 0xc9));
+		expect(vramAt(card, 16, 0)).toBe(0);
+		expect(bus.tick).toHaveBeenCalledWith(list.length + 3);
+	});
+
+	it("TEXT: RAW, screen codes (inverse); with ALT, the alt charset's (mouse text)", () => {
+		const { card, ram, go } = setup([
+			...text(0, 0, 1, FONT_ROM, 8, 15, 1, VideoCardText.RAW),
+			...text(0, 8, 1, FONT_ROM, 8, 15, 1, VideoCardText.RAW | VideoCardText.ALT),
+			...text(0, 16, 1, FONT_ROM, 8, 15, 1, VideoCardText.RAW | VideoCardText.ALT),
+			VideoCardCmd.END,
+		]);
+		ram[STR] = 0x01;
+		go();
+		expect(drawn(card, 0, 0)).toEqual(glyphOf(FONT_FROM_ROM, 0x01));
+		ram[STR] = 0x41;
+		go();
+		expect(drawn(card, 0, 8)).toEqual(glyphOf(FONT_FROM_ROM, 256 + 0x01));
+		ram[STR] = 0xc1; // the alt charset's other codes: the primary's
+		go();
+		expect(drawn(card, 0, 16)).toEqual(glyphOf(FONT_FROM_ROM, 0xc1));
+	});
+
+	it("TEXT: a RAM font's glyphs, read from the VRAM; TRANSPARENT leaves the bg out", () => {
+		const SMILE = [0x3c, 0x42, 0xa5, 0x81, 0xa5, 0x99, 0x42, 0x3c];
+		const { card, ram, go } = setup([...text(0, 0, 1, 2, 8, 15, 1, VideoCardText.TRANSPARENT), VideoCardCmd.END]);
+		card.vram.set(SMILE, fontAddress(2) + 0xc1 * 8);
+		card.vram.fill(5, 0, 8);
+		ram[STR] = 0x41;
+		go();
+		expect(drawn(card, 0, 0)).toEqual(SMILE);
+		expect(row(card, 0, 0, 8)).toEqual([5, 5, 15, 15, 15, 15, 5, 5]);
+	});
+
+	it("TEXT: clipped, the characters past the surface's right edge not read, none off its bottom", () => {
+		const list = [...text(312, VRAM_ROWS - 2, 4, FONT_ROM, 6), VideoCardCmd.END];
+		const { card, bus, ram, go } = setup(list);
+		ram.set([0xdf, 0xdf, 0xdf, 0xdf], STR);
+		go();
+		expect(row(card, 312, VRAM_ROWS - 2, 8)).toEqual(Array(8).fill(1));
+		expect(bus.tick).toHaveBeenCalledWith(list.length + 2);
+		ram.set([...text(0, VRAM_ROWS, 4), VideoCardCmd.END], LIST);
+		go();
+		expect(bus.tick).toHaveBeenLastCalledWith(list.length);
+	});
+
+	it("TEXT: unknown flags, ALT without RAW, no such font, an advance of 0 are errors", () => {
+		const { card, ram, go } = setup([]);
+		for (const [list, error] of [
+			[text(0, 0, 1, FONT_ROM, 8, 15, 1, 0x04), VideoCardError.TEXT.FLAGS],
+			[text(0, 0, 1, FONT_ROM, 8, 15, 1, VideoCardText.ALT), VideoCardError.TEXT.FLAGS],
+			[text(0, 0, 1, FONT_COUNT), VideoCardError.TEXT.FONT],
+			[text(0, 0, 1, FONT_ROM, 0), VideoCardError.TEXT.ADVANCE],
+			[text(0, 0, 1, FONT_COUNT - 1), 0],
+		] as const) {
+			ram.set([...list, VideoCardCmd.END], LIST);
+			go();
+			expect(card.status).toBe(error ? STATUS_ERROR | error : 0);
+		}
+	});
+
 	it("RESET and the save state: the list's address and the status", () => {
 		const { card, go } = setup([0x7f]);
 		go(LIST);
@@ -2027,7 +2142,7 @@ describe("VideoCard: its video tests", () => {
 		run("COLOURS");
 		expect(context.runTest).toHaveBeenCalledWith("TEXT40");
 		nextVbl(card);
-		const address = (VRAM_ROWS - 8 - 24) * BITMAP_WIDTH;
+		const address = (FONTS_ROW - 24) * BITMAP_WIDTH;
 		expect(card.coloursAddress).toBe(address);
 		// Row 0's foreground 1, row 14's 15, row 15's 1 again; the box's background, its corners
 		expect([0, 14, 15].map((row) => card.vram[address + row * BITMAP_WIDTH + 39])).toEqual([1, 15, 1]);
@@ -2078,7 +2193,7 @@ describe("VideoCard: its RAM font", () => {
 	const LIST = 0x6000;
 	const BG = 2;
 	const FG = 13;
-	const FONT = 0x30000;
+	const FONT = fontAddress(0);
 	const motherboard = { width: 560, height: 384, draw: vi.fn(), describe: () => "TEXT 40" } as ApplePicture;
 	const textFrame = {
 		isText: true,
@@ -2091,14 +2206,8 @@ describe("VideoCard: its RAM font", () => {
 		bgIdx: BG,
 		fgIdx: FG,
 	} as AppleFrame;
-	/** FONT: its flags, its 18-bit address */
-	const font = (flags: number, address = FONT) => [
-		VideoCardCmd.FONT,
-		flags,
-		address & 0xff,
-		(address >> 8) & 0xff,
-		address >> 16,
-	];
+	/** FONT: its flags, the font's number */
+	const font = (flags: number, number = 0) => [VideoCardCmd.FONT, flags, number];
 	const A = [0x10, 0x28, 0x44, 0x44, 0x7c, 0x44, 0x44, 0x00];
 	const SMILE = [0x3c, 0x42, 0xa5, 0x81, 0xa5, 0x99, 0x42, 0x3c];
 
@@ -2151,51 +2260,59 @@ describe("VideoCard: its RAM font", () => {
 		expect(glyph(256 + 0x21)).toEqual([...FONT_8X8.subarray((256 + 0x21) * 8, (256 + 0x22) * 8)]);
 	});
 
-	it("FONT RAM: from the next VBL; flags 0: the ROM's again; a cycle per byte read", () => {
-		const { card, bus, memory, go, nextVbl } = setup([...font(VideoCardFont.RAM), VideoCardCmd.END]);
+	it("the fonts' places: 8 of 8 rows, font 0 the VRAM's last full rows, the others down from it", () => {
+		expect([FONT_COUNT, FONT_ROWS, FONTS_ROW]).toEqual([8, 8, 755]);
+		expect(fontAddress(0)).toBe(811 * BITMAP_WIDTH);
+		expect(fontAddress(1)).toBe(803 * BITMAP_WIDTH);
+		expect(fontAddress(7)).toBe(755 * BITMAP_WIDTH);
+		expect(fontAddress(0) + FONT_SIZE).toBeLessThanOrEqual(VRAM_SIZE);
+	});
+
+	it("FONT n: from the next VBL; FONT_ROM: the ROM's again; a cycle per byte read", () => {
+		const { card, bus, memory, go, nextVbl } = setup([...font(0, 3), VideoCardCmd.END]);
 		go();
-		expect([card.status, bus.tick.mock.calls[0]![0]]).toEqual([0, 6]);
+		expect([card.status, bus.tick.mock.calls[0]![0]]).toEqual([0, 4]);
 		expect(card.fontAddress).toBeUndefined();
 		nextVbl();
-		expect(card.fontAddress).toBe(FONT);
-		expect(card.ramFont).toEqual(card.vram.subarray(FONT, FONT + FONT_SIZE));
-		memory.set([...font(0, 0x3ffff), VideoCardCmd.END], LIST); // the address unused: not checked
+		expect(card.fontAddress).toBe(fontAddress(3));
+		expect(card.ramFont).toEqual(card.vram.subarray(fontAddress(3), fontAddress(3) + FONT_SIZE));
+		memory.set([...font(0, FONT_ROM), VideoCardCmd.END], LIST);
 		go();
 		nextVbl();
 		expect([card.status, card.fontAddress, card.ramFont]).toEqual([0, undefined, undefined]);
 	});
 
-	it("FONT LOAD_ROM: the ROM's glyphs written to the VRAM at once, the font shown unchanged", () => {
+	it("FONT LOAD_ROM: the ROM's glyphs written in the font at once, shown from the next VBL", () => {
 		const { card, go, nextVbl } = setup([...font(VideoCardFont.LOAD_ROM), VideoCardCmd.END]);
 		go();
 		expect(card.vram.subarray(FONT, FONT + FONT_SIZE)).toEqual(FONT_FROM_ROM);
 		expect(card.vram[FONT - 1]).toBe(0);
 		expect(card.vram[FONT + FONT_SIZE]).toBe(0);
-		nextVbl();
 		expect(card.fontAddress).toBeUndefined();
+		nextVbl();
+		expect(card.fontAddress).toBe(FONT);
 	});
 
-	it("FONT: unknown flags, a font past the VRAM's end are errors", () => {
-		const { card, memory, go } = setup([...font(0x02), VideoCardCmd.END]);
+	it("FONT: unknown flags, LOAD_ROM with the ROM's font, no such font are errors", () => {
+		const { card, memory, go } = setup([...font(0x01), VideoCardCmd.END]);
 		go();
 		expect(card.status).toBe(STATUS_ERROR | VideoCardError.FONT.FLAGS);
-		memory.set([...font(VideoCardFont.RAM, VRAM_SIZE - FONT_SIZE + 1), VideoCardCmd.END], LIST);
+		memory.set([...font(VideoCardFont.LOAD_ROM, FONT_ROM), VideoCardCmd.END], LIST);
 		go();
-		expect(card.status).toBe(STATUS_ERROR | VideoCardError.FONT.ADDRESS);
-		memory.set([...font(VideoCardFont.LOAD_ROM, 0xff0000), VideoCardCmd.END], LIST);
-		go();
-		expect(card.status).toBe(STATUS_ERROR | VideoCardError.FONT.ADDRESS);
-		memory.set(
-			[...font(VideoCardFont.RAM | VideoCardFont.LOAD_ROM, VRAM_SIZE - FONT_SIZE), VideoCardCmd.END],
-			LIST,
-		);
+		expect(card.status).toBe(STATUS_ERROR | VideoCardError.FONT.FLAGS);
+		for (const number of [FONT_COUNT, 0xfe]) {
+			memory.set([...font(0, number), VideoCardCmd.END], LIST);
+			go();
+			expect(card.status).toBe(STATUS_ERROR | VideoCardError.FONT.FONT);
+		}
+		memory.set([...font(VideoCardFont.LOAD_ROM, FONT_COUNT - 1), VideoCardCmd.END], LIST);
 		go();
 		expect(card.status).toBe(0);
-		expect(card.vram.subarray(VRAM_SIZE - FONT_SIZE)).toEqual(FONT_FROM_ROM);
+		expect(card.vram.subarray(fontAddress(FONT_COUNT - 1), fontAddress(FONT_COUNT - 2))).toEqual(FONT_FROM_ROM);
 	});
 
 	it("the text in it: a code its glyph, read from the VRAM at each frame", () => {
-		const { card, context, picture: p, go, nextVbl } = setup([...font(VideoCardFont.RAM), VideoCardCmd.END]);
+		const { card, context, picture: p, go, nextVbl } = setup([...font(0), VideoCardCmd.END]);
 		go();
 		nextVbl();
 		glyphAt(card, 0xc1, SMILE);
@@ -2210,7 +2327,7 @@ describe("VideoCard: its RAM font", () => {
 	});
 
 	it("the primary charset's $40-$7F flash, the glyph's dots inverted; the alt charset's from glyph 256, steady", () => {
-		const { card, context, picture: p, go, nextVbl } = setup([...font(VideoCardFont.RAM), VideoCardCmd.END]);
+		const { card, context, picture: p, go, nextVbl } = setup([...font(0), VideoCardCmd.END]);
 		go();
 		nextVbl();
 		glyphAt(card, 0x41, SMILE);
@@ -2228,13 +2345,7 @@ describe("VideoCard: its RAM font", () => {
 	});
 
 	it("the ROM's glyphs loaded (LOAD_ROM): every code drawn as with the ROM's, both charsets", () => {
-		const {
-			card,
-			context,
-			picture: p,
-			go,
-			nextVbl,
-		} = setup([...font(VideoCardFont.RAM | VideoCardFont.LOAD_ROM), VideoCardCmd.END]);
+		const { card, context, picture: p, go, nextVbl } = setup([...font(VideoCardFont.LOAD_ROM), VideoCardCmd.END]);
 		// The 256 codes over rows 0-7 of page 1 (the //e's interleaved rows: 40 a row)
 		for (let code = 0; code < 256; code++) {
 			const row = Math.floor(code / 40);
@@ -2253,7 +2364,7 @@ describe("VideoCard: its RAM font", () => {
 	});
 
 	it("80 columns: the RAM font too", () => {
-		const { card, context, picture: p, go, nextVbl } = setup([...font(VideoCardFont.RAM), VideoCardCmd.END]);
+		const { card, context, picture: p, go, nextVbl } = setup([...font(0), VideoCardCmd.END]);
 		go();
 		nextVbl();
 		glyphAt(card, 0xc1, SMILE);
@@ -2268,7 +2379,7 @@ describe("VideoCard: its RAM font", () => {
 	});
 
 	it("RESET: the ROM's font; a save state: the font shown and the one set; one from before: the ROM's", () => {
-		const { card, go, nextVbl } = setup([...font(VideoCardFont.RAM), VideoCardCmd.END]);
+		const { card, go, nextVbl } = setup([...font(0), VideoCardCmd.END]);
 		go();
 		nextVbl();
 		card.setFont(0x100);
@@ -2512,8 +2623,8 @@ describe("VideoCard: its console", () => {
 	const write = (card: VideoCard, address: number, value: number, aux = false) =>
 		card.textAccess(address, value, aux, true);
 
-	it("its plane: the 24 rows above the font's, the VRAM's last 8", () => {
-		expect(PLANE).toBe(787 * 320);
+	it("its plane: the 24 rows just above the fonts' 64, the VRAM's last", () => {
+		expect(PLANE).toBe(731 * 320);
 	});
 
 	it("the colour codes: Ctrl-F / Ctrl-B, then a hex digit (either case, bit 7 or not); another character dropped", () => {
