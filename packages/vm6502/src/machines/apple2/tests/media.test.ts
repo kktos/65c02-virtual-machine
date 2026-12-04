@@ -136,6 +136,24 @@ describe("AppleBus media", () => {
 			expect(writeBlock(280, 1)).toBe(0x27);
 		});
 
+		it("getMedia / setMedia: the live file and its layout; new bytes read, then sent as writes", () => {
+			const file = new Uint8Array(80 + FLOPPY_SIZE);
+			file.set(Array.from("2IMGTEST", (c) => c.charCodeAt(0)));
+			file.set([80, 0, 1, 0, 0, 0, 0, 0], 0x08); // DOS order
+			file.set([80, 0, 0, 0, 0x00, 0x30, 0x02, 0x00], 0x18);
+			file.set(prodosFloppy("dos"), 80);
+			bus.insertMedia(file, { slot: 5, name: "vol.2mg", key: "k" });
+			const media = bus.getMedia({ slot: 5 });
+			expect(media).toMatchObject({ start: 80, length: FLOPPY_SIZE, order: "dos" });
+			const data = media!.data.slice();
+			new DiskImage(data.subarray(80), "dos").writeBlock(9, new Uint8Array(512).fill(0x33));
+			expect(bus.setMedia(data, { slot: 5 })).toBe(true);
+			expect(readBlock(9)[0]).toBe(0x33);
+			vi.advanceTimersByTime(1000);
+			expect(posted.mock.calls[0]![0]).toMatchObject({ type: "mediaChanged", key: "k", data });
+			expect(bus.setMedia(new Uint8Array(10), { slot: 5 })).toBe(false);
+		});
+
 		it("a snapshot keeps the disk as it was", () => {
 			bus.insertMedia(prodosFloppy("dos"), { slot: 5, name: "vol.dsk" });
 			const state = card.snapshot();

@@ -4,7 +4,7 @@
 // depending on the sector order, and `writeBlock` puts them back either way.
 
 import { BLOCK_SIZE, DiskImage } from "./diskImage";
-import { readBitmap, readDirectory, VOLUME_DIR_BLOCK } from "./prodos";
+import { isDirectory, readBitmap, readDirectory, readFile, VOLUME_DIR_BLOCK } from "./prodos";
 
 const VOLUME_DIR_BLOCKS = 4;
 const BITMAP_BLOCK = VOLUME_DIR_BLOCK + VOLUME_DIR_BLOCKS;
@@ -244,4 +244,67 @@ export function addFile(image: DiskImage, keyBlock: number, file: ProdosNewFile,
 
 	blocks.commit();
 	return name;
+}
+
+/** Storage types a file's entry can have: seedling, sapling, tree, extended (a data and a resource fork) */
+const FILE_STORAGE = [STORAGE_SEEDLING, STORAGE_SAPLING, STORAGE_TREE, 5];
+/** Access: may be destroyed */
+const ACCESS_DESTROY = 0x80;
+
+/**
+ * Where a pathname leads: the directory it is in (its key block) and the name in it, with its entry if there is
+ * one. `/VOLUME/DIR/NAME` (the volume's name checked) or `DIR/NAME` from the volume directory; any case.
+ */
+export function findPath(image: DiskImage, path: string) {
+	const parts = path.toUpperCase().split("/");
+	const volume = readDirectory(image);
+	if (path.startsWith("/")) {
+		parts.shift();
+		const name = parts.shift();
+		if (name !== volume.name) throw new Error(`No volume /${name ?? ""} in the drive: it is /${volume.name}`);
+	}
+	const name = parts.pop();
+	if (!name) throw new Error(`${path}: no file name`);
+	let dir = volume;
+	for (const part of parts) {
+		const entry = dir.entries.find((e) => e.name === part);
+		if (!entry || !isDirectory(entry)) throw new Error(`${path}: no directory ${part}`);
+		dir = readDirectory(image, entry.keyPointer);
+		if (dir.error) throw new Error(`${path}: ${dir.error}`);
+	}
+	return { keyBlock: dir.keyBlock, name, entry: dir.entries.find((e) => e.name === name) };
+}
+
+/**
+ * Deletes a file (not a directory) of the directory whose key block is `keyBlock`: its blocks freed, its entry
+ * emptied, the directory's file count down by one. A locked file (no destroy access): an error.
+ */
+export function deleteFile(image: DiskImage, keyBlock: number, name: string) {
+	const dir = readDirectory(image, keyBlock);
+	if (dir.error) throw new Error(dir.error);
+	const entry = dir.entries.find((e) => e.name === name);
+	if (!entry) throw new Error(`${name} isn't in the directory`);
+	if (!FILE_STORAGE.includes(entry.storageType)) throw new Error(`${name} isn't a file`);
+	if (!(entry.access & ACCESS_DESTROY)) throw new Error(`${name} is locked`);
+
+	const content = readFile(image, entry);
+	if (content.error) throw new Error(`${name}: ${content.error}`);
+	const volume = readDirectory(image);
+	const bitmap = readBitmap(image, volume);
+	if (!bitmap) throw new Error("No volume bitmap");
+	for (const block of [...content.indexBlocks, ...content.dataBlocks, ...(content.resourceBlocks ?? [])])
+		if (block > 0 && block < bitmap.free.length) bitmap.free[block] = true;
+	bitmap.blocks.forEach((block, n) => {
+		const b = new Uint8Array(BLOCK_SIZE);
+		for (let i = 0; i < BLOCKS_PER_BITMAP; i++)
+			if (bitmap.free[n * BLOCKS_PER_BITMAP + i]) b[i >> 3] |= 0x80 >> (i & 7);
+		image.writeBlock(block, b);
+	});
+
+	const b = image.readBlock(entry.block).slice();
+	b[4 + entry.index * ENTRY_LENGTH] = 0;
+	image.writeBlock(entry.block, b);
+	const keyBlockBytes = image.readBlock(keyBlock).slice();
+	setWord(keyBlockBytes, 4 + 0x21, word(keyBlockBytes, 4 + 0x21) - 1);
+	image.writeBlock(keyBlock, keyBlockBytes);
 }

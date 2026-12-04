@@ -1,6 +1,6 @@
 import { blockOrderOf, openDisk } from "@/lib/disk/formats/apple2/analyzeDisk";
 import { BLOCK_SIZE, DiskImage, type SectorOrder } from "@/lib/disk/formats/apple2/diskImage";
-import type { IBus } from "@/types/bus.interface";
+import type { IBus, MediaFile } from "@/types/bus.interface";
 import { type CpuRegisters, viewRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 import { FLAG_C_MASK } from "@/virtualmachine/cpu/shared-memory";
 import type { ISlotCard } from "./slotcard.interface";
@@ -113,6 +113,33 @@ export class SmartPortCard implements ISlotCard {
 			this.image = null;
 		}
 		this.diskData = this.image ? blockOrderOf(this.image) : null;
+	}
+
+	/** The disk as it is now (a copy is what the main thread gets: the worker's reply clones it). */
+	public getMedia(): MediaFile | null {
+		const { file, image } = this;
+		if (!file || !image) return null;
+		return {
+			data: file,
+			start: image.data.byteOffset - file.byteOffset,
+			length: image.data.length,
+			order: image.order,
+		};
+	}
+
+	/**
+	 * New bytes for the disk (`getMedia`'s, changed: the same size and layout), as if written by the drive: sent
+	 * to the app once it is idle. False: no disk, or not the same size.
+	 */
+	public setMedia(data: Uint8Array): boolean {
+		const media = this.getMedia();
+		if (!media || data.length !== media.data.length) return false;
+		this.file = data;
+		this.image = new DiskImage(data.subarray(media.start, media.start + media.length), media.order);
+		this.diskData = blockOrderOf(this.image);
+		this.shared = false;
+		this.flushTimer ??= setTimeout(() => this.flushWrites(), FLUSH_DELAY_MS);
+		return true;
 	}
 
 	/** No disk: calls answer "no device" ($2F) and the boot code resumes the slot scan. */

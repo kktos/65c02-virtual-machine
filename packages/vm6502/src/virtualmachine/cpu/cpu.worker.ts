@@ -276,6 +276,12 @@ async function handleMessage(event: MessageEvent) {
 		case "ejectMedia":
 			bus?.ejectMedia?.(event.data.metadata);
 			break;
+		case "getMedia":
+			reply(event, { media: bus?.getMedia?.(event.data.metadata) ?? null });
+			break;
+		case "setMedia":
+			reply(event, { done: bus?.setMedia?.(event.data.data, event.data.metadata) ?? false });
+			break;
 		case "keydown":
 			bus?.pressKey?.(key, code, event.data.ctrl, event.data.shift, event.data.alt, event.data.meta);
 			break;

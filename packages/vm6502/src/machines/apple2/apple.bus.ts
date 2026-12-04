@@ -1328,6 +1328,14 @@ export class AppleBus implements IBus {
 		this.slots[typeof metadata.slot === "number" ? metadata.slot : this.diskSlot]?.ejectMedia?.();
 	}
 
+	public getMedia(metadata: Record<string, unknown> = {}) {
+		return this.slots[typeof metadata.slot === "number" ? metadata.slot : this.diskSlot]?.getMedia?.() ?? null;
+	}
+
+	public setMedia(data: Uint8Array, metadata: Record<string, unknown> = {}) {
+		return this.slots[typeof metadata.slot === "number" ? metadata.slot : this.diskSlot]?.setMedia?.(data) ?? false;
+	}
+
 	public getScope(address: number): string {
 		if (address < 0x0200) return this.altZp ? "aux" : "main";
 

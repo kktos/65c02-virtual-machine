@@ -4,6 +4,12 @@ import type { LoadedDevice } from "@/types/machine.interface";
 import type { PanelTarget } from "@/types/panel.interface";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 
+/**
+ * The disk in a drive, live (with the writes made to it): its file, and where its image is in it and its sector
+ * order (`DiskImage`). What `getMedia` gives, `setMedia` takes back (the same layout).
+ */
+export type MediaFile = { data: Uint8Array; start: number; length: number; order: "dos" | "prodos" };
+
 export interface MachineStateSpec {
 	id: string;
 	label: string;
@@ -158,6 +164,12 @@ export interface IBus {
 
 	/** Removes the media inserted with the same metadata (drive/slot). */
 	ejectMedia?(metadata?: Dict): void;
+
+	/** The disk in the drive (metadata: drive/slot) as it is now; null: no disk. */
+	getMedia?(metadata?: Dict): MediaFile | null;
+
+	/** New bytes for the disk in the drive (changed from `getMedia`'s): saved as its writes are. False: no disk. */
+	setMedia?(data: Uint8Array, metadata?: Dict): boolean;
 
 	initAudio?(sampleRate: number): void;
 	enableAudio?(isEnabled: boolean): void;

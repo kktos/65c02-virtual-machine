@@ -3,7 +3,14 @@ import { analyzeDisk } from "@/lib/disk/formats/apple2/analyzeDisk";
 import { apple2Format } from "@/lib/disk/formats/apple2/apple2.format";
 import { DiskImage, FLOPPY_SIZE } from "@/lib/disk/formats/apple2/diskImage";
 import { readBitmap, readDirectory, readFile } from "@/lib/disk/formats/apple2/prodos";
-import { addFile, fileBlocks, formatVolume, prodosName } from "@/lib/disk/formats/apple2/prodos.write";
+import {
+	addFile,
+	deleteFile,
+	fileBlocks,
+	findPath,
+	formatVolume,
+	prodosName,
+} from "@/lib/disk/formats/apple2/prodos.write";
 
 const bytes = (length: number) => Uint8Array.from({ length }, (_, i) => (i * 7 + (i >> 9)) & 0xff);
 const file = (name: string, length: number, fileType = 0x06, auxType = 0x2000) => ({
@@ -14,6 +21,33 @@ const file = (name: string, length: number, fileType = 0x06, auxType = 0x2000) =
 	locked: false,
 });
 const freeBlocks = (image: DiskImage) => readBitmap(image, readDirectory(image))?.freeBlocks;
+
+/** A subdirectory SUB by hand: key block 7, an entry in the volume directory */
+function addSubdirectory(image: DiskImage) {
+	// A subdirectory by hand: key block 7, an entry in the volume directory
+	const key = image.readBlock(7).slice();
+	key.fill(0);
+	key[4] = 0xe3;
+	key.set(
+		[..."SUB"].map((c) => c.charCodeAt(0)),
+		5,
+	);
+	key[4 + 0x10] = 0x75;
+	key.set([0x27, 0x0d], 4 + 0x1f);
+	key.set([2, 0, 2, 0x27], 4 + 0x23); // parent block 2, entry 2 (the header is 1)
+	image.writeBlock(7, key);
+	const vol = image.readBlock(2).slice();
+	vol.set(
+		[0xd3, ..."SUB"].map((c) => (typeof c === "number" ? c : c.charCodeAt(0))),
+		4 + 0x27,
+	);
+	vol.set([0x0f, 7, 0, 1, 0, 0, 2, 0], 4 + 0x27 + 0x10); // DIR, key 7, 1 block, EOF $200
+	vol[4 + 0x21] = 1;
+	image.writeBlock(2, vol);
+	const bitmap = image.readBlock(6).slice();
+	bitmap[0] &= ~0x01; // block 7 used
+	image.writeBlock(6, bitmap);
+}
 
 describe("ProDOS names", () => {
 	it("upper case, periods for the rest, a letter first, 15 at most", () => {
@@ -89,29 +123,7 @@ describe("ProDOS addFile", () => {
 
 	it("a full subdirectory grows a block, its entry in the parent updated", () => {
 		const image = new DiskImage(formatVolume(280, "T"), "prodos");
-		// A subdirectory by hand: key block 7, an entry in the volume directory
-		const key = image.readBlock(7).slice();
-		key.fill(0);
-		key[4] = 0xe3;
-		key.set(
-			[..."SUB"].map((c) => c.charCodeAt(0)),
-			5,
-		);
-		key[4 + 0x10] = 0x75;
-		key.set([0x27, 0x0d], 4 + 0x1f);
-		key.set([2, 0, 2, 0x27], 4 + 0x23); // parent block 2, entry 2 (the header is 1)
-		image.writeBlock(7, key);
-		const vol = image.readBlock(2).slice();
-		vol.set(
-			[0xd3, ..."SUB"].map((c) => (typeof c === "number" ? c : c.charCodeAt(0))),
-			4 + 0x27,
-		);
-		vol.set([0x0f, 7, 0, 1, 0, 0, 2, 0], 4 + 0x27 + 0x10); // DIR, key 7, 1 block, EOF $200
-		vol[4 + 0x21] = 1;
-		image.writeBlock(2, vol);
-		const bitmap = image.readBlock(6).slice();
-		bitmap[0] &= ~0x01; // block 7 used
-		image.writeBlock(6, bitmap);
+		addSubdirectory(image);
 
 		for (let i = 0; i < 13; i++) addFile(image, 7, file(`F${i}`, 0));
 		const sub = readDirectory(image, 7);
@@ -177,5 +189,44 @@ describe("apple2 format: new disks, copying", () => {
 		const blank = apple2Format.open(new Uint8Array(FLOPPY_SIZE), "x.dsk", null)!;
 		expect(blank.target).toBeUndefined();
 		expect(blank.readOnlyReason).toMatch(/No file system/);
+	});
+});
+
+describe("ProDOS paths, deleting", () => {
+	const volume = () => {
+		const image = new DiskImage(formatVolume(280, "T"), "prodos");
+		addSubdirectory(image);
+		addFile(image, 2, file("TOP", 10));
+		addFile(image, 7, file("INNER", 3000));
+		return image;
+	};
+
+	it("a name, a relative or a full pathname: the directory and the entry, if any", () => {
+		const image = volume();
+		expect(findPath(image, "top")).toMatchObject({ keyBlock: 2, name: "TOP", entry: { name: "TOP" } });
+		expect(findPath(image, "sub/inner")).toMatchObject({ keyBlock: 7, entry: { name: "INNER", eof: 3000 } });
+		expect(findPath(image, "/T/SUB/NEW")).toMatchObject({ keyBlock: 7, name: "NEW", entry: undefined });
+		expect(() => findPath(image, "/OTHER/TOP")).toThrow(/No volume \/OTHER/);
+		expect(() => findPath(image, "TOP/X")).toThrow(/no directory TOP/);
+	});
+
+	it("deleting a file frees its blocks and its entry, the file count down", () => {
+		const image = volume();
+		const before = freeBlocks(image);
+		deleteFile(image, 7, "INNER");
+		expect(freeBlocks(image)).toBe((before ?? 0) + fileBlocks(3000).total);
+		const sub = readDirectory(image, 7);
+		expect(sub.entries).toEqual([]);
+		expect(sub.fileCount).toBe(0);
+		addFile(image, 7, file("INNER", 10));
+		expect(readDirectory(image, 7).entries.map((e) => e.name)).toEqual(["INNER"]);
+	});
+
+	it("a locked file, a directory: not deleted", () => {
+		const image = volume();
+		addFile(image, 2, { ...file("LOCKED", 1), locked: true });
+		expect(() => deleteFile(image, 2, "LOCKED")).toThrow(/locked/);
+		expect(() => deleteFile(image, 2, "SUB")).toThrow(/isn't a file/);
+		expect(() => deleteFile(image, 2, "NONE")).toThrow(/isn't in the directory/);
 	});
 });
