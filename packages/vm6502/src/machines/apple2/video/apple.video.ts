@@ -38,6 +38,28 @@ const BLEND_BASE = 128;
 // Space above and below the text in the debug bar (buffer pixels; a multiple of 2 keeps it on the Apple pixel grid)
 const DEBUG_BAR_PADDING = 2;
 
+type MonitorType = "COLOR" | "WHITE" | "GREEN" | "AMBER";
+
+// A monochrome monitor's phosphor at full brightness: every colour is shown as its luminance in it
+const PHOSPHORS: Record<Exclude<MonitorType, "COLOR">, [number, number, number]> = {
+	WHITE: [0xff, 0xff, 0xff],
+	GREEN: [0x33, 0xff, 0x66],
+	AMBER: [0xff, 0xb0, 0x00],
+};
+
+/** The palette as a monochrome monitor shows it: each entry's luminance (Rec. 601) in the phosphor's colour */
+function phosphorPalette(palette: Uint8Array, phosphor: [number, number, number]) {
+	const out = new Uint8Array(palette.length);
+	for (let i = 0; i < palette.length; i += 4) {
+		const luma = (palette[i]! * 0.299 + palette[i + 1]! * 0.587 + palette[i + 2]! * 0.114) / 255;
+		out[i] = Math.round(phosphor[0] * luma);
+		out[i + 1] = Math.round(phosphor[1] * luma);
+		out[i + 2] = Math.round(phosphor[2] * luma);
+		out[i + 3] = palette[i + 3]!;
+	}
+	return out;
+}
+
 interface AppleVideoOverrides {
 	videoMode?: "AUTO" | "TEXT" | "GR" | "HGR" | "DHGR";
 	videoPage?: "AUTO" | "PAGE1" | "PAGE2";
@@ -48,7 +70,7 @@ interface AppleVideoOverrides {
 	textBgColor: number;
 	mouseChars?: "AUTO" | "ON" | "OFF";
 	runTest?: string;
-	isMonochrome?: boolean;
+	monitor?: MonitorType;
 	wannaShowDebug?: boolean;
 	dbgTextFgColor?: number;
 	dbgTextBgColor?: number;
@@ -130,6 +152,8 @@ export class AppleVideo implements Video {
 	private blendKey = "";
 	/** The palette last sent to the main thread: the monitor's own, or the picture's (ApplePicture.palette) */
 	private sentPalette: Uint8Array | undefined;
+	/** The phosphor it was sent for (a monochrome monitor) */
+	private sentPhosphor: [number, number, number] | undefined;
 
 	// Visible part of the buffer. The picture is centered in the buffer, and the border options
 	// can only shrink the border, so this is the picture plus the chosen border on each side.
@@ -219,10 +243,18 @@ export class AppleVideo implements Video {
 		return this.picture.palette ?? this.palette;
 	}
 
+	/** The phosphor of a monochrome monitor; undefined: a colour one */
+	private get phosphor() {
+		const monitor = this.overrides.monitor;
+		return monitor && monitor !== "COLOR" ? PHOSPHORS[monitor] : undefined;
+	}
+
 	private sendPalette() {
 		this.sentPalette = this.shownPalette;
+		this.sentPhosphor = this.phosphor;
 		// postMessage sends a copy, so the palette can keep being updated here
-		this.parent.postMessage({ type: "setPalette", colors: this.sentPalette });
+		const colors = this.sentPhosphor ? phosphorPalette(this.sentPalette, this.sentPhosphor) : this.sentPalette;
+		this.parent.postMessage({ type: "setPalette", colors });
 	}
 
 	/**
@@ -309,6 +341,8 @@ export class AppleVideo implements Video {
 
 		const dbgBg = this.overrides.dbgTextBgColor ?? -1;
 		if (dbgBg >= 0 && this.dbgBgOpacity < 1) this.updateBlendPalette(dbgBg, this.dbgBgOpacity);
+		// Another monitor: its phosphor
+		if (this.phosphor !== this.sentPhosphor) this.sendPalette();
 
 		// The video cards' own options (SlotCardType.debug) are in the same category
 		for (const picture of this.outputs.values())
@@ -465,7 +499,7 @@ export class AppleVideo implements Video {
 			isAltCharset,
 			bgIdx,
 			fgIdx,
-			isMonochrome: !!this.overrides.isMonochrome,
+			isMonochrome: this.phosphor !== undefined,
 			video7Register,
 		};
 	}

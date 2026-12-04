@@ -13,6 +13,7 @@ export interface AppleFrame extends AppleDisplayMode {
 	/** The text colours, palette indices (TBCOLOR's, or the overrides') */
 	bgIdx: number;
 	fgIdx: number;
+	/** On a monochrome monitor: the graphics drawn as dots, not colours (the monitor shows them in its phosphor) */
 	isMonochrome: boolean;
 	/** The Video-7 mode register (2 bits) */
 	video7Register: number;
