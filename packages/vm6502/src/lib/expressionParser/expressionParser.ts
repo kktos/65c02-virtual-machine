@@ -106,6 +106,11 @@ export class ExpressionParser {
 
 	private vm: VirtualMachine;
 	public resolveSymbol: (label: string, namespace?: string) => number | undefined;
+	/**
+	 * A, X, Y, SP, PC, P, FLAGS and the VR command's registers read the machine. false: they're names like the
+	 * others (the mini-assembler's: an operand is a value or a symbol, not the CPU's state)
+	 */
+	public readsRegisters = true;
 
 	constructor(input: string, vm: VirtualMachine, tokenizeFn?: TokenizeFn) {
 		this.vm = vm;
@@ -449,22 +454,24 @@ export class ExpressionParser {
 	}
 
 	private resolveIdentifier(name: string, namespace?: string) {
-		const up = name.toUpperCase();
-		switch (up) {
-			case "A":
-			case "X":
-			case "Y":
-			case "SP":
-			case "PC":
-			case "P":
-				return this.vm.getRegisters()[up];
-			case "FLAGS":
-				return this.vm.getRegisters().P;
-		}
+		if (this.readsRegisters) {
+			const up = name.toUpperCase();
+			switch (up) {
+				case "A":
+				case "X":
+				case "Y":
+				case "SP":
+				case "PC":
+				case "P":
+					return this.vm.getRegisters()[up];
+				case "FLAGS":
+					return this.vm.getRegisters().P;
+			}
 
-		// The VR command's registers: they take the place of a label of the same name
-		const vr = useVirtualRegisters().findVirtualRegister(name);
-		if (vr) return registerValue(vr);
+			// The VR command's registers: they take the place of a label of the same name
+			const vr = useVirtualRegisters().findVirtualRegister(name);
+			if (vr) return registerValue(vr);
+		}
 
 		const addr = this.resolveSymbol(name, namespace);
 		if (addr !== undefined) return addr;

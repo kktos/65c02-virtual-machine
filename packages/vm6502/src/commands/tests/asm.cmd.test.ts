@@ -97,4 +97,81 @@ describe("ASM", () => {
 
 		expect(result).toBe("Assembled $0300-$0300 (1 byte), $2000-$2001 (2 bytes)");
 	});
+
+	/** The bytes from `address`, `count` of them */
+	const bytesAt = (memory: Map<number, number>, address: number, count: number) =>
+		Array.from({ length: count }, (_, i) => memory.get(address + i));
+
+	it("keeps absolute a zero page symbol defined later, so the labels after it don't move", async () => {
+		const { result, memory } = await assembleListing(0x300, [
+			"        LDA :PTR",
+			"        JMP :END",
+			":END    RTS",
+			":PTR    EQU $06",
+		]);
+
+		expect(result).toMatch(/^Assembled \$/);
+		// LDA $0006 (absolute, as sized in pass 1), JMP $0306, RTS
+		expect(bytesAt(memory, 0x300, 7)).toEqual([0xad, 0x06, 0x00, 0x4c, 0x06, 0x03, 0x60]);
+	});
+
+	it("keeps a .B forcing zero page on a symbol defined later", async () => {
+		const { result, memory } = await assembleListing(0x300, [
+			"        LDA.B :PTR",
+			"        JMP :END",
+			":END    RTS",
+			":PTR    EQU $06",
+		]);
+
+		expect(result).toMatch(/^Assembled \$/);
+		// LDA $06 (zero page), JMP $0305, RTS
+		expect(bytesAt(memory, 0x300, 6)).toEqual([0xa5, 0x06, 0x4c, 0x05, 0x03, 0x60]);
+	});
+
+	it("finds a local label defined later under a global one, each global its own locals", async () => {
+		const { result, memory } = await assembleListing(0x300, [
+			"ASMTEST1: BNE :DONE",
+			"        NOP",
+			":DONE   RTS",
+			"ASMTEST2: BNE :DONE",
+			":DONE   RTS",
+		]);
+
+		expect(result).toMatch(/^Assembled \$/);
+		// BNE +1 (over the NOP), NOP, RTS, then BNE +0, RTS
+		expect(bytesAt(memory, 0x300, 7)).toEqual([0xd0, 0x01, 0xea, 0x60, 0xd0, 0x00, 0x60]);
+	});
+
+	it("refuses an immediate value out of a byte's range", async () => {
+		const { result } = await assembleListing(0x300, ["        LDA #$1234"]);
+
+		expect(result).toEqual({ error: expect.stringContaining("Immediate value out of range") });
+	});
+
+	it("refuses a .ORG on a symbol never defined, or out of range", async () => {
+		const unknown = await assembleListing(0x300, ["        .ORG :NOWHERE", "        NOP"]);
+		const outOfRange = await assembleListing(0x300, ["        .ORG $10000", "        NOP"]);
+
+		expect(unknown.result).toEqual({ error: expect.stringContaining(".ORG: unknown symbol") });
+		expect(outOfRange.result).toEqual({ error: expect.stringContaining(".ORG: address $10000 out of range") });
+	});
+
+	it("takes spaces around an operand's , ( )", async () => {
+		const { result, memory } = await assembleListing(0x300, ["        LDA $1234, X", "        LDA ( $10 ) , Y"]);
+
+		expect(result).toMatch(/^Assembled \$/);
+		expect(bytesAt(memory, 0x300, 5)).toEqual([0xbd, 0x34, 0x12, 0xb1, 0x10]);
+	});
+
+	it("refuses an operand of more than one value", async () => {
+		const { result } = await assembleListing(0x300, ["        LDA #1,2"]);
+
+		expect(result).toEqual({ error: expect.stringContaining("One value expected: 1,2") });
+	});
+
+	it("reads a register's name as a symbol, not the CPU's register", async () => {
+		const { result } = await assembleListing(0x300, ["        LDA X"]);
+
+		expect(result).toEqual({ error: expect.stringContaining("Invalid operand value or symbol: LDA X") });
+	});
 });

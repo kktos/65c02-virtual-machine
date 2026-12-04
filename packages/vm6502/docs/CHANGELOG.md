@@ -2,6 +2,24 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-04
+
+- **FIXED** the mini-assembler (`ASM`, a dropped `.asm`):
+    - a forward reference to a zero page symbol: sized absolute in pass 1, zero page in pass 2, the labels after
+      it off by one. Now absolute in both (`.B` still forces zero page, in both)
+    - a local label defined later under a global one: an error in pass 2 (the global label cleared the locals).
+      The locals are now kept under the global label they follow
+    - `LDA #$1234`: assembled `LDA #$34`, now an error (the range check never fired)
+    - `.ORG` on an unknown symbol or beyond $FFFF: now an error (bytes written at NaN before)
+    - `.DB`/`.DW` errors without their stray leading `"`
+    - `LDA $1234, X`: assembled `LDA $1234` (the space hid the index, `X` read as the CPU's X), now `,X`; spaces
+      around an operand's `,` `(` `)` dropped
+    - an operand of more than one value (`LDA #1,2`): an error, not its first value
+    - A, X, Y, SP, PC, P, FLAGS and the VR command's registers: names like the others in an operand, not the
+      machine's registers (`readsRegisters` on `ExpressionParser`)
+- **CHANGED** the mini-assembler takes `parseExpressions` alone (an operand: its first value); `asm.cmd.ts`'s
+  helpers as module functions, one expression parser per assembly. `ASM`'s unused `SHOW` param dropped
+
 ### 2026-12-03
 
 - **ADDED** the video card's sprites: SCROLLS (flags' bit 5), a position in VRAM rather than on the screen: the

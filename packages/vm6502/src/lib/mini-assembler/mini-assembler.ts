@@ -27,11 +27,20 @@ export type AssemblerOutput = {
 type AssemblerLineResult = number | string;
 
 type AssemblerOptions = {
-	parseExpression: (expr: string) => number;
-	parseExpressions: (expr: string) => (number | string)[];
-	defineSymbol: (name: string, value: number, isLocal?: boolean) => void;
-	isPass1?: boolean;
+	/**
+	 * The comma-separated values of `expr`: numbers, strings; NaN for a symbol not yet defined.
+	 * `scope`: the global label the `:local` ones in `expr` belong to ("" before the first one).
+	 */
+	parseExpressions: (expr: string, scope: string) => (number | string)[];
+	/** A `:local` label belongs to `scope`, the last global label; a global one is a symbol */
+	defineSymbol: (name: string, value: number, isLocal: boolean, scope: string) => void;
 };
+
+/** Where a pass is: which pass, and the last global label, the scope of the `:local` ones */
+type PassState = { isPass1: boolean; scope: string };
+
+/** What pass 1 learnt of a line for pass 2: its operand named a symbol not defined yet */
+type LineInfo = { forwardRef?: boolean };
 
 /** The line without its comment: from a `;` outside a string ("…" or '…', `\` escaping) to the end */
 export function stripComment(text: string) {
@@ -67,8 +76,31 @@ export function collapseSpaces(text: string) {
 	return out;
 }
 
-function assembleLine(pc: number, text: string, bytes: number[], options: AssemblerOptions): AssemblerLineResult {
-	const { parseExpression, parseExpressions, defineSymbol } = options;
+function assembleLine(
+	pc: number,
+	text: string,
+	bytes: number[],
+	options: AssemblerOptions,
+	pass: PassState,
+	line: LineInfo,
+): AssemblerLineResult {
+	const parseExpressions = (expr: string) => options.parseExpressions(expr, pass.scope);
+	// An operand is one number (a string isn't one). More than one value (`LDA #1,2`): `extraValues`, an error
+	let extraValues: string | undefined;
+	const parseExpression = (expr: string) => {
+		const values = parseExpressions(expr);
+		if (values.length > 1) extraValues ??= `One value expected: ${expr}`;
+		const [value] = values;
+		return typeof value === "number" ? value : NaN;
+	};
+	const defineSymbol = (name: string, value: number, isLocal: boolean) =>
+		options.defineSymbol(name, value, isLocal, pass.scope);
+	// A global label starts a new scope for the locals (a global EQU doesn't)
+	const defineLabel = (name: string) => {
+		const isLocal = name.startsWith(":");
+		if (!isLocal) pass.scope = name;
+		defineSymbol(name, pc, isLocal);
+	};
 	const startBytesLen = bytes.length;
 
 	// Normalize spaces
@@ -81,6 +113,7 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 		const labelName = equMatch[1];
 		const valueExpr = equMatch[2];
 		const val = parseExpression(valueExpr);
+		if (extraValues) return extraValues;
 		defineSymbol(labelName, val, labelName.startsWith(":"));
 		return pc;
 	}
@@ -91,13 +124,13 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 		if (colonIdx === 0) {
 			const spaceIdx = cleanText.indexOf(" ");
 			const potentialLabel = cleanText.substring(0, spaceIdx > 0 ? spaceIdx : undefined).trim();
-			if (potentialLabel) defineSymbol(potentialLabel, pc, true);
+			if (potentialLabel) defineLabel(potentialLabel);
 			cleanText = cleanText.substring(potentialLabel.length + 1).trim();
 		} else {
 			const potentialLabel = cleanText.substring(0, colonIdx);
 			// A valid label should not contain internal spaces
 			if (potentialLabel && !potentialLabel.includes(" ")) {
-				defineSymbol(potentialLabel, pc);
+				defineLabel(potentialLabel);
 				cleanText = cleanText.substring(colonIdx + 1).trim();
 			}
 		}
@@ -106,7 +139,7 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 
 	const spaceIdx = cleanText.indexOf(" ");
 	let mnemonic = (spaceIdx === -1 ? cleanText : cleanText.substring(0, spaceIdx)).toUpperCase();
-	const operandStr = spaceIdx === -1 ? "" : cleanText.substring(spaceIdx + 1).trim();
+	let operandStr = spaceIdx === -1 ? "" : cleanText.substring(spaceIdx + 1).trim();
 
 	if (mnemonic.startsWith(".")) {
 		const compileString = (str: string) => {
@@ -116,8 +149,14 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 		};
 
 		switch (mnemonic) {
-			case ".ORG":
-				return parseExpression(operandStr);
+			case ".ORG": {
+				const address = parseExpression(operandStr);
+				if (extraValues) return extraValues;
+				// In pass 1, a symbol defined later: the addresses after it are pass 2's
+				if (Number.isNaN(address)) return pass.isPass1 ? address : ".ORG: unknown symbol";
+				if (address < 0 || address > 0xffff) return `.ORG: address $${toHex(address)} out of range`;
+				return address;
+			}
 			case ".BYTE":
 			case ".DB": {
 				const res = parseExpressions(operandStr);
@@ -125,8 +164,8 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 					const val = res[i];
 					if (typeof val === "string") compileString(val);
 					else {
-						if (Number.isNaN(val) && !options.isPass1) return `".DB: byte ${i + 1}: unknown symbol`;
-						if (val > 0xff) return `".DB: byte $${toHex(val)} value out of range`;
+						if (Number.isNaN(val) && !pass.isPass1) return `.DB: byte ${i + 1}: unknown symbol`;
+						if (val > 0xff) return `.DB: byte $${toHex(val)} value out of range`;
 						bytes.push(val & 0xff);
 					}
 				}
@@ -137,9 +176,9 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 				const res = parseExpressions(operandStr);
 				for (let i = 0; i < res.length; i++) {
 					const val = res[i];
-					if (typeof val !== "number") return `".DW: word ${val} is not a number`;
-					if (Number.isNaN(val) && !options.isPass1) return `".DW: word ${i + 1}: unknown symbol`;
-					if (val > 0xffff) return `".DW: word $${toHex(val)} value out of range`;
+					if (typeof val !== "number") return `.DW: word ${val} is not a number`;
+					if (Number.isNaN(val) && !pass.isPass1) return `.DW: word ${i + 1}: unknown symbol`;
+					if (val > 0xffff) return `.DW: word $${toHex(val)} value out of range`;
 					bytes.push(val & 0xff);
 					bytes.push((val >> 8) & 0xff);
 				}
@@ -160,6 +199,9 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 		return pc + (bytes.length - startBytesLen);
 	}
 
+	// An instruction's operand without spaces around `,` `(` `)`: `($10), Y` is `($10),Y` (no strings to keep in it)
+	operandStr = operandStr.replace(/\s*([,()])\s*/g, "$1");
+
 	// Handle suffixes
 	let forceMode: "byte" | "word" | null = null;
 	if (mnemonic.endsWith(".B")) forceMode = "byte";
@@ -171,6 +213,18 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 
 	let mode: AddressingMode = "IMP";
 	let value = 0;
+
+	// Zero page for a value ≤ $FF, absolute otherwise, `.B`/`.W` forcing it. A symbol not defined yet in pass 1
+	// is sized absolute: pass 2 keeps that, whatever its value, so the labels after it don't move
+	const zeroPageOrAbsolute = (zp: AddressingMode, abs: AddressingMode): AddressingMode => {
+		if (pass.isPass1 && Number.isNaN(value)) line.forwardRef = true;
+		const wide =
+			forceMode === "word" || (forceMode !== "byte" && (line.forwardRef || Number.isNaN(value) || value > 0xff));
+		const chosen = wide ? abs : zp;
+		// The instruction without that mode: the other one
+		if (modes.has(chosen)) return chosen;
+		return chosen === abs ? zp : abs;
+	};
 
 	if (!operandStr) {
 		if (modes.has("IMP")) mode = "IMP";
@@ -200,58 +254,19 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 			}
 		} else if (upperOp.endsWith(",X")) {
 			value = parseExpression(operandStr.slice(0, -2));
-			if (forceMode === "byte") mode = "ZPX";
-			else if (forceMode === "word") mode = "ABX";
-			else mode = value <= 0xff ? "ZPX" : "ABX";
-
-			// if (!modes.has(mode)) {
-			// 	// Try alternative
-			// 	if (mode === "ZPX" && modes.has("ABX")) mode = "ABX";
-			// 	else if (mode === "ABX" && modes.has("ZPX") && value <= 0xff) mode = "ZPX";
-			// }
-			if (!modes.has(mode) || Number.isNaN(value)) {
-				// If value is unknown (forward ref), default to Absolute if available
-				if (modes.has("ABX")) mode = "ABX";
-				else if (modes.has("ZPX")) mode = "ZPX";
-			}
+			mode = zeroPageOrAbsolute("ZPX", "ABX");
 		} else if (upperOp.endsWith(",Y")) {
 			value = parseExpression(operandStr.slice(0, -2));
-			if (forceMode === "byte") mode = "ZPY";
-			else if (forceMode === "word") mode = "ABY";
-			else mode = value <= 0xff ? "ZPY" : "ABY";
-
-			// if (!modes.has(mode)) {
-			// 	if (mode === "ZPY" && modes.has("ABY")) mode = "ABY";
-			// 	else if (mode === "ABY" && modes.has("ZPY") && value <= 0xff) mode = "ZPY";
-			// }
-			if (!modes.has(mode) || Number.isNaN(value)) {
-				if (modes.has("ABY")) mode = "ABY";
-				else if (modes.has("ZPY")) mode = "ZPY";
-			}
+			mode = zeroPageOrAbsolute("ZPY", "ABY");
 		} else {
-			// ABS, ZP, REL
 			value = parseExpression(operandStr);
-			if (modes.has("REL")) {
-				mode = "REL";
-			} else {
-				if (forceMode === "byte") mode = "ZP";
-				else if (forceMode === "word") mode = "ABS";
-				else mode = value <= 0xff ? "ZP" : "ABS";
-
-				// if (!modes.has(mode)) {
-				// 	if (mode === "ZP" && modes.has("ABS")) mode = "ABS";
-				// 	else if (mode === "ABS" && modes.has("ZP") && value <= 0xff) mode = "ZP";
-				// }
-				if (!modes.has(mode) || Number.isNaN(value)) {
-					if (modes.has("ABS")) mode = "ABS";
-					else if (modes.has("ZP")) mode = "ZP";
-				}
-			}
+			mode = modes.has("REL") ? "REL" : zeroPageOrAbsolute("ZP", "ABS");
 		}
 	}
+	if (extraValues) return extraValues;
 
 	// If we are in Pass 1 and the value is unknown, we still need to return the estimated PC
-	if (options.isPass1 && Number.isNaN(value)) {
+	if (pass.isPass1 && Number.isNaN(value)) {
 		const opcode = modes.get(mode);
 		if (!opcode) return `Mode ${mode} not supported for ${mnemonic}`;
 
@@ -271,7 +286,7 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 
 	switch (mode) {
 		case "IMM":
-			if (value > 0xff && value < -128) return "Immediate value out of range";
+			if (value > 0xff || value < -128) return "Immediate value out of range";
 			bytes.push(value & 0xff);
 			break;
 		case "REL":
@@ -297,14 +312,16 @@ function assembleLine(pc: number, text: string, bytes: number[], options: Assemb
 
 export function assemble(pc: number, text: string, options: AssemblerOptions): AssemblerOutput | string {
 	const lines = text.split(/\r?\n/);
+	const lineInfos: LineInfo[] = lines.map(() => ({}));
 	const startPc = pc;
 
 	// --- PASS 1: Identify Labels ---
 	let pass1Pc = startPc;
-	for (const line of lines) {
+	const pass1: PassState = { isPass1: true, scope: "" };
+	for (const [index, line] of lines.entries()) {
 		// We use a dummy bytes array just to track length in Pass 1
 		const dummyBytes: number[] = [];
-		const result = assembleLine(pass1Pc, line, dummyBytes, { ...options, isPass1: true });
+		const result = assembleLine(pass1Pc, line, dummyBytes, options, pass1, lineInfos[index]!);
 		if (typeof result === "string") return `Pass 1: ${result}`;
 		pass1Pc = result;
 	}
@@ -314,10 +331,11 @@ export function assemble(pc: number, text: string, options: AssemblerOptions): A
 	let currentSegment: AssemblerSegment = { address: startPc, bytes: [] };
 	segments.push(currentSegment);
 	let currentPc = startPc;
+	const pass2: PassState = { isPass1: false, scope: "" };
 
-	for (const line of lines) {
+	for (const [index, line] of lines.entries()) {
 		const bytesBefore = currentSegment.bytes.length;
-		const result = assembleLine(currentPc, line, currentSegment.bytes, { ...options, isPass1: false });
+		const result = assembleLine(currentPc, line, currentSegment.bytes, options, pass2, lineInfos[index]!);
 
 		if (typeof result === "string") return `Pass 2: ${result}`;
 
