@@ -4,75 +4,90 @@
 		<div v-else-if="!loaded" class="text-gray-500">Waiting for the machine…</div>
 		<div v-else-if="!info" class="text-gray-500">No video card there.</div>
 		<template v-else>
-			<div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono">
-				<span class="text-gray-500">Mode</span>
-				<span>{{ isBitmap ? "320x200x8" : "//e" }}</span>
-				<span class="text-gray-500">VRAM used</span>
-				<span>
-					<span
-						class="cursor-help"
-						:title="`${stats.bytes.toLocaleString()} / ${VRAM_SIZE.toLocaleString()} bytes`"
-						>{{ kb(stats.bytes) }} / {{ kb(VRAM_SIZE) }} KB</span
-					>
-					({{ percent }}%), {{ stats.rows }} / {{ VRAM_ROWS }} rows
-				</span>
-				<span class="text-gray-500">Display</span>
-				<span v-if="isBitmap">row {{ info.display.row }}, column {{ info.display.x }}</span>
-				<span
-					v-else
-					class="cursor-help"
-					title="In the //e's modes, DISPLAY scrolls the text the card draws: its 192 lines, wrapping"
-					>text scroll: line {{ info.display.row % TEXT_LINES }}, column {{ info.display.x }}</span
-				>
-				<span class="text-gray-500">Sprites</span>
-				<span>
-					<span class="cursor-help" title="The table's entries with an image (a width and a height not 0)"
-						>{{ setSprites }} / {{ SPRITE_COUNT }} with an image</span
-					>,
-					<span class="cursor-help" title="Those drawn: an image and the visible flag"
-						>{{ visibleSprites }} shown</span
-					>
-				</span>
-				<span class="text-gray-500">Font</span>
-				<span v-if="info.font === undefined">ROM</span>
-				<span v-else class="flex items-center gap-2">
-					RAM at ${{ hex(info.font, 5) }}
-					<span class="flex rounded border border-gray-700 overflow-hidden font-sans">
-						<button
-							v-for="choice in FONT_CHOICES"
-							:key="choice.label"
-							class="px-1.5 leading-4"
-							:class="
-								info.romFontShown === choice.rom
-									? 'bg-gray-700 text-gray-100'
-									: 'text-gray-400 hover:text-gray-200'
-							"
-							:title="choice.title"
-							@click="action('romFont', choice.rom)"
+			<div class="flex items-start gap-4">
+				<div class="flex-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono">
+					<span class="text-gray-500">Mode</span>
+					<span>{{ isBitmap ? "320x200x8" : "//e" }}</span>
+					<span class="text-gray-500">VRAM used</span>
+					<span>
+						<span
+							class="cursor-help"
+							:title="`${stats.bytes.toLocaleString()} / ${VRAM_SIZE.toLocaleString()} bytes`"
+							>{{ kb(stats.bytes) }} / {{ kb(VRAM_SIZE) }} KB</span
 						>
-							{{ choice.label }}
-						</button>
+						({{ percent }}%), {{ stats.rows }} / {{ VRAM_ROWS }} rows
 					</span>
-				</span>
-				<span class="text-gray-500">Colour planes</span>
-				<span v-if="info.colours === undefined">none</span>
-				<span v-else>
-					<span title="80x24, a row every 320 bytes: a cell's foreground at row * 320 + col"
-						>foreground ${{ hex(info.colours, 5) }}</span
-					>,
-					<span title="80x24, a row every 320 bytes: a cell's background at row * 320 + col"
-						>background ${{ hex(info.colours + COLOUR_PLANE_BG, 5) }}</span
-					>
-					<span class="text-gray-400" title="The pen: what the console colours a character with">
-						· pen {{ hex(info.console.fg, 1) }} on {{ hex(info.console.bg, 1) }}
-					</span>
+					<span class="text-gray-500">Display</span>
+					<span v-if="isBitmap">row {{ info.display.row }}, column {{ info.display.x }}</span>
 					<span
-						v-if="info.console.tracking"
-						class="text-gray-400"
-						title="The text page watched: what is written there coloured (PR#n, COLOURS' TRACK)"
-						>· tracking</span
+						v-else
+						class="cursor-help"
+						title="In the //e's modes, DISPLAY scrolls the text the card draws: its 192 lines, wrapping"
+						>text scroll: line {{ info.display.row % TEXT_LINES }}, column {{ info.display.x }}</span
 					>
-				</span>
+					<span class="text-gray-500">Sprites</span>
+					<span>
+						<span class="cursor-help" title="The table's entries with an image (a width and a height not 0)"
+							>{{ setSprites }} / {{ SPRITE_COUNT }} with an image</span
+						>,
+						<span class="cursor-help" title="Those drawn: an image and the visible flag"
+							>{{ visibleSprites }} shown</span
+						>
+					</span>
+					<span class="text-gray-500">Font</span>
+					<span v-if="info.font === undefined">ROM</span>
+					<span v-else class="flex items-center gap-2">
+						RAM at ${{ hex(info.font, 5) }}
+						<span class="flex rounded border border-gray-700 overflow-hidden font-sans">
+							<button
+								v-for="choice in FONT_CHOICES"
+								:key="choice.label"
+								class="px-1.5 leading-4"
+								:class="
+									info.romFontShown === choice.rom
+										? 'bg-gray-700 text-gray-100'
+										: 'text-gray-400 hover:text-gray-200'
+								"
+								:title="choice.title"
+								@click="action('romFont', choice.rom)"
+							>
+								{{ choice.label }}
+							</button>
+						</span>
+					</span>
+					<span class="text-gray-500">Colour planes</span>
+					<span v-if="info.colours === undefined">none</span>
+					<span v-else>
+						<span title="80x24, a row every 320 bytes: a cell's foreground at row * 320 + col"
+							>foreground ${{ hex(info.colours, 5) }}</span
+						>,
+						<span title="80x24, a row every 320 bytes: a cell's background at row * 320 + col"
+							>background ${{ hex(info.colours + COLOUR_PLANE_BG, 5) }}</span
+						>
+						<span class="text-gray-400" title="The pen: what the console colours a character with">
+							· pen {{ hex(info.console.fg, 1) }} on {{ hex(info.console.bg, 1) }}
+						</span>
+						<span
+							v-if="info.console.tracking"
+							class="text-gray-400"
+							title="The text page watched: what is written there coloured (PR#n, COLOURS' TRACK)"
+							>· tracking</span
+						>
+					</span>
+				</div>
+				<!-- The palette: its 256 entries, 16 by row -->
+				<div class="shrink-0 flex flex-col gap-0.5">
+					<span class="text-gray-500">Palette</span>
+					<canvas
+						ref="paletteCanvas"
+						:width="PALETTE_SIDE"
+						:height="PALETTE_SIDE"
+						class="block border border-gray-700 [image-rendering:pixelated] cursor-crosshair"
+						:style="{ width: `${PALETTE_SIDE * SWATCH}px`, height: `${PALETTE_SIDE * SWATCH}px` }"
+						@mousemove="hoverPalette"
+						@mouseleave="hoveredEntry = undefined"
+					></canvas>
+				</div>
 			</div>
 
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -119,7 +134,10 @@
 			</div>
 
 			<div class="h-4 shrink-0 font-mono text-gray-400">
-				<template v-if="hovered">
+				<template v-if="hoveredEntry">
+					palette ${{ hex(hoveredEntry.index, 2) }} ({{ hoveredEntry.index }}) = #{{ hoveredEntry.rgb }}
+				</template>
+				<template v-else-if="hovered">
 					{{ hovered.x }},{{ hovered.y }} · ${{ hex(hovered.address, 5) }} = ${{ hex(hovered.value, 2) }}
 					<span v-if="hovered.regions.length" class="text-gray-300">· {{ hovered.regions.join(", ") }}</span>
 				</template>
@@ -323,6 +341,38 @@ const draw = () => {
 };
 
 watch([info, view, canvas], draw);
+
+/** The palette's grid: 16x16 entries, each a SWATCH-pixel square on screen */
+const PALETTE_SIDE = 16;
+const SWATCH = 10;
+const paletteCanvas = ref<HTMLCanvasElement>();
+let paletteImage: ImageData | undefined;
+
+const drawPalette = () => {
+	const ctx = paletteCanvas.value?.getContext("2d");
+	if (!ctx || !info.value) return;
+	paletteImage ??= ctx.createImageData(PALETTE_SIDE, PALETTE_SIDE);
+	paletteImage.data.set(info.value.palette);
+	// Opaque, whatever the entry's alpha
+	for (let at = 3; at < paletteImage.data.length; at += 4) paletteImage.data[at] = 0xff;
+	ctx.putImageData(paletteImage, 0, 0);
+};
+
+watch([info, paletteCanvas], drawPalette);
+
+const hoveredEntry = ref<{ index: number; rgb: string }>();
+const hoverPalette = (event: MouseEvent) => {
+	const target = event.currentTarget as HTMLCanvasElement;
+	const x = Math.floor((event.offsetX * PALETTE_SIDE) / target.clientWidth);
+	const y = Math.floor((event.offsetY * PALETTE_SIDE) / target.clientHeight);
+	if (!info.value || x < 0 || y < 0 || x >= PALETTE_SIDE || y >= PALETTE_SIDE) {
+		hoveredEntry.value = undefined;
+		return;
+	}
+	const index = y * PALETTE_SIDE + x;
+	const rgb = Array.from(info.value.palette.subarray(index * 4, index * 4 + 3), (c) => hex(c, 2)).join("");
+	hoveredEntry.value = { index, rgb };
+};
 
 const hovered = ref<{ x: number; y: number; address: number; value: number; regions: string[] }>();
 const hover = (event: MouseEvent) => {
