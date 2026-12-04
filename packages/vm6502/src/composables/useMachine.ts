@@ -153,6 +153,13 @@ const setupVmListeners = (targetVm: VirtualMachine) => {
 				}
 				break;
 			}
+			case "mediaChanged":
+				useDiskDrive()
+					.saveWrites(event.data.key, event.data.data)
+					.catch((e) =>
+						toast.error(`The disk's writes weren't saved: ${e instanceof Error ? e.message : e}`),
+					);
+				break;
 			default:
 				console.log("Message received from worker:", event.data);
 		}

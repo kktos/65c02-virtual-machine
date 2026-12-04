@@ -103,7 +103,11 @@ export function analyzeDisk(file: Uint8Array, name: string, forcedOrder?: Sector
  * a .2mg header stripped, a DOS-order floppy (most .dsk) reordered. Already in that order: the same bytes.
  */
 export function toBlockOrder(file: Uint8Array, name: string): Uint8Array {
-	const { image } = openDisk(file, name);
+	return blockOrderOf(openDisk(file, name).image);
+}
+
+/** The image's blocks one after the other: its own bytes if already in that order, else a reordered copy. */
+export function blockOrderOf(image: DiskImage): Uint8Array {
 	if (image.order === "prodos" || !image.hasTracks) return image.data;
 	const blocks = new Uint8Array(image.data.length);
 	for (let block = 0; block < image.blockCount; block++) blocks.set(image.readBlock(block), block * BLOCK_SIZE);

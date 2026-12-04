@@ -1,4 +1,5 @@
-import { toBlockOrder } from "@/lib/disk/formats/apple2/analyzeDisk";
+import { blockOrderOf, openDisk } from "@/lib/disk/formats/apple2/analyzeDisk";
+import { BLOCK_SIZE, DiskImage, type SectorOrder } from "@/lib/disk/formats/apple2/diskImage";
 import type { IBus } from "@/types/bus.interface";
 import { type CpuRegisters, viewRegisters } from "@/virtualmachine/cpu/cpuRegisters";
 import { FLAG_C_MASK } from "@/virtualmachine/cpu/shared-memory";
@@ -22,13 +23,26 @@ const PASCAL_HLE = 0x98;
 /** The Disk II data latch: $C08C,X */
 const DISK2_DATA_LATCH = 0x0c;
 
+/** Writes are sent to the app (to save the disk) once the drive has been idle that long. */
+const FLUSH_DELAY_MS = 250;
+
 const hex = (value: number, pad: number) => value.toString(16).toUpperCase().padStart(pad, "0");
 
 export class SmartPortCard implements ISlotCard {
 	private expansionRom = new Uint8Array(2048);
 	private registers?: DataView;
 	private cpuRegisters?: CpuRegisters;
+	/** The disk's file as inserted (a .2mg header kept): what the writes are saved to, sent back to the app */
+	private file: Uint8Array | null = null;
+	/** The image in `file` (its sector order): where a write goes in it */
+	private image: DiskImage | null = null;
+	/** The blocks in order, as read: `image.data` itself if already in that order, else a reordered copy */
 	private diskData: Uint8Array | null = null;
+	/** The app's key for the disk (`metadata.key`), sent back with its writes */
+	private mediaKey: unknown;
+	/** A snapshot holds `file` and `diskData`: the next write copies them first */
+	private shared = false;
+	private flushTimer: ReturnType<typeof setTimeout> | null = null;
 	public loggingEnabled = false;
 	/**
 	 * The loader call in progress, sent to RWTS_RESUME by `detourLoader`: the bytes the JMP replaced, the
@@ -49,27 +63,93 @@ export class SmartPortCard implements ISlotCard {
 	/**
 	 * Blocks are read as 512-byte runs of the image, so it is kept in ProDOS order: a .2mg header stripped
 	 * (https://gswv.apple2.org.za/a2zine/Docs/DiskImage_2MG_Info.txt), a DOS-order floppy (most .dsk) reordered.
-	 * `metadata.name`: the file name, whose extension tells the order.
+	 * `metadata.name`: the file name, whose extension tells the order; `metadata.key`: sent back with the writes.
 	 */
 	public insertMedia(data: Uint8Array, metadata?: Record<string, unknown>) {
-		this.diskData = toBlockOrder(data, String(metadata?.name ?? ""));
+		this.flushWrites();
+		const { image } = openDisk(data, String(metadata?.name ?? ""));
+		this.file = data;
+		this.image = image;
+		this.diskData = blockOrderOf(image);
+		this.mediaKey = metadata?.key;
+		this.shared = false;
 	}
 
 	/**
-	 * The disk in the drive. Shared, not copied: the card only reads it, and a new disk is a new array.
-	 * (If writes are ever supported, they must copy it first when a snapshot holds it.)
+	 * The disk in the drive. Shared, not copied: the card copies it before its next write (`shared`).
+	 * `start`/`length`/`order`: the image in the file.
 	 */
 	public snapshot() {
-		return { diskData: this.diskData };
+		const { file, image } = this;
+		if (!file || !image) return { file: null };
+		this.shared = true;
+		const start = image.data.byteOffset - file.byteOffset;
+		return { file, start, length: image.data.length, order: image.order, key: this.mediaKey };
 	}
 
 	public restoreSnapshot(state: unknown) {
-		this.diskData = (state as ReturnType<SmartPortCard["snapshot"]>).diskData;
+		this.flushWrites();
+		const saved = state as {
+			file?: Uint8Array | null;
+			start?: number;
+			length?: number;
+			order?: SectorOrder;
+			key?: unknown;
+			/** Saved before the card wrote: the blocks only */
+			diskData?: Uint8Array | null;
+		};
+		this.mediaKey = saved.key;
+		this.shared = true;
+		if (saved.file) {
+			const start = saved.start ?? 0;
+			const length = saved.length ?? saved.file.length;
+			this.file = saved.file;
+			this.image = new DiskImage(saved.file.subarray(start, start + length), saved.order ?? "prodos");
+		} else if (saved.diskData) {
+			this.file = saved.diskData;
+			this.image = new DiskImage(saved.diskData, "prodos");
+		} else {
+			this.file = null;
+			this.image = null;
+		}
+		this.diskData = this.image ? blockOrderOf(this.image) : null;
 	}
 
 	/** No disk: calls answer "no device" ($2F) and the boot code resumes the slot scan. */
 	public ejectMedia() {
+		this.flushWrites();
+		this.file = null;
+		this.image = null;
 		this.diskData = null;
+	}
+
+	/**
+	 * Writes a block, in the blocks read and in the file; then, once the drive is idle, the file is sent to the
+	 * app, which saves it to the library. A snapshot shares the arrays: they are copied first.
+	 */
+	private writeBlock(block: number, bytes: Uint8Array) {
+		if (!this.file || !this.image || !this.diskData) return;
+		if (this.shared) {
+			const file = this.file.slice();
+			const start = this.image.data.byteOffset - this.file.byteOffset;
+			const image = new DiskImage(file.subarray(start, start + this.image.data.length), this.image.order);
+			this.diskData = this.diskData === this.image.data ? image.data : this.diskData.slice();
+			this.file = file;
+			this.image = image;
+			this.shared = false;
+		}
+		this.diskData.set(bytes, block * BLOCK_SIZE);
+		if (this.diskData !== this.image.data) this.image.writeBlock(block, bytes);
+		this.flushTimer ??= setTimeout(() => this.flushWrites(), FLUSH_DELAY_MS);
+	}
+
+	/** The writes not yet sent to the app: the whole file, as `mediaChanged`. */
+	private flushWrites() {
+		if (!this.flushTimer) return;
+		clearTimeout(this.flushTimer);
+		this.flushTimer = null;
+		if (!this.file || typeof postMessage !== "function") return;
+		postMessage({ type: "mediaChanged", slot: this.slot, key: this.mediaKey, data: this.file });
 	}
 
 	private initRom() {
@@ -465,7 +545,7 @@ export class SmartPortCard implements ISlotCard {
 				error = this.unitError(paramAddr, isSmartPort) || this.handleRead(paramAddr);
 				break;
 			case 0x02: // WRITE
-				error = this.unitError(paramAddr, isSmartPort) || 0x2b; // Write Protected
+				error = this.unitError(paramAddr, isSmartPort) || this.handleWrite(paramAddr);
 				break;
 			default:
 				error = 0x01; // Bad Command
@@ -538,10 +618,9 @@ export class SmartPortCard implements ISlotCard {
 		if (unit !== 1) return 0x28; // No Device Connected
 		if (!this.diskData) return 0x2f; // Device Offline
 
-		// General status: block device, write allowed, read allowed, online, format allowed,
-		// write protected (WRITE answers $2B)
+		// General status: block device, write allowed, read allowed, online, format allowed
 		const blocks = Math.floor(this.diskData.length / 512);
-		const status = [0b1111_1100, blocks & 0xff, (blocks >> 8) & 0xff, (blocks >> 16) & 0xff];
+		const status = [0b1111_1000, blocks & 0xff, (blocks >> 8) & 0xff, (blocks >> 16) & 0xff];
 
 		switch (code) {
 			case 0x00: // Device Status
@@ -592,6 +671,29 @@ export class SmartPortCard implements ISlotCard {
 
 		for (let i = 0; i < 512; i++) this.bus.write(bufferAddr + i, this.diskData[offset + i] ?? 0);
 
+		return 0;
+	}
+
+	/** WRITE: the same parameters as READ (unit, buffer, block), 512 bytes from the buffer to the block. */
+	private handleWrite(paramAddr: number): number {
+		if (!this.diskData) return 0x2f; // Device Offline
+		const bus = this.bus;
+		const bufferAddr = (bus.read(paramAddr + 3) << 8) | bus.read(paramAddr + 2);
+		const block = (bus.read(paramAddr + 5) << 8) | bus.read(paramAddr + 4);
+
+		if (this.loggingEnabled) {
+			postMessage({
+				type: "log",
+				channel: "disk",
+				text: `WRITE block=${block} address=$${hex(bufferAddr, 4)}`,
+				payload: { name: "SP51", type: "WRITE", block, address: bufferAddr },
+			});
+		}
+
+		if ((block + 1) * BLOCK_SIZE > this.diskData.length) return 0x27; // I/O Error
+		const bytes = new Uint8Array(BLOCK_SIZE);
+		for (let i = 0; i < BLOCK_SIZE; i++) bytes[i] = bus.read((bufferAddr + i) & 0xffff);
+		this.writeBlock(block, bytes);
 		return 0;
 	}
 }

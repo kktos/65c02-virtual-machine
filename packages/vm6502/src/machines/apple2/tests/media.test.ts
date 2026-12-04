@@ -1,10 +1,16 @@
 // Inserting / ejecting a disk in the SmartPort card (slot 5) through the bus, as the worker does.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiskImage, FLOPPY_SIZE, type SectorOrder } from "@/lib/disk/formats/apple2/diskImage";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
 
-type Card = { diskData: Uint8Array | null; handleRead(paramAddr: number): number };
+type Card = {
+	diskData: Uint8Array | null;
+	handleRead(paramAddr: number): number;
+	handleWrite(paramAddr: number): number;
+	snapshot(): unknown;
+	restoreSnapshot(state: unknown): void;
+};
 
 /** A 140K ProDOS volume in `order`: a volume header in block 2 (the boot block looks for it), `fill` in block 5. */
 function prodosFloppy(order: SectorOrder, fill = 0x5a) {
@@ -41,6 +47,13 @@ describe("AppleBus media", () => {
 		return Array.from({ length: 512 }, (_, i) => bus.read(0x2000 + i));
 	};
 
+	/** WRITE 512 bytes of `fill` from $3000 to block `block`, as ProDOS calls it. */
+	const writeBlock = (block: number, fill: number) => {
+		for (let i = 0; i < 512; i++) bus.write(0x3000 + i, fill);
+		[0x02, 0x50, 0x00, 0x30, block & 0xff, block >> 8].forEach((byte, i) => bus.write(0x42 + i, byte));
+		return card.handleWrite(0x42);
+	};
+
 	it("ejectMedia empties the drive inserted with insertMedia", () => {
 		bus.insertMedia(new Uint8Array(512), { slot: 5, name: "a.po" });
 		expect(card.diskData).toHaveLength(512);
@@ -70,5 +83,69 @@ describe("AppleBus media", () => {
 		bus.insertMedia(file, { slot: 5, name: "vol.2mg" });
 		expect(card.diskData).toHaveLength(FLOPPY_SIZE);
 		expect(readBlock(2)[511]).toBe(0xee);
+	});
+
+	describe("writes", () => {
+		const posted = vi.fn();
+		beforeEach(() => {
+			posted.mockReset();
+			vi.useFakeTimers();
+			vi.stubGlobal("postMessage", posted);
+		});
+		afterEach(() => vi.useRealTimers());
+
+		it("a block written is read back, and goes where it is in a DOS-order file", () => {
+			bus.insertMedia(prodosFloppy("dos"), { slot: 5, name: "vol.dsk", key: "vol.dsk" });
+			expect(writeBlock(7, 0xa5)).toBe(0);
+			expect(readBlock(7).every((b) => b === 0xa5)).toBe(true);
+
+			vi.advanceTimersByTime(1000);
+			expect(posted).toHaveBeenCalledOnce();
+			const { type, key, data } = posted.mock.calls[0]![0];
+			expect([type, key]).toEqual(["mediaChanged", "vol.dsk"]);
+			const block = new DiskImage(data, "dos").readBlock(7);
+			expect(block.every((b) => b === 0xa5)).toBe(true);
+		});
+
+		it("the writes are sent once the drive is idle, and before an eject", () => {
+			bus.insertMedia(prodosFloppy("prodos"), { slot: 5, name: "vol.po", key: 1 });
+			writeBlock(7, 1);
+			writeBlock(8, 2);
+			expect(posted).not.toHaveBeenCalled();
+			bus.ejectMedia({ slot: 5 });
+			expect(posted).toHaveBeenCalledOnce();
+			expect(posted.mock.calls[0]![0].data[8 * 512]).toBe(2);
+		});
+
+		it("a .2mg keeps its header: the block is written after it", () => {
+			const file = new Uint8Array(80 + FLOPPY_SIZE);
+			file.set(Array.from("2IMGTEST", (c) => c.charCodeAt(0)));
+			file.set([80, 0, 1, 0, 1, 0, 0, 0], 0x08); // header 80 bytes, version 1, ProDOS order
+			file.set([80, 0, 0, 0, 0x00, 0x30, 0x02, 0x00], 0x18);
+			file.set(prodosFloppy("prodos"), 80);
+			bus.insertMedia(file, { slot: 5, name: "vol.2mg" });
+			writeBlock(3, 0x77);
+			vi.advanceTimersByTime(1000);
+			const data: Uint8Array = posted.mock.calls[0]![0].data;
+			expect(data).toHaveLength(80 + FLOPPY_SIZE);
+			expect([data[80 + 3 * 512 - 1], data[80 + 3 * 512], data[80 + 4 * 512 - 1]]).toEqual([0xee, 0x77, 0x77]); // block 2 untouched;
+		});
+
+		it("a block past the disk's end: I/O error ($27)", () => {
+			bus.insertMedia(prodosFloppy("prodos"), { slot: 5, name: "vol.po" });
+			expect(writeBlock(280, 1)).toBe(0x27);
+		});
+
+		it("a snapshot keeps the disk as it was", () => {
+			bus.insertMedia(prodosFloppy("dos"), { slot: 5, name: "vol.dsk" });
+			const state = card.snapshot();
+			writeBlock(5, 0x11);
+			expect(readBlock(5)[0]).toBe(0x11);
+			card.restoreSnapshot(state);
+			expect(readBlock(5)[0]).toBe(0x5a);
+			writeBlock(5, 0x22);
+			card.restoreSnapshot(state);
+			expect(readBlock(5)[0]).toBe(0x5a);
+		});
 	});
 });
