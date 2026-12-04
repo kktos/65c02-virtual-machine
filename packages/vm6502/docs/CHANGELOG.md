@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** a MOD player for the sound card, on the 6502 (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 4,
+  The MOD player): the Amiga's split, the in-card player (MOD, MODCTRL, SYNC / POS / ROW) dropped from the spec.
+  ProTracker 4-channel MODs read from the card's RAM through ADDR/DATA, ticked by the Mockingboard VIA's T1
+  through $3FE, one command list a tick; its effects (all but 7, E3 E4 E5 E7 EF), finetunes, the song looping.
+  11.7% of the 6502 at 1 MHz on a busy song. Tested by assembling it with the console's ASM and running it on a
+  //e (`soundcardModPlayer.test.ts`). The card's version 3: PLAY's offset (3 bytes: 9xx). A card's kinds of files
+  (`SlotCardType.files`, `CardFileHandler`): dropped on the app or MCP's `open_file`, given to its panel action;
+  the sound card takes a `.mod`, in its RAM at 0
 - **ADDED** the sound card's voices (version 2, SOUNDCARD.md's step 3, `sound.card.voices.ts`): 32 of them, 256
   samples. SAMPLE ($02: address, length, loop start and length in frames; 8-bit signed or unsigned, 16-bit; a
   ping-pong loop), PLAY ($03: the rate in Hz or an Amiga period, volume 0-64, pan), SET ($04: rate / period,

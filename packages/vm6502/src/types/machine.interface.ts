@@ -142,6 +142,20 @@ export interface SlotCardType {
 	 * `VirtualMachine.inputs`. One set per card type, however many slots it is in.
 	 */
 	inputs?: MachineInputDevice[];
+	/** The files it takes, dropped on the app (or MCP's open_file) while it is in a slot: see `CardFileHandler` */
+	files?: CardFileHandler[];
+}
+
+/**
+ * A kind of file a card takes (the sound card's MOD): its panel's action `action` (`ISlotCard.action`) given the
+ * file's bytes. After the machine's own files, before the app's.
+ */
+export interface CardFileHandler {
+	/** Its extensions, without the dot, whatever their case ("mod") */
+	extensions: string[];
+	/** What it is, as the messages name it ("MOD, in the sound card's RAM") */
+	label: string;
+	action: string;
 }
 
 /** Which card in which slot: slot number → card id. A slot not in it is empty. */

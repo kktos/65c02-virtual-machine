@@ -1,6 +1,7 @@
 // Opens a file given to the app (dropped on it: useFileDrop, or the MCP's open_file), as its kind says
-// (lib/file-handlers.lib.ts): a machine's file typed on its keyboard (MachineConfig.files), a mini-assembler listing
-// run in the console, a disk image put in the drive. Throws when the machine doesn't take it, or it fails.
+// (lib/file-handlers.lib.ts): a machine's file typed on its keyboard (MachineConfig.files), a card's given to it (a MOD
+// to the sound card's RAM: SlotCardType.files), a mini-assembler listing run in the console, a disk image put in the
+// drive. Throws when the machine doesn't take it, or it fails.
 
 import { acceptedExtensions, routeFile, typedFileText } from "@/lib/file-handlers.lib";
 import { isAsmListing } from "@/lib/asm-listing.utils";
@@ -57,14 +58,20 @@ export function useFileOpen() {
 	async function openFile(vm: VirtualMachine, name: string, bytes: Uint8Array): Promise<OpenedFile> {
 		const config = vm.machineConfig;
 		const disks = config.disk?.enabled ? diskExtensions(vm) : [];
-		const route = routeFile(name, config.files, disks);
+		const cardFiles = vm.cardFiles;
+		const route = routeFile(name, config.files, disks, cardFiles);
 		if (!route) {
-			const takes = acceptedExtensions(config.files, disks).join(", ");
+			const takes = acceptedExtensions(config.files, disks, cardFiles).join(", ");
 			throw new Error(`${name}: the ${config.name} doesn't take this file (it takes ${takes})`);
 		}
 		switch (route.kind) {
 			case "machine":
 				return typeFile(vm, name, decode(bytes), route.handler);
+			case "card": {
+				const done = await vm.panelAction({ slot: route.slot }, route.handler.action, bytes);
+				if (!done) throw new Error(`${name}: the card in slot ${route.slot} didn't take it`);
+				return { as: route.handler.label, message: `${name}: ${route.handler.label} (slot ${route.slot})` };
+			}
 			case "asm":
 				return runListing(vm, name, decode(bytes));
 			case "disk":

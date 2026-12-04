@@ -1404,7 +1404,8 @@ export const MCP_TOOLS: McpTool[] = [
 		description:
 			"Open a file from your machine as if dropped on the emulator, by its extension: a kind of file the machine " +
 			"takes (the Apple //e and the PET: a BASIC listing, .bas, typed at the prompt after NEW, then RUN; the " +
-			"machine must be at its prompt, and running for the keys to be read), a mini-assembler listing (.asm, its " +
+			"machine must be at its prompt, and running for the keys to be read), a kind a card in its slots takes (the " +
+			"//e's sound card: a .mod, in its RAM at 0, for examples/soundcard-mod.asm), a mini-assembler listing (.asm, its " +
 			"first command ASM <address>) run in the console, or a disk image put in the drive (added to the library, " +
 			"as load_disk's `path`). The file is read by the vm6502-mcp server (`path`: absolute, or relative to its " +
 			"working directory, `~` allowed). Returns `as` (what took it), `message`, and for a typed file `queued` / " +
