@@ -40,8 +40,11 @@ Mockingboard (its VIAs and AYs at `$Cn00`/`$Cn80`, `MockingboardCard` inside) an
 own registers: `"SC"` at `$E-$F`, 1M of sample RAM (ADDR/DATA), command lists (CMD/GO, UPLOAD by DMA), its IRQ;
 32 voices (SAMPLE, PLAY, SET, STOP, ENDED); MIXER, the levels and each AY channel's pan (`MockingboardCard.pans`).
 Its AYs left and right (the audio is stereo). The MOD player runs on the
-6502 (the Amiga's way): `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM (MODPLAYER at $7800) reading the
-song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`. Its panel (`soundcard.panel.vue`): voices (mute, solo),
+6502 (the Amiga's way): `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM in the aux memory (MODPLAYER,
+BRUN at $2000: a stub at main $9000-$99FF, its code at aux $0800, one entry point `JSR $9800` in both banks,
+STATUS for a viewer) reading the song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`;
+its viewer, TRACKER (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): aux $4000, run by XCALL, the
+patterns scrolling on the video card's 320x200x8 (a VRAM ring of rows, one COPY a frame). Its panel (`soundcard.panel.vue`): voices (mute, solo),
 samples' waveforms, the sample RAM's map.
 
 ## The mini-assembler
@@ -56,7 +59,9 @@ to end it. Dropped on the app or pasted in the console, it assembles in two pass
 - **EQU**: `:NAME EQU $C087` (or `.EQU`).
 - **Comments**: `;` to the end of the line, on a line of its own or after an instruction (not inside a string).
 - **Its report**: each range written (a `.ORG` starts another) and its byte count: `Assembled $6000-$60F2 (243 bytes)`.
-- **Directives**: `.ORG`, `.DB`/`.BYTE`, `.DW`/`.WORD`, `.STR "text"` (strings also in `.DB`).
+- **Directives**: `.ORG`, `.DB`/`.BYTE`, `.DW`/`.WORD`, `.STR "text"` (strings also in `.DB`); `.PHASE addr` /
+  `.DEPHASE`: the code between labelled for `addr`, written where it is (an image an installer copies, the aux).
+- **Errors** say their line (the listing's, ASM its line 1) and its text.
 - **Numbers**: `$FF`, `255`, `%01111100` or `0b01111100` (`%` after a value is the modulo).
 - **Byte operators**, prefix, as in tsAsm/ca65 — use them, not `&$FF` or `/256`:
     - `<X` low byte (bits 0-7), `>X` high byte (8-15), `^X` bank byte (16-23, 24-bit addresses)

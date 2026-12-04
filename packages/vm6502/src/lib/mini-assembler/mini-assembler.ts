@@ -34,10 +34,15 @@ type AssemblerOptions = {
 	parseExpressions: (expr: string, scope: string) => (number | string)[];
 	/** A `:local` label belongs to `scope`, the last global label; a global one is a symbol */
 	defineSymbol: (name: string, value: number, isLocal: boolean, scope: string) => void;
+	/** The number of the text's first line, in an error (1 by default) */
+	firstLine?: number;
 };
 
-/** Where a pass is: which pass, and the last global label, the scope of the `:local` ones */
-type PassState = { isPass1: boolean; scope: string };
+/**
+ * Where a pass is: which pass, the last global label (the scope of the `:local` ones), and `.PHASE`'s offset: the
+ * address the code runs at minus the one it is written at (0 outside a `.PHASE`)
+ */
+type PassState = { isPass1: boolean; scope: string; phase: number };
 
 /** What pass 1 learnt of a line for pass 2: its operand named a symbol not defined yet */
 type LineInfo = { forwardRef?: boolean };
@@ -155,6 +160,22 @@ function assembleLine(
 				// In pass 1, a symbol defined later: the addresses after it are pass 2's
 				if (Number.isNaN(address)) return pass.isPass1 ? address : ".ORG: unknown symbol";
 				if (address < 0 || address > 0xffff) return `.ORG: address $${toHex(address)} out of range`;
+				pass.phase = 0;
+				return address;
+			}
+			// The code after it runs at this address, written where it is: its labels are the address's
+			case ".PHASE": {
+				const address = parseExpression(operandStr);
+				if (extraValues) return extraValues;
+				if (Number.isNaN(address)) return pass.isPass1 ? address : ".PHASE: unknown symbol";
+				if (address < 0 || address > 0xffff) return `.PHASE: address $${toHex(address)} out of range`;
+				pass.phase += address - pc;
+				return address;
+			}
+			// Back to the address it is written at
+			case ".DEPHASE": {
+				const address = pc - pass.phase;
+				pass.phase = 0;
 				return address;
 			}
 			case ".BYTE":
@@ -314,15 +335,18 @@ export function assemble(pc: number, text: string, options: AssemblerOptions): A
 	const lines = text.split(/\r?\n/);
 	const lineInfos: LineInfo[] = lines.map(() => ({}));
 	const startPc = pc;
+	// An error: its line's number and text
+	const lineError = (index: number, error: string) =>
+		`Line ${index + (options.firstLine ?? 1)}: ${error}: ${lines[index]!.trim()}`;
 
 	// --- PASS 1: Identify Labels ---
 	let pass1Pc = startPc;
-	const pass1: PassState = { isPass1: true, scope: "" };
+	const pass1: PassState = { isPass1: true, scope: "", phase: 0 };
 	for (const [index, line] of lines.entries()) {
 		// We use a dummy bytes array just to track length in Pass 1
 		const dummyBytes: number[] = [];
 		const result = assembleLine(pass1Pc, line, dummyBytes, options, pass1, lineInfos[index]!);
-		if (typeof result === "string") return `Pass 1: ${result}`;
+		if (typeof result === "string") return lineError(index, result);
 		pass1Pc = result;
 	}
 
@@ -331,22 +355,24 @@ export function assemble(pc: number, text: string, options: AssemblerOptions): A
 	let currentSegment: AssemblerSegment = { address: startPc, bytes: [] };
 	segments.push(currentSegment);
 	let currentPc = startPc;
-	const pass2: PassState = { isPass1: false, scope: "" };
+	const pass2: PassState = { isPass1: false, scope: "", phase: 0 };
 
 	for (const [index, line] of lines.entries()) {
 		const bytesBefore = currentSegment.bytes.length;
+		const written = currentPc - pass2.phase;
 		const result = assembleLine(currentPc, line, currentSegment.bytes, options, pass2, lineInfos[index]!);
 
-		if (typeof result === "string") return `Pass 2: ${result}`;
+		if (typeof result === "string") return lineError(index, result);
 
+		// The segments are where the bytes are written: a .ORG starts another, a .PHASE / .DEPHASE doesn't
 		const bytesAdded = currentSegment.bytes.length - bytesBefore;
-		if (result !== currentPc + bytesAdded) {
-			// Handle .ORG changes
-			currentSegment = { address: result, bytes: [] };
+		const writtenNext = result - pass2.phase;
+		if (writtenNext !== written + bytesAdded) {
+			currentSegment = { address: writtenNext, bytes: [] };
 			segments.push(currentSegment);
 		}
 		currentPc = result;
 	}
 
-	return { segments, finalPc: currentPc };
+	return { segments, finalPc: currentPc - pass2.phase };
 }

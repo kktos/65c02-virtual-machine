@@ -98,6 +98,36 @@ describe("ASM", () => {
 		expect(result).toBe("Assembled $0300-$0300 (1 byte), $2000-$2001 (2 bytes)");
 	});
 
+	it("tells an error's line, the listing's (ASM its line 1, the comments counted), and its text", async () => {
+		const { result } = await assembleListing(0x300, ["; a comment", "", "        NOP", "        LDA #$100"]);
+
+		expect(result).toEqual({ error: "Line 5: Immediate value out of range: LDA #$100" });
+	});
+
+	it("takes a label defined later inside parentheses", async () => {
+		const { result, memory } = await assembleListing(0x300, [
+			"        LDA #<(:END-:START)",
+			":START  NOP",
+			":END    RTS",
+		]);
+
+		expect(result).toMatch(/^Assembled/);
+		expect(bytesAt(memory, 0x300, 2)).toEqual([0xa9, 0x01]);
+	});
+
+	it("writes a .PHASE's code where it is, its labels at the address it runs at", async () => {
+		const { result, memory } = await assembleListing(0x300, [
+			"        JMP :AUX",
+			"        .PHASE $0800",
+			":AUX    JMP :AUX",
+			"        .DEPHASE",
+			":HERE   JMP :HERE",
+		]);
+
+		expect(result).toBe("Assembled $0300-$0308 (9 bytes)");
+		expect(bytesAt(memory, 0x300, 9)).toEqual([0x4c, 0x00, 0x08, 0x4c, 0x00, 0x08, 0x4c, 0x06, 0x03]);
+	});
+
 	/** The bytes from `address`, `count` of them */
 	const bytesAt = (memory: Map<number, number>, address: number, count: number) =>
 		Array.from({ length: count }, (_, i) => memory.get(address + i));

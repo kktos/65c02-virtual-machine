@@ -1,39 +1,50 @@
-asm $7800
-; MODPLAYER: a MOD player for the sound card (docs/apple2/SOUNDCARD.md), a library under ProDOS's BASIC.SYSTEM.
-; The 6502 runs the song, the card plays its voices, as the Amiga's 68000 and its Paula did. ProTracker's
-; 4-channel MODs (M.K.), 31 samples, read from a ProDOS disk into the card's RAM.
+asm $2000
+; MODPLAYER: a MOD player for the sound card (docs/apple2/SOUNDCARD.md), a library under ProDOS's BASIC.SYSTEM,
+; in the //e's aux memory. The 6502 runs the song, the card plays its voices, as the Amiga's 68000 and its Paula
+; did. ProTracker's 4-channel MODs (M.K.), 31 samples, read from a ProDOS disk into the card's RAM.
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $7800; then BSAVE MODPLAYER,A$7800,L4507 (its $7800-$899A), from BASIC.SYSTEM or the console
-; (BSAVE MODPLAYER $7800:$899A). examples/soundcard-modplay.bas is its menu (it BLOADs MODPLAYER).
+; $2000-$3553; then BSAVE MODPLAYER,A$2000,L5460 (the length the assembler reports), from BASIC.SYSTEM.
+; examples/soundcard-modplay.bas is its menu.
 ;
-; Using it, from BASIC: HIMEM: 29696 ($7400) first, no file open: BASIC.SYSTEM keeps its 1K general buffer at
-;   HIMEM ($7400-$77FF; a file opened, its buffer there, the general one below), the player above it, $7800-$99FF
-;   (BASIC.SYSTEM's own code from $9A00). Not GETBUFR: BASIC.SYSTEM then opens no file (CAT, BLOAD).
-;   PRINT CHR$(4)"BLOAD MODPLAYER,A$7800"
-;   the pathname in PATH ($7810: its length, then its characters), CALL 30720 (LOAD), then CALL 30723 (START):
-;   the song plays on its interrupts, the program goes on; CALL 30726 (STOP).
-;   ERR ($7809): after each, 0 or why not: a ProDOS error ($46 file not found...), $FE no sound card,
-;   $FD the file over the card's 1M, $FC LOAD not done.
+; Installing it, from BASIC: HIMEM: 35840 ($8C00) first, no file open (BASIC.SYSTEM's 1K general buffer at
+; $8C00-$8FFF, the library's stub above it, $9000-$99FF; BASIC.SYSTEM's own code from $9A00), then
+;   PRINT CHR$(4)"BRUN MODPLAYER"
+; its installer at $2000 (free again after it): a 128K //e, the card found (a VIA at $Cn00, then "SC" in its I/O),
+; the stub copied to the main memory, its code to the aux, ProDOS's /RAM disconnected (it is the aux memory:
+; ProDOS Technical Note #8), its interrupt handler given to ProDOS (ALLOC_INTERRUPT, once). PEEK(38928) (BERR,
+; $9810): 0, or $FA no aux memory, $FE no sound card, a ProDOS error. BRUN again: the song stopped, reinstalled.
 ;
-; LOAD: the card found (a VIA at $Cn00, then "SC" in its I/O), the pathname made full (ProDOS's prefix, or the last
-; device's volume, in front of a partial one: BASIC.SYSTEM leaves the prefix empty), the file read through the
-; MLI, 1.5K at a time,
-; each part UPLOADed to the card's RAM after the one before; the song's samples defined (SAMPLE).
-; START: its interrupt handler given to ProDOS (ALLOC_INTERRUPT), the Mockingboard's first VIA (on the card)
-; interrupting at the song's tempo (T1, free-running: 50 Hz at 125 BPM). Each interrupt is a tick: on the first of
-; a row (every SPEED ticks), the row's 4 notes read from the card's RAM through its DATA port; then the effects;
-; then one command list for the 4 voices (PLAY a note, else SET its period, volume, pan), run by GO. The periods
-; go to the card as they are (Amiga periods: PLAY / SET's PERIOD): no division here.
+; Its API, one entry point, the MLI's way, from the main memory or the aux (the bridge, $9800-$99FF, is in both):
+;   JSR $9800 / .DB the command / .DW its parameters (a count, then that many bytes): C set, A the error
+;   $01 LOAD (the pathname: its length, then its characters), $02 START, $03 STOP, $04 PAUSE, $05 RESUME,
+;   $06 SETPOS (the position), $07 MUTE (the channels muted, bits 0-3), $08 STATUS (40 bytes, filled),
+;   $09 XCALL (an address in the aux memory: JSR there, RAMRD / RAMWRT aux)
+;   The errors: a ProDOS one, $01 an unknown command, $04 the count, $FB SETPOS past the song, $FC no song
+;   loaded, $FD the file over the card's 1M.
+; From BASIC, the call block at $9806 (38918): the parameters POKEd at PBUF ($9820, 38944: the count, then
+; them), the command at 38921, CALL 38918, the error PEEK(38928).
+;
+; The memory: main $9000-$93FF the MLI's buffer, $9400-$95FF LOAD's file part (its code, the MLI's calls),
+; $9600-$97FF the part read, $9800-$99FF the bridge; aux $0800-$1BFF the player's code and tables, $1C00-$1EFF
+; its variables, $9800-$99FF the bridge again.
+;
+; LOAD: the pathname made full (ProDOS's prefix, or the last device's volume, in front of a partial one:
+; BASIC.SYSTEM leaves the prefix empty), the file read through the MLI, 512 bytes at a time, each part UPLOADed to
+; the card's RAM after the one before (in the main memory, the bridge's way there and back); then, in the aux,
+; the song's samples defined (SAMPLE).
+; START: the Mockingboard's first VIA (on the card) interrupting at the song's tempo (T1, free-running: 50 Hz at
+; 125 BPM). Each interrupt is a tick (ProDOS's handler the bridge's, the bridge going to the aux for it): on the
+; first of a row (every SPEED ticks), the row's 4 notes read from the card's RAM through its DATA port (its ADDR
+; saved and put back: a program reads the card's RAM, the song playing); then the effects; then one command list
+; for the 4 voices (PLAY a note, else SET its period, volume, pan), run by GO. The periods go to the card as they
+; are (Amiga periods: PLAY / SET's PERIOD): no division here.
 ;
 ; The effects: 0 arpeggio, 1 / 2 portamento, 3 tone portamento, 4 vibrato, 5 / 6 those with a volume slide, 8 pan
 ; (the card's: 0 left, $80 the centre, $FF right), 9 sample offset, A volume slide, B position jump, C volume,
 ; D pattern break, E1 / E2 fine portamento, E6 pattern loop, E9 retrigger, EA / EB fine volume slide, EC note cut,
 ; ED note delay, EE pattern delay, F speed / tempo. Not: 7 tremolo, E3 E4 E5 E7 EF. The song loops at its end.
 ; Its channels on the card's voices 0-3, panned as the Amiga's (left, right, right, left), not fully.
-;
-; Memory: $7800-$8BFF the code and its tables, $8C00-$8FFF its variables, $9000-$93FF the file's buffer (the
-; MLI's), $9400-$99FF the part read.
 ;
 ; The card's registers, at $C080 + slot * $10 (X = slot * $10)
 :ADDR_LO EQU $C081
@@ -54,225 +65,407 @@ asm $7800
 ; ProDOS's MLI: its calls
 :MLI EQU $BF00
 :M_ALLOC EQU $40
-:M_DEALLOC EQU $41
 :M_OPEN EQU $C8
 :M_READ EQU $CA
 :M_CLOSE EQU $CC
 :M_GETEOF EQU $D1
 :M_PREFIX EQU $C7
 :M_ONLINE EQU $C5
-; The last device used, ProDOS's (its global page)
+; Its global page: the last device used, the devices (their count - 1, their list), slot 3 drive 2's driver
+; (/RAM's), no device's, the machine
 :DEVNUM EQU $BF30
-; Its errors: past the file's end; ERR's own
+:DEVCNT EQU $BF31
+:DEVLST EQU $BF32
+:NODEV EQU $BF10
+:DEVADR32 EQU $BF26
+:MACHID EQU $BF98
+; The errors: ProDOS's (past the file's end, a bad pathname, no volume); the library's
 :E_EOF EQU $4C
 :E_PATH EQU $40
 :E_NOVOL EQU $45
+:E_BADCMD EQU $01
+:E_COUNT EQU $04
+:E_NOAUX EQU $FA
+:E_POS EQU $FB
 :E_NOLOAD EQU $FC
 :E_TOOBIG EQU $FD
 :E_NOCARD EQU $FE
-; The file's buffer (1K, page aligned), the part read
-:IOBUF EQU $9000
-:RBUF EQU $9400
-:RLEN EQU $0600
-; The //e's switches: INTCXROM read, off (the slots' ROMs, the VIA at $Cn00), on
+; The //e's switches: INTCXROM read, off (the slots' ROMs, the VIA at $Cn00), on; RAMRD / RAMWRT main, aux; RAMRD
 :RDCXROM EQU $C015
 :SLOTCXROM EQU $C006
 :INTCXROM EQU $C007
+:RAMRDM EQU $C002
+:RAMRDA EQU $C003
+:RAMWRM EQU $C004
+:RAMWRA EQU $C005
+:RDRAMRD EQU $C013
+; Where the parts go: the main stub's code, the bridge (main and aux), the aux code
+:MAINCODE EQU $9400
+:BRIDGE EQU $9800
+:AUXCODE EQU $0800
+; The main memory's: the MLI's buffer (1K, page aligned), the part read, the full pathname OPEN gets (64 at most;
+; ON_LINE's 16 bytes too)
+:IOBUF EQU $9000
+:RBUF EQU $9600
+:RLEN EQU $0200
+:FULL EQU $95A0
+; The bridge's parameters (both banks): their count, then them; LOAD's pathname after its count
+:PBUF EQU $9820
+:PATH EQU $9821
+; The installer's zero page (free under BASIC): the copy's source, destination, length
+:SRC EQU $06
+:DST EQU $08
+:LEN EQU $EB
 ;
-; The variables
-:ORDERS EQU $8C00
-:NOTES EQU $8C80
-:LIST EQU $8C90
+; The aux memory's variables
+:ORDERS EQU $1C00
+:NOTES EQU $1C80
+:LIST EQU $1C90
 ; The samples (1-31): length, finetune, volume, loop start, loop length (lengths in words)
-:SLENLO EQU $8CC0
-:SLENHI EQU $8CE0
-:SFINE EQU $8D00
-:SVOL EQU $8D20
-:SLSLO EQU $8D40
-:SLSHI EQU $8D60
-:SLLLO EQU $8D80
-:SLLHI EQU $8DA0
-; The channels (0-3), from $8DC0 to $8E1B
-:CHANNELS EQU $8DC0
-:CSMP EQU $8DC0
-:CPERLO EQU $8DC4
-:CPERHI EQU $8DC8
-:COUTLO EQU $8DCC
-:COUTHI EQU $8DD0
-:CVOL EQU $8DD4
-:CPAN EQU $8DD8
-:CFINE EQU $8DDC
-:CNOTE EQU $8DE0
-:CEFF EQU $8DE4
-:CPAR EQU $8DE8
-:CTRIG EQU $8DEC
-:CTGTLO EQU $8DF0
-:CTGTHI EQU $8DF4
-:CPSPD EQU $8DF8
-:CVIBPOS EQU $8DFC
-:CVIBSPD EQU $8E00
-:CVIBDEP EQU $8E04
-:COFFS EQU $8E08
-:COFFNOW EQU $8E0C
-:CDELAY EQU $8E10
-:CDLYLO EQU $8E14
-:CDLYHI EQU $8E18
-; The song, from $8E20
-:TMP EQU $8E20
-:T2 EQU $8E22
-:PLO EQU $8E25
-:PHI EQU $8E26
-:EX EQU $8E27
-:ARPM EQU $8E28
-:SADR EQU $8E2A
-:LATLO EQU $8E2D
-:LATHI EQU $8E2E
-:SPEED EQU $8E2F
-:TICK EQU $8E30
-:ROW EQU $8E31
-:POS EQU $8E32
-:SONGLEN EQU $8E33
-:NPAT EQU $8E34
-:BREAKF EQU $8E35
-:BRKROW EQU $8E36
-:JMPPOS EQU $8E37
-:LOOPJMP EQU $8E38
-:LOOPROW EQU $8E39
-:LOOPCNT EQU $8E3A
-:PATDLY EQU $8E3B
-:INDELAY EQU $8E3C
-; INTCXROM as LOAD / START / STOP found it (bit 7: the //e's internal ROM in $C100-$CFFF)
-:CXSAVE EQU $8E3D
-; The card's RAM where the next part read goes
-:CADR EQU $8E3E
-; The full pathname OPEN gets (PATH's, the prefix in front of a partial one), 64 at most; ON_LINE's 16 bytes too
-:FULL EQU $8E80
+:SLENLO EQU $1CC0
+:SLENHI EQU $1CE0
+:SFINE EQU $1D00
+:SVOL EQU $1D20
+:SLSLO EQU $1D40
+:SLSHI EQU $1D60
+:SLLLO EQU $1D80
+:SLLHI EQU $1DA0
+; The channels (0-3), from $1DC0 to $1E03 (the others in STATUS)
+:CHANNELS EQU $1DC0
+:CPERLO EQU $1DC0
+:CPERHI EQU $1DC4
+:CPAN EQU $1DC8
+:CFINE EQU $1DCC
+:CNOTE EQU $1DD0
+:CTRIG EQU $1DD4
+:CTGTLO EQU $1DD8
+:CTGTHI EQU $1DDC
+:CPSPD EQU $1DE0
+:CVIBPOS EQU $1DE4
+:CVIBSPD EQU $1DE8
+:CVIBDEP EQU $1DEC
+:COFFS EQU $1DF0
+:COFFNOW EQU $1DF4
+:CDELAY EQU $1DF8
+:CDLYLO EQU $1DFC
+:CDLYHI EQU $1E00
+; The song's, from $1E20
+:TMP EQU $1E20
+:T2 EQU $1E22
+:PLO EQU $1E25
+:PHI EQU $1E26
+:EX EQU $1E27
+:ARPM EQU $1E28
+:SADR EQU $1E2A
+:LATLO EQU $1E2D
+:LATHI EQU $1E2E
+:BREAKF EQU $1E2F
+:BRKROW EQU $1E30
+:JMPPOS EQU $1E31
+:LOOPJMP EQU $1E32
+:LOOPROW EQU $1E33
+:LOOPCNT EQU $1E34
+:PATDLY EQU $1E35
+:INDELAY EQU $1E36
+; INTCXROM as a call found it (bit 7: the //e's internal ROM in $C100-$CFFF); the handler's own temporary
+:CXSAVE EQU $1E37
+:ITMP EQU $1E38
+; STATUS's 40 bytes, the variables themselves: the song's, then each channel's
+:STAT EQU $1E40
+:POS EQU $1E40
+:ROW EQU $1E41
+:TICK EQU $1E42
+:SPEED EQU $1E43
+:BPM EQU $1E44
+:PATTERN EQU $1E45
+:SONGLEN EQU $1E46
+:NPAT EQU $1E47
+:ROWSEQ EQU $1E48
+:SFLAGS EQU $1E49
+:MUTED EQU $1E4A
+:SLOTX EQU $1E4B
+:CSMP EQU $1E4C
+:CVOL EQU $1E50
+:COUTLO EQU $1E54
+:COUTHI EQU $1E58
+:CEFF EQU $1E5C
+:CPAR EQU $1E60
+:CHITS EQU $1E64
 ;
-; $7800: LOAD, $7803: START, $7806: STOP
- JMP :LOAD
- JMP :START
- JMP :STOP
-; $7809: ERR, 0 or why the last call failed
-:ERR .DB 0
-; $780A: the card's slot * $10, 0 until found (LOAD)
-:SLOTX .DB 0
-; $780B: playing, ProDOS's number of its interrupt handler (ALLOC_INTERRUPT); 0 stopped
-:PLAYING .DB 0
-; $780C: a song loaded (LOAD done)
-:LOADED .DB 0
- .DB 0,0,0
-; $7810: PATH, the pathname LOAD reads: its length, then its characters (64 at most)
-:PATH .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
- .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
- .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
- .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
- .DB 0
-; The MLI's parameters: OPEN (the reference number at +5), GET_EOF, READ (the count read at +6), CLOSE,
-; ALLOC_INTERRUPT (the handler's number at +1), DEALLOC_INTERRUPT
-:P_OPEN .DB 3
- .DW :FULL
- .DW :IOBUF
- .DB 0
-:P_EOF .DB 2,0,0,0,0
-:P_READ .DB 4,0
- .DW :RBUF
- .DW :RLEN
- .DW 0
-:P_CLOSE .DB 1,0
-:P_ALLOC .DB 2,0
- .DW :IRQ
-:P_DEALLOC .DB 1,0
-:P_PREFIX .DB 1
- .DW :FULL
-:P_ONLINE .DB 2,0
- .DW :FULL+1
-;
-; LOAD: the song at PATH in the card's RAM (a song playing stopped first)
-:LOAD JSR :STOP
- LDA #0
- STA :ERR
- STA :LOADED
- JSR :CXOFF
- JSR :FIND
+; ---- The installer, at $2000 (BRUN) ----
+:INSTALL LDA :MACHID
+ AND #$30
+ CMP #$30
+ BEQ :IN1
+ LDA #:E_NOAUX
+ BRA :INERR
+:IN1 JSR :ICXOFF
+ JSR :IFIND
  PHP
- JSR :CXBACK
+ JSR :ICXBACK
  PLP
- BCC :LD1
+ BCC :IN2
  LDA #:E_NOCARD
- STA :ERR
+:INERR STA $9810
  RTS
-; The pathname in upper case, as ProDOS has its names
-:LD1 LDX :PATH
- BEQ :LD3
-:LD2 LDA :PATH,X
- CMP #$61
- BCC :LD2A
- CMP #$7B
- BCS :LD2A
- AND #$DF
-:LD2A STA :PATH,X
+; Installed already ("MP" in the bridge): its song stopped, its interrupt handler kept
+:IN2 STX :ISLOT
+ STZ :IINT
+ LDA $9812
+ CMP #$4D
+ BNE :IN3
+ LDA $9813
+ CMP #$50
+ BNE :IN3
+ LDA $9814
+ STA :IINT
+ JSR $9800
+ .DB $03
+ .DW :INOPARM
+; The main stub, the bridge in both banks, the aux code
+:IN3 LDA #<:MAINIMG
+ STA :SRC
+ LDA #>:MAINIMG
+ STA :SRC+1
+ LDA #<:MAINCODE
+ STA :DST
+ LDA #>:MAINCODE
+ STA :DST+1
+ LDA #<(:MAINEND-:MAINIMG)
+ STA :LEN
+ LDA #>(:MAINEND-:MAINIMG)
+ STA :LEN+1
+ CLC
+ JSR :ICOPY
+ CLC
+ JSR :IBRIDGE
+ SEC
+ JSR :IBRIDGE
+ LDA #<:AUXIMG
+ STA :SRC
+ LDA #>:AUXIMG
+ STA :SRC+1
+ LDA #<:AUXCODE
+ STA :DST
+ LDA #>:AUXCODE
+ STA :DST+1
+ LDA #<(:AUXEND-:AUXIMG)
+ STA :LEN
+ LDA #>(:AUXEND-:AUXIMG)
+ STA :LEN+1
+ SEC
+ JSR :ICOPY
+; The interrupt handler: the bridge's, given to ProDOS once
+ LDA :IINT
+ BNE :IN4
+ JSR :MLI
+ .DB :M_ALLOC
+ .DW :P_ALLOC
+ BCC :IN3A
+ JMP :INERR
+:IN3A LDA :P_ALLOC+1
+:IN4 STA $9814
+ JSR :INORAM
+; The slot: the stub's, then the aux code's (INIT, through the bridge)
+ LDA :ISLOT
+ STA :MSLOT
+ STA :IPARM+1
+ JSR $9800
+ .DB $80
+ .DW :IPARM
+ LDA #0
+ STA $9810
+ RTS
+; The bridge's image to $9800, in the main memory (C clear) or the aux (C set)
+:IBRIDGE LDA #<:BRIDGEIMG
+ STA :SRC
+ LDA #>:BRIDGEIMG
+ STA :SRC+1
+ LDA #<:BRIDGE
+ STA :DST
+ LDA #>:BRIDGE
+ STA :DST+1
+ LDA #<(:BRIDGEEND-:BRIDGEIMG)
+ STA :LEN
+ LDA #>(:BRIDGEEND-:BRIDGEIMG)
+ STA :LEN+1
+; LEN bytes from SRC to DST, in the main memory (C clear) or the aux (C set): RAMWRT aux, the reads the main's
+:ICOPY BCC :CO1
+ STA :RAMWRA
+:CO1 LDA :LEN
+ ORA :LEN+1
+ BEQ :CO9
+ LDA (:SRC)
+ STA (:DST)
+ INC :SRC
+ BNE :CO2
+ INC :SRC+1
+:CO2 INC :DST
+ BNE :CO3
+ INC :DST+1
+:CO3 LDA :LEN
+ BNE :CO4
+ DEC :LEN+1
+:CO4 DEC :LEN
+ BRA :CO1
+:CO9 STA :RAMWRM
+ RTS
+; /RAM (slot 3 drive 2) disconnected: taken out of the devices' list, its driver no device's
+:INORAM LDA :DEVADR32
+ CMP :NODEV
+ BNE :RM1
+ LDA :DEVADR32+1
+ CMP :NODEV+1
+ BEQ :RM9
+:RM1 LDX :DEVCNT
+:RM2 LDA :DEVLST,X
+ AND #$F0
+ CMP #$B0
+ BEQ :RM3
  DEX
- BNE :LD2
-:LD3 JSR :FULLPATH
- BCC :LD3A
- STA :ERR
+ BPL :RM2
  RTS
-:LD3A JSR :MLI
+:RM3 CPX :DEVCNT
+ BCS :RM4
+ LDA :DEVLST+1,X
+ STA :DEVLST,X
+ INX
+ BRA :RM3
+:RM4 DEC :DEVCNT
+ LDA :NODEV
+ STA :DEVADR32
+ LDA :NODEV+1
+ STA :DEVADR32+1
+:RM9 RTS
+; INTCXROM saved, then off; put back as it was
+:ICXOFF LDA :RDCXROM
+ STA :ICXSAVE
+ STA :SLOTCXROM
+ RTS
+:ICXBACK BIT :ICXSAVE
+ BPL :ICX1
+ STA :INTCXROM
+:ICX1 RTS
+; The card: from slot 7 down, a VIA at $Cn00 (its T1 counting: two reads differ), then "SC" at $C08E + slot * $10;
+; X its slot * $10, C clear
+:IFIND LDX #7
+:IF1 TXA
+ ORA #$C0
+ STA :IVIAR+2
+ LDY #$04
+ JSR :IVIAR
+ STA :ITMP0
+ JSR :IVIAR
+ CMP :ITMP0
+ BEQ :IF2
+ STX :ITMP0
+ TXA
+ ASL A
+ ASL A
+ ASL A
+ ASL A
+ TAX
+ LDA :ID0,X
+ CMP #$53
+ BNE :IF3
+ LDA :ID1,X
+ CMP #$43
+ BNE :IF3
+ CLC
+ RTS
+:IF3 LDX :ITMP0
+:IF2 DEX
+ BNE :IF1
+ SEC
+ RTS
+:IVIAR LDA $C400,Y
+ RTS
+:ISLOT .DB 0
+:IINT .DB 0
+:ITMP0 .DB 0
+:ICXSAVE .DB 0
+:P_ALLOC .DB 2,0
+ .DW $9803
+:IPARM .DB 1,0
+:INOPARM .DB 0
+;
+; ---- The main stub, at $9400: LOAD's file part ----
+:MAINIMG
+ .PHASE :MAINCODE
+; The file at PATH read into the card's RAM at 0: A 0, or the error
+:MLOAD LDX :PATH
+ BEQ :ML3
+:ML2 LDA :PATH,X
+ CMP #$61
+ BCC :ML2A
+ CMP #$7B
+ BCS :ML2A
+ AND #$DF
+:ML2A STA :PATH,X
+ DEX
+ BNE :ML2
+:ML3 JSR :FULLPATH
+ BCC :ML4
+ RTS
+:ML4 JSR :MLI
  .DB :M_OPEN
  .DW :P_OPEN
- BCC :LD4
- STA :ERR
+ BCC :ML5
  RTS
-:LD4 LDA :P_OPEN+5
+:ML5 LDA :P_OPEN+5
  STA :P_EOF+1
  STA :P_READ+1
  STA :P_CLOSE+1
  JSR :MLI
  .DB :M_GETEOF
  .DW :P_EOF
- BCS :LDCL
+ BCC :ML5A
+ JMP :MLCL
 ; Over 1M ($100000): too big for the card
- LDA :P_EOF+4
+:ML5A LDA :P_EOF+4
  CMP #$10
- BCC :LD5
- BNE :LDBIG
+ BCC :ML6
+ BNE :MLBIG
  LDA :P_EOF+2
  ORA :P_EOF+3
- BEQ :LD5
-:LDBIG LDA #:E_TOOBIG
- BRA :LDCL
-:LD5 LDA #0
- STA :CADR
- STA :CADR+1
- STA :CADR+2
+ BEQ :ML6
+:MLBIG LDA #:E_TOOBIG
+ JMP :MLCL
+:ML6 STZ :CADR
+ STZ :CADR+1
+ STZ :CADR+2
 ; A part read, UPLOADed to the card's RAM at CADR; until the file's end
-:LD6 JSR :MLI
+:ML7 JSR :MLI
  .DB :M_READ
  .DW :P_READ
- BCC :LD7
+ BCC :ML8
  CMP #:E_EOF
- BNE :LDCL
+ BNE :MLCL
  LDA #0
- BRA :LDCL
-:LD7 LDA #:C_UPLOAD
- STA :LIST
+ BRA :MLCL
+:ML8 LDA #:C_UPLOAD
+ STA :MLIST
  LDA :CADR
- STA :LIST+1
+ STA :MLIST+1
  LDA :CADR+1
- STA :LIST+2
+ STA :MLIST+2
  LDA :CADR+2
- STA :LIST+3
+ STA :MLIST+3
  LDA #<:RBUF
- STA :LIST+4
+ STA :MLIST+4
  LDA #>:RBUF
- STA :LIST+5
+ STA :MLIST+5
  LDA :P_READ+6
- STA :LIST+6
+ STA :MLIST+6
  LDA :P_READ+7
- STA :LIST+7
- LDA #0
- STA :LIST+8
- JSR :RUNLIST
+ STA :MLIST+7
+ STZ :MLIST+8
+ LDX :MSLOT
+ LDA #<:MLIST
+ STA :CMD_LO,X
+ LDA #>:MLIST
+ STA :CMD_HI,X
+ STA :GO,X
  CLC
  LDA :CADR
  ADC :P_READ+6
@@ -280,20 +473,16 @@ asm $7800
  LDA :CADR+1
  ADC :P_READ+7
  STA :CADR+1
- BCC :LD6
+ BCC :ML7
  INC :CADR+2
- BRA :LD6
-; The file closed, ERR the error (0: none); its samples defined if read
-:LDCL STA :ERR
+ BRA :ML7
+; The file closed, A the error (0: none)
+:MLCL PHA
  JSR :MLI
  .DB :M_CLOSE
  .DW :P_CLOSE
- LDA :ERR
- BNE :LD9
- JSR :LOADMOD
- LDA #1
- STA :LOADED
-:LD9 RTS
+ PLA
+ RTS
 ;
 ; FULL: PATH as a full pathname. A partial one gets ProDOS's prefix in front; none set (BASIC.SYSTEM leaves it
 ; empty), the volume of the last device used (DEVNUM, its ON_LINE name), as BASIC.SYSTEM does. C set: an error (A)
@@ -346,27 +535,240 @@ asm $7800
 :FP8 LDA #:E_PATH
  SEC
 :FP9 RTS
+; The MLI's parameters: OPEN (the reference number at +5), GET_EOF, READ (the count read at +6), CLOSE, the
+; prefix, ON_LINE
+:P_OPEN .DB 3
+ .DW :FULL
+ .DW :IOBUF
+ .DB 0
+:P_EOF .DB 2,0,0,0,0
+:P_READ .DB 4,0
+ .DW :RBUF
+ .DW :RLEN
+ .DW 0
+:P_CLOSE .DB 1,0
+:P_PREFIX .DB 1
+ .DW :FULL
+:P_ONLINE .DB 2,0
+ .DW :FULL+1
+; The card's slot * $10; the card's RAM where the next part read goes; the UPLOAD's list
+:MSLOT .DB 0
+:CADR .DB 0,0,0
+:MLIST .DB 0,0,0,0,0,0,0,0,0
+ .DEPHASE
+:MAINEND
+;
+; ---- The bridge, at $9800 in both banks: the same bytes where the 6502 reads, main or aux ----
+:BRIDGEIMG
+ .PHASE :BRIDGE
+; $9800: DISPATCH; $9803: ProDOS's interrupt handler
+:DISPATCH JMP :DISP
+ JMP :IRQT
+; $9806: BASIC's call block (CALL 38918): the command at $9809, its parameters at PBUF; the error at $9810 (BERR)
+ JSR :DISPATCH
+ .DB 0
+ .DW :PBUF
+ STA $9810
+ RTS
+; $9810: BERR; $9811: the API's version; "MP"; $9814: ProDOS's number of the interrupt handler
+ .DB 0,2
+ .DB "MP"
+ .DB 0
+ .DB 0,0,0,0,0,0,0,0,0,0,0
+; $9820: PBUF, the parameters (80 bytes): their count, then them
+ .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+ .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+ .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+ .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+ .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+; DISPATCH, run in the caller's bank (RAMRD and RAMWRT the same): the command and the parameters' address after
+; the JSR (skipped on return), the parameters copied to PBUF in both banks, the command run in the aux, STATUS's
+; copied back to the caller's, the caller's bank again. The stack (shared: ALTZP off) keeps what goes across
+:DISP CLD
+ TSX
+ LDA $0101,X
+ STA :RD+1
+ CLC
+ ADC #3
+ STA $0101,X
+ LDA $0102,X
+ STA :RD+2
+ ADC #0
+ STA $0102,X
+ LDY #3
+ JSR :RD
+ STA :PRD+2
+ PHA
+ DEY
+ JSR :RD
+ STA :PRD+1
+ PHA
+ DEY
+ JSR :RD
+ PHA
+ LDY #0
+ JSR :PRD
+ CMP #80
+ BCC :DI1
+ LDA #79
+:DI1 PHA
+ TAY
+ LDA :RDRAMRD
+ PHA
+; The stack: the caller's bank (bit 7: aux), the count, the command, the parameters' address
+:DI2 JSR :PRD
+ STA :RAMWRM
+ STA :PBUF,Y
+ STA :RAMWRA
+ STA :PBUF,Y
+ DEY
+ BPL :DI2
+; In the aux memory now (this page's other copy)
+ STA :RAMRDA
+ TSX
+ LDA $0103,X
+ JSR :AUXCODE
+ PHP
+ PHA
+ TSX
+ LDA $0105,X
+ CMP #$08
+ BNE :DI5
+ LDA $0106,X
+ STA :PWR+1
+ LDA $0107,X
+ STA :PWR+2
+ LDY $0104,X
+ LDA $0103,X
+ BMI :DI3
+ STA :RAMWRM
+:DI3 LDA :PBUF,Y
+:PWR STA $FFFF,Y
+ DEY
+ BPL :DI3
+; The caller's bank
+:DI5 LDA $0103,X
+ BMI :DI6
+ STA :RAMWRM
+ STA :RAMRDM
+:DI6 PLA
+ STA :RA
+ PLA
+ STA :RP
+ TSX
+ TXA
+ CLC
+ ADC #5
+ TAX
+ TXS
+ LDA :RP
+ PHA
+ LDA :RA
+ PLP
+ RTS
+:RD LDA $FFFF,Y
+ RTS
+:PRD LDA $FFFF,Y
+ RTS
+:RA .DB 0
+:RP .DB 0
+; ProDOS's handler: the //e's ROM set the main memory (and puts back what it was); the tick in the aux
+:IRQT STA :RAMRDA
+ STA :RAMWRA
+ JSR :AUXIRQ
+ STA :RAMWRM
+ STA :RAMRDM
+ RTS
+; LOAD's file part, from the aux code: the main memory's, then back
+:MAINLOAD STA :RAMRDM
+ STA :RAMWRM
+ JSR :MLOAD
+ STA :RAMWRA
+ STA :RAMRDA
+ RTS
+ .DEPHASE
+:BRIDGEEND
+;
+; ---- The player, at $0800 in the aux memory ----
+:AUXIMG
+ .PHASE :AUXCODE
+; $0800: a command (A), its parameters at PBUF; $0803: a tick
+ JMP :CMD
+:AUXIRQ JMP :IRQ
+; A command: A 0 and C clear, or A the error and C set
+:CMD CMP #$80
+ BNE :K1
+ JMP :INIT
+:K1 TAX
+ BEQ :KBAD
+ CPX #10
+ BCS :KBAD
+ LDA :KCOUNT,X
+ BMI :K2
+ CMP :PBUF
+ BEQ :K2
+ LDA #:E_COUNT
+ SEC
+ RTS
+:K2 LDA :KHI,X
+ PHA
+ LDA :KLO,X
+ PHA
+ RTS
+:KBAD LDA #:E_BADCMD
+ SEC
+ RTS
+:KOK LDA #0
+ CLC
+ RTS
+; The commands' parameters' counts ($FF: any), their routines minus 1 (pushed, then RTS)
+:KCOUNT .DB 0,$FF,0,0,0,0,1,1,40,2
+:KLO .DB 0,<(:LOAD-1),<(:START-1),<(:STOP-1),<(:PAUSE-1),<(:RESUME-1),<(:SETPOS-1),<(:MUTE-1),<(:STATUS-1)
+ .DB <(:XCALL-1)
+:KHI .DB 0,>(:LOAD-1),>(:START-1),>(:STOP-1),>(:PAUSE-1),>(:RESUME-1),>(:SETPOS-1),>(:MUTE-1),>(:STATUS-1)
+ .DB >(:XCALL-1)
+;
+; INIT ($80, the installer's): the card's slot * $10, the VIA's page ($Cn)
+:INIT LDA :PBUF+1
+ STA :SLOTX
+ LSR A
+ LSR A
+ LSR A
+ LSR A
+ ORA #$C0
+ STA :VIAW+2
+ STA :VIAR+2
+ STZ :SFLAGS
+ STZ :MUTED
+ JMP :KOK
+;
+; LOAD: the song at PATH in the card's RAM (a song playing stopped first)
+:LOAD JSR :STOP
+ LDA :SFLAGS
+ AND #$FE
+ STA :SFLAGS
+ JSR :MAINLOAD
+ CMP #0
+ BEQ :LO1
+ SEC
+ RTS
+:LO1 JSR :LOADMOD
+ LDA :SFLAGS
+ ORA #$01
+ STA :SFLAGS
+ JMP :KOK
 ;
 ; START: the song from its start, on its interrupts (nothing if playing)
-:START LDA #0
- STA :ERR
- LDA :LOADED
- BNE :ST1
+:START LDA :SFLAGS
+ LSR A
+ BCS :ST1
  LDA #:E_NOLOAD
- STA :ERR
+ SEC
  RTS
-:ST1 LDA :PLAYING
- BNE :ST9
+:ST1 LDA :SFLAGS
+ BMI :ST9
  JSR :RESETSONG
- JSR :MLI
- .DB :M_ALLOC
- .DW :P_ALLOC
- BCC :ST2
- STA :ERR
- RTS
-:ST2 LDA :P_ALLOC+1
- STA :P_DEALLOC+1
- STA :PLAYING
+ PHP
  SEI
  JSR :CXOFF
 ; The VIA: its interrupts off, T1 free-running, its interrupt on
@@ -389,12 +791,19 @@ asm $7800
  LDY #$05
  JSR :VIAW
  JSR :CXBACK
+ LDA :SFLAGS
+ ORA #$80
+ AND #$BF
+ STA :SFLAGS
+ PLP
+; The interrupts on (at BASIC's prompt the //e's left them off)
  CLI
-:ST9 RTS
+:ST9 JMP :KOK
 ;
-; STOP: the VIA's interrupt off, the 4 voices stopped, the handler given back to ProDOS (nothing if stopped)
-:STOP LDA :PLAYING
- BEQ :SP1
+; STOP: the VIA's interrupt off, the 4 voices stopped (nothing if stopped)
+:STOP LDA :SFLAGS
+ BPL :SP1
+ PHP
  SEI
  JSR :CXOFF
  LDA #$40
@@ -403,23 +812,171 @@ asm $7800
  LDY #$04
  JSR :VIAR
  JSR :CXBACK
- CLI
+ JSR :STOPALL
+ LDA :SFLAGS
+ AND #$3F
+ STA :SFLAGS
+ PLP
+:SP1 JMP :KOK
+; The 4 voices stopped; STOPV, those of A (bits 0-3)
+:STOPALL LDA #$0F
+:STOPV STA :LIST+1
  LDA #:C_STOP
  STA :LIST
- LDA #$0F
- STA :LIST+1
- LDA #0
- STA :LIST+2
- STA :LIST+3
- STA :LIST+4
- STA :LIST+5
- JSR :RUNLIST
- JSR :MLI
- .DB :M_DEALLOC
- .DW :P_DEALLOC
- LDA #0
- STA :PLAYING
-:SP1 RTS
+ STZ :LIST+2
+ STZ :LIST+3
+ STZ :LIST+4
+ STZ :LIST+5
+ JMP :RUNLIST
+;
+; PAUSE: the VIA's interrupt off, the voices stopped, the song where it was
+:PAUSE LDA :SFLAGS
+ BPL :PA9
+ AND #$40
+ BNE :PA9
+ PHP
+ SEI
+ JSR :CXOFF
+ LDA #$40
+ LDY #$0E
+ JSR :VIAW
+ JSR :CXBACK
+ JSR :STOPALL
+ LDA :SFLAGS
+ ORA #$40
+ STA :SFLAGS
+ PLP
+:PA9 JMP :KOK
+;
+; RESUME: the VIA's interrupt on again
+:RESUME LDA :SFLAGS
+ AND #$40
+ BEQ :RE9
+ PHP
+ SEI
+ JSR :CXOFF
+ LDA #$C0
+ LDY #$0E
+ JSR :VIAW
+ JSR :CXBACK
+ LDA :SFLAGS
+ AND #$BF
+ STA :SFLAGS
+ PLP
+ CLI
+:RE9 JMP :KOK
+;
+; SETPOS: the next row the first of the position's pattern (as B)
+:SETPOS LDA :SFLAGS
+ LSR A
+ BCS :PS1
+ LDA #:E_NOLOAD
+ SEC
+ RTS
+:PS1 LDA :PBUF+1
+ CMP :SONGLEN
+ BCC :PS2
+ LDA #:E_POS
+ SEC
+ RTS
+:PS2 PHP
+ SEI
+ STA :POS
+ STZ :ROW
+ STZ :TICK
+ STZ :BREAKF
+ STZ :PATDLY
+ STZ :INDELAY
+ STZ :LOOPCNT
+ STZ :LOOPJMP
+ LDA #$FF
+ STA :JMPPOS
+ INC :ROWSEQ
+ JSR :SETPAT
+ PLP
+ JMP :KOK
+;
+; MUTE: the channels muted (bits 0-3); the voices newly muted stopped
+:MUTE PHP
+ SEI
+ LDA :MUTED
+ EOR #$FF
+ AND :PBUF+1
+ AND #$0F
+ PHA
+ LDA :PBUF+1
+ AND #$0F
+ STA :MUTED
+ PLA
+ BEQ :MU1
+ JSR :STOPV
+:MU1 PLP
+ JMP :KOK
+;
+; STATUS: its 40 bytes to PBUF, between two ticks
+:STATUS PHP
+ SEI
+ LDX #39
+:SA1 LDA :STAT,X
+ STA :PBUF+1,X
+ DEX
+ BPL :SA1
+ PLP
+ JMP :KOK
+;
+; XCALL: the aux code at the address, its RTS back to DISPATCH
+:XCALL JMP (:PBUF+1)
+;
+; The pattern playing: the orders' at POS
+:SETPAT LDY :POS
+ LDA :ORDERS,Y
+ STA :PATTERN
+ RTS
+;
+; The interrupt handler, from the bridge: T1's, a tick, C clear; another's, C set (not ours). The //e's ROM turned
+; INTCXROM on before ProDOS's dispatch: off for the VIA, then back as it was. The card's ADDR kept
+:IRQ CLD
+ LDA :RDCXROM
+ PHA
+ STA :SLOTCXROM
+ LDY #$0E
+ JSR :VIAR
+ STA :ITMP
+ LDY #$0D
+ JSR :VIAR
+ AND :ITMP
+ AND #$40
+ BEQ :IR1
+ LDY #$04
+ JSR :VIAR
+ LDX :SLOTX
+ LDA :ADDR_LO,X
+ PHA
+ LDA :ADDR_MID,X
+ PHA
+ LDA :ADDR_HI,X
+ PHA
+ JSR :PLAYTICK
+ LDX :SLOTX
+ PLA
+ STA :ADDR_HI,X
+ PLA
+ STA :ADDR_MID,X
+ PLA
+ STA :ADDR_LO,X
+ PLA
+ JSR :CXSET
+ CLC
+ RTS
+:IR1 PLA
+ JSR :CXSET
+ SEC
+ RTS
+; INTCXROM back on if A's bit 7 says it was
+:CXSET ASL A
+ BCC :CXS1
+ STA :INTCXROM
+:CXS1 RTS
 ;
 ; INTCXROM saved, then off; put back as it was. Called from the console (G), it is on: the //e's keyboard loop
 ; runs in its internal ROM, which hides the slots' ROMs, the VIA
@@ -436,40 +993,6 @@ asm $7800
 :VIAW STA $C400,Y
  RTS
 :VIAR LDA $C400,Y
- RTS
-;
-; The card: from slot 7 down, a VIA at $Cn00 (its T1 counting: two reads differ), then "SC" at $C08E + slot * $10
-:FIND LDX #7
-:FI1 TXA
- ORA #$C0
- STA :VIAW+2
- STA :VIAR+2
- LDY #$04
- JSR :VIAR
- STA :TMP
- JSR :VIAR
- CMP :TMP
- BEQ :FI2
- STX :TMP
- TXA
- ASL A
- ASL A
- ASL A
- ASL A
- TAX
- LDA :ID0,X
- CMP #$53
- BNE :FI3
- LDA :ID1,X
- CMP #$43
- BNE :FI3
- STX :SLOTX
- CLC
- RTS
-:FI3 LDX :TMP
-:FI2 DEX
- BNE :FI1
- SEC
  RTS
 ;
 ; The MOD in the card's RAM at 0: its samples' headers, its orders; each sample defined (SAMPLE)
@@ -626,13 +1149,17 @@ asm $7800
  JMP :LM7
 :LM10 RTS
 ;
-; The song from its start: the channels' and the song's variables cleared
+; The song from its start: the channels' and the song's variables cleared (not the channels' HITS)
 :RESETSONG LDX #0
  LDA #0
 :RS1 STA :CHANNELS,X
  INX
- CPX #$5C
+ CPX #$44
  BCC :RS1
+ LDX #$17
+:RS5 STA :CSMP,X
+ DEX
+ BPL :RS5
  STA :TICK
  STA :ROW
  STA :POS
@@ -653,11 +1180,12 @@ asm $7800
  LDA :SONGLEN
  BNE :RS3
  INC :SONGLEN
-:RS3 RTS
+:RS3 JMP :SETPAT
 :PANS .DB $40,$C0,$C0,$40
 ;
 ; The tempo: BPM (A, 32-255) to the VIA's T1 latch (from its next period)
-:SETBPM SEC
+:SETBPM STA :BPM
+ SEC
  SBC #32
  TAY
  LDA :BPMLO,Y
@@ -670,33 +1198,6 @@ asm $7800
  LDA :LATHI
  LDY #$07
  JMP :VIAW
-;
-; The interrupt handler ProDOS calls (ALLOC_INTERRUPT): T1's, a tick, C clear; another's, C set (not ours).
-; The //e's ROM turned INTCXROM on before ProDOS's dispatch: off for the VIA, then back as it was
-:IRQ CLD
- LDA :RDCXROM
- PHA
- STA :SLOTCXROM
- LDY #$0D
- JSR :VIAR
- AND #$40
- BEQ :IR1
- LDY #$04
- JSR :VIAR
- JSR :PLAYTICK
- PLA
- JSR :CXSET
- CLC
- RTS
-:IR1 PLA
- JSR :CXSET
- SEC
- RTS
-; INTCXROM back on if A's bit 7 says it was
-:CXSET ASL A
- BCC :CXS1
- STA :INTCXROM
-:CXS1 RTS
 ;
 ; A tick: a row's notes on its first (unless a pattern delay repeats it), else the effects; the voices set
 :PLAYTICK LDA :TICK
@@ -716,14 +1217,16 @@ asm $7800
  JSR :NEXTROW
 :PT3 RTS
 ;
-; The next row: a pattern delay's repeat, a break / jump / loop, or the next one (the next position after 64)
+; The next row: a pattern delay's repeat, a break / jump / loop, or the next one (the next position after 64);
+; ROWSEQ counting the rows, PATTERN the position's
 :NEXTROW LDA :PATDLY
  BEQ :NX1
  DEC :PATDLY
  LDA #1
  STA :INDELAY
  RTS
-:NX1 LDA #0
+:NX1 INC :ROWSEQ
+ LDA #0
  STA :INDELAY
  LDA :BREAKF
  BEQ :NX3
@@ -757,7 +1260,7 @@ asm $7800
  BCC :NX9
  LDA #0
  STA :POS
-:NX9 RTS
+:NX9 JMP :SETPAT
 ;
 ; A row's notes: 16 bytes at 1084 + pattern * 1024 + row * 16, read through DATA; each channel's
 :NEWROW LDY :POS
@@ -1329,7 +1832,8 @@ asm $7800
  PLX
  RTS
 ;
-; The voices: a channel with a sample and a period, PLAY if it starts a note (from its offset), else SET
+; The voices: a channel with a sample and a period, PLAY if it starts a note (from its offset, HITS counting
+; them), else SET; a muted channel's nothing
 :SEND LDY #0
  LDX #0
 :SE1 LDA :CSMP,X
@@ -1338,6 +1842,14 @@ asm $7800
  ORA :COUTHI,X
  BEQ :SE5
  LDA :CTRIG,X
+ BEQ :SE2
+ INC :CHITS,X
+:SE2 LDA :BITS,X
+ AND :MUTED
+ BEQ :SE2A
+ STZ :CTRIG,X
+ BRA :SE5
+:SE2A LDA :CTRIG,X
  BEQ :SE3
  LDA #:C_PLAY
  STA :LIST,Y
@@ -1396,6 +1908,7 @@ asm $7800
  STA :LIST,Y
  INY
  RTS
+:BITS .DB 1,2,4,8
 ;
 ; The list at LIST run by the card (X lost)
 :RUNLIST LDX :SLOTX
@@ -1520,4 +2033,6 @@ asm $7800
 ; The vibrato's sine, ProTracker's: half a period (the other half negated)
 :SINE .DB $00,$18,$31,$4A,$61,$78,$8D,$A1,$B4,$C5,$D4,$E0,$EB,$F4,$FA,$FD
 .DB $FF,$FD,$FA,$F4,$EB,$E0,$D4,$C5,$B4,$A1,$8D,$78,$61,$4A,$31,$18
+ .DEPHASE
+:AUXEND
 .

@@ -28,12 +28,13 @@ export const asmCmd = defineCommand({
 			__isMultiLineRequest: true,
 			prompt: "!",
 			terminator: ".",
+			// Every line kept, comments and blank ones too: an error's line number the listing's (ASM its line 1)
 			onLine: (line: string) => {
-				const trimmed = line.trim();
-				if (trimmed && !trimmed.startsWith(";")) lines.push(trimmed);
+				lines.push(line.trim());
 			},
 			onComplete: () => {
 				const result = assemble(address, lines.join("\n"), {
+					firstLine: 2,
 					parseExpressions: (expr, global) => parseExpressions(expr, global, state),
 					defineSymbol: (name, value, isLocal, global) => defineSymbol(state, name, value, isLocal, global),
 				});

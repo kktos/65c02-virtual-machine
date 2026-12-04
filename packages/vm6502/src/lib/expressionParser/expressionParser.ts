@@ -332,6 +332,15 @@ export class ExpressionParser {
 			}
 			case TokenType.LPAREN: {
 				const val = this.parse();
+				// A symbol not defined yet (the assembler's pass 1): the rest up to the matching ')' skipped
+				if (val.value === undefined) {
+					for (let depth = 0; !this.is(TokenType.EOF);) {
+						const tok = this.consume();
+						if (tok.type === TokenType.LPAREN) depth++;
+						else if (tok.type === TokenType.RPAREN && depth-- === 0) break;
+					}
+					return val;
+				}
 				if (!this.match(TokenType.RPAREN)) throw new Error("Expected ')'");
 				return val;
 			}

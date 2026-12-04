@@ -4,6 +4,31 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** TRACKER (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): the MOD player's viewer on the
+  video card's 320x200x8, in the aux memory ($4000, BRUN once, run by the library's XCALL). The pattern scrolling
+  smoothly (a ring of 32 rows in the VRAM, a song's row drawn once as it comes in, one COPY a frame, TICK's
+  fraction), the row playing through a bar; each channel's sample (number, name), its shape (64x16, from the
+  card's RAM), its level; the title, position, pattern, speed, BPM. Pixelon in the card's font 7. Keys: ESC, space
+  (PAUSE / RESUME), 1-4 (MUTE), the arrows (SETPOS). The menu (`examples/soundcard-modplay.bas`) BRUNs it and runs
+  it once a song plays; without a video card, a key stops the song as before. Tried on AXEL.F.MOD.
+- **CHANGED** the MOD player (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 7, Its API) is a library in the
+  aux memory: a BIN at $2000 BRUN once (its installer: a 128K //e, the card, ProDOS's /RAM disconnected, its
+  interrupt handler given to ProDOS once), a 2.5K stub in the main memory ($9000-$99FF: LOAD's MLI part, its
+  buffers), its code in the aux ($0800-$1EFF), a bridge at $9800 in both banks. One entry point, the MLI's way
+  (`JSR $9800`, the command, its parameters), from the main memory or the aux; BASIC's call block at $9806. New:
+  STATUS (40 bytes: the position, row, tick, speed, BPM, pattern, ROWSEQ; each channel's sample, volume, period,
+  effect, HITS), PAUSE, RESUME, SETPOS, MUTE, XCALL (aux code run: the tracker's way in). The handler saves the
+  card's ADDR (a client reads the song's RAM, the song playing), claims T1 only when it's on. BASIC gets HIMEM
+  35840 ($8C00), 6.5K more. The menu (`examples/soundcard-modplay.bas`) calls it through the call block. Tried on
+  AXEL.F.MOD: LOAD, START, STATUS, PAUSE, RESUME, SETPOS, MUTE, XCALL, the errors.
+- **ADDED** the mini-assembler's `.PHASE address` / `.DEPHASE`: the code after it labelled for the address it runs
+  at, written where it is (an image copied elsewhere, the aux memory). Its errors say their line, the listing's
+  (ASM its line 1, comments and blank lines counted), and its text: `Line 1234: Branch target out of range
+  (offset 136): BCS :MLCL`.
+- **FIXED** the expression parser: a label defined later inside parentheses (`<(:END-:START)`) was an `Expected
+  ')'` in the assembler's pass 1.
+- **ADDED** the tracker's design (`docs/apple2/TRACKER.md`): a MOD's viewer on the video card's 320x200x8, in the
+  aux memory, following the player through STATUS.
 - **ADDED** the sound card's panel (`soundcard.panel.vue`, SOUNDCARD.md's step 6, Its panel), from its `info()`
   (`sound.card.info.ts`): its state (sample RAM used, samples, voices, mixer, IRQ, the last list); its voices (the
   sample, rate, volume, pan, where they are in it, the loop), mute and solo (`Voices.muted`, the debugger's, not
