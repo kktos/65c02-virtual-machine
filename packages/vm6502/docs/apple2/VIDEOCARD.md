@@ -472,7 +472,8 @@ The program then changes glyphs: `$3F5C0 + glyph * 8` for font 0, through ADDR /
 the program's (`examples/videocard-font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over
 the codes that show them, inverted for the inverse ones ($00-$3F, the alt's $60-$7F), as they are for the flashing
 and the normal ones; a key, FONT 0 or $FF. `examples/videocard-font-pixelon.asm`: the same program, another font
-(Pixelon, a 5x7 pixel font). Errors: FLAGS, an unknown flag, or LOAD_ROM with $FF; FONT, a number neither 0-7 nor $FF.
+(Pixelon, a 5x7 pixel font). `examples/videocard-fonts.asm`: both, and the debug bar's, in fonts 0-2, a key switching
+between them and the ROM's. Errors: FLAGS, an unknown flag, or LOAD_ROM with $FF; FONT, a number neither 0-7 nor $FF.
 
 ```asm
 ; slot 1: glyph $C1 (A) of font 0 as a smiley, 8 bytes at $3F5C0 + $C1 * 8 = $3FBC8

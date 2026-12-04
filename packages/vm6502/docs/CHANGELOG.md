@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** `examples/videocard-fonts.asm`: the //e's text in four fonts, a key switching between them (FONT):
+  the ROM's, and in RAM fonts 0-2 Return of the Boss, Pixelon and the emulator's debug bar's (arcade.font.ts,
+  its lowercase drawn as capitals, its missing codes a solid block). Their glyphs as hex, a line a glyph
 - **ADDED** the video card's TEXT command ($0C, version 5): a string from the //e's memory in one of the card's
   fonts (the ROM's, $FF, or a RAM one, 0-7): x, y, its address, its length (0: up to a 0 byte), the font, the
   advance (a cell's width: 8, 7 the //e's spacing, 6...), fg, bg, flags (RAW screen codes, ALT the alt charset's
