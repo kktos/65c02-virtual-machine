@@ -35,7 +35,7 @@ import {
 	VBL_IRQ_PENDING,
 	VBL_START,
 } from "./video.card.display";
-import { FONT_SIZE } from "./video.card.font";
+import { definedFonts, FONT_SIZE } from "./video.card.font";
 import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_ROWS } from "./video.card.text";
 import { STATUS_ERROR, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 import {
@@ -58,7 +58,7 @@ export {
 	VideoCardText,
 	VRAM_ROWS,
 } from "./video.card.commands";
-export { FONT_COUNT, FONT_FROM_ROM, FONT_ROM, FONT_SIZE, fontAddress } from "./video.card.font";
+export { definedFonts, FONT_COUNT, FONT_FROM_ROM, FONT_ROM, FONT_SIZE, fontAddress } from "./video.card.font";
 export { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE } from "./video.card.text";
 export {
 	VIDEOCARD_CHAR_OFFSET,
@@ -529,6 +529,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			display: { row: this.dispRow, x: this.dispX },
 			sprites: this.sprites.slice(),
 			font: this.fontAddress,
+			fonts: definedFonts(this.vram),
 			romFontShown: this.romFontShown,
 			colours: this.coloursAddress,
 			console: { ...this.console },

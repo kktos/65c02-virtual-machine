@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the video card's panel: its RAM fonts defined (their bytes not all 0), a button each after the ROM's,
+  the shown one outlined; a font's 320 glyphs shown (40 a row, a glyph's number and code on hover); every font
+  defined outlined in the VRAM view, dashed when not shown
+    - `VideoCardInfo.fonts`; `video.card.font.ts`: `definedFonts`, `fontAt`
 - **ADDED** `examples/videocard-fonts.asm`: the //e's text in four fonts, a key switching between them (FONT):
   the ROM's, and in RAM fonts 0-2 Return of the Boss, Pixelon and the emulator's debug bar's (arcade.font.ts,
   its lowercase drawn as capitals, its missing codes a solid block). Their glyphs as hex, a line a glyph
