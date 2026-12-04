@@ -54,6 +54,8 @@ export type SampleDef = { address: number; length: number; loopStart: number; lo
 
 export type Voice = {
 	playing: boolean;
+	/** The sample's number at PLAY (its definition copied in `sample`) */
+	sampleIndex: number;
 	sample: SampleDef;
 	/** The frame it's at, and its fraction */
 	position: number;
@@ -70,6 +72,7 @@ export type VoicesSnapshot = { samples: SampleDef[]; voices: Voice[]; ended: num
 const emptySample = (): SampleDef => ({ address: 0, length: 0, loopStart: 0, loopLength: 0, format: 0 });
 const idleVoice = (): Voice => ({
 	playing: false,
+	sampleIndex: 0,
 	sample: emptySample(),
 	position: 0,
 	direction: 1,
@@ -81,11 +84,32 @@ const idleVoice = (): Voice => ({
 /** A rate (Hz) or, `period` set, an Amiga period's */
 export const toRate = (value: number, period: boolean) => (period ? AMIGA_CLOCK / value : value);
 
+/** A sample's frame in the sample RAM, -1..1 */
+export function readFrame(ram: Uint8Array, sample: SampleDef, frame: number) {
+	const mask = SAMPLE_RAM_SIZE - 1;
+	switch (sample.format & SampleFormat.FORMAT) {
+		case SampleFormat.U8:
+			return (ram[(sample.address + frame) & mask]! - 128) / 128;
+		case SampleFormat.S16: {
+			const at = sample.address + frame * 2;
+			const word = ram[at & mask]! | (ram[(at + 1) & mask]! << 8);
+			return ((word << 16) >> 16) / 32768;
+		}
+		default:
+			return ((ram[(sample.address + frame) & mask]! << 24) >> 24) / 128;
+	}
+}
+
 export class Voices {
 	public samples: SampleDef[] = Array.from({ length: SAMPLE_COUNT }, emptySample);
 	public voices: Voice[] = Array.from({ length: VOICE_COUNT }, idleVoice);
 	/** The voices whose sample ended, a bit each (bit n: voice n), not read yet (ENDED) */
 	public ended = 0;
+	/**
+	 * The debugger's (its panel's mute and solo), not the card's: the voices of its bits play unheard, moving on as
+	 * the others. Neither RESET nor a save state touch it.
+	 */
+	public muted = 0;
 
 	constructor(
 		private ram: Uint8Array,
@@ -112,6 +136,7 @@ export class Voices {
 		const voice = this.voices[index]!;
 		Object.assign(voice, {
 			playing: true,
+			sampleIndex,
 			sample: { ...this.samples[sampleIndex]! },
 			position: offset,
 			direction: 1,
@@ -165,7 +190,7 @@ export class Voices {
 	) {
 		const { sample } = voice;
 		const step = voice.rate / sampleRate;
-		const gain = (level * VOICE_LEVEL * voice.volume) / MAX_VOLUME;
+		const gain = this.muted & (1 << index) ? 0 : (level * VOICE_LEVEL * voice.volume) / MAX_VOLUME;
 		const [leftPan, rightPan] = panGains(voice.pan);
 		const leftGain = gain * leftPan;
 		const rightGain = gain * rightPan;
@@ -182,8 +207,8 @@ export class Voices {
 			if (left && right) {
 				const frame = Math.floor(voice.position);
 				const next = Math.min(frame + 1, (sample.loopLength ? loopEnd : sample.length) - 1);
-				const a = this.frame(sample, frame);
-				const value = a + (this.frame(sample, next) - a) * (voice.position - frame);
+				const a = readFrame(this.ram, sample, frame);
+				const value = a + (readFrame(this.ram, sample, next) - a) * (voice.position - frame);
 				left[at]! += value * leftGain;
 				right[at]! += value * rightGain;
 			}
@@ -216,23 +241,6 @@ export class Voices {
 		}
 	}
 
-	/** A frame, -1..1 */
-	private frame(sample: SampleDef, frame: number) {
-		const ram = this.ram;
-		const mask = SAMPLE_RAM_SIZE - 1;
-		switch (sample.format & SampleFormat.FORMAT) {
-			case SampleFormat.U8:
-				return (ram[(sample.address + frame) & mask]! - 128) / 128;
-			case SampleFormat.S16: {
-				const at = sample.address + frame * 2;
-				const word = ram[at & mask]! | (ram[(at + 1) & mask]! << 8);
-				return ((word << 16) >> 16) / 32768;
-			}
-			default:
-				return ((ram[(sample.address + frame) & mask]! << 24) >> 24) / 128;
-		}
-	}
-
 	snapshot(): VoicesSnapshot {
 		return {
 			samples: this.samples.map((sample) => ({ ...sample })),
@@ -243,7 +251,12 @@ export class Voices {
 
 	restoreSnapshot({ samples, voices, ended }: VoicesSnapshot) {
 		this.samples = samples.map((sample) => ({ ...sample }));
-		this.voices = voices.map((voice) => ({ ...voice, sample: { ...voice.sample } }));
+		// A state saved before sampleIndex: 0
+		this.voices = voices.map((voice) => ({
+			...voice,
+			sampleIndex: voice.sampleIndex ?? 0,
+			sample: { ...voice.sample },
+		}));
 		this.ended = ended;
 	}
 }

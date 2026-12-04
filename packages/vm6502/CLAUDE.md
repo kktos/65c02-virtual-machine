@@ -41,7 +41,8 @@ own registers: `"SC"` at `$E-$F`, 1M of sample RAM (ADDR/DATA), command lists (C
 32 voices (SAMPLE, PLAY, SET, STOP, ENDED); MIXER, the levels and each AY channel's pan (`MockingboardCard.pans`).
 Its AYs left and right (the audio is stereo). The MOD player runs on the
 6502 (the Amiga's way): `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM (MODPLAYER at $7800) reading the
-song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`. Planned: its panel.
+song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`. Its panel (`soundcard.panel.vue`): voices (mute, solo),
+samples' waveforms, the sample RAM's map.
 
 ## The mini-assembler
 

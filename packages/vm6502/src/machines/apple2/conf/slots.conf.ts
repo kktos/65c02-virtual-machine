@@ -40,7 +40,12 @@ const cards = [
 		panel: "apple2/slots/videocard/videocard.panel",
 	},
 	// A Mockingboard, its sample RAM and voices beside (docs/apple2/SOUNDCARD.md)
-	{ id: "soundcard", label: "Sound card", slots: CARD_SLOTS },
+	{
+		id: "soundcard",
+		label: "Sound card",
+		slots: CARD_SLOTS,
+		panel: "apple2/slots/soundcard/soundcard.panel",
+	},
 ] as const satisfies readonly SlotCardType[];
 
 /** The cards the bus builds (CARD_FACTORIES, apple.bus.ts, has one per id). */

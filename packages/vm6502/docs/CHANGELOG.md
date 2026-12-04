@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the sound card's panel (`soundcard.panel.vue`, SOUNDCARD.md's step 6, Its panel), from its `info()`
+  (`sound.card.info.ts`): its state (sample RAM used, samples, voices, mixer, IRQ, the last list); its voices (the
+  sample, rate, volume, pan, where they are in it, the loop), mute and solo (`Voices.muted`, the debugger's, not
+  in a save state) and stop all; its samples' waveforms (outlines), the voices playing them; the sample RAM by
+  blocks of 256 bytes, each sample's in a colour, ADDR. A voice keeps its sample's number (`Voice.sampleIndex`).
 - **FIXED** the disk editor didn't see the drive's writes: a BSAVE, a SAVE on the disk it shows, its catalog stayed
   as it was. The drive's writes saved to the library (`useDiskDrive().saveWrites`), the editor reads that disk again
   (`refreshDisk`), staying where it is.

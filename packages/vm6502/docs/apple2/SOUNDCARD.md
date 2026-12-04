@@ -43,7 +43,7 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
    offset (a MOD's 9xx); `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM reading the song from a ProDOS
    disk; its menu, `examples/soundcard-modplay.bas`.
 5. **The mixer** (done, version 4): MIXER.
-6. **Its panel**: its voices, its sample RAM.
+6. **Its panel** (done, [Its panel](#its-panel)): its voices, its samples, its sample RAM.
 
 ## The Mockingboard
 
@@ -227,3 +227,21 @@ list    .db $03, 0, 1        ; PLAY voice 0, sample 1
         .db 48, $c0
         .db 0                ; END
 ```
+
+## Its panel
+
+From the expansion slots' popover (see ../DEVICES.md, Panels): `soundcard.panel.vue`, from `SoundCard.info()`
+(`sound.card.info.ts`), asked 4 times a second.
+
+- Its state: the version, the sample RAM used (its bytes not 0) and ADDR, the samples defined, the voices playing
+  (muted, ENDED's bits not read), the mixer (the levels, the AYs' channels' pans: L, C, R, or L64...), the IRQ, the
+  last list (OK or its error, CMD).
+- **Voices**: those given a sample (or all 32): its number at PLAY (`Voice.sampleIndex`), the rate, the volume, the
+  pan, where it is in its sample (its loop in green). Mute (M) and solo (S): the debugger's, not the card's
+  (`Voices.muted`, neither RESET nor a save state touch it), a muted voice moving on unheard as with the sound off;
+  the panel's `mute` action (the voices' mask). Stop all: STOP's (`stop`, a mask), nothing in ENDED.
+- **Samples**: each defined, its address, length, loop, format, the voices playing it; its waveform's outline
+  (`OUTLINE_POINTS` slices, a min and a max each), its loop shaded, the voices' positions in cyan.
+- **Sample RAM**: the 1M by blocks of 256 bytes (`RAM_BLOCK`; 1M a refresh is too much to send), 16 rows of 64K:
+  grey, the bytes not 0 of no sample (a MOD's header and patterns); a sample's in its own colour; brighter the more
+  bytes not 0; ADDR in white. Under the pointer: the block's addresses, its bytes not 0, its samples.
