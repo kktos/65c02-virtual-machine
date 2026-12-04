@@ -1,4 +1,4 @@
-import type { AudioSource } from "../../speaker";
+import { type AudioSource, panGains } from "../../speaker";
 import type { ISlotCard } from "../slotcard.interface";
 import { AY38910, type AYSnapshot } from "./ay38910";
 import { VIA6522, type VIASnapshot } from "@/machines/chips/via6522";
@@ -20,8 +20,10 @@ const AY_READ = PB_BC1;
 const AY_WRITE = PB_BDIR;
 const AY_LATCH = PB_BDIR | PB_BC1;
 
-/** The output level of an AY at full volume (the speaker's square wave is ±0.25). */
+/** The output level of an AY at full volume, its 3 channels on (the speaker's square wave is ±0.25). */
 const AY_LEVEL = 0.25;
+/** Each AY channel's pan (A, B, C of the first AY, then the second's): the Mockingboard C's, left and right */
+export const MOCKINGBOARD_PANS: readonly number[] = [0, 0, 0, 255, 255, 255];
 /** The DC blocker's pole (the output is AC coupled): ~35 Hz at 44.1 kHz. */
 const DC_POLE = 0.995;
 /** Below this, the DC blocker's output (decaying once the AYs are silent) is taken as 0. */
@@ -36,7 +38,7 @@ const DC_SETTLED = 1e-6;
  * ORB = 6 (write), ORB = 4. Music drivers run from the VIAs' timer 1 interrupts (both VIAs drive the IRQ line).
  *
  * The AYs are mixed into the speaker's output, sample-synchronized with it: the first on the left, the second on
- * the right, as the Mockingboard's two outputs (its stereo).
+ * the right, as the Mockingboard's two outputs (its stereo). A sound card's mixer pans each channel (`pans`).
  */
 export class MockingboardCard implements ISlotCard, AudioSource {
 	private vias: VIA6522[];
@@ -44,10 +46,15 @@ export class MockingboardCard implements ISlotCard, AudioSource {
 	/** The AY's address latch: a register, if its upper bits are 0 (else the AY isn't selected). */
 	private latches = [0, 0];
 
+	/** Each AY channel's pan, 0 left, 255 right (MOCKINGBOARD_PANS) */
+	public pans = [...MOCKINGBOARD_PANS];
+
 	/** The DC blocker's last input and output, a channel each (left, right) */
 	private dcInput = [0, 0];
 	private dcOutput = [0, 0];
-	private mixBuffer = new Float32Array(512);
+	private mixBuffers = [new Float32Array(512), new Float32Array(512)];
+	private leftGains = [0, 0, 0];
+	private rightGains = [0, 0, 0];
 
 	constructor(
 		private host: MockingboardHost,
@@ -112,33 +119,45 @@ export class MockingboardCard implements ISlotCard, AudioSource {
 		return Math.min(this.vias[0]!.nextEvent(), this.vias[1]!.nextEvent());
 	}
 
-	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number) {
-		this.renderChannel(0, left, start, count, sampleRate);
-		this.renderChannel(1, right, start, count, sampleRate);
-	}
-
-	/** An AY on its channel, through the channel's DC blocker */
-	private renderChannel(index: number, out: Float32Array, start: number, count: number, sampleRate: number) {
-		// The AY silent, the DC blocker settled: nothing to add (most of the time, for a program not using the card)
-		if (this.ays[index]!.silent && Math.abs(this.dcOutput[index]!) < DC_SETTLED) {
-			this.dcInput[index] = 0;
-			this.dcOutput[index] = 0;
+	/** The AYs, panned, times `level` (a sound card's mixer), through the DC blockers, added to the channels */
+	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number, level = 1) {
+		// The AYs silent, the DC blockers settled: nothing to add (most of the time, for a program not using the card)
+		const settled = Math.abs(this.dcOutput[0]!) < DC_SETTLED && Math.abs(this.dcOutput[1]!) < DC_SETTLED;
+		if (this.ays[0]!.silent && this.ays[1]!.silent && settled) {
+			this.dcInput.fill(0);
+			this.dcOutput.fill(0);
 			return;
 		}
-		if (this.mixBuffer.length < count) this.mixBuffer = new Float32Array(count);
-		const mix = this.mixBuffer;
-		mix.fill(0, 0, count);
-		this.ays[index]!.render(mix, 0, count, sampleRate, AY_LEVEL);
-		let dcInput = this.dcInput[index]!;
-		let dcOutput = this.dcOutput[index]!;
+		if (this.mixBuffers[0]!.length < count) this.mixBuffers = [new Float32Array(count), new Float32Array(count)];
+		const [mixLeft, mixRight] = this.mixBuffers as [Float32Array, Float32Array];
+		mixLeft.fill(0, 0, count);
+		mixRight.fill(0, 0, count);
+		// A channel: a third of the AY's level
+		const gain = (level * AY_LEVEL) / 3;
+		this.ays.forEach((ay, index) => {
+			for (let channel = 0; channel < 3; channel++) {
+				const [leftPan, rightPan] = panGains(this.pans[index * 3 + channel]!);
+				this.leftGains[channel] = gain * leftPan;
+				this.rightGains[channel] = gain * rightPan;
+			}
+			ay.render(mixLeft, mixRight, 0, count, sampleRate, this.leftGains, this.rightGains);
+		});
+		this.dcBlock(0, mixLeft, left, start, count);
+		this.dcBlock(1, mixRight, right, start, count);
+	}
+
+	/** A side's mix through its DC blocker (the output is AC coupled), added to `out` */
+	private dcBlock(side: number, mix: Float32Array, out: Float32Array, start: number, count: number) {
+		let dcInput = this.dcInput[side]!;
+		let dcOutput = this.dcOutput[side]!;
 		for (let sample = 0; sample < count; sample++) {
 			const input = mix[sample]!;
 			dcOutput = input - dcInput + DC_POLE * dcOutput;
 			dcInput = input;
 			out[start + sample]! += dcOutput;
 		}
-		this.dcInput[index] = dcInput;
-		this.dcOutput[index] = dcOutput;
+		this.dcInput[side] = dcInput;
+		this.dcOutput[side] = dcOutput;
 	}
 
 	readRom(offset: number): number {

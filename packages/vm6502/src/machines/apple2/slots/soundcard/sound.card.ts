@@ -3,13 +3,14 @@
 // Mockingboard doesn't decode: an ID, a sample RAM (1M) through an address and data port, command lists in the
 // //e's memory read by DMA (sound.card.commands.ts), its own IRQ, ORed with the VIAs' on the //e's IRQ line. Its 32
 // voices play the sample RAM's samples (sound.card.voices.ts), mixed with the AYs; with the sound off, they still
-// move on, and end when they would (`advance`).
+// move on, and end when they would (`advance`). Its mixer (MIXER) sets their levels and the AYs' channels' pans.
 
 import type { IBus } from "@/types/bus.interface";
 import type { AudioSource } from "../../speaker";
 import type { ISlotCard } from "../slotcard.interface";
 import { MockingboardCard } from "../mockingboard/mockingboard.card";
-import { runSoundCommandList, type SoundCommandTarget } from "./sound.card.commands";
+import { MOCKINGBOARD_PANS } from "../mockingboard/mockingboard.card";
+import { MIXER_FULL, type Mixer, runSoundCommandList, type SoundCommandTarget } from "./sound.card.commands";
 import { Voices, type VoicesSnapshot } from "./sound.card.voices";
 import {
 	IRQ_ENABLED,
@@ -23,7 +24,7 @@ import {
 	SoundCardReg,
 } from "./sound.card.regs";
 
-export { SoundCardCmd, SoundCardError } from "./sound.card.commands";
+export { MIXER_FULL, type Mixer, SoundCardCmd, SoundCardError } from "./sound.card.commands";
 export * from "./sound.card.regs";
 export {
 	AMIGA_CLOCK,
@@ -47,6 +48,14 @@ type SoundCardRegs = {
 	irqCauses: number;
 };
 
+/** The mixer at power on: all at full, the AYs' channels as on the Mockingboard C */
+const powerOnMixer = (): Mixer => ({
+	master: MIXER_FULL,
+	ays: MIXER_FULL,
+	voices: MIXER_FULL,
+	pans: [...MOCKINGBOARD_PANS],
+});
+
 export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 	/** Its Mockingboard: the VIAs and AYs, in the $Cn00-$CnFF space */
 	public readonly mockingboard: MockingboardCard;
@@ -62,18 +71,27 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 	/** IRQ: enabled, and its causes pending (IRQ_ENDED) */
 	public irqEnabled = false;
 	public irqCauses = 0;
+	/** The output's levels and the AYs' channels' pans (MIXER); the Mockingboard's `pans` are its */
+	public mixer = powerOnMixer();
 
 	constructor(
 		private bus: SoundCardBus,
 		public slot: number,
 	) {
 		this.mockingboard = new MockingboardCard(bus, slot);
+		this.mockingboard.pans = this.mixer.pans;
 	}
 
-	/** The Apple's RESET line: the Mockingboard's, the registers back to their power-on values; the sample RAM kept */
+	private setMixer(mixer: Mixer) {
+		this.mixer = { ...mixer, pans: [...mixer.pans] };
+		this.mockingboard.pans = this.mixer.pans;
+	}
+
+	/** The Apple's RESET line: the Mockingboard's, the registers and the mixer back to their power-on values; the sample RAM kept */
 	public reset() {
 		this.mockingboard.reset();
 		this.voices.reset();
+		this.setMixer(powerOnMixer());
 		this.address = 0;
 		this.cmdPtr = 0;
 		this.status = 0;
@@ -109,8 +127,10 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 	}
 
 	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number) {
-		this.mockingboard.render(left, right, start, count, sampleRate);
-		this.voices.render(left, right, start, count, sampleRate);
+		const { master, ays, voices } = this.mixer;
+		const full = MIXER_FULL * MIXER_FULL;
+		this.mockingboard.render(left, right, start, count, sampleRate, (master * ays) / full);
+		this.voices.render(left, right, start, count, sampleRate, (master * voices) / full);
 	}
 
 	/** The sound off: the voices move on unheard */
@@ -225,14 +245,17 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 			voices: this.voices.snapshot() satisfies VoicesSnapshot,
 			sampleRam: this.sampleRam.slice(),
 			regs: { address, cmdPtr, status, irqEnabled, irqCauses } satisfies SoundCardRegs,
+			mixer: { ...this.mixer, pans: [...this.mixer.pans] } satisfies Mixer,
 		};
 	}
 
 	restoreSnapshot(state: unknown) {
-		const { mockingboard, voices, sampleRam, regs } = state as ReturnType<SoundCard["snapshot"]>;
+		const { mockingboard, voices, sampleRam, regs, mixer } = state as ReturnType<SoundCard["snapshot"]>;
 		this.mockingboard.restoreSnapshot(mockingboard);
 		this.voices.restoreSnapshot(voices);
 		this.sampleRam.set(sampleRam);
 		Object.assign(this, regs);
+		// A state saved before the mixer: at power on
+		this.setMixer(mixer ?? powerOnMixer());
 	}
 }

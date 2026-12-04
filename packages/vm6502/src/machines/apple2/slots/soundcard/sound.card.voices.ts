@@ -4,14 +4,15 @@
 // sample redefined doesn't change the voices playing it. A sample without a loop ends: its voice stops, its bit
 // set in `ended`, `onEnded` called (the card's IRQ).
 
+import { PAN_CENTRE, panGains } from "../../speaker";
 import { SAMPLE_RAM_SIZE } from "./sound.card.regs";
+
+export { PAN_CENTRE };
 
 export const VOICE_COUNT = 32;
 export const SAMPLE_COUNT = 256;
 /** The volume's top (a MOD's) */
 export const MAX_VOLUME = 64;
-/** The pan in the middle: 0 left, 255 right */
-export const PAN_CENTRE = 128;
 /** PERIOD: the rate is the Amiga's clock over the period (PAL) */
 export const AMIGA_CLOCK = 3_546_895;
 /** A voice at full volume in the middle: the level of the speaker's square wave (±0.25) */
@@ -136,11 +137,11 @@ export class Voices {
 		return index;
 	}
 
-	/** Adds `count` samples of the voices, from `start`, to the left and right channels */
-	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number) {
+	/** Adds `count` samples of the voices, from `start`, to the left and right channels, times `level` (the mixer's) */
+	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number, level = 1) {
 		for (let index = 0; index < VOICE_COUNT; index++) {
 			const voice = this.voices[index]!;
-			if (voice.playing) this.renderVoice(index, voice, start, count, sampleRate, left, right);
+			if (voice.playing) this.renderVoice(index, voice, start, count, sampleRate, level, left, right);
 		}
 	}
 
@@ -148,7 +149,7 @@ export class Voices {
 	advance(count: number, sampleRate: number) {
 		for (let index = 0; index < VOICE_COUNT; index++) {
 			const voice = this.voices[index]!;
-			if (voice.playing) this.renderVoice(index, voice, 0, count, sampleRate);
+			if (voice.playing) this.renderVoice(index, voice, 0, count, sampleRate, 0);
 		}
 	}
 
@@ -158,15 +159,16 @@ export class Voices {
 		start: number,
 		count: number,
 		sampleRate: number,
+		level: number,
 		left?: Float32Array,
 		right?: Float32Array,
 	) {
 		const { sample } = voice;
 		const step = voice.rate / sampleRate;
-		const gain = (VOICE_LEVEL * voice.volume) / MAX_VOLUME;
-		// The balance: the middle at full on both sides, a side fading out as the pan goes to the other
-		const leftGain = gain * (voice.pan <= PAN_CENTRE ? 1 : (255 - voice.pan) / (255 - PAN_CENTRE));
-		const rightGain = gain * (voice.pan >= PAN_CENTRE ? 1 : voice.pan / PAN_CENTRE);
+		const gain = (level * VOICE_LEVEL * voice.volume) / MAX_VOLUME;
+		const [leftPan, rightPan] = panGains(voice.pan);
+		const leftGain = gain * leftPan;
+		const rightGain = gain * rightPan;
 		const loopEnd = sample.loopStart + sample.loopLength;
 		const pingPong = (sample.format & SampleFormat.PING_PONG) !== 0;
 

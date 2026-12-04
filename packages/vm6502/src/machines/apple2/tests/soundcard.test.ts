@@ -11,6 +11,7 @@ import {
 	IRQ_ENDED,
 	IRQ_PENDING,
 	AMIGA_CLOCK,
+	MIXER_FULL,
 	NO_VOICE,
 	PlayFlag,
 	SampleFormat,
@@ -400,6 +401,72 @@ describe("Sound card's voices", () => {
 		const { card: other } = makeCard();
 		other.restoreSnapshot(structuredClone(card.snapshot()));
 		expect(render(other, 2)).toEqual(render(card, 2));
+	});
+
+	/** MIXER's bytes: the levels, the AYs' channels' pans */
+	const mixerCmd = (master: number, ays: number, voices: number, pans = [0, 0, 0, 255, 255, 255]) => [
+		SoundCardCmd.MIXER,
+		master,
+		ays,
+		voices,
+		...pans,
+	];
+
+	it("MIXER: the voices times the master and their level", () => {
+		const { card, status } = withSample([...playCmd(0, 0, SAMPLE_RATE), ...mixerCmd(128, MIXER_FULL, 64)]);
+		expect(status).toBe(0);
+		const gain = (128 * 64) / (MIXER_FULL * MIXER_FULL);
+		near(render(card, 2).left, [0, 0.125 * gain]);
+	});
+
+	it("MIXER: the AYs times their level, each channel panned", () => {
+		const { card } = makeCard();
+		// The first AY's tone A at full volume
+		for (const [reg, value] of [
+			[0, 0x40],
+			[7, 0x3e],
+			[8, 0x0f],
+		] as const) {
+			card.writeRom(0x03, 0xff);
+			card.writeRom(0x02, 0x07);
+			card.writeRom(0x01, reg);
+			card.writeRom(0x00, 0x07);
+			card.writeRom(0x00, 0x04);
+			card.writeRom(0x01, value);
+			card.writeRom(0x00, 0x06);
+			card.writeRom(0x00, 0x04);
+		}
+		const amplitude = (values: number[]) => Math.max(...values) - Math.min(...values);
+		const full = render(card, 2048);
+		expect(amplitude(full.left)).toBeGreaterThan(0.05);
+		expect(full.right.every((sample) => sample === 0)).toBe(true);
+
+		// Its channel A to the right, at half the AYs' level
+		const { card: other, memory: otherMemory } = makeCard();
+		other.restoreSnapshot(structuredClone(card.snapshot()));
+		expect(
+			runList(other, otherMemory, 0x6000, [
+				...mixerCmd(MIXER_FULL, 128, MIXER_FULL, [255, 0, 0, 255, 255, 255]),
+				SoundCardCmd.END,
+			]),
+		).toBe(0);
+		expect(other.mockingboard.pans).toEqual([255, 0, 0, 255, 255, 255]);
+		const panned = render(other, 2048);
+		expect(panned.left.every((sample) => sample === 0)).toBe(true);
+		expect(amplitude(panned.right)).toBeCloseTo((amplitude(full.left) * 128) / MIXER_FULL, 1);
+	});
+
+	it("MIXER: RESET puts it back, a save state keeps it", () => {
+		const { card, memory } = makeCard();
+		runList(card, memory, 0x6000, [...mixerCmd(10, 20, 30, [1, 2, 3, 4, 5, 6]), SoundCardCmd.END]);
+		expect(card.mixer).toEqual({ master: 10, ays: 20, voices: 30, pans: [1, 2, 3, 4, 5, 6] });
+		const { card: other } = makeCard();
+		other.restoreSnapshot(structuredClone(card.snapshot()));
+		expect(other.mixer).toEqual(card.mixer);
+		expect(other.mockingboard.pans).toEqual([1, 2, 3, 4, 5, 6]);
+		card.reset();
+		expect(card.mixer).toEqual({ master: 255, ays: 255, voices: 255, pans: [0, 0, 0, 255, 255, 255] });
+		expect(card.mockingboard.pans).toBe(card.mixer.pans);
 	});
 
 	it("moves on unheard with the sound off: the speaker still ticks it, and it ends", () => {

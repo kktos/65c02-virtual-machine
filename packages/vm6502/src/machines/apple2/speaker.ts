@@ -16,6 +16,15 @@ export interface AudioSource {
 	advance?(count: number, sampleRate: number): void;
 }
 
+/** The pan in the middle: 0 left, 255 right */
+export const PAN_CENTRE = 128;
+
+/** A pan's balance: the middle at full on both sides, a side fading out as the pan goes to the other; [left, right] */
+export const panGains = (pan: number): [number, number] => [
+	pan <= PAN_CENTRE ? 1 : (255 - pan) / (255 - PAN_CENTRE),
+	pan >= PAN_CENTRE ? 1 : pan / PAN_CENTRE,
+];
+
 export class Speaker {
 	private sampleRate = 22050;
 	private clockHz = DEFAULT_CLOCK_HZ;
