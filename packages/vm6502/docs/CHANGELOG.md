@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the sound card (`soundcard`, docs/apple2/SOUNDCARD.md, its step 1, version 1): a Mockingboard (its VIAs
+  and AYs at $Cn00 / $Cn80, `MockingboardCard` inside) and its own registers at $C080 + slot * $10, which a
+  Mockingboard doesn't decode: `"SC"` at $E-$F, the version at $D; 1M of sample RAM through ADDR (20 bits) / DATA;
+  command lists (CMD / GO / STATUS, as the video card's), UPLOAD the //e's memory to the sample RAM by DMA; its
+  IRQ register (enable, clear), ORed with the VIAs'. ENDED, SYNC, POS, ROW read their idle values until the voices
+  and the MOD player. In the save state, the sample RAM with it
 - **ADDED** the video card's cursor shape (version 7): CURSOR ($0D: the glyph, flags OVERLAY / STEADY / HIDDEN, the
   frames on then off) and the console's Ctrl-C (a hex digit, the flags; a character, the glyph): `PRINT
   CHR$(3)"1_"`, a blinking underscore under the character. CURSOR_ON's value the character under the cursor (RDKEY's

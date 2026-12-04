@@ -1,0 +1,198 @@
+// The sound card (docs/apple2/SOUNDCARD.md): a Mockingboard, its VIAs and AYs in its $Cn00-$CnFF space, the
+// programs written for one unchanged; and its own registers in its I/O space (sound.card.regs.ts), which a
+// Mockingboard doesn't decode: an ID, a sample RAM (1M) through an address and data port, command lists in the
+// //e's memory read by DMA (sound.card.commands.ts), its own IRQ, ORed with the VIAs' on the //e's IRQ line.
+
+import type { IBus } from "@/types/bus.interface";
+import type { AudioSource } from "../../speaker";
+import type { ISlotCard } from "../slotcard.interface";
+import { MockingboardCard } from "../mockingboard/mockingboard.card";
+import { runSoundCommandList, type SoundCommandTarget } from "./sound.card.commands";
+import {
+	IRQ_ENABLED,
+	IRQ_PENDING,
+	NO_VOICE,
+	SAMPLE_RAM_SIZE,
+	SOUNDCARD_ID,
+	SOUNDCARD_VERSION,
+	STATUS_ERROR,
+	SoundCardReg,
+} from "./sound.card.regs";
+
+export { SoundCardCmd, SoundCardError } from "./sound.card.commands";
+export * from "./sound.card.regs";
+
+/** What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock, its IRQ line */
+export type SoundCardBus = Pick<IBus, "read" | "tick"> & { updateIrq(): void };
+
+type SoundCardRegs = {
+	address: number;
+	cmdPtr: number;
+	status: number;
+	irqEnabled: boolean;
+	irqCauses: number;
+};
+
+export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
+	/** Its Mockingboard: the VIAs and AYs, in the $Cn00-$CnFF space */
+	public readonly mockingboard: MockingboardCard;
+	public readonly sampleRam = new Uint8Array(SAMPLE_RAM_SIZE);
+
+	/** Where the next DATA access goes (ADDR_*) */
+	public address = 0;
+	/** The command list's address (CMD_*) */
+	public cmdPtr = 0;
+	/** STATUS (GO read) */
+	public status = 0;
+	/** IRQ: enabled, and its causes pending (IRQ_SYNC, IRQ_MOD_END, IRQ_ENDED) */
+	public irqEnabled = false;
+	public irqCauses = 0;
+
+	constructor(
+		private bus: SoundCardBus,
+		public slot: number,
+	) {
+		this.mockingboard = new MockingboardCard(bus, slot);
+	}
+
+	/** The Apple's RESET line: the Mockingboard's, the registers back to their power-on values; the sample RAM kept */
+	public reset() {
+		this.mockingboard.reset();
+		this.address = 0;
+		this.cmdPtr = 0;
+		this.status = 0;
+		this.irqEnabled = false;
+		this.irqCauses = 0;
+	}
+
+	public get irq() {
+		return this.mockingboard.irq || this.cardIrq;
+	}
+
+	private get cardIrq() {
+		return this.irqEnabled && this.irqCauses !== 0;
+	}
+
+	tick(cycles: number) {
+		this.mockingboard.tick(cycles);
+	}
+
+	nextEvent() {
+		return this.mockingboard.nextEvent();
+	}
+
+	render(out: Float32Array, start: number, count: number, sampleRate: number) {
+		this.mockingboard.render(out, start, count, sampleRate);
+	}
+
+	readRom(offset: number): number {
+		return this.mockingboard.readRom(offset);
+	}
+
+	writeRom(offset: number, value: number): void {
+		this.mockingboard.writeRom(offset, value);
+	}
+
+	readExpansion(_offset: number): number {
+		return 0;
+	}
+
+	/** GO: the list at CMD, read by DMA; the 6502 halted a cycle per byte read. The commands run at once. */
+	private runList() {
+		const { bytesRead, error, at } = runSoundCommandList(this, (address) => this.bus.read(address), this.cmdPtr);
+		this.status = error ? STATUS_ERROR | error : 0;
+		// On a bad command, CMD at it: its opcode tells what its error code means
+		if (error) this.cmdPtr = at;
+		this.bus.tick(bytesRead);
+	}
+
+	/** `readIo` without its side effects: DATA doesn't advance */
+	peekIo(offset: number): number {
+		if (offset === SoundCardReg.DATA) return this.sampleRam[this.address]!;
+		return this.readIo(offset);
+	}
+
+	readIo(offset: number): number {
+		switch (offset) {
+			case SoundCardReg.ENDED:
+				return NO_VOICE;
+			case SoundCardReg.ADDR_LO:
+				return this.address & 0xff;
+			case SoundCardReg.ADDR_MID:
+				return (this.address >> 8) & 0xff;
+			case SoundCardReg.ADDR_HI:
+				return this.address >> 16;
+			case SoundCardReg.DATA: {
+				const value = this.sampleRam[this.address]!;
+				this.address = (this.address + 1) & (SAMPLE_RAM_SIZE - 1);
+				return value;
+			}
+			case SoundCardReg.IRQ:
+				return (this.cardIrq ? IRQ_PENDING : 0) | (this.irqEnabled ? IRQ_ENABLED : 0) | this.irqCauses;
+			case SoundCardReg.CMD_LO:
+				return this.cmdPtr & 0xff;
+			case SoundCardReg.CMD_HI:
+				return this.cmdPtr >> 8;
+			case SoundCardReg.GO:
+				return this.status;
+			case SoundCardReg.VERSION:
+				return SOUNDCARD_VERSION;
+			case SoundCardReg.ID_0:
+				return SOUNDCARD_ID[0];
+			case SoundCardReg.ID_1:
+				return SOUNDCARD_ID[1];
+		}
+		// SYNC, POS, ROW: no MOD yet
+		return 0;
+	}
+
+	writeIo(offset: number, value: number): void {
+		switch (offset) {
+			case SoundCardReg.ADDR_LO:
+				this.address = (this.address & ~0xff) | value;
+				break;
+			case SoundCardReg.ADDR_MID:
+				this.address = (this.address & ~0xff00) | (value << 8);
+				break;
+			case SoundCardReg.ADDR_HI:
+				this.address = (this.address & 0xffff) | ((value & 0x0f) << 16);
+				break;
+			case SoundCardReg.DATA:
+				this.sampleRam[this.address] = value;
+				this.address = (this.address + 1) & (SAMPLE_RAM_SIZE - 1);
+				break;
+			case SoundCardReg.IRQ: {
+				const was = this.irq;
+				if (value & IRQ_PENDING) this.irqCauses = 0;
+				this.irqEnabled = (value & IRQ_ENABLED) !== 0;
+				if (this.irq !== was) this.bus.updateIrq();
+				break;
+			}
+			case SoundCardReg.CMD_LO:
+				this.cmdPtr = (this.cmdPtr & 0xff00) | value;
+				break;
+			case SoundCardReg.CMD_HI:
+				this.cmdPtr = (this.cmdPtr & 0xff) | (value << 8);
+				break;
+			case SoundCardReg.GO:
+				this.runList();
+				break;
+		}
+	}
+
+	snapshot() {
+		const { address, cmdPtr, status, irqEnabled, irqCauses } = this;
+		return {
+			mockingboard: this.mockingboard.snapshot(),
+			sampleRam: this.sampleRam.slice(),
+			regs: { address, cmdPtr, status, irqEnabled, irqCauses } satisfies SoundCardRegs,
+		};
+	}
+
+	restoreSnapshot(state: unknown) {
+		const { mockingboard, sampleRam, regs } = state as ReturnType<SoundCard["snapshot"]>;
+		this.mockingboard.restoreSnapshot(mockingboard);
+		this.sampleRam.set(sampleRam);
+		Object.assign(this, regs);
+	}
+}

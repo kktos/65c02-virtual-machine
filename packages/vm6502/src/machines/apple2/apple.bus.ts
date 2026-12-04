@@ -62,6 +62,7 @@ import {
 	lcBank2Offset,
 } from "./shared-memory.consts";
 import { MockingboardCard } from "./slots/mockingboard/mockingboard.card";
+import { SoundCard } from "./slots/soundcard/sound.card";
 import { MouseCard } from "./slots/mouse.card";
 import type { ISlotCard } from "./slots/slotcard.interface";
 import { SmartPortCard } from "./slots/smartport.card";
@@ -125,6 +126,7 @@ const CARD_FACTORIES: Record<AppleCardId, (bus: AppleBus, slot: number, rom: Uin
 	thunderclock: (bus, slot, rom) => new ThunderClockCard(bus, slot, rom),
 	mockingboard: (bus, slot) => new MockingboardCard(bus, slot),
 	videocard: (bus, slot, rom) => new VideoCard(slot, bus, rom),
+	soundcard: (bus, slot) => new SoundCard(bus, slot),
 };
 
 const isCardId = (id: string): id is AppleCardId => Object.hasOwn(CARD_FACTORIES, id);

@@ -33,6 +33,13 @@ Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots
   `scroll-log`, `scroll-log-text`, `platformer`, horizontal; fonts: `font`, `font-pixelon`, `fonts`, four of
   them switched); a program's frame waits for the VBL flag, updates its sprite table, runs one list.
 
+## The Apple //e's sound card
+
+Not real hardware either (`src/machines/apple2/slots/soundcard/`, the spec in `docs/apple2/SOUNDCARD.md`): a
+Mockingboard (its VIAs and AYs at `$Cn00`/`$Cn80`, `MockingboardCard` inside) and, at `$C080 + slot * $10`, its
+own registers: `"SC"` at `$E-$F`, 1M of sample RAM (ADDR/DATA), command lists (CMD/GO, UPLOAD by DMA), its IRQ.
+Planned: stereo, 32 voices, a MOD player in the card, a mixer.
+
 ## The mini-assembler
 
 The console's `ASM <address>` (`src/commands/asm.cmd.ts`, `src/lib/mini-assembler/`, expressions in
