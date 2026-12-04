@@ -11,6 +11,7 @@ import type { ISlotCard } from "../slotcard.interface";
 import { MockingboardCard } from "../mockingboard/mockingboard.card";
 import { MOCKINGBOARD_PANS } from "../mockingboard/mockingboard.card";
 import { MIXER_FULL, type Mixer, runSoundCommandList, type SoundCommandTarget } from "./sound.card.commands";
+import { ramBlocks, samplesInfo, type SoundCardInfo } from "./sound.card.info";
 import { Voices, type VoicesSnapshot } from "./sound.card.voices";
 import {
 	IRQ_ENABLED,
@@ -24,6 +25,7 @@ import {
 	SoundCardReg,
 } from "./sound.card.regs";
 
+export { OUTLINE_POINTS, RAM_BLOCK, RAM_BLOCKS, type SampleInfo, type SoundCardInfo } from "./sound.card.info";
 export { MIXER_FULL, type Mixer, SoundCardCmd, SoundCardError } from "./sound.card.commands";
 export * from "./sound.card.regs";
 export {
@@ -236,6 +238,33 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 				this.runList();
 				break;
 		}
+	}
+
+	/** What its panel shows (soundcard.panel.vue): copies */
+	public info(): SoundCardInfo {
+		return {
+			version: SOUNDCARD_VERSION,
+			address: this.address,
+			cmdPtr: this.cmdPtr,
+			status: this.status,
+			irq: { enabled: this.irqEnabled, pending: this.cardIrq, causes: this.irqCauses },
+			ended: this.voices.ended,
+			mixer: { ...this.mixer, pans: [...this.mixer.pans] },
+			voices: this.voices.voices.map((voice) => ({ ...voice, sample: { ...voice.sample } })),
+			muted: this.voices.muted,
+			samples: samplesInfo(this.sampleRam, this.voices),
+			blocks: ramBlocks(this.sampleRam),
+		};
+	}
+
+	/**
+	 * Its panel's actions, the debugger's: `mute`, the voices muted (a mask, bit n voice n: Voices.muted); `stop`,
+	 * the voices of a mask stopped as STOP does
+	 */
+	public action(name: string, value?: unknown) {
+		if (typeof value !== "number") return;
+		if (name === "mute") this.voices.muted = value | 0;
+		else if (name === "stop") this.voices.stop(value | 0);
 	}
 
 	snapshot() {

@@ -17,6 +17,7 @@ import {
 	type VideoCard,
 	type VideoCardInfo,
 } from "../slots/videocard/video.card";
+import { RAM_BLOCK, type SoundCard, type SoundCardInfo } from "../slots/soundcard/sound.card";
 
 const MEMORY_128K = RAM_OFFSET + 2 * 0x10000;
 /** The panels in src/machines, as useCardPanel finds them (not loaded) */
@@ -26,6 +27,7 @@ describe("The panels", () => {
 	it("every one the config names is a *.panel.vue in src/machines", () => {
 		const panels = [...slotsConfig.cards, ...(apple2e.devices ?? [])].flatMap((it) => (it.panel ? [it.panel] : []));
 		expect(panels).toContain("apple2/slots/videocard/videocard.panel");
+		expect(panels).toContain("apple2/slots/soundcard/soundcard.panel");
 		for (const path of panels) {
 			expect(path).toMatch(/\.panel$/);
 			expect(Object.keys(panelFiles), path).toContain(`/src/machines/${path}.vue`);
@@ -64,6 +66,29 @@ describe("AppleBus.getPanelInfo", () => {
 		expect(info.vram[5 * BITMAP_WIDTH + 7]).toBe(0x42);
 	});
 
+	it("gives the sound card's info(): its voices, the samples defined and their outlines, the RAM's use by blocks", () => {
+		bus = new AppleBus(new Uint8Array(MEMORY_128K), { slots: { 4: "soundcard" } });
+		const card = bus.slots[4] as SoundCard;
+		// A square wave of 4 frames at $00200, 8-bit signed: 127, 127, -128, -128
+		card.sampleRam.set([0x7f, 0x7f, 0x80, 0x80], 0x200);
+		card.sampleRam[0x10000] = 1;
+		card.voices.define(3, { address: 0x200, length: 4, loopStart: 0, loopLength: 4, format: 0 });
+		card.voices.play(5, 3, 8000, 32, 0);
+
+		const info = bus.getPanelInfo({ slot: 4 }) as SoundCardInfo;
+		expect(info.version).toBe(4);
+		expect(info.voices[5]).toMatchObject({ playing: true, sampleIndex: 3, rate: 8000, volume: 32, pan: 0 });
+		expect(info.samples).toHaveLength(1);
+		expect(info.samples[0]!.index).toBe(3);
+		expect([...info.samples[0]!.outline]).toEqual([127, 127, 127, 127, -128, -128, -128, -128]);
+		expect(info.blocks[0x200 / RAM_BLOCK]).toBe(4);
+		expect(info.blocks[0x10000 / RAM_BLOCK]).toBe(1);
+		expect(info.blocks.reduce((sum, used) => sum + used, 0)).toBe(5);
+
+		card.voices.voices[5]!.volume = 64;
+		expect(info.voices[5]!.volume).toBe(32);
+	});
+
 	it("null: an empty slot, a card or a device without info(), a device it doesn't have", () => {
 		expect(bus.getPanelInfo({ slot: 3 })).toBeNull();
 		expect(bus.getPanelInfo({ slot: 2 })).toBeNull();
@@ -100,6 +125,29 @@ describe("AppleBus.panelAction", () => {
 		expect(card.fontAddress).toBeUndefined();
 		card.tick(card.nextEvent());
 		expect(card.fontAddress).toBeUndefined();
+	});
+
+	it("the sound card's mute: its voices unheard, moving on; stop: as STOP", () => {
+		bus = new AppleBus(new Uint8Array(MEMORY_128K), { slots: { 4: "soundcard" } });
+		const card = bus.slots[4] as SoundCard;
+		card.sampleRam.fill(0x40, 0, 100);
+		card.voices.define(1, { address: 0, length: 100, loopStart: 0, loopLength: 0, format: 0 });
+		card.voices.play(0, 1, 1000, 64, 128);
+		card.voices.play(2, 1, 1000, 64, 128);
+
+		expect(bus.panelAction({ slot: 4 }, "mute", 1)).toBe(true);
+		expect(card.voices.muted).toBe(1);
+		const left = new Float32Array(4);
+		const right = new Float32Array(4);
+		card.voices.render(left, right, 0, 4, 1000);
+		// Voice 2 alone heard; voice 0 moved on all the same
+		expect(left[0]).toBeCloseTo(0.25 * 0.5);
+		expect(card.voices.voices[0]!.position).toBe(4);
+		expect(bus.getPanelInfo({ slot: 4 })).toMatchObject({ muted: 1 });
+
+		bus.panelAction({ slot: 4 }, "stop", 0b100);
+		expect(card.voices.voices.map((voice) => voice.playing).slice(0, 3)).toEqual([true, false, false]);
+		expect(card.voices.ended).toBe(0);
 	});
 
 	it("false: an empty slot, a card or a device without action(), a device it doesn't have", () => {
