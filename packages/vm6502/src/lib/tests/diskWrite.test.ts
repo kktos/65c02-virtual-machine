@@ -149,6 +149,30 @@ describe("apple2 format: new disks, copying", () => {
 		expect(reopened.readFile("/DST/GAME")?.data).toEqual(bytes(3000));
 	});
 
+	it("takes files from the computer: a ProDOS name, a type by the extension, a text file's line ends", () => {
+		const disk = formatVolume(280, "HD");
+		const target = apple2Format.open(disk, "hd.po", null)!.target!;
+		expect(target.fileName("space_debris.mod")).toBe("SPACE.DEBRIS");
+		expect(target.fileName("song.mod")).toBe("SONG.MOD");
+		expect(target.fileName("a_very_long_song_name")).toBe("A.VERY.LONG.SON");
+		expect(target.typeFor("space_debris.mod")).toEqual({ fileType: 0x06, auxType: 0 });
+		expect(target.typeFor("README.TXT")).toEqual({ fileType: 0x04, auxType: 0 });
+		expect(target.typeFor("MODPLAY.SYSTEM")).toEqual({ fileType: 0xff, auxType: 0x2000 });
+		expect(target.fileTypes).toContainEqual({ value: 0x06, label: "$06 BIN" });
+		expect(target.fileTypes.some((t) => t.value === 0x0f)).toBe(false);
+
+		const text = new TextEncoder().encode("A\r\nB\nC");
+		expect([...target.importData(text, 0x04)]).toEqual([0x41, 0x0d, 0x42, 0x0d, 0x43]);
+		expect(target.importData(text, 0x06)).toBe(text);
+
+		const song = bytes(70_000);
+		expect(
+			target.addFiles("/HD", [{ name: "SONG.MOD", data: song, fileType: 0x06, auxType: 0, locked: false }]),
+		).toEqual([{ from: "SONG.MOD", to: "/HD/SONG.MOD" }]);
+		const entry = apple2Format.open(disk, "hd.po", null)!.readFile("/HD/SONG.MOD");
+		expect(entry?.data).toEqual(song);
+	});
+
 	it("a DOS 3.3 disk is read only", () => {
 		const blank = apple2Format.open(new Uint8Array(FLOPPY_SIZE), "x.dsk", null)!;
 		expect(blank.target).toBeUndefined();

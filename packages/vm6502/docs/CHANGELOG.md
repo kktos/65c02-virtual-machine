@@ -14,6 +14,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   command lists (CMD / GO / STATUS, as the video card's), UPLOAD the //e's memory to the sample RAM by DMA; its
   IRQ register (enable, clear), ORed with the VIAs'. ENDED, SYNC, POS, ROW read their idle values until the voices
   and the MOD player. In the save state, the sample RAM with it
+- **ADDED** the disk editor's import: files from the computer to a ProDOS directory (its "Add files…" button, or
+  files dropped on it; the app's own drop then left alone). `DiskImportPanel`: each file's name on the disk (a
+  ProDOS name, the extension dropped when it doesn't fit: `space_debris.mod`, `SPACE.DEBRIS`), its type by the
+  extension (`.txt` TXT, `.sys` / `.system` SYS $2000, else BIN $0000: a MOD, data), its aux type, all editable;
+  a TXT's line ends made CR. Written to the disk's bytes as the library has them, saved (as the copy panel).
+  `DiskTarget.fileName / fileTypes / typeFor / importData`
 - **ADDED** the video card's cursor shape (version 7): CURSOR ($0D: the glyph, flags OVERLAY / STEADY / HIDDEN, the
   frames on then off) and the console's Ctrl-C (a hex digit, the flags; a character, the glyph): `PRINT
   CHR$(3)"1_"`, a blinking underscore under the character. CURSOR_ON's value the character under the cursor (RDKEY's

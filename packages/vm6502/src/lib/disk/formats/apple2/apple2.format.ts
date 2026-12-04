@@ -43,6 +43,7 @@ import {
 } from "./pascal";
 import {
 	blockOwners,
+	FILE_TYPES,
 	fileTypeName,
 	isDirectory,
 	type ProdosDirectory,
@@ -52,7 +53,7 @@ import {
 	readFile as readProdosFile,
 	STORAGE_TYPES,
 } from "./prodos";
-import { addFile, formatVolume, prodosName } from "./prodos.write";
+import { addFile, formatVolume, MAX_NAME_LENGTH, prodosName } from "./prodos.write";
 
 const CATALOG_ID = "catalog";
 const MAX_DEPTH = 16;
@@ -401,9 +402,52 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		ownerOfBlock,
 		ownerOfSector: (track: number, sector: number) => ownerOfBlock(image.sectorBlock(track, sector).block),
 		exportFile,
-		target: { dirs, addFiles },
+		target: { dirs, addFiles, ...PRODOS_IMPORT },
 	};
 }
+
+/** A file from the computer, by its extension: its ProDOS type and aux type (SYS: loaded at $2000) */
+const IMPORT_TYPES: Record<string, { fileType: number; auxType: number }> = {
+	txt: { fileType: 0x04, auxType: 0 },
+	sys: { fileType: 0xff, auxType: 0x2000 },
+	system: { fileType: 0xff, auxType: 0x2000 },
+};
+/** Anything else: BIN, aux type 0 (data: a MOD, a picture...; a program's load address set by hand) */
+const IMPORT_DEFAULT = { fileType: 0x06, auxType: 0 };
+const TXT = 0x04;
+const hex2 = (value: number) => `$${value.toString(16).toUpperCase().padStart(2, "0")}`;
+
+/**
+ * A computer's file name as a ProDOS one: its extension dropped when the name is too long with it (the type says
+ * what it is), rather than cut in the middle (space_debris.mod: SPACE.DEBRIS, not SPACE.DEBRIS.MO)
+ */
+const importName = (name: string) => {
+	const stem = /^(.+)\.[^./\\]+$/.exec(name)?.[1];
+	const full = name.toUpperCase().replace(/[^A-Z0-9.]+/g, ".");
+	return stem && full.length > MAX_NAME_LENGTH ? prodosName(stem) : prodosName(name);
+};
+
+/** Importing files from the computer to a ProDOS disk: `DiskTarget`'s */
+const PRODOS_IMPORT = {
+	fileName: importName,
+	fileTypes: Object.entries(FILE_TYPES)
+		.map(([value, name]) => ({ value: Number(value), label: `${hex2(Number(value))} ${name}` }))
+		.filter(({ value }) => value !== 0x0f),
+	typeFor: (name: string) => {
+		const ext = /\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
+		return IMPORT_TYPES[ext] ?? IMPORT_DEFAULT;
+	},
+	/** A text file's line ends as ProDOS's: CR (a computer's LF or CR LF) */
+	importData: (data: Uint8Array, fileType: number) => {
+		if (fileType !== TXT) return data;
+		const out: number[] = [];
+		data.forEach((byte, index) => {
+			if (byte === 0x0a && data[index - 1] === 0x0d) return;
+			out.push(byte === 0x0a ? 0x0d : byte);
+		});
+		return Uint8Array.from(out);
+	},
+};
 
 /** Pascal kinds as ProDOS types (PCD, PTX, PDA, FOT): the bytes as they are, as Pascal 1.3 on ProDOS reads them */
 const PASCAL_TO_PRODOS: Record<number, number> = {

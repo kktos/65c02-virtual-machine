@@ -117,6 +117,14 @@ export type DiskCopyResult = { from: string; to?: string; error?: string };
 export type DiskTarget = {
 	dirs(): { id: string; label: string }[];
 	addFiles(dirId: string, files: DiskFileCopy[]): DiskCopyResult[];
+	/** A file from the computer (imported): the name it would get, as `addFiles` makes it */
+	fileName(name: string): string;
+	/** The types a file imported can be given (`fileType` values), named */
+	fileTypes: { value: number; label: string }[];
+	/** A file from the computer: its type and aux type, by its extension (a .txt a text file...) */
+	typeFor(name: string): { fileType: number; auxType: number };
+	/** A file from the computer as `fileType` has it on this disk (a text file's line ends: CR) */
+	importData(data: Uint8Array, fileType: number): Uint8Array;
 };
 
 /** A blank disk a format makes */
