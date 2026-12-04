@@ -33,6 +33,11 @@ commands and the card draws, as on the MSX2's V9938.
     - 8b (done): the console, PR#n: the colour codes taken, the rest printed by the //e's firmware; the card
       colouring what is written to the text page (COLOURS' TRACK), 40 and 80 columns.
     - 8c (dropped): an input handler. The //e's own (KEYIN, its 80-column cursor, ESC editing) works under the console.
+9. **VRAM management**: the VRAM's regions laid out by the card, not each program. Fonts first: a font anywhere is
+   no use, and the card can't tell a font from other bytes once FONT points elsewhere. Up to N fonts (N to decide),
+   each a number, at addresses fixed in the card's code: 8 rows each at the VRAM's end, from row 811 down (font 0
+   at 811, font 1 at 803...). FONT takes a font's number, not an address; LOAD_ROM loads it there. Everything
+   below the fonts' region, from row 200, is the program's: sprites, tiles, images, up to the first font's row.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -366,6 +371,21 @@ the text's own height (its rows * 8: 192, the 4 lines above and below not moving
 wrapping at 320 (a column two of the 640's pixels: a 40-column dot, two 80-column ones). The text page's cells stay
 where they are in the //e's memory; only the picture moves (`examples/videocard-scroll-text.asm`: the text page
 moved by the arrows, polling the VBL, no IRQ).
+
+The wrap is what scrolls a window with new content, as a terminal does, at no cost: the VRAM a ring, the screen 200
+rows of it, a new line drawn just below the screen (off it), then the display start moved down until it shows; the
+rows that left at the top reused, much later, for the lines arriving. A line of 9 rows never straddles the ring's
+seam (819 = 9 * 91): one rect. `examples/videocard-scroll-log.asm`: a log, its lines arriving at random, scrolled
+in with an ease-out (the distance / 8 + 1 rows a frame).
+
+The //e's text has no rows off screen: its 192 lines are all shown, so scrolled by a few dots, its top row shows at
+both ends, its last lines at the top, its first ones at the bottom. A new line written there would show at the top
+too. The way out is soft characters: while it scrolls, that row gets glyphs of its own in a RAM font, one a
+column, their first lines the new line's characters', the others the old one's; each frame, a line more turns new.
+`examples/videocard-scroll-log-text.asm` (40 or 80 columns): the glyphs made by the card, a COPY a column (a glyph
+is an 8x1 rect of the font's 8 rows), the 6502 patching their widths. Two fonts, the one not shown written, then
+DISPLAY and FONT sent in one list: a glyph changes at once and a display start only at the VBL, so a font written
+while shown would be one frame ahead of its display start. Both taken at the same VBL, they change together.
 
 ```asm
 list    .db 7            ; DISPLAY: the second screen, at row 200

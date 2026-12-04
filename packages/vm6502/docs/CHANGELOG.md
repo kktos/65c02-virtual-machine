@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** `examples/videocard-scroll-log.asm`: DISPLAY scrolling a log up as its lines arrive (a terminal's
+  window): each new line drawn in the VRAM's ring just below the screen, the display start eased down to it; 9-row
+  lines, so none straddles the ring's seam (819 = 9 * 91). Space a burst, Esc back to the //e's modes
+- **ADDED** `examples/videocard-scroll-log-text.asm`: the same log in the //e's text (40 or 80 columns, as the //e
+  is), scrolled a dot at a time by DISPLAY. The row cut in two by the scroll (shown at the top and at the bottom)
+  gets soft characters: a glyph a column in a RAM font, its lines turned from the old line's to the new one's, by
+  a COPY a column. Two fonts, the hidden one written, then DISPLAY and FONT taken together at the VBL
 - **FIXED** the mini-assembler (`ASM`, a dropped `.asm`):
     - a forward reference to a zero page symbol: sized absolute in pass 1, zero page in pass 2, the labels after
       it off by one. Now absolute in both (`.B` still forces zero page, in both)
