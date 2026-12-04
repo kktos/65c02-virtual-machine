@@ -172,15 +172,20 @@ On the 6502 (`examples/soundcard-mod.asm`), not in the card: the Amiga's way, it
 playing the samples. The card stays a sound chip; the program has the song in hand (its own sync points, effects,
 formats; sound effects on the voices after the song's).
 
-- **A library under BASIC.SYSTEM**: MODPLAYER, a BIN at $7400 (assembled from the listing, then BSAVEd), its
-  variables and buffers up to $95FF (HIMEM: 29696 below it). Its entry points: LOAD ($7400), START ($7403), STOP
-  ($7406); ERR ($7409) says why one failed (a ProDOS error, $FE no sound card, $FD over 1M, $FC no song loaded);
-  PATH ($7410) the pathname LOAD reads. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the directory, a file
-  asked for, played until a key. A game can use it the same way, with its own menu.
-- **LOAD**: the card found (a VIA at $Cn00, then `"SC"` in that slot's I/O), the file read through ProDOS's MLI
-  (OPEN, GET_EOF, READ 1.5K at a time, CLOSE), each part UPLOADed to the card's RAM after the one before: the MOD as
-  is, at 0. Then its headers and orders read back through ADDR/DATA, its 31 samples defined (SAMPLE 1-31: after the
-  patterns, 1084 + patterns * 1024). Put on the disk from the computer by the disk editor's Add files.
+- **A library under BASIC.SYSTEM**: MODPLAYER, a BIN at $7800 (assembled from the listing, then BSAVEd), its
+  variables and buffers up to $99FF (BASIC.SYSTEM's code from $9A00). Its entry points: LOAD ($7800), START
+  ($7803), STOP ($7806); ERR ($7809) says why one failed (a ProDOS error, $FE no sound card, $FD over 1M, $FC no
+  song loaded); PATH ($7810) the pathname LOAD reads. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the
+  directory, a file asked for, played until a key. A game can use it the same way, with its own menu.
+- **Its place**: `HIMEM: 29696` ($7400) first, no file open. BASIC.SYSTEM keeps its 1K general buffer at HIMEM
+  ($7400-$77FF; a file opened, its buffer there, the general one moved below): the player starts above it. Not
+  GETBUFR: with a block reserved, BASIC.SYSTEM opens no file (CAT, BLOAD: NO BUFFERS AVAILABLE).
+- **LOAD**: the card found (a VIA at $Cn00, then `"SC"` in that slot's I/O); the pathname made full (a partial one
+  after ProDOS's prefix, which BASIC.SYSTEM leaves empty: then the volume of the last device used, DEVNUM's ON_LINE
+  name, as BASIC.SYSTEM does); the file read through ProDOS's MLI (OPEN, GET_EOF, READ 1.5K at a time, CLOSE), each
+  part UPLOADed to the card's RAM after the one before: the MOD as is, at 0. Then its headers and orders read back
+  through ADDR/DATA, its 31 samples defined (SAMPLE 1-31: after the patterns, 1084 + patterns * 1024). Put on the
+  disk from the computer by the disk editor's Add files.
 - **Its ticks**: START gives ProDOS its interrupt handler (ALLOC_INTERRUPT; STOP, DEALLOC_INTERRUPT), the
   Mockingboard's first VIA (the card's) interrupting at the tempo, T1 free-running (125 BPM: 50 Hz; F with 32 or
   more, the latch from a table). A tick: a row's notes on its first (every SPEED ticks, read through ADDR/DATA),

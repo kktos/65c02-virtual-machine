@@ -1,20 +1,24 @@
-asm $7400
+asm $7800
 ; MODPLAYER: a MOD player for the sound card (docs/apple2/SOUNDCARD.md), a library under ProDOS's BASIC.SYSTEM.
 ; The 6502 runs the song, the card plays its voices, as the Amiga's 68000 and its Paula did. ProTracker's
 ; 4-channel MODs (M.K.), 31 samples, read from a ProDOS disk into the card's RAM.
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $7400; then BSAVE MODPLAYER,A$7400,L4394 (its $7400-$8529). examples/soundcard-modplay.bas is its menu (it
+; $7800; then BSAVE MODPLAYER,A$7800,L4507 (its $7800-$899A). examples/soundcard-modplay.bas is its menu (it
 ; BLOADs MODPLAYER, unless the player is in memory already: just assembled, not saved).
 ;
-; Using it, from BASIC (HIMEM: 29696 first: it is above, with its buffers, up to $95FF):
-;   PRINT CHR$(4)"BLOAD MODPLAYER,A$7400"
-;   the pathname in PATH ($7410: its length, then its characters), CALL 29696 (LOAD), then CALL 29699 (START):
-;   the song plays on its interrupts, the program goes on; CALL 29702 (STOP).
-;   ERR ($7409): after each, 0 or why not: a ProDOS error ($46 file not found...), $FE no sound card,
+; Using it, from BASIC: HIMEM: 29696 ($7400) first, no file open: BASIC.SYSTEM keeps its 1K general buffer at
+;   HIMEM ($7400-$77FF; a file opened, its buffer there, the general one below), the player above it, $7800-$99FF
+;   (BASIC.SYSTEM's own code from $9A00). Not GETBUFR: BASIC.SYSTEM then opens no file (CAT, BLOAD).
+;   PRINT CHR$(4)"BLOAD MODPLAYER,A$7800"
+;   the pathname in PATH ($7810: its length, then its characters), CALL 30720 (LOAD), then CALL 30723 (START):
+;   the song plays on its interrupts, the program goes on; CALL 30726 (STOP).
+;   ERR ($7809): after each, 0 or why not: a ProDOS error ($46 file not found...), $FE no sound card,
 ;   $FD the file over the card's 1M, $FC LOAD not done.
 ;
-; LOAD: the card found (a VIA at $Cn00, then "SC" in its I/O), the file read through the MLI, 1.5K at a time,
+; LOAD: the card found (a VIA at $Cn00, then "SC" in its I/O), the pathname made full (ProDOS's prefix, or the last
+; device's volume, in front of a partial one: BASIC.SYSTEM leaves the prefix empty), the file read through the
+; MLI, 1.5K at a time,
 ; each part UPLOADed to the card's RAM after the one before; the song's samples defined (SAMPLE).
 ; START: its interrupt handler given to ProDOS (ALLOC_INTERRUPT), the Mockingboard's first VIA (on the card)
 ; interrupting at the song's tempo (T1, free-running: 50 Hz at 125 BPM). Each interrupt is a tick: on the first of
@@ -28,8 +32,8 @@ asm $7400
 ; ED note delay, EE pattern delay, F speed / tempo. Not: 7 tremolo, E3 E4 E5 E7 EF. The song loops at its end.
 ; Its channels on the card's voices 0-3, panned as the Amiga's (left, right, right, left), not fully.
 ;
-; Memory: $7400-$87FF the code and its tables, $8800-$8BFF its variables, $8C00-$8FFF the file's buffer (the
-; MLI's), $9000-$95FF the part read.
+; Memory: $7800-$8BFF the code and its tables, $8C00-$8FFF its variables, $9000-$93FF the file's buffer (the
+; MLI's), $9400-$99FF the part read.
 ;
 ; The card's registers, at $C080 + slot * $10 (X = slot * $10)
 :ADDR_LO EQU $C081
@@ -55,14 +59,20 @@ asm $7400
 :M_READ EQU $CA
 :M_CLOSE EQU $CC
 :M_GETEOF EQU $D1
+:M_PREFIX EQU $C7
+:M_ONLINE EQU $C5
+; The last device used, ProDOS's (its global page)
+:DEVNUM EQU $BF30
 ; Its errors: past the file's end; ERR's own
 :E_EOF EQU $4C
+:E_PATH EQU $40
+:E_NOVOL EQU $45
 :E_NOLOAD EQU $FC
 :E_TOOBIG EQU $FD
 :E_NOCARD EQU $FE
 ; The file's buffer (1K, page aligned), the part read
-:IOBUF EQU $8C00
-:RBUF EQU $9000
+:IOBUF EQU $9000
+:RBUF EQU $9400
 :RLEN EQU $0600
 ; The //e's switches: INTCXROM read, off (the slots' ROMs, the VIA at $Cn00), on
 :RDCXROM EQU $C015
@@ -70,86 +80,88 @@ asm $7400
 :INTCXROM EQU $C007
 ;
 ; The variables
-:ORDERS EQU $8800
-:NOTES EQU $8880
-:LIST EQU $8890
+:ORDERS EQU $8C00
+:NOTES EQU $8C80
+:LIST EQU $8C90
 ; The samples (1-31): length, finetune, volume, loop start, loop length (lengths in words)
-:SLENLO EQU $88C0
-:SLENHI EQU $88E0
-:SFINE EQU $8900
-:SVOL EQU $8920
-:SLSLO EQU $8940
-:SLSHI EQU $8960
-:SLLLO EQU $8980
-:SLLHI EQU $89A0
-; The channels (0-3), from $89C0 to $8A1B
-:CHANNELS EQU $89C0
-:CSMP EQU $89C0
-:CPERLO EQU $89C4
-:CPERHI EQU $89C8
-:COUTLO EQU $89CC
-:COUTHI EQU $89D0
-:CVOL EQU $89D4
-:CPAN EQU $89D8
-:CFINE EQU $89DC
-:CNOTE EQU $89E0
-:CEFF EQU $89E4
-:CPAR EQU $89E8
-:CTRIG EQU $89EC
-:CTGTLO EQU $89F0
-:CTGTHI EQU $89F4
-:CPSPD EQU $89F8
-:CVIBPOS EQU $89FC
-:CVIBSPD EQU $8A00
-:CVIBDEP EQU $8A04
-:COFFS EQU $8A08
-:COFFNOW EQU $8A0C
-:CDELAY EQU $8A10
-:CDLYLO EQU $8A14
-:CDLYHI EQU $8A18
-; The song, from $8A20
-:TMP EQU $8A20
-:T2 EQU $8A22
-:PLO EQU $8A25
-:PHI EQU $8A26
-:EX EQU $8A27
-:ARPM EQU $8A28
-:SADR EQU $8A2A
-:LATLO EQU $8A2D
-:LATHI EQU $8A2E
-:SPEED EQU $8A2F
-:TICK EQU $8A30
-:ROW EQU $8A31
-:POS EQU $8A32
-:SONGLEN EQU $8A33
-:NPAT EQU $8A34
-:BREAKF EQU $8A35
-:BRKROW EQU $8A36
-:JMPPOS EQU $8A37
-:LOOPJMP EQU $8A38
-:LOOPROW EQU $8A39
-:LOOPCNT EQU $8A3A
-:PATDLY EQU $8A3B
-:INDELAY EQU $8A3C
+:SLENLO EQU $8CC0
+:SLENHI EQU $8CE0
+:SFINE EQU $8D00
+:SVOL EQU $8D20
+:SLSLO EQU $8D40
+:SLSHI EQU $8D60
+:SLLLO EQU $8D80
+:SLLHI EQU $8DA0
+; The channels (0-3), from $8DC0 to $8E1B
+:CHANNELS EQU $8DC0
+:CSMP EQU $8DC0
+:CPERLO EQU $8DC4
+:CPERHI EQU $8DC8
+:COUTLO EQU $8DCC
+:COUTHI EQU $8DD0
+:CVOL EQU $8DD4
+:CPAN EQU $8DD8
+:CFINE EQU $8DDC
+:CNOTE EQU $8DE0
+:CEFF EQU $8DE4
+:CPAR EQU $8DE8
+:CTRIG EQU $8DEC
+:CTGTLO EQU $8DF0
+:CTGTHI EQU $8DF4
+:CPSPD EQU $8DF8
+:CVIBPOS EQU $8DFC
+:CVIBSPD EQU $8E00
+:CVIBDEP EQU $8E04
+:COFFS EQU $8E08
+:COFFNOW EQU $8E0C
+:CDELAY EQU $8E10
+:CDLYLO EQU $8E14
+:CDLYHI EQU $8E18
+; The song, from $8E20
+:TMP EQU $8E20
+:T2 EQU $8E22
+:PLO EQU $8E25
+:PHI EQU $8E26
+:EX EQU $8E27
+:ARPM EQU $8E28
+:SADR EQU $8E2A
+:LATLO EQU $8E2D
+:LATHI EQU $8E2E
+:SPEED EQU $8E2F
+:TICK EQU $8E30
+:ROW EQU $8E31
+:POS EQU $8E32
+:SONGLEN EQU $8E33
+:NPAT EQU $8E34
+:BREAKF EQU $8E35
+:BRKROW EQU $8E36
+:JMPPOS EQU $8E37
+:LOOPJMP EQU $8E38
+:LOOPROW EQU $8E39
+:LOOPCNT EQU $8E3A
+:PATDLY EQU $8E3B
+:INDELAY EQU $8E3C
 ; INTCXROM as LOAD / START / STOP found it (bit 7: the //e's internal ROM in $C100-$CFFF)
-:CXSAVE EQU $8A3D
+:CXSAVE EQU $8E3D
 ; The card's RAM where the next part read goes
-:CADR EQU $8A3E
+:CADR EQU $8E3E
+; The full pathname OPEN gets (PATH's, the prefix in front of a partial one), 64 at most; ON_LINE's 16 bytes too
+:FULL EQU $8E80
 ;
-; $7400: LOAD, $7403: START, $7406: STOP
+; $7800: LOAD, $7803: START, $7806: STOP
  JMP :LOAD
  JMP :START
  JMP :STOP
-; $7409: ERR, 0 or why the last call failed
+; $7809: ERR, 0 or why the last call failed
 :ERR .DB 0
-; $740A: the card's slot * $10, 0 until found (LOAD)
+; $780A: the card's slot * $10, 0 until found (LOAD)
 :SLOTX .DB 0
-; $740B: playing, ProDOS's number of its interrupt handler (ALLOC_INTERRUPT); 0 stopped
+; $780B: playing, ProDOS's number of its interrupt handler (ALLOC_INTERRUPT); 0 stopped
 :PLAYING .DB 0
-; $740C: a song loaded (LOAD done)
+; $780C: a song loaded (LOAD done)
 :LOADED .DB 0
  .DB 0,0,0
-; $7410: PATH, the pathname LOAD reads: its length, then its characters (64 at most)
+; $7810: PATH, the pathname LOAD reads: its length, then its characters (64 at most)
 :PATH .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
  .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
  .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
@@ -158,7 +170,7 @@ asm $7400
 ; The MLI's parameters: OPEN (the reference number at +5), GET_EOF, READ (the count read at +6), CLOSE,
 ; ALLOC_INTERRUPT (the handler's number at +1), DEALLOC_INTERRUPT
 :P_OPEN .DB 3
- .DW :PATH
+ .DW :FULL
  .DW :IOBUF
  .DB 0
 :P_EOF .DB 2,0,0,0,0
@@ -170,6 +182,10 @@ asm $7400
 :P_ALLOC .DB 2,0
  .DW :IRQ
 :P_DEALLOC .DB 1,0
+:P_PREFIX .DB 1
+ .DW :FULL
+:P_ONLINE .DB 2,0
+ .DW :FULL+1
 ;
 ; LOAD: the song at PATH in the card's RAM (a song playing stopped first)
 :LOAD JSR :STOP
@@ -197,7 +213,11 @@ asm $7400
 :LD2A STA :PATH,X
  DEX
  BNE :LD2
-:LD3 JSR :MLI
+:LD3 JSR :FULLPATH
+ BCC :LD3A
+ STA :ERR
+ RTS
+:LD3A JSR :MLI
  .DB :M_OPEN
  .DW :P_OPEN
  BCC :LD4
@@ -274,6 +294,58 @@ asm $7400
  LDA #1
  STA :LOADED
 :LD9 RTS
+;
+; FULL: PATH as a full pathname. A partial one gets ProDOS's prefix in front; none set (BASIC.SYSTEM leaves it
+; empty), the volume of the last device used (DEVNUM, its ON_LINE name), as BASIC.SYSTEM does. C set: an error (A)
+:FULLPATH LDA #0
+ STA :FULL
+ LDA :PATH+1
+ CMP #$2F
+ BEQ :FP3
+ JSR :MLI
+ .DB :M_PREFIX
+ .DW :P_PREFIX
+ BCS :FP9
+ LDA :FULL
+ BNE :FP3
+ LDA :DEVNUM
+ STA :P_ONLINE+1
+ JSR :MLI
+ .DB :M_ONLINE
+ .DW :P_ONLINE
+ BCS :FP9
+; Its first byte the unit and the name's length, the name after: "/NAME/"
+ LDA :FULL+1
+ AND #$0F
+ BNE :FP1
+ LDA #:E_NOVOL
+ SEC
+ RTS
+:FP1 TAX
+ LDA #$2F
+ STA :FULL+1
+ STA :FULL+2,X
+ INX
+ INX
+ STX :FULL
+; PATH after it, 64 at most
+:FP3 LDX :FULL
+ LDY #0
+:FP4 CPY :PATH
+ BCS :FP5
+ INY
+ INX
+ CPX #65
+ BCS :FP8
+ LDA :PATH,Y
+ STA :FULL,X
+ BRA :FP4
+:FP5 STX :FULL
+ CLC
+ RTS
+:FP8 LDA #:E_PATH
+ SEC
+:FP9 RTS
 ;
 ; START: the song from its start, on its interrupts (nothing if playing)
 :START LDA #0

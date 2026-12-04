@@ -29,14 +29,26 @@ const { asmCmd } = await import("@/commands/asm.cmd");
 
 const SLOT = 4;
 /** The player's entry points and its bytes for BASIC: ERR, PATH; its tempo's latch (LATLO, LATHI) */
-const LOAD = 0x7400;
-const START = 0x7403;
-const STOP = 0x7406;
-const ERR = 0x7409;
-const PATH = 0x7410;
-const LATCH = 0x8a2d;
+const LOAD = 0x7800;
+const START = 0x7803;
+const STOP = 0x7806;
+const ERR = 0x7809;
+const PATH = 0x7810;
+const LATCH = 0x8e2d;
 /** The MLI's calls the fake serves; ProDOS's errors it gives */
-const MLI = { ALLOC: 0x40, DEALLOC: 0x41, OPEN: 0xc8, READ: 0xca, CLOSE: 0xcc, GET_EOF: 0xd1 };
+const MLI = {
+	ALLOC: 0x40,
+	DEALLOC: 0x41,
+	ON_LINE: 0xc5,
+	GET_PREFIX: 0xc7,
+	OPEN: 0xc8,
+	READ: 0xca,
+	CLOSE: 0xcc,
+	GET_EOF: 0xd1,
+};
+/** The fake's disk: its volume, its unit (DEVNUM's, the last device used) */
+const VOLUME = "HD";
+const UNIT = 0x60;
 const FILE_NOT_FOUND = 0x46;
 const EOF = 0x4c;
 /** Where the fake ProDOS's interrupt dispatcher is: JSR the handler, then back from the interrupt */
@@ -94,23 +106,26 @@ describe("examples/soundcard-mod.asm", () => {
 	beforeAll(async () => {
 		devices = await loadDevices(apple2e.devices);
 		const { result, memory } = await assembleListing();
-		expect(JSON.stringify(result)).toMatch(/Assembled \$7400-/);
+		expect(JSON.stringify(result)).toMatch(/Assembled \$7800-/);
 		program = memory;
 	});
 
 	type Boot = {
 		intCxRom?: boolean;
 		path?: string;
+		/** ProDOS's prefix (BASIC.SYSTEM leaves it empty) */
+		prefix?: string;
 		slots?: Record<number, string>;
 		files?: Record<string, Uint8Array>;
 	};
 
 	/**
-	 * A //e with the sound card in slot 4, the player in memory, a fake MLI with the MOD as SONG.MOD; LOAD (PATH:
-	 * "song.mod", lower case: the player makes it upper), then START if LOAD went well. `err`: ERR after them.
+	 * A //e with the sound card in slot 4, the player in memory, a fake MLI with the MOD as /HD/SONG.MOD; LOAD (PATH:
+	 * "song.mod", lower case and partial: the player makes it upper and full), then START if LOAD went well. `err`: ERR
+	 * after them.
 	 */
 	const boot = (mod: Uint8Array, options: Boot = {}) => {
-		const { intCxRom = false, path = "song.mod", slots = { [SLOT]: "soundcard" } } = options;
+		const { intCxRom = false, path = "song.mod", prefix = "", slots = { [SLOT]: "soundcard" } } = options;
 		vi.stubGlobal("self", { postMessage: () => undefined });
 		vi.stubGlobal("performance", { now: () => 0 });
 		const size = apple2e.memory.size;
@@ -130,7 +145,11 @@ describe("examples/soundcard-mod.asm", () => {
 		const card = bus.slots[SLOT] as SoundCard;
 
 		// The fake MLI: what it was called for, the file open
-		const files = new Map(Object.entries(options.files ?? { "SONG.MOD": mod }));
+		const files = new Map(Object.entries(options.files ?? { [`/${VOLUME}/SONG.MOD`]: mod }));
+		const opened: string[] = [];
+		bus.write(0xbf30, UNIT);
+		const writeString = (at: number, text: string) =>
+			[text.length, ...[...text].map((c) => c.charCodeAt(0))].forEach((byte, i) => bus.write(at + i, byte));
 		const calls: number[] = [];
 		let open: { data: Uint8Array; mark: number } | null = null;
 		const word = (at: number) => bus.read(at) | (bus.read(at + 1) << 8);
@@ -142,6 +161,7 @@ describe("examples/soundcard-mod.asm", () => {
 					const name = String.fromCharCode(
 						...Array.from({ length: bus.read(at) }, (_, i) => bus.read(at + 1 + i)),
 					);
+					opened.push(name);
 					const data = files.get(name);
 					if (!data) return FILE_NOT_FOUND;
 					open = { data, mark: 0 };
@@ -165,6 +185,16 @@ describe("examples/soundcard-mod.asm", () => {
 				case MLI.CLOSE:
 					open = null;
 					return 0;
+				case MLI.GET_PREFIX:
+					writeString(word(params + 1), prefix);
+					return 0;
+				case MLI.ON_LINE: {
+					if (bus.read(params + 1) !== UNIT) return 0x28;
+					const at = word(params + 2);
+					writeString(at, VOLUME);
+					bus.write(at, UNIT | VOLUME.length);
+					return 0;
+				}
 				case MLI.ALLOC: {
 					// Its dispatcher, the //e's $3FE vector to it: JSR the handler / LDA $45 / RTI
 					const handler = word(params + 2);
@@ -213,7 +243,7 @@ describe("examples/soundcard-mod.asm", () => {
 		};
 		// LOAD and START done: ERR stored ($FF until then), the VIA's T1 counting its first tick from there
 		for (let i = 0; i < 2_000_000 && bus.read(0x06) === 0xff; i++) step();
-		return { bus, card, run, calls, err: bus.read(0x06) };
+		return { bus, card, run, calls, opened, err: bus.read(0x06) };
 	};
 
 	/** Ticks of the song (from START's return), and a little more: its last one done */
@@ -231,7 +261,16 @@ describe("examples/soundcard-mod.asm", () => {
 		const { card, run, err, calls } = boot(mod);
 		run(ticks(1));
 		expect(err).toBe(0);
-		expect(calls).toEqual([MLI.OPEN, MLI.GET_EOF, ...calls.slice(2, -2), MLI.CLOSE, MLI.ALLOC]);
+		// No prefix: the last device's volume in front of the partial pathname
+		expect(calls).toEqual([
+			MLI.GET_PREFIX,
+			MLI.ON_LINE,
+			MLI.OPEN,
+			MLI.GET_EOF,
+			...calls.slice(4, -2),
+			MLI.CLOSE,
+			MLI.ALLOC,
+		]);
 		// Read 1.5K at a time: the MOD's parts, then the end
 		expect(calls.filter((call) => call === MLI.READ)).toHaveLength(Math.ceil(mod.length / 0x600) + 1);
 		const samples = card.voices.samples;
@@ -489,7 +528,7 @@ describe("examples/soundcard-mod.asm", () => {
 		const mod = buildMod([{ data: square, loopLength: 32 }], [pattern({ 0: [{ sample: 1, period: 428 }] })], [0]);
 		const missing = boot(mod, { path: "other.mod" });
 		expect(missing.err).toBe(FILE_NOT_FOUND);
-		expect(missing.calls).toEqual([MLI.OPEN]);
+		expect(missing.calls).toEqual([MLI.GET_PREFIX, MLI.ON_LINE, MLI.OPEN]);
 
 		const noCard = boot(mod, { slots: { [SLOT]: "mockingboard" } });
 		expect(noCard.err).toBe(0xfe);
@@ -500,11 +539,28 @@ describe("examples/soundcard-mod.asm", () => {
 		full.set(mod);
 		expect(boot(full).err).toBe(0);
 
-		const big = boot(mod, { files: { "SONG.MOD": new Uint8Array(0x100001) } });
+		const big = boot(mod, { files: { "/HD/SONG.MOD": new Uint8Array(0x100001) } });
 		expect(big.err).toBe(0xfd);
-		expect(big.calls).toEqual([MLI.OPEN, MLI.GET_EOF, MLI.CLOSE]);
+		expect(big.calls).toEqual([MLI.GET_PREFIX, MLI.ON_LINE, MLI.OPEN, MLI.GET_EOF, MLI.CLOSE]);
 		big.run(ticks(2));
 		expect(voice(big.card, 0).playing).toBe(false);
+	});
+
+	it("opens a full pathname as it is, a partial one after ProDOS's prefix when there is one", () => {
+		const mod = buildMod([{ data: square, loopLength: 32 }], [pattern({})], [0]);
+		const full = boot(mod, { path: "/hd/song.mod" });
+		expect(full.err).toBe(0);
+		expect(full.opened).toEqual(["/HD/SONG.MOD"]);
+		expect(full.calls).not.toContain(MLI.GET_PREFIX);
+
+		const files = { "/MUSIC/SONGS/SONG.MOD": mod };
+		const withPrefix = boot(mod, { prefix: "/MUSIC/SONGS/", files });
+		expect(withPrefix.err).toBe(0);
+		expect(withPrefix.opened).toEqual(["/MUSIC/SONGS/SONG.MOD"]);
+		expect(withPrefix.calls).not.toContain(MLI.ON_LINE);
+
+		const tooLong = boot(mod, { prefix: `/${"A".repeat(60)}/` });
+		expect(tooLong.err).toBe(0x40);
 	});
 
 	it("START without a song loaded: ERR $FC", () => {

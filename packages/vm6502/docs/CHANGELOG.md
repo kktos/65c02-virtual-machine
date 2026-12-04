@@ -6,7 +6,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 - **ADDED** a MOD player for the sound card, on the 6502 (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 4,
   The MOD player): the Amiga's split, the in-card player (MOD, MODCTRL, SYNC / POS / ROW) dropped from the spec.
-  MODPLAYER, a library under BASIC.SYSTEM at $7400 (BSAVEd): LOAD reads a ProDOS file through the MLI (OPEN,
+  MODPLAYER, a library under BASIC.SYSTEM at $7800 (BSAVEd; HIMEM: 29696, BASIC.SYSTEM's 1K buffer at $7400 under
+  it): LOAD makes the pathname full (BASIC.SYSTEM leaves ProDOS's prefix empty: the last device's volume), reads
+  the file through the MLI (OPEN,
   GET_EOF, READ 1.5K at a time, CLOSE), UPLOADs it to the card's RAM; START gives ProDOS its interrupt handler
   (ALLOC_INTERRUPT), the Mockingboard VIA's T1 ticking the song; STOP; ERR says why one failed. Its menu,
   `examples/soundcard-modplay.bas`. ProTracker 4-channel MODs, read back through ADDR/DATA, one command list a
