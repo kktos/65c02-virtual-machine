@@ -172,8 +172,9 @@ On the 6502 (`examples/soundcard-mod.asm`), not in the card: the Amiga's way, it
 playing the samples. The card stays a sound chip; the program has the song in hand (its own sync points, effects,
 formats; sound effects on the voices after the song's).
 
-- **A library under BASIC.SYSTEM**: MODPLAYER, a BIN at $7800 (assembled from the listing, then BSAVEd), its
-  variables and buffers up to $99FF (BASIC.SYSTEM's code from $9A00). Its entry points: LOAD ($7800), START
+- **A library under BASIC.SYSTEM**: MODPLAYER, a BIN at $7800 (assembled from the listing, then BSAVEd on the
+  ProDOS disk: `BSAVE MODPLAYER,A$7800,L4507` from BASIC.SYSTEM, or the console's `BSAVE MODPLAYER $7800:$899A`),
+  its variables and buffers up to $99FF (BASIC.SYSTEM's code from $9A00). Its entry points: LOAD ($7800), START
   ($7803), STOP ($7806); ERR ($7809) says why one failed (a ProDOS error, $FE no sound card, $FD over 1M, $FC no
   song loaded); PATH ($7810) the pathname LOAD reads. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the
   directory, a file asked for, played until a key. A game can use it the same way, with its own menu.
