@@ -1,15 +1,19 @@
 // The sound card (docs/apple2/SOUNDCARD.md): a Mockingboard, its VIAs and AYs in its $Cn00-$CnFF space, the
 // programs written for one unchanged; and its own registers in its I/O space (sound.card.regs.ts), which a
 // Mockingboard doesn't decode: an ID, a sample RAM (1M) through an address and data port, command lists in the
-// //e's memory read by DMA (sound.card.commands.ts), its own IRQ, ORed with the VIAs' on the //e's IRQ line.
+// //e's memory read by DMA (sound.card.commands.ts), its own IRQ, ORed with the VIAs' on the //e's IRQ line. Its 32
+// voices play the sample RAM's samples (sound.card.voices.ts), mixed with the AYs; with the sound off, they still
+// move on, and end when they would (`advance`).
 
 import type { IBus } from "@/types/bus.interface";
 import type { AudioSource } from "../../speaker";
 import type { ISlotCard } from "../slotcard.interface";
 import { MockingboardCard } from "../mockingboard/mockingboard.card";
 import { runSoundCommandList, type SoundCommandTarget } from "./sound.card.commands";
+import { Voices, type VoicesSnapshot } from "./sound.card.voices";
 import {
 	IRQ_ENABLED,
+	IRQ_ENDED,
 	IRQ_PENDING,
 	NO_VOICE,
 	SAMPLE_RAM_SIZE,
@@ -21,6 +25,16 @@ import {
 
 export { SoundCardCmd, SoundCardError } from "./sound.card.commands";
 export * from "./sound.card.regs";
+export {
+	AMIGA_CLOCK,
+	MAX_VOLUME,
+	PAN_CENTRE,
+	PlayFlag,
+	SAMPLE_COUNT,
+	SampleFormat,
+	SetField,
+	VOICE_COUNT,
+} from "./sound.card.voices";
 
 /** What the card needs of the bus: the //e's memory as the 6502 sees it (its DMA), the clock, its IRQ line */
 export type SoundCardBus = Pick<IBus, "read" | "tick"> & { updateIrq(): void };
@@ -37,6 +51,7 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 	/** Its Mockingboard: the VIAs and AYs, in the $Cn00-$CnFF space */
 	public readonly mockingboard: MockingboardCard;
 	public readonly sampleRam = new Uint8Array(SAMPLE_RAM_SIZE);
+	public readonly voices = new Voices(this.sampleRam, () => this.raise(IRQ_ENDED));
 
 	/** Where the next DATA access goes (ADDR_*) */
 	public address = 0;
@@ -58,6 +73,7 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 	/** The Apple's RESET line: the Mockingboard's, the registers back to their power-on values; the sample RAM kept */
 	public reset() {
 		this.mockingboard.reset();
+		this.voices.reset();
 		this.address = 0;
 		this.cmdPtr = 0;
 		this.status = 0;
@@ -73,6 +89,17 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 		return this.irqEnabled && this.irqCauses !== 0;
 	}
 
+	/** Its IRQ's causes changed: the line told, if that changes it */
+	private setCauses(causes: number) {
+		const was = this.irq;
+		this.irqCauses = causes;
+		if (this.irq !== was) this.bus.updateIrq();
+	}
+
+	private raise(cause: number) {
+		this.setCauses(this.irqCauses | cause);
+	}
+
 	tick(cycles: number) {
 		this.mockingboard.tick(cycles);
 	}
@@ -83,6 +110,12 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 
 	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number) {
 		this.mockingboard.render(left, right, start, count, sampleRate);
+		this.voices.render(left, right, start, count, sampleRate);
+	}
+
+	/** The sound off: the voices move on unheard */
+	advance(count: number, sampleRate: number) {
+		this.voices.advance(count, sampleRate);
 	}
 
 	readRom(offset: number): number {
@@ -109,13 +142,18 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 	/** `readIo` without its side effects: DATA doesn't advance */
 	peekIo(offset: number): number {
 		if (offset === SoundCardReg.DATA) return this.sampleRam[this.address]!;
+		if (offset === SoundCardReg.ENDED) return this.voices.takeEnded(true) ?? NO_VOICE;
 		return this.readIo(offset);
 	}
 
 	readIo(offset: number): number {
 		switch (offset) {
-			case SoundCardReg.ENDED:
-				return NO_VOICE;
+			case SoundCardReg.ENDED: {
+				const voice = this.voices.takeEnded();
+				// All read: the cause gone
+				if (!this.voices.ended && this.irqCauses & IRQ_ENDED) this.setCauses(this.irqCauses & ~IRQ_ENDED);
+				return voice ?? NO_VOICE;
+			}
 			case SoundCardReg.ADDR_LO:
 				return this.address & 0xff;
 			case SoundCardReg.ADDR_MID:
@@ -163,8 +201,8 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 				break;
 			case SoundCardReg.IRQ: {
 				const was = this.irq;
-				if (value & IRQ_PENDING) this.irqCauses = 0;
 				this.irqEnabled = (value & IRQ_ENABLED) !== 0;
+				if (value & IRQ_PENDING) this.irqCauses = 0;
 				if (this.irq !== was) this.bus.updateIrq();
 				break;
 			}
@@ -184,14 +222,16 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 		const { address, cmdPtr, status, irqEnabled, irqCauses } = this;
 		return {
 			mockingboard: this.mockingboard.snapshot(),
+			voices: this.voices.snapshot() satisfies VoicesSnapshot,
 			sampleRam: this.sampleRam.slice(),
 			regs: { address, cmdPtr, status, irqEnabled, irqCauses } satisfies SoundCardRegs,
 		};
 	}
 
 	restoreSnapshot(state: unknown) {
-		const { mockingboard, sampleRam, regs } = state as ReturnType<SoundCard["snapshot"]>;
+		const { mockingboard, voices, sampleRam, regs } = state as ReturnType<SoundCard["snapshot"]>;
 		this.mockingboard.restoreSnapshot(mockingboard);
+		this.voices.restoreSnapshot(voices);
 		this.sampleRam.set(sampleRam);
 		Object.assign(this, regs);
 	}

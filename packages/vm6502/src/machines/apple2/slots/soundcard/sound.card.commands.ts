@@ -1,8 +1,19 @@
 // The sound card's command list (docs/apple2/SOUNDCARD.md): commands in the //e's memory, read by DMA from CMD when
 // the 6502 writes GO, run one after the other until END, as the video card's. UPLOAD copies the //e's memory to the
-// sample RAM.
+// sample RAM. SAMPLE defines a sample, PLAY starts a voice on one, SET changes a playing voice, STOP stops voices
+// (sound.card.voices.ts).
 
 import { SAMPLE_RAM_SIZE } from "./sound.card.regs";
+import {
+	MAX_VOLUME,
+	PlayFlag,
+	SampleFormat,
+	SetField,
+	toRate,
+	type Voice,
+	VOICE_COUNT,
+	type Voices,
+} from "./sound.card.voices";
 
 // oxfmt-ignore
 export const SoundCardCmd = {
@@ -10,6 +21,17 @@ export const SoundCardCmd = {
 	END:    0x00,
 	/** The //e's memory to the sample RAM: the sample RAM's address (3 bytes, 20 bits), the //e's address, the length (0: 64K) */
 	UPLOAD: 0x01,
+	/**
+	 * A sample: its number (0-255); its address (3 bytes), length, loop start, loop length (3 bytes each, in frames;
+	 * the loop's length 0, no loop), format (SampleFormat)
+	 */
+	SAMPLE: 0x02,
+	/** A voice plays a sample from its start: the voice (0-31), the sample; the rate (16 bits), volume (0-64), pan, flags (PlayFlag) */
+	PLAY:   0x03,
+	/** A voice's rate, volume or pan, without restarting it: the voice, which (SetField); the rate (16 bits), volume, pan */
+	SET:    0x04,
+	/** Voices stopped: 32 bits, bit n voice n */
+	STOP:   0x05,
 } as const;
 
 /** STATUS' error code (bits 0-3): the bad command's own, $E and $F the list's */
@@ -20,16 +42,45 @@ export const SoundCardError = {
 	NO_END: 0xe,
 	/** An unknown opcode */
 	OPCODE: 0xf,
+	SAMPLE: {
+		/** The format's bits other than 0-1 and 7 set, or bits 0-1 3 */
+		FORMAT: 0x1,
+		/** The loop past the sample's end */
+		LOOP:   0x2,
+	},
+	PLAY: {
+		/** The voice 32 or more */
+		VOICE:  0x1,
+		/** The volume over 64 */
+		VOLUME: 0x2,
+		/** The flags' bits other than 0 (PERIOD) set */
+		FLAGS:  0x3,
+		/** The rate (or the period) 0 */
+		RATE:   0x4,
+	},
+	SET: {
+		VOICE:  0x1,
+		VOLUME: 0x2,
+		/** Which's bits other than 0-3 set */
+		FIELDS: 0x3,
+		/** With RATE, the rate (or the period) 0 */
+		RATE:   0x4,
+	},
 } as const;
 
 /** Each command's parameters' size, in bytes (the opcode not counted) */
 const PARAMS_SIZE: Record<number, number> = {
 	[SoundCardCmd.UPLOAD]: 7,
+	[SoundCardCmd.SAMPLE]: 14,
+	[SoundCardCmd.PLAY]: 7,
+	[SoundCardCmd.SET]: 6,
+	[SoundCardCmd.STOP]: 4,
 };
 
 /** What the commands act on */
 export interface SoundCommandTarget {
 	readonly sampleRam: Uint8Array;
+	readonly voices: Voices;
 }
 
 type ListResult = { bytesRead: number; error: number; at: number };
@@ -64,6 +115,8 @@ export function runSoundCommandList(
 
 const word = (params: number[], at: number) => params[at]! | (params[at + 1]! << 8);
 /** A sample RAM address: 3 bytes, low first, 20 bits */
+/** 3 bytes, low first */
+const triple = (params: number[], at: number) => word(params, at) | (params[at + 2]! << 16);
 const ramAddress = (params: number[], at: number) =>
 	(word(params, at) | (params[at + 2]! << 16)) & (SAMPLE_RAM_SIZE - 1);
 
@@ -78,6 +131,47 @@ function runCommand(card: SoundCommandTarget, dma: Dma, opcode: number, params: 
 				card.sampleRam[(to + index) & (SAMPLE_RAM_SIZE - 1)] = dma(from + index);
 			return SoundCardError.NONE;
 		}
+		case SoundCardCmd.SAMPLE: {
+			const format = params[13]!;
+			if (format & ~(SampleFormat.FORMAT | SampleFormat.PING_PONG) || (format & SampleFormat.FORMAT) === 3)
+				return SoundCardError.SAMPLE.FORMAT;
+			const length = triple(params, 4);
+			const loopStart = triple(params, 7);
+			const loopLength = triple(params, 10);
+			if (loopLength && loopStart + loopLength > length) return SoundCardError.SAMPLE.LOOP;
+			card.voices.define(params[0]!, { address: ramAddress(params, 1), length, loopStart, loopLength, format });
+			return SoundCardError.NONE;
+		}
+		case SoundCardCmd.PLAY: {
+			const [voice, sample] = params as [number, number];
+			const rate = word(params, 2);
+			const [volume, pan, flags] = params.slice(4) as [number, number, number];
+			if (voice >= VOICE_COUNT) return SoundCardError.PLAY.VOICE;
+			if (volume > MAX_VOLUME) return SoundCardError.PLAY.VOLUME;
+			if (flags & ~PlayFlag.PERIOD) return SoundCardError.PLAY.FLAGS;
+			if (rate === 0) return SoundCardError.PLAY.RATE;
+			card.voices.play(voice, sample, toRate(rate, (flags & PlayFlag.PERIOD) !== 0), volume, pan);
+			return SoundCardError.NONE;
+		}
+		case SoundCardCmd.SET: {
+			const [voice, which] = params as [number, number];
+			const rate = word(params, 2);
+			const [volume, pan] = params.slice(4) as [number, number];
+			if (voice >= VOICE_COUNT) return SoundCardError.SET.VOICE;
+			if (which & ~(SetField.RATE | SetField.VOLUME | SetField.PAN | SetField.PERIOD))
+				return SoundCardError.SET.FIELDS;
+			if (which & SetField.VOLUME && volume > MAX_VOLUME) return SoundCardError.SET.VOLUME;
+			if (which & SetField.RATE && rate === 0) return SoundCardError.SET.RATE;
+			const fields: Partial<Pick<Voice, "rate" | "volume" | "pan">> = {};
+			if (which & SetField.RATE) fields.rate = toRate(rate, (which & SetField.PERIOD) !== 0);
+			if (which & SetField.VOLUME) fields.volume = volume;
+			if (which & SetField.PAN) fields.pan = pan;
+			card.voices.set(voice, fields);
+			return SoundCardError.NONE;
+		}
+		case SoundCardCmd.STOP:
+			card.voices.stop(word(params, 0) | (word(params, 2) << 16));
+			return SoundCardError.NONE;
 	}
 	return SoundCardError.OPCODE;
 }

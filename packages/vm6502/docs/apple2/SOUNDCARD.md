@@ -36,7 +36,7 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
 2. **Stereo** (done): the audio path stereo (`speaker.ts`'s sources render a left and a right channel, the
    worker sends both, `audioSink.class.ts` plays 2 channels); the speaker in the middle, the AYs left and right as
    on the Mockingboard (the Mockingboard card's too, not only this one's).
-3. **Voices**: SAMPLE, PLAY, SET, STOP; the voices' end IRQ.
+3. **Voices** (done, version 2): SAMPLE, PLAY, SET, STOP; ENDED and its IRQ.
 4. **The MOD player**: MOD, MODCTRL; POS, ROW, SYNC read back.
 5. **The mixer**: MIXER.
 6. **An example, its panel**: `examples/soundcard-mod.asm`, the card's panel (its voices, the MOD's position).
@@ -54,10 +54,10 @@ The Mockingboard has no ROM: its VIAs take the whole $Cn00-$CnFF, so no signatur
 `"VC"` at $CnF0). The card's own is in its registers, at `$C080 + slot * $10`, which the Mockingboard doesn't
 decode.
 
-| Offset | Value   | What                                                      |
-| ------ | ------- | --------------------------------------------------------- |
-| $D     | $01     | The version (1: the Mockingboard, the sample RAM, UPLOAD) |
-| $E-$F  | $53 $43 | `"SC"`: this sound card                                   |
+| Offset | Value   | What                                                                     |
+| ------ | ------- | ------------------------------------------------------------------------ |
+| $D     | $02     | The version (1: the Mockingboard, the sample RAM, UPLOAD; 2: the voices) |
+| $E-$F  | $53 $43 | `"SC"`: this sound card                                                  |
 
 A program finds a Mockingboard as it does now (its VIA's timer counting down, at $Cn04), then reads $C08E/$C08F
 of that slot: `"SC"`, this card. Not every slot: another card's $C0nX can have side effects (a Disk II's motor and
@@ -66,11 +66,11 @@ latches).
 ## Registers
 
 `$C080 + slot * $10 + offset`. RESET puts them back to their power-on values, stops the voices and the MOD, keeps
-the sample RAM.
+the sample RAM and the samples' definitions (SAMPLE).
 
 | Offset | Name    | Read / write                                                                                                               |
 | ------ | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| $0     | ENDED   | Read: the lowest voice whose sample ended (0-31), and its bit cleared; $FF none                                            |
+| $0     | ENDED   | Read: the lowest voice whose sample ended (0-31), and its bit cleared; $FF none. All read: the IRQ's bit 0 cleared         |
 | $1-$3  | ADDR    | The sample RAM's address, 20 bits (low, middle, high's bits 0-3); read back where the next goes                            |
 | $4     | DATA    | The sample RAM's byte at the address, then the address + 1 (wraps at 1M)                                                   |
 | $5     | SYNC    | Read: the last 8xx effect's value the MOD played (the demos' sync)                                                         |
@@ -99,11 +99,34 @@ address is 3 bytes (20 bits).
 | $01    | UPLOAD  | the sample RAM's address (3), the //e's address, the length                                              | 8     |
 | $02    | SAMPLE  | a byte, the sample (0-255); its address (3), length (3), loop start (3), loop length (3), format         | 15    |
 | $03    | PLAY    | a byte each: voice (0-31), sample; the rate, volume (0-64), pan, flags                                   | 8     |
-| $04    | SET     | a byte each: voice, which (bits: 0 rate, 1 volume, 2 pan); the rate, volume, pan                         | 7     |
+| $04    | SET     | a byte each: voice, which (bits: 0 rate, 1 volume, 2 pan, 3 the rate a period); the rate, volume, pan    | 7     |
 | $05    | STOP    | the voices, 32 bits (bit n: voice n)                                                                     | 5     |
 | $06    | MOD     | the MOD's sample RAM address (3); a byte each: the first voice, the start position, flags                | 7     |
 | $07    | MODCTRL | what (0 stop, 1 pause, 2 resume, 3 volume, 4 mute); its value, 4 bytes (a byte in the first, or 32 bits) | 6     |
 | $08    | MIXER   | a byte each: master, the AYs', the voices' levels (0-255); the AYs' pans, 6 bytes                        | 10    |
+
+### Errors
+
+STATUS' bits 0-3 after a list stopped, as the video card's ([STATUS](VIDEOCARD.md#status)): the bad command's own
+code, its opcode at CMD telling which; $E and $F the list's.
+
+| Command | Code | The error                                                     |
+| ------- | ---- | ------------------------------------------------------------- |
+| any     | $F   | an unknown opcode                                             |
+| any     | $E   | no END in 64K bytes; CMD at the list's start                  |
+| SAMPLE  | $1   | the format's bits other than 0-1 and 7 set, or bits 0-1 3     |
+|         | $2   | the loop past the sample's end (loop start + length > length) |
+| PLAY    | $1   | the voice 32 or more                                          |
+|         | $2   | the volume over 64                                            |
+|         | $3   | the flags' bits other than 0 (PERIOD) set                     |
+|         | $4   | the rate (or the period) 0                                    |
+| SET     | $1   | the voice 32 or more                                          |
+|         | $2   | with VOLUME, the volume over 64                               |
+|         | $3   | which's bits other than 0-3 set                               |
+|         | $4   | with RATE, the rate (or the period) 0                         |
+
+Never an error: UPLOAD, STOP, PLAY of a sample not defined (length 0: it ends at once), SET of a voice stopped (its
+fields kept for nothing: PLAY sets them all).
 
 ### UPLOAD ($01)
 
@@ -116,18 +139,26 @@ than the //e's free memory is read from disk a part at a time, each UPLOADed aft
 A sample, numbered (0-255) so PLAY needs a byte, not 3 addresses: where it is, its length, its loop (start, length;
 0: no loop), in the sample's frames (a 16-bit one's, 2 bytes). The format: bits 0-1, 0 8-bit signed (a MOD's), 1
 8-bit unsigned (the Apple II's digitizers'), 2 16-bit signed; bit 7, the loop back and forth (ping-pong) instead of
-from its start.
+from its start. A voice takes a copy of its sample's definition at PLAY: redefined, the sample's voices playing go on
+as they were.
 
 ### PLAY ($03)
 
 A voice plays a sample from its start: its rate, in Hz (1-65535), or with flags' bit 0 (PERIOD) an Amiga period
 (the rate 3,546,895 / period, PAL), what a MOD's notes are; the volume 0-64 (a MOD's); the pan, 0 left, 128 the
-centre, 255 right. Resampled with a linear interpolation, at the card's 48 kHz. A sample without a loop ends: the
-voice stops, its bit set in ENDED, the IRQ's bit 0.
+centre, 255 right (a balance: the centre at full on both sides). Resampled with a linear interpolation, at the
+card's 48 kHz (the emulator's: at its output's rate). A voice at full volume is as loud as the //e's speaker: 32 of
+them can clip, MIXER to come. A sample without a loop ends: the voice stops, its bit set in ENDED, the IRQ's bit 0.
+The voices move on with the sound off too (unheard): a program waiting for ENDED doesn't hang.
 
 ### SET ($04)
 
-A playing voice's rate, volume or pan, which's bits telling which change, without restarting it: slides, vibrato.
+A playing voice's rate, volume or pan, which's bits telling which change (bit 0 the rate, 1 the volume, 2 the pan),
+without restarting it: slides, vibrato. With bit 3 (PERIOD), the rate an Amiga period, as PLAY's.
+
+### STOP ($05)
+
+The voices of its 32 bits stopped at once (bit n: voice n): not ended, nothing in ENDED.
 
 ### MOD ($06)
 
