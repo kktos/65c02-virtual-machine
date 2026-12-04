@@ -9,8 +9,11 @@ import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 
 const { addSymbol, getAddressForLabel } = useSymbols();
 
-/** An assembly's state: its expression parser, and the `:local` labels since the last global one */
-type AsmScope = { parser: ExpressionParser; localSymbols: Map<string, number> };
+/**
+ * An assembly's state: its expression parser, and the `:local` labels, keyed by the global label they follow
+ * (`LOOP:DONE`); `global` is the one of the expression being parsed.
+ */
+type AsmState = { parser: ExpressionParser; localSymbols: Map<string, number>; global: string };
 
 export const asmCmd = defineCommand({
 	description: "Start mini-assembler at `address`. Lines are assembled when the listing ends with `.`",
@@ -18,7 +21,7 @@ export const asmCmd = defineCommand({
 	group: "Assembler",
 	fn: ({ vm, params }: CommandContext): CommandResult => {
 		const address = (params[0] as number) & 0xffff;
-		const scope = createScope(vm);
+		const state = createState(vm);
 		const lines: string[] = [];
 
 		return {
@@ -31,8 +34,8 @@ export const asmCmd = defineCommand({
 			},
 			onComplete: () => {
 				const result = assemble(address, lines.join("\n"), {
-					parseExpressions: (expr) => parseExpressions(expr, scope),
-					defineSymbol: (name, value, isLocal) => defineSymbol(scope, name, value, isLocal),
+					parseExpressions: (expr, global) => parseExpressions(expr, global, state),
+					defineSymbol: (name, value, isLocal, global) => defineSymbol(state, name, value, isLocal, global),
 				});
 				if (typeof result === "string") return { error: result };
 				return writeSegments(vm, result.segments);
@@ -41,17 +44,21 @@ export const asmCmd = defineCommand({
 	},
 });
 
-/** One parser for the whole assembly: each expression is a new input; a `:local` label is looked up in the scope */
-function createScope(vm: VirtualMachine): AsmScope {
-	const localSymbols = new Map<string, number>();
+/** One parser for the whole assembly: each expression is a new input; a `:local` label is looked up in its scope */
+function createState(vm: VirtualMachine): AsmState {
 	const parser = new ExpressionParser("", vm, miniAssemblerTokenizer);
+	const state: AsmState = { parser, localSymbols: new Map(), global: "" };
 	parser.resolveSymbol = (label: string, namespace?: string) =>
-		label.startsWith(":") ? localSymbols.get(label) : getAddressForLabel(label, namespace);
-	return { parser, localSymbols };
+		label.startsWith(":")
+			? state.localSymbols.get(`${state.global}${label}`)
+			: getAddressForLabel(label, namespace);
+	return state;
 }
 
-function parseExpressions(expr: string, { parser }: AsmScope): (number | string)[] {
+function parseExpressions(expr: string, global: string, state: AsmState): (number | string)[] {
 	const result: (number | string)[] = [];
+	const { parser } = state;
+	state.global = global;
 	parser.reset(miniAssemblerTokenizer(expr), expr);
 	while (!parser.eof()) {
 		const res = parser.parse();
@@ -66,14 +73,10 @@ function parseExpressions(expr: string, { parser }: AsmScope): (number | string)
 	return result;
 }
 
-/** A global label starts a new scope for the `:local` ones */
-function defineSymbol({ localSymbols }: AsmScope, name: string, value: number, isLocal?: boolean) {
-	if (isLocal) {
-		localSymbols.set(name, value);
-		return;
-	}
-	localSymbols.clear();
-	addSymbol(value, name);
+/** A `:local` label is kept under the global one it follows; a global label is a symbol */
+function defineSymbol({ localSymbols }: AsmState, name: string, value: number, isLocal: boolean, global: string) {
+	if (isLocal) localSymbols.set(`${global}${name}`, value);
+	else addSymbol(value, name);
 }
 
 /** Writes the bytes in memory; a range and its byte count per block of bytes in a row: a .ORG starts another */

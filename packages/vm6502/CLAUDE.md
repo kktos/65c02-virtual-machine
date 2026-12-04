@@ -37,8 +37,9 @@ The console's `ASM <address>` (`src/commands/asm.cmd.ts`, `src/lib/mini-assemble
 `src/lib/expressionParser/`). A listing (`examples/*.asm`) is console input: `asm $6000`, the lines, then `.` alone
 to end it. Dropped on the app or pasted in the console, it assembles in two passes and writes the bytes.
 
-- **Labels**: `:NAME` is local (not saved as a symbol), `NAME:` global (saved; it clears the locals). A label
-  without either (`START LDA #1`) is read as a mnemonic: an error. Case doesn't matter.
+- **Labels**: `:NAME` is local (not saved as a symbol), `NAME:` global (saved). A global label starts a new scope
+  for the locals (a global EQU doesn't): `:LOOP` under `A:` and under `B:` are two labels, a local defined later in
+  its scope found. A label without either (`START LDA #1`) is read as a mnemonic: an error. Case doesn't matter.
 - **EQU**: `:NAME EQU $C087` (or `.EQU`).
 - **Comments**: `;` to the end of the line, on a line of its own or after an instruction (not inside a string).
 - **Its report**: each range written (a `.ORG` starts another) and its byte count: `Assembled $6000-$60F2 (243 bytes)`.
@@ -49,5 +50,5 @@ to end it. Dropped on the app or pasted in the console, it assembles in two pass
     - `LDA #<:TABLE` / `LDA #>:TABLE`, `.DB <$3F5C0, >$3F5C0, ^$3F5C0`
     - They bind first: `>:T+1` is `(>:T)+1`; write `>(:T+1)` for the high byte of `:T+1`.
 - **Size forcing**: `LDA.B` (zero page) / `LDA.W` (absolute). Otherwise a value ≤ $FF is zero page, a forward
-  reference absolute.
+  reference absolute (in both passes, whatever its value: the labels after it don't move).
 - Run it: `6000G` in the console, `CALL 24576` from BASIC.
