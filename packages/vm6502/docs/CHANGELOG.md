@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the //e's power on: the text page ($400-$7FF, main and aux) holds runs of $00 and $FF (vertical
+  stripes, 1, 2 or 4 bytes wide, picked at random), a few bits flipped, as the DRAMs come up, not the
+  inverse @ of a zeroed memory (`AppleBus`'s constructor)
 - **REMOVED** the video card panel's RAM / ROM switch (the text in the ROM's font, a view over the card's): a
   double-click on Fonts' ROM shows it for real. `VideoCard.romFontShown`, `VideoCardInfo.romFontShown` and the
   `romFont` action gone
