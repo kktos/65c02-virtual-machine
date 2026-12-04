@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the video card's cursor shape (version 7): CURSOR ($0D: the glyph, flags OVERLAY / STEADY / HIDDEN, the
+  frames on then off) and the console's Ctrl-C (a hex digit, the flags; a character, the glyph): `PRINT
+  CHR$(3)"1_"`, a blinking underscore under the character. CURSOR_ON's value the character under the cursor (RDKEY's
+  A, not its flashing form): the blink's off phase shows lowercase. Moved, the cursor shown at once. Errors:
+  CURSOR.FLAGS, CURSOR.FRAMES. The firmware's control codes checked on the ROM ($CBB4): Ctrl-B, Ctrl-C free; Ctrl-F
+  the 80-column firmware's cursor off, which the console takes
 - **ADDED** the video card's console input (version 6, VIDEOCARD.md's The cursor): PR#n points KSW at $Cn05 too, as
   PR#3 does (BASIC.SYSTEM picks it up); IN#n (KSW at $Cn00) the same, no longer KEYIN. In 40 columns the cursor
   drawn by the card, the checkerboard over the cell blinking at the frame's pace: the //e's KEYIN blinks by counting

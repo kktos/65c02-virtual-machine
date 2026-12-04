@@ -30,10 +30,10 @@ export const VIDEOCARD_ID = [0x56, 0x43];
  * The version of its registers and commands, at $CnF2. 1: the commands $01-$09, 128K of VRAM. 2: FONT ($0A), 256K of
  * VRAM (ADDR_HI's bit 1). 3: COLOURS ($0B). 4: COLOURS' TRACK, the console (PR#n). 5: the fonts numbered (FONT takes
  * one), TEXT ($0C). 6: the console's input
- * (PR#n hooks KSW too, the card's cursor)
+ * (PR#n hooks KSW too, the card's cursor). 7: the cursor's shape (CURSOR, $0D; the console's Ctrl-C)
  */
 export const VIDEOCARD_VERSION_OFFSET = 0xf2;
-export const VIDEOCARD_VERSION = 6;
+export const VIDEOCARD_VERSION = 7;
 
 const CSWL = 0x36;
 const CSWH = 0x37;
@@ -59,7 +59,7 @@ export const VIDEOCARD_INIT_OFFSET = 0xf8;
 export const VIDEOCARD_CHAR_OFFSET = 0xf9;
 /** Read: bit 7 set, the last character taken by the card (a colour code); clear, for the //e's firmware */
 export const VIDEOCARD_TAKEN_OFFSET = 0xfa;
-/** Written: the cursor on, at BASL + CH (the card reads them) */
+/** Written: the cursor on, at BASL + CH (the card reads them); the value, the character under it */
 export const VIDEOCARD_CURSOR_ON_OFFSET = 0xfb;
 /** Written: the cursor off */
 export const VIDEOCARD_CURSOR_OFF_OFFSET = 0xfc;
@@ -141,7 +141,7 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 		0x2c, lo(RD80VID), hi(RD80VID), // BIT RD80VID
 		0x30, 0x20,                     // BMI keyin       80 columns: the firmware's
 		0x48,                           // PHA             the character
-		0x8d, VIDEOCARD_CURSOR_ON_OFFSET, cn, // STA CURSOR_ON
+		0x8d, VIDEOCARD_CURSOR_ON_OFFSET, cn, // STA CURSOR_ON  the character under it
 		0xe6, RNDL,                     // wait: INC RNDL
 		0xd0, 0x02,                     // BNE key
 		0xe6, RNDH,                     // INC RNDH

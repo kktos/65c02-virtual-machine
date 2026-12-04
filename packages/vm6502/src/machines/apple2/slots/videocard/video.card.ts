@@ -51,6 +51,7 @@ import {
 
 export type { VideoCardInfo } from "./video.card.info";
 export { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
+export { VideoCardCursor } from "./video.card.console";
 export {
 	VideoCardCmd,
 	VideoCardColours,
@@ -74,7 +75,7 @@ export {
 	VIDEOCARD_VERSION,
 	VIDEOCARD_VERSION_OFFSET,
 } from "./video.card.rom";
-export { CONSOLE_BG, CONSOLE_FG, CONSOLE_PLANE } from "./video.card.console";
+export { CONSOLE_BG, CONSOLE_CURSOR, CONSOLE_FG, CONSOLE_PLANE } from "./video.card.console";
 export { STATUS_BUSY, STATUS_ERROR, STATUS_ERROR_CODE, VideoCardReg, VRAM_SIZE } from "./video.card.regs";
 export {
 	CYCLE_BACKWARD,
@@ -292,6 +293,14 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	 * COLOURS: the colour plane at `address` (undefined: the //e's colours), from the next VBL; `track`, the text page
 	 * watched at once (the plane set, not yet shown, already coloured)
 	 */
+	/** CURSOR: the console's cursor, at once (frames kept when 0: STEADY or HIDDEN) */
+	public setCursor(glyph: number, flags: number, frames: number) {
+		const console = this.console;
+		console.cursorGlyph = glyph;
+		console.cursorFlags = flags;
+		if (frames) console.cursorFrames = frames;
+	}
+
 	public setColours(address: number | undefined, track = false) {
 		this.nextColours = address;
 		this.console.tracking = track && address !== undefined;
@@ -363,13 +372,15 @@ export class VideoCard implements ISlotCard, CommandTarget {
 
 	/**
 	 * Its ROM space written: the console's calls (video.card.rom.ts), INIT (PR#n), CHAR (a character sent), CURSOR_ON
-	 * (at BASL + CH, read by DMA) and CURSOR_OFF
+	 * (at BASL + CH, read by DMA; the value, the character under it) and CURSOR_OFF
 	 */
 	writeRom(offset: number, value: number) {
 		if (offset === VIDEOCARD_INIT_OFFSET) this.initConsole();
 		else if (offset === VIDEOCARD_CHAR_OFFSET) this.taken = consoleChar(this.console, value);
-		else if (offset === VIDEOCARD_CURSOR_ON_OFFSET) this.console.cursor = this.cursorAddress();
-		else if (offset === VIDEOCARD_CURSOR_OFF_OFFSET) this.console.cursor = -1;
+		else if (offset === VIDEOCARD_CURSOR_ON_OFFSET) {
+			this.console.cursor = this.cursorAddress();
+			this.console.cursorChar = value;
+		} else if (offset === VIDEOCARD_CURSOR_OFF_OFFSET) this.console.cursor = -1;
 	}
 
 	/** BASL + CH, from the //e's zero page */

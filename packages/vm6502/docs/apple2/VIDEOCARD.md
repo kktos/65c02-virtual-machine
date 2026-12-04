@@ -43,6 +43,9 @@ commands and the card draws, as on the MSX2's V9938.
    200, is the program's: sprites, tiles, images.
 10. **Text** (done): TEXT, a string from the //e's memory drawn in one of the card's fonts, the ROM's or a RAM one:
     the programs no longer carry glyphs of their own, nor build an EXPAND a character.
+11. **The cursor's shape** (done, [CURSOR](#cursor-0d)): the console's 40-column cursor, any glyph, over the
+    character or in its place, blinking at its own pace or steady, or hidden; the console's Ctrl-C for BASIC. The
+    80-column cursor, and the firmware's line editing (insert, delete, a modern editor's keys), later.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -62,13 +65,13 @@ Its ROM, $Cn00-$CnFF (`video.card.rom.ts`), tells what it is, and holds the cons
 | $Cn0C       | $A1     | The device signature: class $A (special purpose), ID 1                                  |
 | $Cn0D-$Cn10 |         | The init, read, write and status entry points (low bytes): IORESULT 3 in X, illegal I/O |
 | $CnF0-$CnF1 | $56 $43 | "VC": this card, not another of class $A                                                |
-| $CnF2       | $06     | The version: 6, the commands $01-$0C, the fonts numbered (FONT, TEXT), the console      |
+| $CnF2       | $07     | The version: 7, the commands $01-$0D, the fonts numbered (FONT, TEXT), the console      |
 
 Not class $8, the 80-column cards: software looking for one would print through it. $Cn00, where PR#n and IN#n
 send COUT and RDKEY: IN#n points KSW at $Cn05, the console's input ([The cursor](#the-cursor)); PR#n hooks the
 console, its output and its input ([The console](#the-console)). The versions: 1, the commands $01-$09, 128K of VRAM; 2, FONT ($0A), 256K; 3, COLOURS
 ($0B); 4, COLOURS' TRACK and the console; 5, the fonts numbered (FONT takes a number, not an address), TEXT ($0C),
-the console's plane at row 731; 6, the console's input (PR#n hooks KSW too, the card's cursor). The card's panel
+the console's plane at row 731; 6, the console's input (PR#n hooks KSW too, the card's cursor); 7, the cursor's shape (CURSOR, $0D; Ctrl-C). The card's panel
 shows it.
 
 A program finds the card's slot rather than assuming one. The slots' ROMs show with INTCXROM off: findCard turns it
@@ -580,6 +583,29 @@ icons   .db $40, $41, $42      ; the alt charset's: closed and open apples, a po
 
 `examples/videocard-expand.asm`, `-collisions`, `-scroll-log` and `-invaders`: their texts, a TEXT a string.
 
+### CURSOR ($0D)
+
+The console's 40-column cursor ([The cursor](#the-cursor)), at once: its glyph, the flags, the frames, a byte each.
+
+- **The glyph**: a screen code, through the font shown (a RAM font's glyph, any shape). $FF, the //e's
+  checkerboard, at power on; $DF, an underscore.
+- **The frames**: the glyph shown that many frames, then not as many (1-255; 16 at power on, the //e's flashing
+  characters' pace). With STEADY or HIDDEN, 0 keeps them.
+
+| Bit | Flag    | What                                                         |
+| --- | ------- | ------------------------------------------------------------ |
+| 0   | OVERLAY | the glyph XORed over the character; without it, in its place |
+| 1   | STEADY  | not blinking                                                 |
+| 2   | HIDDEN  | not shown: the character only                                |
+
+Errors: FLAGS, an unknown flag; FRAMES, 0 while blinking. RESET puts back the checkerboard, in the character's place,
+16 frames; a save state keeps them.
+
+```asm
+list    .db 13, $DF, 1, 8      ; CURSOR: an underscore under the character, 8 frames on, 8 off
+        .db 0                  ; END
+```
+
 ## The VRAM's layout
 
 The card's own regions, at the VRAM's end, fixed: a program finds them where they are, the rest is its own.
@@ -814,15 +840,18 @@ takes its colour codes, and watches the text page to keep the plane in step.
 
 ### The colour codes
 
-| Code   | Then        | What                              |
-| ------ | ----------- | --------------------------------- |
-| Ctrl-F | a hex digit | the foreground: palette entry 0-F |
-| Ctrl-B | a hex digit | the background: palette entry 0-F |
+| Code   | Then                     | What                                             |
+| ------ | ------------------------ | ------------------------------------------------ |
+| Ctrl-F | a hex digit              | the foreground: palette entry 0-F                |
+| Ctrl-B | a hex digit              | the background: palette entry 0-F                |
+| Ctrl-C | a hex digit, a character | the cursor: its flags (CURSOR's, 0-7), its glyph |
 
-Both taken by the card, never reaching the firmware: the enhanced //e's 80-column firmware has no use for them (as
-its Technical Reference lists its codes; not checked on the ROM), nor do COUT1 and DOS (Ctrl-D). A digit, not a byte: Applesoft's PRINT sets bit 7 of every
+Taken by the card, never reaching the firmware. Its control codes, from its ROM ($CBB4, a handler a code from
+Ctrl-E; below, none): Ctrl-B and Ctrl-C mean nothing to it, nor to COUT1 and DOS (Ctrl-D). Ctrl-F is the 80-column
+firmware's cursor off (Ctrl-E on): the console takes it, a program printing it for that loses it. A digit, not a byte: Applesoft's PRINT sets bit 7 of every
 character, a byte would carry 7 bits only. Upper or lower case. Not a digit after the code: the code dropped, the
-character printed. 16 pens, the palette's first 16 entries (the IIgs colours at power on, the program's after
+character printed. Ctrl-C's character is the glyph, whatever it is: Applesoft's PRINT gives the normal ones
+($A0-$FF), `PRINT CHR$(3)"1_"` an underscore under the character; CURSOR any screen code. 16 pens, the palette's first 16 entries (the IIgs colours at power on, the program's after
 PAL_DATA); the plane takes any of 256 through FILL.
 
 ```basic
@@ -863,10 +892,12 @@ key     LDA KBD
 keyin   JMP KEYIN
 ```
 
-The card's output draws the checkerboard over the cell 16 frames, the character under it 16 (the flashing
-characters' pace), in the cell's colours, through the font shown (a RAM font's glyph $FF). The text page isn't
-written: the motherboard's output shows the cell flashing, as RDKEY left it. The cursor's address, in the console's
-state: RESET clears it, a save state keeps it.
+CURSOR_ON's value is the character under the cursor as it was, RDKEY's A: not its flashing form (uppercase only).
+The card's output draws the cell with it, the cursor's glyph in its place or XORed over it, in the cell's colours,
+through the font shown: the checkerboard 16 frames, the character 16 at power on ([CURSOR](#cursor-0d) and Ctrl-C
+change them). Moved (a key typed), the cursor is shown at once, its blink from there. The text page isn't written:
+the motherboard's output shows the cell flashing, as RDKEY left it. The cursor's address, its character, its shape
+in the console's state: RESET clears them, a save state keeps them.
 
 ### The text page watched
 

@@ -1,6 +1,7 @@
 // The video card's console (docs/apple2/VIDEOCARD.md, The console): the //e's text in colours, the //e's own firmware
 // printing it. PR#n hooks the card's ROM (video.card.rom.ts) in front of the firmware: the card takes the colour codes
-// (Ctrl-F, Ctrl-B and a hex digit: the pen), the firmware gets the rest. And the card watches the text page on the bus
+// (Ctrl-F, Ctrl-B and a hex digit: the pen; Ctrl-C, a hex digit and a character: the cursor), the firmware gets the
+// rest. And the card watches the text page on the bus
 // ($400-$7FF, main and aux as the bus resolves them): what is written there takes the pen's colours in the colour
 // plane, or the colours of the cell the character was just read from (a scroll's copy keeps them).
 
@@ -14,6 +15,25 @@ export const CONSOLE_PLANE = (FONTS_ROW - TEXT_ROWS) * BITMAP_WIDTH;
 /** The colour codes: the next character a hex digit, the pen's foreground or background */
 export const CONSOLE_FG = 0x06;
 export const CONSOLE_BG = 0x02;
+/** The cursor code: then a hex digit (its flags, VideoCardCursor) and a character (its glyph) */
+export const CONSOLE_CURSOR = 0x03;
+/** `pending`: the cursor code's character comes next, its flags in the low byte */
+const CURSOR_GLYPH = 0x100;
+
+/** The cursor's flags (CURSOR, the console's Ctrl-C) */
+// oxfmt-ignore
+export const VideoCardCursor = {
+	/** Its glyph XORed over the character; without it, shown in the character's place */
+	OVERLAY: 0x01,
+	/** Not blinking */
+	STEADY:  0x02,
+	/** Not shown */
+	HIDDEN:  0x04,
+} as const;
+export const CURSOR_FLAGS = VideoCardCursor.OVERLAY | VideoCardCursor.STEADY | VideoCardCursor.HIDDEN;
+/** The cursor at power on: the //e's checkerboard, in the character's place, 16 frames on, 16 off */
+export const CURSOR_GLYPH_DEFAULT = 0xff;
+export const CURSOR_FRAMES_DEFAULT = 16;
 
 /** A text page byte just read: the cell (its plane offset) and the character, for the write that may copy it */
 interface LastRead {
@@ -22,21 +42,39 @@ interface LastRead {
 }
 
 /**
- * What the console keeps: the pen, the colour code waiting for its digit, whether the text page is watched, the
+ * What the console keeps: the pen, the code waiting for its digit or character, whether the text page is watched, the
  * cursor
  */
 export interface ConsoleState {
 	fg: number;
 	bg: number;
-	/** CONSOLE_FG or CONSOLE_BG: its digit comes next; 0: none */
+	/** CONSOLE_FG, CONSOLE_BG or CONSOLE_CURSOR: its digit comes next; CURSOR_GLYPH | flags: the character; 0: none */
 	pending: number;
 	/** The text page's writes coloured in the plane (COLOURS' TRACK) */
 	tracking: boolean;
-	/** The cursor's text page address (BASL + CH), drawn blinking by the card while its input waits; -1: none */
+	/** The cursor's text page address (BASL + CH), drawn by the card while its input waits; -1: none */
 	cursor: number;
+	/** The character under it, as it was before RDKEY made it flash */
+	cursorChar: number;
+	/** Its glyph: a screen code, through the font shown */
+	cursorGlyph: number;
+	/** VideoCardCursor */
+	cursorFlags: number;
+	/** Frames on, then as many off, blinking */
+	cursorFrames: number;
 }
 
-export const initialConsole = (): ConsoleState => ({ fg: 15, bg: 0, pending: 0, tracking: false, cursor: -1 });
+export const initialConsole = (): ConsoleState => ({
+	fg: 15,
+	bg: 0,
+	pending: 0,
+	tracking: false,
+	cursor: -1,
+	cursorChar: 0xa0,
+	cursorGlyph: CURSOR_GLYPH_DEFAULT,
+	cursorFlags: 0,
+	cursorFrames: CURSOR_FRAMES_DEFAULT,
+});
 
 /** A hex digit's value (0-9, A-F, a-f; bit 7 ignored); -1 for another character */
 function hexDigit(char: number) {
@@ -48,22 +86,32 @@ function hexDigit(char: number) {
 }
 
 /**
- * A character sent to the card's output: taken (a colour code or its digit, the pen set) or not (the firmware prints
- * it). A colour code not followed by a digit is dropped, the character after it printed.
+ * A character sent to the card's output: taken (a code, its digit or character: the pen or the cursor set) or not
+ * (the firmware prints it). A code not followed by a digit (the cursor's: by its flags, 0-7) is dropped, the
+ * character after it printed. The cursor code's character is its glyph, whatever it is.
  */
 export function consoleChar(state: ConsoleState, char: number) {
 	if (state.pending) {
-		const digit = hexDigit(char);
 		const pending = state.pending;
 		state.pending = 0;
-		if (digit >= 0) {
+		if (pending & CURSOR_GLYPH) {
+			state.cursorFlags = pending & CURSOR_FLAGS;
+			state.cursorGlyph = char;
+			return true;
+		}
+		const digit = hexDigit(char);
+		if (pending === CONSOLE_CURSOR && digit >= 0 && (digit & ~CURSOR_FLAGS) === 0) {
+			state.pending = CURSOR_GLYPH | digit;
+			return true;
+		}
+		if (pending !== CONSOLE_CURSOR && digit >= 0) {
 			if (pending === CONSOLE_FG) state.fg = digit;
 			else state.bg = digit;
 			return true;
 		}
 	}
 	const code = char & 0x7f;
-	if (code === CONSOLE_FG || code === CONSOLE_BG) {
+	if (code === CONSOLE_FG || code === CONSOLE_BG || code === CONSOLE_CURSOR) {
 		state.pending = code;
 		return true;
 	}
