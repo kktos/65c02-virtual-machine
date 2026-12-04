@@ -881,10 +881,7 @@ card has no allocator: what it shows of its VRAM is what the card knows lives th
   marking its rows not all 0.
 - The bitmap shown (cyan): 200 rows from the display start, wrapping (DISPLAY).
 - The sprites' images (amber; dashed grey: a hidden sprite whose image is still set).
-- The RAM font shown (violet): its 2560 bytes, over the rows they lie on; its address beside the mode, with a RAM / ROM
-  switch: the text in the ROM's font, the card's own still the RAM one (FONT's, nothing the 6502 sees changes): to
-  compare, or to read a program's text its font garbles (`VideoCard.romFontShown`, the panel's `romFont` action;
-  off at RESET, not saved).
+- The font shown: Font, the ROM's or a RAM font's number and address.
 - The RAM fonts defined (`VideoCardInfo.fonts`, `definedFonts`: a font's 2560 bytes not all 0; the card can't tell
   a font from other bytes there): Fonts, a button each after the ROM's, the one shown outlined in violet; their
   bytes outlined in the VRAM, dashed when not shown. A click picks the font the Glyphs tab shows (beside the VRAM's):

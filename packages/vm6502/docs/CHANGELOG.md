@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **REMOVED** the video card panel's RAM / ROM switch (the text in the ROM's font, a view over the card's): a
+  double-click on Fonts' ROM shows it for real. `VideoCard.romFontShown`, `VideoCardInfo.romFontShown` and the
+  `romFont` action gone
 - **ADDED** the video card's panel: its RAM fonts defined (their bytes not all 0), a button each after the ROM's,
   the shown one outlined. A click picks the font of the Glyphs tab (the lower part's VRAM / Glyphs tabs): its 320
   glyphs, 40 a row, a glyph's number and code on hover. A double-click shows that font, at once. Every font defined

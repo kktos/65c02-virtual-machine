@@ -42,26 +42,10 @@
 					</span>
 					<span class="text-gray-500">Font</span>
 					<span v-if="info.font === undefined">ROM</span>
-					<span v-else class="flex items-center gap-2">
+					<span v-else>
 						RAM{{ fontAt(info.font) === undefined ? "" : ` ${fontAt(info.font)}` }} at ${{
 							hex(info.font, 5)
 						}}
-						<span class="flex rounded border border-gray-700 overflow-hidden font-sans">
-							<button
-								v-for="choice in FONT_CHOICES"
-								:key="choice.label"
-								class="px-1.5 leading-4"
-								:class="
-									info.romFontShown === choice.rom
-										? 'bg-gray-700 text-gray-100'
-										: 'text-gray-400 hover:text-gray-200'
-								"
-								:title="choice.title"
-								@click="action('romFont', choice.rom)"
-							>
-								{{ choice.label }}
-							</button>
-						</span>
 					</span>
 					<span class="text-gray-500">Fonts</span>
 					<span class="flex flex-wrap items-center gap-1 font-sans">
@@ -229,12 +213,6 @@ import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_LINES, TEXT_ROWS } from "./vid
 
 const props = defineProps<PanelProps>();
 const { info, loaded, error, action } = useCardPanel<VideoCardInfo>(props.target);
-
-/** The text shown in the RAM font or the ROM's: the debugger's view, the card's font unchanged */
-const FONT_CHOICES = [
-	{ label: "RAM", rom: false, title: "The text in the program's font" },
-	{ label: "ROM", rom: true, title: "The text in the ROM's font (a view: the program's font stays set)" },
-] as const;
 
 const VIEWS = [
 	{ id: "colours", label: "Colours", title: "The VRAM through the palette" },
