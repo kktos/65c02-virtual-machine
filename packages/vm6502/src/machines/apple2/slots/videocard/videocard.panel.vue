@@ -54,10 +54,15 @@
 						</button>
 					</span>
 				</span>
-				<span class="text-gray-500">Colours</span>
-				<span v-if="info.colours === undefined">//e's</span>
+				<span class="text-gray-500">Colour planes</span>
+				<span v-if="info.colours === undefined">none</span>
 				<span v-else>
-					plane at ${{ hex(info.colours, 5) }}
+					<span title="80x24, a row every 320 bytes: a cell's foreground at row * 320 + col"
+						>foreground ${{ hex(info.colours, 5) }}</span
+					>,
+					<span title="80x24, a row every 320 bytes: a cell's background at row * 320 + col"
+						>background ${{ hex(info.colours + COLOUR_PLANE_BG, 5) }}</span
+					>
 					<span class="text-gray-400" title="The pen: what the console colours a character with">
 						· pen {{ hex(info.console.fg, 1) }} on {{ hex(info.console.bg, 1) }}
 					</span>
