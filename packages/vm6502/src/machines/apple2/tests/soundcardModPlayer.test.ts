@@ -77,7 +77,7 @@ describe("examples/soundcard-mod.asm", () => {
 	});
 
 	/** A //e with the sound card in slot 4, the player in memory, the MOD in the card's RAM, START called */
-	const boot = (mod: Uint8Array) => {
+	const boot = (mod: Uint8Array, { intCxRom = false } = {}) => {
 		vi.stubGlobal("self", { postMessage: () => undefined });
 		vi.stubGlobal("performance", { now: () => 0 });
 		const size = apple2e.memory.size;
@@ -102,6 +102,8 @@ describe("examples/soundcard-mod.asm", () => {
 		);
 		regs.setUint16(REG_PC_OFFSET, 0x300, true);
 		bus.write(0x06, 0xff);
+		// Called from the console, the //e in its keyboard loop: the internal ROM in $C100-$CFFF
+		if (intCxRom) bus.write(0xc007, 0);
 		const run = (cycles: number) => {
 			const end = bus.totalCycles + cycles;
 			for (let i = 0; i < 2_000_000 && bus.totalCycles < end; i++) stepInstruction();
@@ -346,6 +348,21 @@ describe("examples/soundcard-mod.asm", () => {
 		expect(periodOf(card, 0)).toBe(214);
 		run(TICK * 32);
 		expect(periodOf(card, 0)).toBe(428);
+	});
+
+	it("plays from the console too: INTCXROM on at START (put back), and in each interrupt (the ROM's)", () => {
+		const mod = buildMod(
+			[{ data: square, loopLength: 32 }],
+			[pattern({ 0: [{ sample: 1, period: 428 }], 1: [{ period: 320 }] })],
+			[0],
+		);
+		const { bus, card, run } = boot(mod, { intCxRom: true });
+		expect(bus.read(0x06) & 1).toBe(0);
+		expect(bus.read(0xc015) & 0x80).toBe(0x80);
+		run(ticks(6));
+		expect(periodOf(card, 0)).toBe(428);
+		run(TICK);
+		expect(periodOf(card, 0)).toBe(320);
 	});
 
 	it("STOP stops the voices and the ticks", () => {

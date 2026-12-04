@@ -20,6 +20,7 @@ asm $6000
 ; Its channels on the card's voices 0-3, panned as the Amiga's (left, right, right, left), not fully.
 ;
 ; Memory: the code and its tables at $6000-$6FFF, its variables at $7C00-$7E3F (not saved: set by START).
+; Under ProDOS too: the interrupts not the player's go on to the handler $3FE had (STOP puts it back).
 ;
 ; The card's registers, at $C080 + slot * $10 (X = slot * $10)
 :ADDR_LO EQU $C081
@@ -102,6 +103,13 @@ asm $6000
 :LOOPCNT EQU $7E3A
 :PATDLY EQU $7E3B
 :INDELAY EQU $7E3C
+; INTCXROM as START / STOP found it (bit 7: the //e's internal ROM in $C100-$CFFF); the IRQ handler before ours
+:CXSAVE EQU $7E3D
+:OLDVEC EQU $7E3E
+; The //e's switches: INTCXROM read, off (the slots' ROMs, the VIA at $Cn00), on
+:RDCXROM EQU $C015
+:SLOTCXROM EQU $C006
+:INTCXROM EQU $C007
 ;
 ; $6000: START, $6003: STOP
  JMP :START
@@ -110,13 +118,28 @@ asm $6000
 :SLOTX .DB 0
 ;
 ; Finds the card, loads the song, starts its interrupts. C set: no card.
-:START JSR :FIND
+; The slots' ROMs in meanwhile: called from the console (G), INTCXROM is on (the //e's keyboard loop runs there).
+:START JSR :CXOFF
+ JSR :FIND
  BCC :ST1
+ JSR :CXBACK
+ SEC
  RTS
 :ST1 SEI
  JSR :LOADMOD
  JSR :RESETSONG
- LDA #<:IRQ
+; The IRQ vector ours, the one before kept (not if it is ours already: START again)
+ LDA :IRQVEC
+ CMP #<:IRQ
+ BNE :ST2
+ LDA :IRQVEC+1
+ CMP #>:IRQ
+ BEQ :ST3
+:ST2 LDA :IRQVEC
+ STA :OLDVEC
+ LDA :IRQVEC+1
+ STA :OLDVEC+1
+:ST3 LDA #<:IRQ
  STA :IRQVEC
  LDA #>:IRQ
  STA :IRQVEC+1
@@ -139,17 +162,33 @@ asm $6000
  LDA :LATHI
  LDY #$05
  JSR :VIAW
+ JSR :CXBACK
  CLI
  CLC
  RTS
 ;
-; Stops the song: the VIA's interrupt off, the 4 voices stopped
+; INTCXROM saved, then off; put back as it was
+:CXOFF LDA :RDCXROM
+ STA :CXSAVE
+ STA :SLOTCXROM
+ RTS
+:CXBACK BIT :CXSAVE
+ BPL :CX1
+ STA :INTCXROM
+:CX1 RTS
+;
+; Stops the song: the VIA's interrupt off, the 4 voices stopped, the IRQ vector back
 :STOP LDX :SLOTX
  BEQ :SP1
  SEI
+ JSR :CXOFF
  LDA #$40
  LDY #$0E
  JSR :VIAW
+ LDA :OLDVEC
+ STA :IRQVEC
+ LDA :OLDVEC+1
+ STA :IRQVEC+1
  LDA #:C_STOP
  STA :LIST
  LDA #$0F
@@ -160,6 +199,7 @@ asm $6000
  STA :LIST+4
  STA :LIST+5
  JSR :RUNLIST
+ JSR :CXBACK
  CLI
 :SP1 RTS
 ;
@@ -367,7 +407,7 @@ asm $6000
  STA :TICK
  STA :ROW
  STA :POS
- LDX #7
+ LDX #6
 :RS4 STA :BREAKF+1,X
  DEX
  BPL :RS4
@@ -402,10 +442,12 @@ asm $6000
  LDY #$07
  JMP :VIAW
 ;
-; The interrupt: T1's, a tick (another source: left alone)
+; The interrupt: T1's, a tick; another's, to the handler before. The //e's ROM turned INTCXROM on before calling
+; it: off for the VIA, back on for the ROM's return (in its $C4xx)
 :IRQ PHX
  PHY
  CLD
+ STA :SLOTCXROM
  LDY #$0D
  JSR :VIAR
  AND #$40
@@ -413,10 +455,15 @@ asm $6000
  LDY #$04
  JSR :VIAR
  JSR :PLAYTICK
-:IR1 PLY
+ STA :INTCXROM
+ PLY
  PLX
  LDA :SAVEDA
  RTI
+:IR1 STA :INTCXROM
+ PLY
+ PLX
+ JMP (:OLDVEC)
 ;
 ; A tick: a row's notes on its first (unless a pattern delay repeats it), else the effects; the voices set
 :PLAYTICK LDA :TICK

@@ -12,6 +12,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   //e (`soundcardModPlayer.test.ts`). The card's version 3: PLAY's offset (3 bytes: 9xx). A card's kinds of files
   (`SlotCardType.files`, `CardFileHandler`): dropped on the app or MCP's `open_file`, given to its panel action;
   the sound card takes a `.mod`, in its RAM at 0
+- **FIXED** the MOD player silent when started from the console: INTCXROM on (the //e's keyboard loop; and the ROM's
+  IRQ entry turns it on before $3FE) hid the VIA at $Cn00, FIND didn't find the card. START, STOP and the handler
+  turn it off, then put it back; the interrupts not the player's go to the handler $3FE had (ProDOS's)
 - **ADDED** the sound card's voices (version 2, SOUNDCARD.md's step 3, `sound.card.voices.ts`): 32 of them, 256
   samples. SAMPLE ($02: address, length, loop start and length in frames; 8-bit signed or unsigned, 16-bit; a
   ping-pong loop), PLAY ($03: the rate in Hz or an Amiga period, volume 0-64, pan), SET ($04: rate / period,

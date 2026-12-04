@@ -180,6 +180,10 @@ formats; sound effects on the voices after the song's).
   or more, the latch from a table), its interrupt through $3FE. A tick: a row's notes on its first (every SPEED
   ticks), then the effects, then one command list for the 4 voices (PLAY a note, from its offset; else SET its
   period, volume, pan), run by GO. The Amiga's periods go to the card as they are (PERIOD): no division on the 6502.
+- **INTCXROM**: the //e's ROM turns it on before calling the $3FE handler (its IRQ entry, $C3FA), and the console's
+  G starts a program with it on (the //e's keyboard loop runs in its internal ROM): the slots' ROMs, the VIA, hidden.
+  START, STOP and the handler turn it off ($C006) for the VIA, then back as they found it (the handler: on, for the
+  ROM's return). The interrupts not the player's go on to the handler $3FE had (ProDOS's); STOP puts it back.
 - **Its effects**: 0 arpeggio, 1 / 2 portamento, 3 tone portamento, 4 vibrato, 5 / 6, 8 pan (the card's), 9 sample
   offset, A volume slide, B position jump, C volume, D pattern break, E1 / E2, E6 pattern loop, E9 retrigger,
   EA / EB, EC note cut, ED note delay, EE pattern delay, F speed / tempo; the finetunes (their periods computed:
