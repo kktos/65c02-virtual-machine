@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **FIXED** the video card's panel in the //e's modes: the Display frame drawn over the VRAM, though DISPLAY
+  scrolls the //e's text there (the frame moving over a bitmap left by an earlier program, as if the VRAM showed
+  the text). Now no frame; `text scroll: line N, column X`; the VRAM's first 200 rows dimmed, "Bitmap, not shown"
 - **ADDED** `examples/videocard-scroll-log.asm`: DISPLAY scrolling a log up as its lines arrive (a terminal's
   window): each new line drawn in the VRAM's ring just below the screen, the display start eased down to it; 9-row
   lines, so none straddles the ring's seam (819 = 9 * 91). Space a burst, Esc back to the //e's modes

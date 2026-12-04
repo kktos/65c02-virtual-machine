@@ -6,7 +6,7 @@
 		<template v-else>
 			<div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono">
 				<span class="text-gray-500">Mode</span>
-				<span>{{ info.mode === VideoCardMode.BITMAP_320X200X8 ? "320x200x8" : "//e" }}</span>
+				<span>{{ isBitmap ? "320x200x8" : "//e" }}</span>
 				<span class="text-gray-500">VRAM used</span>
 				<span>
 					<span
@@ -17,7 +17,13 @@
 					({{ percent }}%), {{ stats.rows }} / {{ VRAM_ROWS }} rows
 				</span>
 				<span class="text-gray-500">Display</span>
-				<span>row {{ info.display.row }}, column {{ info.display.x }}</span>
+				<span v-if="isBitmap">row {{ info.display.row }}, column {{ info.display.x }}</span>
+				<span
+					v-else
+					class="cursor-help"
+					title="In the //e's modes, DISPLAY scrolls the text the card draws: its 192 lines, wrapping"
+					>text scroll: line {{ info.display.row % TEXT_LINES }}, column {{ info.display.x }}</span
+				>
 				<span class="text-gray-500">Sprites</span>
 				<span>
 					<span class="cursor-help" title="The table's entries with an image (a width and a height not 0)"
@@ -77,7 +83,15 @@
 						{{ choice.label }}
 					</button>
 				</div>
-				<span class="flex items-center gap-1"><i class="legend border-cyan-400"></i>Display</span>
+				<span v-if="isBitmap" class="flex items-center gap-1"
+					><i class="legend border-cyan-400"></i>Display</span
+				>
+				<span
+					v-else
+					class="flex items-center gap-1 cursor-help"
+					title="In the //e's modes the card shows the //e's text, not the VRAM: its first 200 rows are what is left there"
+					><i class="legend border-gray-600 bg-gray-800"></i>Bitmap, not shown</span
+				>
 				<span class="flex items-center gap-1"><i class="legend border-amber-400"></i>Sprite</span>
 				<span class="flex items-center gap-1"
 					><i class="legend border-dashed border-gray-400"></i>Hidden sprite</span
@@ -119,7 +133,7 @@ import type { VideoCardInfo } from "./video.card.info";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
 import { SPRITE_COUNT, SpriteFlag } from "./video.card.sprites";
-import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_ROWS } from "./video.card.text";
+import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_LINES, TEXT_ROWS } from "./video.card.text";
 
 const props = defineProps<PanelProps>();
 const { info, loaded, error, action } = useCardPanel<VideoCardInfo>(props.target);
@@ -138,6 +152,10 @@ const view = ref<(typeof VIEWS)[number]["id"]>("colours");
 
 /** The VRAM, then a gap, then a strip marking its rows not all 0 */
 const STRIP_X = BITMAP_WIDTH + 4;
+/** The bitmap's rows, not shown (the //e's modes): their colours scaled down to this */
+const DIM = 0.3;
+
+const isBitmap = computed(() => info.value?.mode === VideoCardMode.BITMAP_320X200X8);
 const CANVAS_WIDTH = STRIP_X + 6;
 const USED_RGB = [0x4a, 0xde, 0x80];
 const FREE_RGB = [0x1f, 0x29, 0x37];
@@ -181,7 +199,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 
 /** The bitmap shown, in VRAM: from its display start, wrapping at the VRAM's rows and at 320 (up to 4 rects) */
 const displayRects = computed<Rect[]>(() => {
-	if (!info.value) return [];
+	if (!info.value || !isBitmap.value) return [];
 	const { row, x } = info.value.display;
 	const rows = [{ y: row, h: Math.min(BITMAP_HEIGHT, VRAM_ROWS - row) }];
 	if (rows[0]!.h < BITMAP_HEIGHT) rows.push({ y: 0, h: BITMAP_HEIGHT - rows[0]!.h });
@@ -273,11 +291,13 @@ const draw = () => {
 	pixels.fill(0);
 	const used = view.value === "used";
 	for (let y = 0; y < VRAM_ROWS; y++) {
+		const dim = !isBitmap.value && y < BITMAP_HEIGHT;
 		for (let x = 0; x < BITMAP_WIDTH; x++) {
 			const value = vram[y * BITMAP_WIDTH + x]!;
 			const out = (y * CANVAS_WIDTH + x) * 4;
 			if (used) pixels.set(value ? USED_RGB : FREE_RGB, out);
 			else pixels.set(palette.subarray(value * 4, value * 4 + 3), out);
+			if (dim) for (let c = 0; c < 3; c++) pixels[out + c] = pixels[out + c]! * DIM;
 			pixels[out + 3] = 0xff;
 		}
 		const rgb = rowUse.value[y] ? USED_RGB : FREE_RGB;
@@ -312,6 +332,7 @@ const hover = (event: MouseEvent) => {
 	const address = y * BITMAP_WIDTH + x;
 	const regions = [
 		...(displayRects.value.some((rect) => inside(rect, x, y)) ? ["display"] : []),
+		...(!isBitmap.value && y < BITMAP_HEIGHT ? ["bitmap, not shown"] : []),
 		...(fontRects.value.some((rect) => inside(rect, x, y)) ? ["font"] : []),
 		...colourCell(address),
 		...sprites.value
