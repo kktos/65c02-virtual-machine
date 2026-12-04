@@ -59,7 +59,7 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 	public cmdPtr = 0;
 	/** STATUS (GO read) */
 	public status = 0;
-	/** IRQ: enabled, and its causes pending (IRQ_SYNC, IRQ_MOD_END, IRQ_ENDED) */
+	/** IRQ: enabled, and its causes pending (IRQ_ENDED) */
 	public irqEnabled = false;
 	public irqCauses = 0;
 
@@ -180,7 +180,7 @@ export class SoundCard implements ISlotCard, AudioSource, SoundCommandTarget {
 			case SoundCardReg.ID_1:
 				return SOUNDCARD_ID[1];
 		}
-		// SYNC, POS, ROW: no MOD yet
+		// $5-$7, $9: reserved
 		return 0;
 	}
 

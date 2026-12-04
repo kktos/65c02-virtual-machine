@@ -213,7 +213,7 @@ const sampleCmd = (index: number, address: number, length: number, loopStart = 0
 	];
 };
 /** PLAY's bytes */
-const playCmd = (voice: number, sample: number, rate: number, volume = 64, pan = 128, flags = 0) => [
+const playCmd = (voice: number, sample: number, rate: number, volume = 64, pan = 128, flags = 0, offset = 0) => [
 	SoundCardCmd.PLAY,
 	voice,
 	sample,
@@ -222,6 +222,9 @@ const playCmd = (voice: number, sample: number, rate: number, volume = 64, pan =
 	volume,
 	pan,
 	flags,
+	offset & 0xff,
+	(offset >> 8) & 0xff,
+	offset >> 16,
 ];
 /** SET's bytes */
 const setCmd = (voice: number, which: number, rate = 0, volume = 0, pan = 0) => [
@@ -284,6 +287,15 @@ describe("Sound card's voices", () => {
 		const { left, right } = render(card, 2);
 		near(left, [0, 0.0625]);
 		near(right, [0, 0.125]);
+	});
+
+	it("starts at its offset; past the sample's end, it ends at once", () => {
+		const { card } = withSample([
+			...playCmd(0, 0, SAMPLE_RATE, 64, 128, 0, 2),
+			...playCmd(1, 0, SAMPLE_RATE, 64, 0, 0, 9),
+		]);
+		near(render(card, 2).right, [-0.125, 0.25 * (127 / 128)]);
+		expect(card.readIo(SoundCardReg.ENDED)).toBe(1);
 	});
 
 	it("takes a rate as an Amiga period", () => {

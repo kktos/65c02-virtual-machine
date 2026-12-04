@@ -6,8 +6,11 @@ export const SAMPLE_RAM_SIZE = 0x100000;
 
 /** ID's bytes: "SC" */
 export const SOUNDCARD_ID = [0x53, 0x43] as const;
-/** VERSION: 1, the Mockingboard, the sample RAM, UPLOAD; 2, the voices (SAMPLE, PLAY, SET, STOP, ENDED) */
-export const SOUNDCARD_VERSION = 0x02;
+/**
+ * VERSION: 1, the Mockingboard, the sample RAM, UPLOAD; 2, the voices (SAMPLE, PLAY, SET, STOP, ENDED); 3, PLAY's
+ * offset (its parameters 3 bytes longer)
+ */
+export const SOUNDCARD_VERSION = 0x03;
 
 // oxfmt-ignore
 export const SoundCardReg = {
@@ -19,13 +22,7 @@ export const SoundCardReg = {
 	ADDR_HI:  0x3,
 	/** The sample RAM's byte at the address, read or written; then the address + 1 (wraps at 1M) */
 	DATA:     0x4,
-	/** Read: the last 8xx effect's value the MOD played */
-	SYNC:     0x5,
-	/** Read: the MOD's position in its order list */
-	POS:      0x6,
-	/** Read: the MOD's row in its pattern (0-63) */
-	ROW:      0x7,
-	/** The card's IRQ. Read: IRQ_PENDING, IRQ_ENABLED, IRQ_SYNC, IRQ_MOD_END, IRQ_ENDED. Written: bit 7 clears it, bit 6 enables it */
+	/** The card's IRQ. Read: IRQ_PENDING, IRQ_ENABLED, IRQ_ENDED. Written: bit 7 clears it, bit 6 enables it */
 	IRQ:      0x8,
 	/** The command list's address in the //e's memory: low, high bytes */
 	CMD_LO:   0xa,
@@ -46,9 +43,7 @@ export const NO_VOICE = 0xff;
 export const IRQ_PENDING = 0x80;
 /** IRQ: the card may assert it */
 export const IRQ_ENABLED = 0x40;
-/** IRQ's causes: an 8xx effect (SYNC), the MOD's end, a voice's sample ended (ENDED) */
-export const IRQ_SYNC = 0x04;
-export const IRQ_MOD_END = 0x02;
+/** IRQ's cause: a voice's sample ended (ENDED) */
 export const IRQ_ENDED = 0x01;
 
 /** STATUS: the card is running a list (never: it runs one at once) */

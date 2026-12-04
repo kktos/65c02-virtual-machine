@@ -1,8 +1,9 @@
 # The sound card
 
-A //e slot card (`slots/soundcard/`, `soundcard` in the slots' list): a Mockingboard, and beside it a sample player with its own RAM and a
-MOD player. The video card's way: what exists keeps working, the new runs on a coprocessor the 6502 gives commands
-to. Notes from the design discussion of 2026-12-04.
+A //e slot card (`slots/soundcard/`, `soundcard` in the slots' list): a Mockingboard, and beside it a sample player
+with its own RAM, its voices for a MOD player the 6502 runs (`examples/soundcard-mod.asm`). The video card's way:
+what exists keeps working, the new runs on a coprocessor the 6502 gives commands to. Notes from the design
+discussion of 2026-12-04.
 
 ## Why it needs help
 
@@ -10,7 +11,8 @@ The Mockingboard's AYs make square waves; samples go through a channel's 4-bit v
 from a timer interrupt. At 8 kHz, about 120 cycles a sample for the interrupt, the voices' pitch, their mix and the
 VIA's write: one or two voices at most, at 4 bits, and the 6502 does nothing else. A MOD is 4 voices (or 8) of 8-bit
 samples, resampled and mixed. The IIgs's Ensoniq (the DOC, an ES5503) did it in hardware: 32 oscillators, 64K of
-its own RAM. So the 6502 issues commands and the card plays, as the IIgs's 65816 did with its DOC.
+its own RAM. So the 6502 issues commands and the card plays, as the IIgs's 65816 did with its DOC, and the Amiga's
+68000 with its Paula.
 
 The DOC's own limits, not kept: its 64K, a zero byte stopping an oscillator (the samples' zeros remapped to 1),
 waves of a power-of-two size on a matching boundary (a MOD's loops don't fit: a pair of oscillators, swapped on
@@ -23,7 +25,7 @@ are General MIDI synths or decoders, their own sounds, not the program's. So, as
 microcontroller is the card, all of it:
 
 - **An RP2350**: its PIO follows the bus (74LVC transceivers between its 3.3 V and the //e's 5 V), one core serves
-  it (the VIAs, the registers, the DMA), the other plays (the AYs emulated, the voices, the MOD).
+  it (the VIAs, the registers, the DMA), the other plays (the AYs emulated, the voices).
 - **8M of QSPI PSRAM** for the samples (the RP2350 maps it).
 - **An I²S DAC** (a PCM5102): 16 bits, stereo, 48 kHz.
 
@@ -37,9 +39,11 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
    worker sends both, `audioSink.class.ts` plays 2 channels); the speaker in the middle, the AYs left and right as
    on the Mockingboard (the Mockingboard card's too, not only this one's).
 3. **Voices** (done, version 2): SAMPLE, PLAY, SET, STOP; ENDED and its IRQ.
-4. **The MOD player**: MOD, MODCTRL; POS, ROW, SYNC read back.
+4. **The MOD player** (done, version 3, [The MOD player](#the-mod-player)): on the 6502, not in the card. PLAY's
+   offset (a MOD's 9xx); `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM reading the song from a ProDOS
+   disk; its menu, `examples/soundcard-modplay.bas`.
 5. **The mixer**: MIXER.
-6. **An example, its panel**: `examples/soundcard-mod.asm`, the card's panel (its voices, the MOD's position).
+6. **Its panel**: its voices, its sample RAM.
 
 ## The Mockingboard
 
@@ -54,10 +58,10 @@ The Mockingboard has no ROM: its VIAs take the whole $Cn00-$CnFF, so no signatur
 `"VC"` at $CnF0). The card's own is in its registers, at `$C080 + slot * $10`, which the Mockingboard doesn't
 decode.
 
-| Offset | Value   | What                                                                     |
-| ------ | ------- | ------------------------------------------------------------------------ |
-| $D     | $02     | The version (1: the Mockingboard, the sample RAM, UPLOAD; 2: the voices) |
-| $E-$F  | $53 $43 | `"SC"`: this sound card                                                  |
+| Offset | Value   | What                                                                                       |
+| ------ | ------- | ------------------------------------------------------------------------------------------ |
+| $D     | $03     | The version (1: the Mockingboard, the sample RAM, UPLOAD; 2: the voices; 3: PLAY's offset) |
+| $E-$F  | $53 $43 | `"SC"`: this sound card                                                                    |
 
 A program finds a Mockingboard as it does now (its VIA's timer counting down, at $Cn04), then reads $C08E/$C08F
 of that slot: `"SC"`, this card. Not every slot: another card's $C0nX can have side effects (a Disk II's motor and
@@ -65,23 +69,21 @@ latches).
 
 ## Registers
 
-`$C080 + slot * $10 + offset`. RESET puts them back to their power-on values, stops the voices and the MOD, keeps
-the sample RAM and the samples' definitions (SAMPLE).
+`$C080 + slot * $10 + offset`. RESET puts them back to their power-on values, stops the voices, keeps the sample
+RAM and the samples' definitions (SAMPLE).
 
-| Offset | Name    | Read / write                                                                                                               |
-| ------ | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| $0     | ENDED   | Read: the lowest voice whose sample ended (0-31), and its bit cleared; $FF none. All read: the IRQ's bit 0 cleared         |
-| $1-$3  | ADDR    | The sample RAM's address, 20 bits (low, middle, high's bits 0-3); read back where the next goes                            |
-| $4     | DATA    | The sample RAM's byte at the address, then the address + 1 (wraps at 1M)                                                   |
-| $5     | SYNC    | Read: the last 8xx effect's value the MOD played (the demos' sync)                                                         |
-| $6     | POS     | Read: the MOD's position in its order list                                                                                 |
-| $7     | ROW     | Read: the MOD's row in its pattern (0-63)                                                                                  |
-| $8     | IRQ     | Read: bit 7 IRQ pending, bit 6 enabled, bit 2 SYNC, bit 1 the MOD's end, bit 0 ENDED. Written: bit 7 clears, bit 6 enables |
-| $9     |         | Reserved                                                                                                                   |
-| $A-$B  | CMD     | The command list's address in the //e's memory; after an error, the bad command's                                          |
-| $C     | GO      | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never), bit 6 ERROR, bits 0-3 why, as the video card's            |
-| $D     | VERSION | Read: $01                                                                                                                  |
-| $E-$F  | ID      | Read: `"SC"`                                                                                                               |
+| Offset | Name    | Read / write                                                                                                       |
+| ------ | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| $0     | ENDED   | Read: the lowest voice whose sample ended (0-31), and its bit cleared; $FF none. All read: the IRQ's bit 0 cleared |
+| $1-$3  | ADDR    | The sample RAM's address, 20 bits (low, middle, high's bits 0-3); read back where the next goes                    |
+| $4     | DATA    | The sample RAM's byte at the address, then the address + 1 (wraps at 1M)                                           |
+| $5-$7  |         | Reserved                                                                                                           |
+| $8     | IRQ     | Read: bit 7 IRQ pending, bit 6 enabled, bit 0 ENDED. Written: bit 7 clears, bit 6 enables                          |
+| $9     |         | Reserved                                                                                                           |
+| $A-$B  | CMD     | The command list's address in the //e's memory; after an error, the bad command's                                  |
+| $C     | GO      | Written: runs the list at CMD. Read: STATUS, bit 7 BUSY (never), bit 6 ERROR, bits 0-3 why, as the video card's    |
+| $D     | VERSION | Read: $03                                                                                                          |
+| $E-$F  | ID      | Read: `"SC"`                                                                                                       |
 
 The IRQ is the card's own, ORed with its VIAs' on the //e's IRQ line: a program on the Mockingboard's timers sees
 nothing new while the card's IRQ is off (at power on).
@@ -93,17 +95,15 @@ the 6502 sees the memory, the 6502 halted a cycle per byte read; the commands ru
 parameter stops the list, sets ERROR, leaves CMD at the bad command. Numbers are low byte first; a sample RAM
 address is 3 bytes (20 bits).
 
-| Opcode | Command | Parameters                                                                                               | Bytes |
-| ------ | ------- | -------------------------------------------------------------------------------------------------------- | ----- |
-| $00    | END     |                                                                                                          | 1     |
-| $01    | UPLOAD  | the sample RAM's address (3), the //e's address, the length                                              | 8     |
-| $02    | SAMPLE  | a byte, the sample (0-255); its address (3), length (3), loop start (3), loop length (3), format         | 15    |
-| $03    | PLAY    | a byte each: voice (0-31), sample; the rate, volume (0-64), pan, flags                                   | 8     |
-| $04    | SET     | a byte each: voice, which (bits: 0 rate, 1 volume, 2 pan, 3 the rate a period); the rate, volume, pan    | 7     |
-| $05    | STOP    | the voices, 32 bits (bit n: voice n)                                                                     | 5     |
-| $06    | MOD     | the MOD's sample RAM address (3); a byte each: the first voice, the start position, flags                | 7     |
-| $07    | MODCTRL | what (0 stop, 1 pause, 2 resume, 3 volume, 4 mute); its value, 4 bytes (a byte in the first, or 32 bits) | 6     |
-| $08    | MIXER   | a byte each: master, the AYs', the voices' levels (0-255); the AYs' pans, 6 bytes                        | 10    |
+| Opcode | Command | Parameters                                                                                            | Bytes |
+| ------ | ------- | ----------------------------------------------------------------------------------------------------- | ----- |
+| $00    | END     |                                                                                                       | 1     |
+| $01    | UPLOAD  | the sample RAM's address (3), the //e's address, the length                                           | 8     |
+| $02    | SAMPLE  | a byte, the sample (0-255); its address (3), length (3), loop start (3), loop length (3), format      | 15    |
+| $03    | PLAY    | a byte each: voice (0-31), sample; the rate, volume (0-64), pan, flags; the offset (3)                | 11    |
+| $04    | SET     | a byte each: voice, which (bits: 0 rate, 1 volume, 2 pan, 3 the rate a period); the rate, volume, pan | 7     |
+| $05    | STOP    | the voices, 32 bits (bit n: voice n)                                                                  | 5     |
+| $06    | MIXER   | a byte each: master, the AYs', the voices' levels (0-255); the AYs' pans, 6 bytes                     | 10    |
 
 ### Errors
 
@@ -144,7 +144,8 @@ as they were.
 
 ### PLAY ($03)
 
-A voice plays a sample from its start: its rate, in Hz (1-65535), or with flags' bit 0 (PERIOD) an Amiga period
+A voice plays a sample from its offset (a frame: 0 its start; a MOD's 9xx, xx * 256; past its end, the voice ends
+at once): its rate, in Hz (1-65535), or with flags' bit 0 (PERIOD) an Amiga period
 (the rate 3,546,895 / period, PAL), what a MOD's notes are; the volume 0-64 (a MOD's); the pan, 0 left, 128 the
 centre, 255 right (a balance: the centre at full on both sides). Resampled with a linear interpolation, at the
 card's 48 kHz (the emulator's: at its output's rate). A voice at full volume is as loud as the //e's speaker: 32 of
@@ -160,30 +161,57 @@ without restarting it: slides, vibrato. With bit 3 (PERIOD), the rate an Amiga p
 
 The voices of its 32 bits stopped at once (bit n: voice n): not ended, nothing in ENDED.
 
-### MOD ($06)
-
-Plays a MOD from the sample RAM, the file as is (UPLOADed): ProTracker's 4 voices (`M.K.`, `M!K!`), 6 and 8
-(`6CHN`, `8CHN`), their 31 samples and effects (0-F, the E ones, F speed and tempo). On its voices from the first
-(4 of them: 0-3), the others the program's (a game's sound effects over its music). From the start position; flags'
-bit 0, loop at the end (else stop, the IRQ's bit 1). Effect 8, unused by ProTracker, is the demos': its value in
-SYNC, the IRQ's bit 2. The card makes its samples' SAMPLE entries itself, from 224 up (224-254).
-
-```asm
-; slot 4: the MOD at $000000 in the sample RAM, looping
-list    .db 6               ; MOD
-        .db 0, 0, 0         ; its address
-        .db 0               ; on voices 0-3
-        .db 0               ; from position 0
-        .db 1               ; loop
-        .db 0               ; END
-```
-
-### MODCTRL ($07)
-
-The MOD playing: stop, pause, resume; its volume (0-64, over its own); mute, the voices' bits (32 bits: bit n, voice
-n muted, its effects still run).
-
-### MIXER ($08)
+### MIXER ($06)
 
 The output: the master level, the AYs' and the voices' (their balance); each AY channel's pan (A, B, C of the
 first, then the second's), the Mockingboard C's at power on (left, left, left, right, right, right).
+
+## The MOD player
+
+On the 6502 (`examples/soundcard-mod.asm`), not in the card: the Amiga's way, its 68000 running the song, its Paula
+playing the samples. The card stays a sound chip; the program has the song in hand (its own sync points, effects,
+formats; sound effects on the voices after the song's).
+
+- **A library under BASIC.SYSTEM**: MODPLAYER, a BIN at $7800 (assembled from the listing, then BSAVEd), its
+  variables and buffers up to $99FF (BASIC.SYSTEM's code from $9A00). Its entry points: LOAD ($7800), START
+  ($7803), STOP ($7806); ERR ($7809) says why one failed (a ProDOS error, $FE no sound card, $FD over 1M, $FC no
+  song loaded); PATH ($7810) the pathname LOAD reads. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the
+  directory, a file asked for, played until a key. A game can use it the same way, with its own menu.
+- **Its place**: `HIMEM: 29696` ($7400) first, no file open. BASIC.SYSTEM keeps its 1K general buffer at HIMEM
+  ($7400-$77FF; a file opened, its buffer there, the general one moved below): the player starts above it. Not
+  GETBUFR: with a block reserved, BASIC.SYSTEM opens no file (CAT, BLOAD: NO BUFFERS AVAILABLE).
+- **LOAD**: the card found (a VIA at $Cn00, then `"SC"` in that slot's I/O); the pathname made full (a partial one
+  after ProDOS's prefix, which BASIC.SYSTEM leaves empty: then the volume of the last device used, DEVNUM's ON_LINE
+  name, as BASIC.SYSTEM does); the file read through ProDOS's MLI (OPEN, GET_EOF, READ 1.5K at a time, CLOSE), each
+  part UPLOADed to the card's RAM after the one before: the MOD as is, at 0. Then its headers and orders read back
+  through ADDR/DATA, its 31 samples defined (SAMPLE 1-31: after the patterns, 1084 + patterns * 1024). Put on the
+  disk from the computer by the disk editor's Add files.
+- **Its ticks**: START gives ProDOS its interrupt handler (ALLOC_INTERRUPT; STOP, DEALLOC_INTERRUPT), the
+  Mockingboard's first VIA (the card's) interrupting at the tempo, T1 free-running (125 BPM: 50 Hz; F with 32 or
+  more, the latch from a table). A tick: a row's notes on its first (every SPEED ticks, read through ADDR/DATA),
+  then the effects, then one command list for the 4 voices (PLAY a note, from its offset; else SET its period,
+  volume, pan), run by GO. The Amiga's periods go to the card as they are (PERIOD): no division on the 6502.
+- **INTCXROM**: the //e's ROM turns it on before $3FE (its IRQ entry, $C3FA: ProDOS's dispatch then the handler),
+  and the console's G starts a program with it on (the //e's keyboard loop runs in its internal ROM): the slots'
+  ROMs, the VIA, hidden. LOAD, START, STOP and the handler turn it off ($C006) for the VIA, then back as they found
+  it.
+- **Its effects**: 0 arpeggio, 1 / 2 portamento, 3 tone portamento, 4 vibrato, 5 / 6, 8 pan (the card's), 9 sample
+  offset, A volume slide, B position jump, C volume, D pattern break, E1 / E2, E6 pattern loop, E9 retrigger,
+  EA / EB, EC note cut, ED note delay, EE pattern delay, F speed / tempo; the finetunes (their periods computed:
+  within one of ProTracker's tables). Not: 7 tremolo, E3 E4 E5 E7 EF. 4 channels (M.K.), on voices 0-3, panned
+  left, right, right, left (at $40 / $C0: not fully). The song loops at its end.
+- **Its cost**: 11.7% of the 6502 at 1 MHz on a busy song (a note every row on the 4 channels, an effect each), its
+  longest tick 4,707 cycles (a quarter of one at 125 BPM). Measured in the emulator, its handler on $3FE then:
+  ProDOS's dispatch adds a little.
+
+```asm
+; slot 4: the 6502's list at a tick, a note on voice 0, voice 1 sliding
+list    .db $03, 0, 1        ; PLAY voice 0, sample 1
+        .dw 428              ; period 428 (C-2)
+        .db 64, $40, 1       ; volume, pan, PERIOD
+        .db 0, 0, 0          ; offset 0
+        .db $04, 1, $0f      ; SET voice 1: rate (a period), volume, pan
+        .dw 320
+        .db 48, $c0
+        .db 0                ; END
+```

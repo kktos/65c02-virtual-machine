@@ -26,7 +26,10 @@ export const SoundCardCmd = {
 	 * the loop's length 0, no loop), format (SampleFormat)
 	 */
 	SAMPLE: 0x02,
-	/** A voice plays a sample from its start: the voice (0-31), the sample; the rate (16 bits), volume (0-64), pan, flags (PlayFlag) */
+	/**
+	 * A voice plays a sample: the voice (0-31), the sample; the rate (16 bits), volume (0-64), pan, flags (PlayFlag);
+	 * the frame it starts at (3 bytes: a MOD's 9xx; past its end, it ends at once)
+	 */
 	PLAY:   0x03,
 	/** A voice's rate, volume or pan, without restarting it: the voice, which (SetField); the rate (16 bits), volume, pan */
 	SET:    0x04,
@@ -72,7 +75,7 @@ export const SoundCardError = {
 const PARAMS_SIZE: Record<number, number> = {
 	[SoundCardCmd.UPLOAD]: 7,
 	[SoundCardCmd.SAMPLE]: 14,
-	[SoundCardCmd.PLAY]: 7,
+	[SoundCardCmd.PLAY]: 10,
 	[SoundCardCmd.SET]: 6,
 	[SoundCardCmd.STOP]: 4,
 };
@@ -150,7 +153,8 @@ function runCommand(card: SoundCommandTarget, dma: Dma, opcode: number, params: 
 			if (volume > MAX_VOLUME) return SoundCardError.PLAY.VOLUME;
 			if (flags & ~PlayFlag.PERIOD) return SoundCardError.PLAY.FLAGS;
 			if (rate === 0) return SoundCardError.PLAY.RATE;
-			card.voices.play(voice, sample, toRate(rate, (flags & PlayFlag.PERIOD) !== 0), volume, pan);
+			const rateHz = toRate(rate, (flags & PlayFlag.PERIOD) !== 0);
+			card.voices.play(voice, sample, rateHz, volume, pan, triple(params, 7));
 			return SoundCardError.NONE;
 		}
 		case SoundCardCmd.SET: {

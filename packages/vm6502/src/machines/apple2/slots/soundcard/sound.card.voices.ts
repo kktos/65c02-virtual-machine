@@ -106,9 +106,15 @@ export class Voices {
 		this.samples[index] = { ...sample };
 	}
 
-	play(index: number, sampleIndex: number, rate: number, volume: number, pan: number) {
+	/** The voice from frame `offset` of its sample (past its end: it ends at once, at the next render) */
+	play(index: number, sampleIndex: number, rate: number, volume: number, pan: number, offset = 0) {
 		const voice = this.voices[index]!;
-		Object.assign(voice, { playing: true, sample: { ...this.samples[sampleIndex]! }, position: 0, direction: 1 });
+		Object.assign(voice, {
+			playing: true,
+			sample: { ...this.samples[sampleIndex]! },
+			position: offset,
+			direction: 1,
+		});
 		Object.assign(voice, { rate, volume, pan });
 		this.ended &= ~(1 << index);
 	}

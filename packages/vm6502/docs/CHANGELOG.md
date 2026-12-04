@@ -4,6 +4,18 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** a MOD player for the sound card, on the 6502 (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 4,
+  The MOD player): the Amiga's split, the in-card player (MOD, MODCTRL, SYNC / POS / ROW) dropped from the spec.
+  MODPLAYER, a library under BASIC.SYSTEM at $7800 (BSAVEd; HIMEM: 29696, BASIC.SYSTEM's 1K buffer at $7400 under
+  it): LOAD makes the pathname full (BASIC.SYSTEM leaves ProDOS's prefix empty: the last device's volume), reads
+  the file through the MLI (OPEN,
+  GET_EOF, READ 1.5K at a time, CLOSE), UPLOADs it to the card's RAM; START gives ProDOS its interrupt handler
+  (ALLOC_INTERRUPT), the Mockingboard VIA's T1 ticking the song; STOP; ERR says why one failed. Its menu,
+  `examples/soundcard-modplay.bas`. ProTracker 4-channel MODs, read back through ADDR/DATA, one command list a
+  tick; its effects (all but 7, E3 E4 E5 E7 EF), finetunes, the song looping. INTCXROM (on from the console's G,
+  and in the ROM's IRQ entry) turned off for the VIA, then put back. 11.7% of the 6502 at 1 MHz on a busy song.
+  Tested by assembling it with the console's ASM and running it on a //e, a fake MLI serving the file
+  (`soundcardModPlayer.test.ts`). The card's version 3: PLAY's offset (3 bytes: 9xx)
 - **ADDED** the sound card's voices (version 2, SOUNDCARD.md's step 3, `sound.card.voices.ts`): 32 of them, 256
   samples. SAMPLE ($02: address, length, loop start and length in frames; 8-bit signed or unsigned, 16-bit; a
   ping-pong loop), PLAY ($03: the rate in Hz or an Amiga period, volume 0-64, pan), SET ($04: rate / period,
