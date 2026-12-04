@@ -25,7 +25,8 @@ Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots
 - **Command lists** in the //e's memory, read by DMA on GO: FILL, TILE, PAT8, COPY (raster ops, transparent colour),
   EXPAND (1bpp), UPLOAD (8bpp from the //e's memory), DISPLAY (hardware scroll / page flip), CYCLE (palette
   cycling), SPRITES (64 hardware sprites, 12-byte entries, flips, behind the bitmap, scrolling with it,
-  collision masks), FONT, COLOURS.
+  collision masks), FONT (8 numbered RAM fonts at the VRAM's end, or the ROM's), COLOURS, TEXT (a string in
+  one of the card's fonts).
 - **Pictures**: `pnpm img2vc <picture>` (`scripts/img2vc.mjs`): a sprite sheet, a screen, a photo to the card's
   bytes and palette, as a listing or raw bytes.
 - **Examples**: `examples/videocard-*.asm` (sprites: `walk`, `collisions`, `invaders`; scrolling: `scroll-text`,

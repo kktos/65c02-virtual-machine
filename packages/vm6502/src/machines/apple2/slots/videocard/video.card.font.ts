@@ -12,12 +12,28 @@
 // A RAM font (the FONT command, docs/apple2/VIDEOCARD.md) has as many glyphs, numbered as the //e's hardware sees them:
 // 0-255 the primary charset's codes, $40-$7F among them the flashing ones (shown normal, then their dots inverted:
 // the card flashes them, not the font), 256-319 the alt charset's $40-$7F. FONT_FROM_ROM: this font so laid out.
+//
+// The RAM fonts have their places in the VRAM, fixed: FONT_COUNT of them, numbered, 8 rows each from the VRAM's end
+// down (font 0 at row 811, font 1 at 803... font 7 at 755). FONT and TEXT take a font's number; FONT_ROM, the ROM's.
 
 import { flashingToNormal, GLYPH_COUNT } from "../../video/charset";
+import { BITMAP_WIDTH } from "./video.card.modes";
+import { VRAM_SIZE } from "./video.card.regs";
 
 export const FONT_CELL = 8;
 /** A font's bytes, ROM or RAM: GLYPH_COUNT glyphs of 8 rows */
 export const FONT_SIZE = GLYPH_COUNT * FONT_CELL;
+/** A font's rows of the VRAM's 320-wide surface: 8 */
+export const FONT_ROWS = FONT_SIZE / BITMAP_WIDTH;
+/** The RAM fonts, numbered 0 to FONT_COUNT - 1 */
+export const FONT_COUNT = 8;
+/** The font number of the ROM's font */
+export const FONT_ROM = 0xff;
+/** The first VRAM row of the fonts' region (font FONT_COUNT - 1's): 755 */
+export const FONTS_ROW = Math.floor(VRAM_SIZE / BITMAP_WIDTH) - FONT_COUNT * FONT_ROWS;
+
+/** RAM font `font`'s VRAM address: font 0 in the VRAM's last full 8 rows, the others below it */
+export const fontAddress = (font: number) => (FONTS_ROW + (FONT_COUNT - 1 - font) * FONT_ROWS) * BITMAP_WIDTH;
 
 // oxfmt-ignore
 const GLYPHS = [

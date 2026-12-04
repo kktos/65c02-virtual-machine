@@ -1,7 +1,8 @@
 asm $6000
 ; Video card example: EXPAND, 1bpp from the //e's memory to 8bpp in VRAM (see docs/apple2/VIDEOCARD.md).
-; One command list, two EXPANDs: a blue frame (opaque, its inside drawn black), then
-; "Apple //e VideoCard" in white inside it (TRANSPARENT: only the glyphs' dots drawn).
+; One command list: an EXPAND, a blue frame (opaque, its inside drawn black), then a TEXT,
+; "Apple //e VideoCard" in white inside it, in the card's ROM font (TRANSPARENT: only the
+; glyphs' dots drawn).
 ;
 ; Drop this file on the emulator or paste it in the debugger console (it assembles at $6000
 ; with the mini-assembler), then 6000G in the console, CALL 24576 from BASIC or 6000G from
@@ -27,8 +28,7 @@ asm $6000
 :FRAME    EQU $6200
 :FRAME_W  EQU 22
 :FRAME_H  EQU 24
-; The text's line: 19 glyphs of 8x8 side by side, a row every 19 bytes
-:LINE     EQU $6500
+; The text's length
 :LEN      EQU 19
 ; Zero page: a pointer, a counter, slot * $10
 :PTR      EQU $06
@@ -47,12 +47,11 @@ asm $6000
         ASL
         STA :SLOT16
         JSR :DRAWFRAME
-        JSR :DRAWTEXT
         LDX :SLOT16
         ; 320x200x8
         LDA #1
         STA :MODE,X
-        ; Run the list: the card reads it, then the bitmaps, by DMA
+        ; Run the list: the card reads it, then the frame's bitmap and the text, by DMA
         LDA #<:LIST
         STA :CMD_LO,X
         LDA #>:LIST
@@ -138,77 +137,20 @@ asm $6000
         BCC :FROW
         RTS
 ;
-; The text's bitmap at LINE: glyph n's 8 rows at LINE+n, LINE+n+LEN... LINE+n+7*LEN
-:DRAWTEXT
-        LDA #0
-        STA :CNT
-:CHAR   LDY :CNT
-        LDA :TEXT,Y
-        ; Its glyph: its index in CHARS (one not there: 0, the space)
-        LDX #12
-:FIND   CMP :CHARS,X
-        BEQ :FOUND
-        DEX
-        BNE :FIND
-:FOUND  TXA
-        ASL
-        ASL
-        ASL
-        TAX
-        ; PTR = LINE + n
-        TYA
-        CLC
-        ADC #<:LINE
-        STA :PTR
-        LDA #>:LINE
-        ADC #0
-        STA :PTR+1
-        ; Its 8 rows, a row every LEN bytes
-        LDY #0
-:GROW   LDA :FONT,X
-        STA (:PTR),Y
-        INX
-        TYA
-        CLC
-        ADC #:LEN
-        TAY
-        CPY #:LEN*8
-        BCC :GROW
-        INC :CNT
-        LDA :CNT
-        CMP #:LEN
-        BCC :CHAR
-        RTS
-;
 ; The command list
 ; EXPAND: the frame, centred: blue (IIgs colour 6) on black, opaque
 :LIST   .DB 5
         .DW 72, 88, :FRAME_W*8, :FRAME_H
         .DW :FRAME, :FRAME_W
         .DB 6, 0, 0
-; EXPAND: the text inside, 12 dots from the frame's left, 8 from its top:
-; white (15), TRANSPARENT ($80): the frame's black left as it is
-        .DB 5
-        .DW 84, 96, :LEN*8, 8
-        .DW :LINE, :LEN
-        .DB 15, 0, $80
+; TEXT: the text inside, 12 dots from the frame's left, 8 from its top: its LEN characters,
+; the ROM's font ($FF), 8 dots a character, white (15), TRANSPARENT ($80): the frame's black left
+; as it is
+        .DB 12
+        .DW 84, 96, :TEXT
+        .DB :LEN, $FF, 8, 15, 0, $80
 ; END
         .DB 0
 ;
 :TEXT   .STR "Apple //e VideoCard"
-:CHARS  .STR " Aple/VidoCar"
-; The glyphs, in CHARS' order: the card's font (video.card.font.ts), bit 7 the left dot
-:FONT   .DB $00,$00,$00,$00,$00,$00,$00,$00
-        .DB $10,$28,$44,$44,$7C,$44,$44,$00
-        .DB $00,$00,$78,$44,$44,$78,$40,$40
-        .DB $30,$10,$10,$10,$10,$10,$38,$00
-        .DB $00,$00,$38,$44,$7C,$40,$3C,$00
-        .DB $00,$04,$08,$10,$20,$40,$00,$00
-        .DB $44,$44,$44,$44,$44,$28,$10,$00
-        .DB $10,$00,$30,$10,$10,$10,$38,$00
-        .DB $04,$04,$3C,$44,$44,$44,$3C,$00
-        .DB $00,$00,$38,$44,$44,$44,$38,$00
-        .DB $38,$44,$40,$40,$40,$44,$38,$00
-        .DB $00,$00,$38,$04,$3C,$44,$3C,$00
-        .DB $00,$00,$5C,$60,$40,$40,$40,$00
 .

@@ -2,9 +2,16 @@
 // memory of their own, standing in for the //e's, run by the card's own runCommandList (its DMA reads that memory).
 
 import type { VideoCard } from "../video.card";
-import { type CommandTarget, runCommandList, VideoCardCmd, VideoCardRop, VRAM_ROWS } from "../video.card.commands";
+import {
+	type CommandTarget,
+	runCommandList,
+	VideoCardCmd,
+	VideoCardRop,
+	VideoCardText,
+	VRAM_ROWS,
+} from "../video.card.commands";
 import { CYCLE_RANGES } from "../video.card.display";
-import { FONT_8X8, FONT_CELL } from "../video.card.font";
+import { FONT_8X8, FONT_CELL, FONT_ROM } from "../video.card.font";
 import { BITMAP_WIDTH, defaultVideoCardPalette, type VideoCardMode } from "../video.card.modes";
 import { hiddenSprites, type Sprite, SPRITE_ENTRY_SIZE } from "../video.card.sprites";
 
@@ -42,7 +49,7 @@ export function startTest(card: VideoCard, mode: VideoCardMode) {
 	card.paletteDirty = true;
 	const list = new TestList().fill(0, 0, BITMAP_WIDTH, VRAM_ROWS, Color.BLACK).display(0, 0);
 	for (let range = 0; range < CYCLE_RANGES; range++) list.cycle(range, 0, 1, 0);
-	return list.sprites(0, hiddenSprites()).font(0).colours(0);
+	return list.sprites(0, hiddenSprites()).font(0, FONT_ROM).colours(0);
 }
 
 /** The list from 0, its commands' data (bitmaps, pixels, sprite tables) from here */
@@ -125,8 +132,32 @@ export class TestList {
 		return this;
 	}
 
+	/**
+	 * TEXT: `text` in a font (the ROM's by default), a cell `advance` dots wide; `bg` undefined: transparent. `flags`:
+	 * VideoCardText's RAW and ALT, the characters then screen codes
+	 */
+	text(
+		x: number,
+		y: number,
+		text: string | number[],
+		fg: number,
+		bg?: number,
+		font = FONT_ROM,
+		advance = 8,
+		flags = 0,
+	) {
+		const chars = typeof text === "string" ? Array.from(text, (c) => c.charCodeAt(0)) : text;
+		const address = this.data(chars);
+		this.put(VideoCardCmd.TEXT);
+		this.word(x);
+		this.word(y);
+		this.word(address);
+		this.put(chars.length, font, advance, fg, bg ?? 0, flags | (bg === undefined ? VideoCardText.TRANSPARENT : 0));
+		return this;
+	}
+
 	/** `text` in the card's 8x8 font (its ASCII, normal glyphs), by EXPAND; `bg` undefined: transparent */
-	text(x: number, y: number, text: string, fg: number, bg?: number) {
+	expandText(x: number, y: number, text: string, fg: number, bg?: number) {
 		const bits = new Uint8Array(text.length * FONT_CELL);
 		for (let i = 0; i < text.length; i++) {
 			const glyph = ((text.charCodeAt(i) & 0x7f) | 0x80) * FONT_CELL;
@@ -170,11 +201,9 @@ export class TestList {
 		return this;
 	}
 
-	/** FONT: `flags` (VideoCardFont), the font's VRAM address */
-	font(flags: number, address = 0) {
-		this.put(VideoCardCmd.FONT, flags);
-		this.word(address);
-		this.put(address >> 16);
+	/** FONT: `flags` (VideoCardFont), the font (0 to FONT_COUNT - 1, FONT_ROM) */
+	font(flags: number, font: number) {
+		this.put(VideoCardCmd.FONT, flags, font);
 		return this;
 	}
 

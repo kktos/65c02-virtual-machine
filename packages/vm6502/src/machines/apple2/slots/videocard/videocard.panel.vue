@@ -6,6 +6,12 @@
 		<template v-else>
 			<div class="flex items-start gap-4">
 				<div class="flex-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono">
+					<span class="text-gray-500">Version</span>
+					<span
+						class="cursor-help"
+						title="Its registers' and commands' version, in its ROM at $CnF2: what a program checks for"
+						>{{ VIDEOCARD_VERSION }}</span
+					>
 					<span class="text-gray-500">Mode</span>
 					<span>{{ isBitmap ? "320x200x8" : "//e" }}</span>
 					<span class="text-gray-500">VRAM used</span>
@@ -37,7 +43,9 @@
 					<span class="text-gray-500">Font</span>
 					<span v-if="info.font === undefined">ROM</span>
 					<span v-else class="flex items-center gap-2">
-						RAM at ${{ hex(info.font, 5) }}
+						RAM{{ fontNumber(info.font) === undefined ? "" : ` ${fontNumber(info.font)}` }} at ${{
+							hex(info.font, 5)
+						}}
 						<span class="flex rounded border border-gray-700 overflow-hidden font-sans">
 							<button
 								v-for="choice in FONT_CHOICES"
@@ -151,14 +159,19 @@ import { computed, ref, watch } from "vue";
 import { useCardPanel } from "@/composables/useCardPanel";
 import type { PanelProps } from "@/types/panel.interface";
 import { VRAM_ROWS } from "./video.card.commands";
-import { FONT_SIZE } from "./video.card.font";
+import { FONT_COUNT, FONT_SIZE, fontAddress } from "./video.card.font";
 import type { VideoCardInfo } from "./video.card.info";
 import { BITMAP_HEIGHT, BITMAP_WIDTH, VideoCardMode } from "./video.card.modes";
 import { VRAM_SIZE } from "./video.card.regs";
+import { VIDEOCARD_VERSION } from "./video.card.rom";
 import { SPRITE_COUNT, SpriteFlag } from "./video.card.sprites";
 import { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE, TEXT_LINES, TEXT_ROWS } from "./video.card.text";
 
 const props = defineProps<PanelProps>();
+
+/** The RAM font at `address`: its number; undefined for an address of none (a save state from before the numbers) */
+const fontNumber = (address: number) =>
+	Array.from({ length: FONT_COUNT }, (_, n) => n).find((n) => fontAddress(n) === address);
 const { info, loaded, error, action } = useCardPanel<VideoCardInfo>(props.target);
 
 /** The text shown in the RAM font or the ROM's: the debugger's view, the card's font unchanged */

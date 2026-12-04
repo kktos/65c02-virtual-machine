@@ -65,7 +65,7 @@ export function textCell(address: number, aux: boolean, is80Col: boolean) {
 const isFlashingCode = (code: number) => (code & 0xc0) === 0x40;
 
 /** A RAM font's glyph for each code, a charset's: the primary's the code itself, the alt's $40-$7F from 256 */
-const RAM_MAPS = {
+export const RAM_MAPS = {
 	primary: Uint16Array.from({ length: 256 }, (_, code) => code),
 	alt: Uint16Array.from({ length: 256 }, (_, code) => (isFlashingCode(code) ? ALT_GLYPH_BASE + code - 0x40 : code)),
 };

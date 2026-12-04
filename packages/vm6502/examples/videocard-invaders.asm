@@ -12,7 +12,7 @@ asm $4000
 ; The images, 16x16, are reduced from a free pixel-art sheet: ASCII art, a byte a pixel as UPLOAD
 ; takes it, the palette entries of their letters set to their colours, '.' ($2E) the key colour.
 ; UPLOADed once, side by side off screen at VRAM (16 * n, 200). The shot and the bombs are FILLed
-; there. The HUD's text is EXPANDed from glyphs of the card's font, a command a character.
+; there. The HUD's text is a TEXT a string, in the card's ROM font.
 ;
 ; <- and -> move (the last arrow pressed goes on while a key is held: Space fires without
 ; stopping it), Space or Open-Apple fires, Esc quits: the sprites hidden, the //e's modes back.
@@ -66,8 +66,6 @@ asm $4000
 :BOMB0    EQU $7D38
 ; 384 bytes of 0: a table hiding sprites 0-31 (the only ones used)
 :ZEROS    EQU $7E00
-; The HUD's list, built by PRINT: an EXPAND a character
-:PRTBUF   EQU $7800
 ; Variables
 ; The formation's x, 16 bits, biased by 128 (its screen x is FXL/FXH - 128 + 24 * column); its y;
 ; its way (0 right, 1 left); the frames to its next step; the aliens alive
@@ -98,10 +96,7 @@ asm $4000
 :TMP2     EQU $7B1A
 :LC       EQU $7B1B
 :RC       EQU $7B1C
-; PRINT's x (16 bits), y, colour; the march's note; the digits' string (7 bytes)
-:PRX      EQU $7B1D
-:PRY      EQU $7B1F
-:PRCOL    EQU $7B20
+; The march's note; the digits' string (7 bytes)
 :NOTE     EQU $7B21
 :DIGBUF   EQU $7B28
 ; The aliens' states: 0 gone, 1 alive, 2-13 exploding (the frames since it was hit)
@@ -1024,106 +1019,13 @@ asm $4000
         LDA :MSGC,X
         STA :PRCOL
 ;
-; The string at PTR2 (ASCII $20-$5A, 0 at its end) at PRX, PRY in PRCOL on colour 0: a list
-; of an EXPAND a character (its glyph, 8x8, a byte a row), run
-:PRINT  LDA #<:PRTBUF
-        STA :PTR
-        LDA #>:PRTBUF
-        STA :PTR+1
-        LDA #0
-        STA :CNT
-:PRC    LDY :CNT
-        LDA (:PTR2),Y
-        BNE :PRGLYPH
-        JMP :PREND
-:PRGLYPH
-        ; Its glyph: FONT + (c - $20) * 8
-        SEC
-        SBC #$20
-        STA :TMP
-        LDA #0
-        STA :TMP2
-        ASL :TMP
-        ROL :TMP2
-        ASL :TMP
-        ROL :TMP2
-        ASL :TMP
-        ROL :TMP2
-        LDA :TMP
-        CLC
-        ADC #<:FONT
-        STA :TMP
-        LDA :TMP2
-        ADC #>:FONT
-        STA :TMP2
-        ; EXPAND x, y, 8, 8, the glyph, pitch 1, PRCOL on 0, opaque
-        LDY #0
-        LDA #5
-        STA (:PTR),Y
-        INY
-        LDA :PRX
-        STA (:PTR),Y
-        INY
-        LDA :PRX+1
-        STA (:PTR),Y
-        INY
-        LDA :PRY
-        STA (:PTR),Y
-        INY
-        LDA #0
-        STA (:PTR),Y
-        INY
-        LDA #8
-        STA (:PTR),Y
-        INY
-        LDA #0
-        STA (:PTR),Y
-        INY
-        LDA #8
-        STA (:PTR),Y
-        INY
-        LDA #0
-        STA (:PTR),Y
-        INY
-        LDA :TMP
-        STA (:PTR),Y
-        INY
-        LDA :TMP2
-        STA (:PTR),Y
-        INY
-        LDA #1
-        STA (:PTR),Y
-        INY
-        LDA #0
-        STA (:PTR),Y
-        INY
-        LDA :PRCOL
-        STA (:PTR),Y
-        INY
-        LDA #0
-        STA (:PTR),Y
-        INY
-        STA (:PTR),Y
-        ; The next command, the next character's x
-        LDA :PTR
-        CLC
-        ADC #16
-        STA :PTR
-        BCC :PRC1
-        INC :PTR+1
-:PRC1   LDA :PRX
-        CLC
-        ADC #8
-        STA :PRX
-        BCC :PRC2
-        INC :PRX+1
-:PRC2   INC :CNT
-        JMP :PRC
-:PREND  LDY #0
-        TYA
-        STA (:PTR),Y
-        LDA #<:PRTBUF
-        LDY #>:PRTBUF
+; The string at PTR2 (ASCII, 0 at its end) at PRX, PRY in PRCOL on colour 0: PRLIST, a TEXT, run
+:PRINT  LDA :PTR2
+        STA :PRSTR
+        LDA :PTR2+1
+        STA :PRSTR+1
+        LDA #<:PRLIST
+        LDY #>:PRLIST
         JMP :RUN
 ;
 ; An 8-bit random number (a Galois LFSR, x^8 + x^4 + x^3 + x^2 + 1)
@@ -1266,6 +1168,17 @@ asm $4000
 ; The march's notes (the delay between clicks); the formation's y at each wave's start
 :NOTES  .DB 180, 160, 140, 160
 :WAVEY  .DB 22, 28, 34, 40, 46, 52
+;
+; PRINT's list. TEXT: x, y (PRINT's PRX, PRY), the string (PRSTR), up to its 0 (length 0), the
+; ROM's font ($FF), 8 dots a character, PRCOL on black (opaque); END
+:PRLIST .DB 12
+:PRX    .DW 0
+:PRY    .DW 0
+:PRSTR  .DW 0
+        .DB 0, $FF, 8
+:PRCOL  .DB 0
+        .DB 0, 0
+        .DB 0
 ;
 ; The messages: SCORE, HI, LIVES, GAME OVER, the keys
 :MSGLO  .DB <:M0, <:M1, <:M2, <:M3, <:M4
@@ -1586,65 +1499,4 @@ asm $4000
         .STR ".g....rryro....."
         .STR "....g.yr.r.r.g.."
         .STR "........g..r...."
-;
-; The glyphs $20-$5A (space to Z), 8 bytes each: the card's font (video.card.font.ts), bit 7 the left dot
-:FONT   .DB $00,$00,$00,$00,$00,$00,$00,$00  ; space
-        .DB $10,$10,$10,$10,$10,$00,$10,$00  ; !
-        .DB $28,$28,$28,$00,$00,$00,$00,$00  ; "
-        .DB $28,$28,$7C,$28,$7C,$28,$28,$00  ; #
-        .DB $10,$3C,$50,$38,$14,$78,$10,$00  ; $
-        .DB $60,$64,$08,$10,$20,$4C,$0C,$00  ; %
-        .DB $20,$50,$50,$20,$54,$48,$34,$00  ; &
-        .DB $10,$10,$10,$00,$00,$00,$00,$00  ; '
-        .DB $10,$20,$40,$40,$40,$20,$10,$00  ; (
-        .DB $10,$08,$04,$04,$04,$08,$10,$00  ; )
-        .DB $10,$54,$38,$10,$38,$54,$10,$00  ; *
-        .DB $00,$10,$10,$7C,$10,$10,$00,$00  ; +
-        .DB $00,$00,$00,$00,$10,$10,$20,$00  ; ,
-        .DB $00,$00,$00,$7C,$00,$00,$00,$00  ; -
-        .DB $00,$00,$00,$00,$00,$00,$10,$00  ; .
-        .DB $00,$04,$08,$10,$20,$40,$00,$00  ; /
-        .DB $38,$44,$4C,$54,$64,$44,$38,$00  ; 0
-        .DB $10,$30,$10,$10,$10,$10,$38,$00  ; 1
-        .DB $38,$44,$04,$18,$20,$40,$7C,$00  ; 2
-        .DB $7C,$04,$08,$18,$04,$44,$38,$00  ; 3
-        .DB $08,$18,$28,$48,$7C,$08,$08,$00  ; 4
-        .DB $7C,$40,$78,$04,$04,$44,$38,$00  ; 5
-        .DB $1C,$20,$40,$78,$44,$44,$38,$00  ; 6
-        .DB $7C,$04,$08,$10,$20,$20,$20,$00  ; 7
-        .DB $38,$44,$44,$38,$44,$44,$38,$00  ; 8
-        .DB $38,$44,$44,$3C,$04,$08,$70,$00  ; 9
-        .DB $00,$00,$10,$00,$10,$00,$00,$00  ; :
-        .DB $00,$00,$10,$00,$10,$10,$20,$00  ; ;
-        .DB $08,$10,$20,$40,$20,$10,$08,$00  ; <
-        .DB $00,$00,$7C,$00,$7C,$00,$00,$00  ; =
-        .DB $20,$10,$08,$04,$08,$10,$20,$00  ; >
-        .DB $38,$44,$08,$10,$10,$00,$10,$00  ; ?
-        .DB $38,$44,$54,$5C,$58,$40,$3C,$00  ; @
-        .DB $10,$28,$44,$44,$7C,$44,$44,$00  ; A
-        .DB $78,$44,$44,$78,$44,$44,$78,$00  ; B
-        .DB $38,$44,$40,$40,$40,$44,$38,$00  ; C
-        .DB $78,$44,$44,$44,$44,$44,$78,$00  ; D
-        .DB $7C,$40,$40,$78,$40,$40,$7C,$00  ; E
-        .DB $7C,$40,$40,$78,$40,$40,$40,$00  ; F
-        .DB $3C,$40,$40,$40,$4C,$44,$3C,$00  ; G
-        .DB $44,$44,$44,$7C,$44,$44,$44,$00  ; H
-        .DB $38,$10,$10,$10,$10,$10,$38,$00  ; I
-        .DB $04,$04,$04,$04,$04,$44,$38,$00  ; J
-        .DB $44,$48,$50,$60,$50,$48,$44,$00  ; K
-        .DB $40,$40,$40,$40,$40,$40,$7C,$00  ; L
-        .DB $44,$6C,$54,$54,$44,$44,$44,$00  ; M
-        .DB $44,$44,$64,$54,$4C,$44,$44,$00  ; N
-        .DB $38,$44,$44,$44,$44,$44,$38,$00  ; O
-        .DB $78,$44,$44,$78,$40,$40,$40,$00  ; P
-        .DB $38,$44,$44,$44,$54,$48,$34,$00  ; Q
-        .DB $78,$44,$44,$78,$50,$48,$44,$00  ; R
-        .DB $38,$44,$40,$38,$04,$44,$38,$00  ; S
-        .DB $7C,$10,$10,$10,$10,$10,$10,$00  ; T
-        .DB $44,$44,$44,$44,$44,$44,$38,$00  ; U
-        .DB $44,$44,$44,$44,$44,$28,$10,$00  ; V
-        .DB $44,$44,$44,$54,$54,$6C,$44,$00  ; W
-        .DB $44,$44,$28,$10,$28,$44,$44,$00  ; X
-        .DB $44,$44,$28,$10,$10,$10,$10,$00  ; Y
-        .DB $7C,$04,$08,$10,$20,$40,$7C,$00  ; Z
 .

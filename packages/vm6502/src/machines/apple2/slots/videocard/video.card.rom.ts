@@ -20,10 +20,11 @@ export const VIDEOCARD_ID_OFFSET = 0xf0;
 export const VIDEOCARD_ID = [0x56, 0x43];
 /**
  * The version of its registers and commands, at $CnF2. 1: the commands $01-$09, 128K of VRAM. 2: FONT ($0A), 256K of
- * VRAM (ADDR_HI's bit 1). 3: COLOURS ($0B). 4: COLOURS' TRACK, the console (PR#n)
+ * VRAM (ADDR_HI's bit 1). 3: COLOURS ($0B). 4: COLOURS' TRACK, the console (PR#n). 5: the fonts numbered (FONT takes
+ * one), TEXT ($0C)
  */
 export const VIDEOCARD_VERSION_OFFSET = 0xf2;
-export const VIDEOCARD_VERSION = 4;
+export const VIDEOCARD_VERSION = 5;
 
 const CSWL = 0x36;
 const CSWH = 0x37;

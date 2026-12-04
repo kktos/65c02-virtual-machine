@@ -33,11 +33,14 @@ commands and the card draws, as on the MSX2's V9938.
     - 8b (done): the console, PR#n: the colour codes taken, the rest printed by the //e's firmware; the card
       colouring what is written to the text page (COLOURS' TRACK), 40 and 80 columns.
     - 8c (dropped): an input handler. The //e's own (KEYIN, its 80-column cursor, ESC editing) works under the console.
-9. **VRAM management**: the VRAM's regions laid out by the card, not each program. Fonts first: a font anywhere is
-   no use, and the card can't tell a font from other bytes once FONT points elsewhere. Up to N fonts (N to decide),
-   each a number, at addresses fixed in the card's code: 8 rows each at the VRAM's end, from row 811 down (font 0
-   at 811, font 1 at 803...). FONT takes a font's number, not an address; LOAD_ROM loads it there. Everything
-   below the fonts' region, from row 200, is the program's: sprites, tiles, images, up to the first font's row.
+9. **VRAM management** (done, [The VRAM's layout](#the-vrams-layout)): the VRAM's regions laid out by the card, not
+   each program. Fonts first: a font anywhere is no use, and the card can't tell a font from other bytes once FONT
+   points elsewhere. 8 fonts, each a number, at addresses fixed in the card's code: 8 rows each at the VRAM's end,
+   from row 811 down (font 0 at 811, font 1 at 803... font 7 at 755). FONT takes a font's number, not an address;
+   LOAD_ROM loads it there. The console's colour plane just above them (rows 731-754). Everything below, from row
+   200, is the program's: sprites, tiles, images.
+10. **Text** (done): TEXT, a string from the //e's memory drawn in one of the card's fonts, the ROM's or a RAM one:
+    the programs no longer carry glyphs of their own, nor build an EXPAND a character.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -57,12 +60,13 @@ Its ROM, $Cn00-$CnFF (`video.card.rom.ts`), tells what it is, and holds the cons
 | $Cn0C       | $A1     | The device signature: class $A (special purpose), ID 1                                  |
 | $Cn0D-$Cn10 |         | The init, read, write and status entry points (low bytes): IORESULT 3 in X, illegal I/O |
 | $CnF0-$CnF1 | $56 $43 | "VC": this card, not another of class $A                                                |
-| $CnF2       | $04     | The version: 4, the commands $01-$0B (COLOURS' TRACK), the console, 256K of VRAM        |
+| $CnF2       | $05     | The version: 5, the commands $01-$0C, the fonts numbered (FONT, TEXT), the console      |
 
 Not class $8, the 80-column cards: software looking for one would print through it. $Cn00, where PR#n and IN#n
 send COUT and RDKEY: IN#n gives KSW back to the keyboard (KEYIN, $FD1B), which reads the key; PR#n hooks the console
 ([The console](#the-console)). The versions: 1, the commands $01-$09, 128K of VRAM; 2, FONT ($0A), 256K; 3, COLOURS
-($0B); 4, COLOURS' TRACK and the console.
+($0B); 4, COLOURS' TRACK and the console; 5, the fonts numbered (FONT takes a number, not an address), TEXT ($0C),
+the console's plane at row 731. The card's panel shows it.
 
 A program finds the card's slot rather than assuming one. The slots' ROMs show with INTCXROM off: findCard turns it
 off for its scan and puts it back as it was. It can be on: the //e's 80-column firmware runs in the internal ROM, its
@@ -176,7 +180,7 @@ command. A list that runs to END clears them all, and so does RESET. The command
 
 | Command | Code | The error                                                           |
 | ------- | ---- | ------------------------------------------------------------------- |
-| any     | $F   | an unknown opcode (above $0B)                                       |
+| any     | $F   | an unknown opcode (above $0C)                                       |
 | any     | $E   | no END in 64K bytes; CMD at the list's start, where it came back to |
 | TILE    | $1   | the tile's w or h 0                                                 |
 |         | $2   | the tile off the surface (x + w > 320, y + h > 819)                 |
@@ -191,10 +195,13 @@ command. A list that runs to END clears them all, and so does RESET. The command
 |         | $2   | an entry's unknown flags                                            |
 |         | $3   | a shown entry's image empty (w or h 0)                              |
 |         | $4   | a shown entry's image off the surface                               |
-| FONT    | $1   | the flags' bits other than 0 (RAM) and 7 (LOAD_ROM) set             |
-|         | $2   | with a flag, the font past the VRAM's end (address + 2560 > 256K)   |
+| FONT    | $1   | the flags' bits other than 7 (LOAD_ROM) set; LOAD_ROM with $FF      |
+|         | $2   | the font neither 0-7 nor $FF (the ROM's)                            |
 | COLOURS | $1   | the flags' bits other than 0 (ON) and 1 (TRACK) set                 |
 |         | $2   | with ON, the plane past the VRAM's end (address + 7520 > 256K)      |
+| TEXT    | $1   | the flags' bits other than 0, 1 and 7 set; ALT without RAW          |
+|         | $2   | the font neither 0-7 nor $FF (the ROM's)                            |
+|         | $3   | the advance 0                                                       |
 
 A bad sprite entry sets none of them. Never an error: FILL, PAT8, UPLOAD (no parameter can be wrong), a rect off the
 surface or empty (clipped to nothing), a hidden sprite's fields (not checked).
@@ -235,8 +242,9 @@ are 16 bits, low byte first. A rect is clipped to the surface (not wrapped).
 | $07    | DISPLAY | the display start's row (0-818), column (0-319)                                          | 5     |
 | $08    | CYCLE   | a byte each: the range (0-3), its first and last entries, frames a step (0: stop), flags | 6     |
 | $09    | SPRITES | a byte each: the first sprite (0-31), the count; the table's address in the //e's memory | 5     |
-| $0A    | FONT    | flags; the font's VRAM address, 3 bytes (18 bits, low first)                             | 5     |
+| $0A    | FONT    | a byte each: flags, the font (0-7, $FF the ROM's)                                        | 3     |
 | $0B    | COLOURS | flags; the colour plane's VRAM address, 3 bytes (18 bits, low first)                     | 5     |
+| $0C    | TEXT    | x, y, the string's address; a byte each: length, font, advance, fg, bg colours, flags    | 13    |
 
 A list is run this way; the examples below are lists only.
 
@@ -431,14 +439,14 @@ list    .db 9            ; SPRITES: hide them all
 
 ### FONT ($0A)
 
-The //e's text's font (40 and 80 columns, the card drawing them): flags, then a VRAM address, 3 bytes (18 bits, low
-first). Taken at the next VBL, as DISPLAY. The ROM's font stays; a RAM font is one in the VRAM, its glyphs read at
-each frame: a glyph changed (DATA, UPLOAD, COPY…) shows at once.
+The //e's text's font (40 and 80 columns, the card drawing them): flags, then the font, a byte each. Taken at the next
+VBL, as DISPLAY. The font: 0-7 one of the card's RAM fonts ([The VRAM's layout](#the-vrams-layout)), $FF the ROM's;
+the ROM's font stays, a RAM font is one in the VRAM, its glyphs read at each frame: a glyph changed (DATA, UPLOAD,
+COPY…) shows at once.
 
-| Bit | Flag     | What                                                                                   |
-| --- | -------- | -------------------------------------------------------------------------------------- |
-| 0   | RAM      | the font at the address; clear, the ROM's (the address then unused)                    |
-| 7   | LOAD_ROM | first, the ROM's glyphs written at the address, laid out as a RAM font: a font to edit |
+| Bit | Flag     | What                                                                                      |
+| --- | -------- | ----------------------------------------------------------------------------------------- |
+| 7   | LOAD_ROM | first, the ROM's glyphs written in the RAM font, at once, laid out as one: a font to edit |
 
 A font is 320 glyphs of 8 bytes (2560), a byte a row from the top, bit 7 the leftmost dot (`video.card.font.ts`). They
 are numbered as the //e's video hardware sees the screen's codes:
@@ -450,24 +458,24 @@ are numbered as the //e's video hardware sees the screen's codes:
   the primary's glyphs.
 
 The //e's 7 dots a glyph are 8 here: the 8th column is the font's own (the ROM's repeats the 7th where a line goes on,
-and lights it in the inverse glyphs, so their background joins the next cell's). 2560 bytes are 8 rows of the surface:
-the VRAM's last 8 (811-818, $3F5C0) keep it out of the bitmap's way and of the tiles and images laid out from row 200. Any address will do, the font then over parts of its rows.
+and lights it in the inverse glyphs, so their background joins the next cell's). 2560 bytes are 8 rows of the
+surface: font n at row 811 - 8n, its address `(811 - 8n) * 320` (font 0 $3F5C0, font 1 $3EBC0... font 7 $3AFC0).
 
 ```asm
-list    .db 10             ; FONT: the ROM's glyphs loaded at row 811 and shown
-        .db $81            ; RAM | LOAD_ROM
-        .db $C0, $F5, $03  ; $3F5C0: 811 * 320
+list    .db 10             ; FONT: the ROM's glyphs loaded in font 0, shown
+        .db $80, 0         ; LOAD_ROM; font 0
         .db 0              ; END
 ```
 
-The program then changes glyphs: `$3F5C0 + glyph * 8`, through ADDR / DATA, or UPLOAD (a 320-wide rect of 8 rows,
-the whole font from the //e's memory). RESET puts the ROM's back; the VRAM keeps the font. A whole font of the program's
-(`examples/videocard-font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over the codes
-that show them, inverted for the inverse ones ($00-$3F, the alt's $60-$7F), as they are for the flashing and the
-normal ones. `examples/videocard-font-pixelon.asm`: the same program, another font (Pixelon, a 5x7 pixel font).
+The program then changes glyphs: `$3F5C0 + glyph * 8` for font 0, through ADDR / DATA, or UPLOAD (a 320-wide rect of
+8 rows, the whole font from the //e's memory). RESET puts the ROM's back; the VRAM keeps the font. A whole font of
+the program's (`examples/videocard-font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over
+the codes that show them, inverted for the inverse ones ($00-$3F, the alt's $60-$7F), as they are for the flashing
+and the normal ones; a key, FONT 0 or $FF. `examples/videocard-font-pixelon.asm`: the same program, another font
+(Pixelon, a 5x7 pixel font). Errors: FLAGS, an unknown flag, or LOAD_ROM with $FF; FONT, a number neither 0-7 nor $FF.
 
 ```asm
-; slot 1: glyph $C1 (A) as a smiley, 8 bytes at $3F5C0 + $C1 * 8 = $3FBC8
+; slot 1: glyph $C1 (A) of font 0 as a smiley, 8 bytes at $3F5C0 + $C1 * 8 = $3FBC8
         LDA #$C8
         STA $C091        ; ADDR
         LDA #$FB
@@ -494,8 +502,8 @@ changed shows at once.
 The plane is 24 rows of the 320-wide surface from the address (7520 bytes: 23 rows and 160 bytes): a text row's
 foregrounds at x 0-79, its backgrounds at x 80-159, a palette index each (40 columns: the first 40 of each). The
 cell (row, col)'s foreground is at `address + row * 320 + col`, its background 80 further. The 4 lines above and
-below the text rows stay in the //e's background. Rows 787-810 ($3D7C0), just above the font's 8, keep it out of the
-bitmap's way.
+below the text rows stay in the //e's background. Rows 731-754 ($391C0), just above the fonts', keep it out of the
+bitmap's way: the console's ([The VRAM's layout](#the-vrams-layout)).
 
 The plane being a rect of the surface, the commands work on it: FILL colours a block of text (a window, a status
 line), COPY moves colours as the text moves, TILE paints stripes. The inverse glyphs swap a cell's colours as they
@@ -508,22 +516,80 @@ PR#n sets it; a program colouring its text itself leaves it clear.
 
 ```asm
 list    .db 1                  ; FILL: every foreground white
-        .dw 0, 787, 80, 24     ; x, y, w, h: the foregrounds
+        .dw 0, 731, 80, 24     ; x, y, w, h: the foregrounds
         .db 15
         .db 1                  ; FILL: every background black
-        .dw 80, 787, 80, 24    ; the backgrounds
+        .dw 80, 731, 80, 24    ; the backgrounds
         .db 0
         .db 1                  ; FILL: row 0, a status line, yellow on dark blue
-        .dw 0, 787, 80, 1
+        .dw 0, 731, 80, 1
         .db 13
         .db 1
-        .dw 80, 787, 80, 1
+        .dw 80, 731, 80, 1
         .db 2
-        .db 11                 ; COLOURS: the plane at row 787, shown
+        .db 11                 ; COLOURS: the plane at row 731, shown
         .db $01                ; ON
-        .db $C0, $D7, $03      ; $3D7C0: 787 * 320
+        .db $C0, $91, $03      ; $391C0: 731 * 320
         .db 0                  ; END
 ```
+
+### TEXT ($0C)
+
+A string from the //e's memory in one of the card's fonts: x, y, the string's address (16 bits each), then a byte
+each: its length, the font, the advance, the foreground and background colours, the flags. EXPAND, the glyphs the
+card's own: the program keeps no font, builds no bitmap, and the card reads the string's bytes only (by DMA, a
+cycle a character, against EXPAND's 8 for an 8x8 glyph).
+
+- **The length**: 1-255 characters; 0, up to a 0 byte (255 at most).
+- **The font**: 0-7 a RAM font ([The VRAM's layout](#the-vrams-layout)), its glyphs read from the VRAM as they are
+  then; $FF the ROM's. Not the one FONT shows: any of them, in the //e's modes or in 320x200x8.
+- **The advance**: a character's cell, in dots (1-255), 8 high. 8, the glyphs side by side; 7, the //e's spacing
+  (the 8th column left out); 6, a narrow font's; past 8, the background colour after the glyph.
+- **The characters**: ASCII, bit 7 ignored (`.STR` and the //e's high-bit strings alike), each its normal glyph
+  (the font's $80-$FF). RAW, screen codes, a glyph each as the font numbers them (inverse $00-$3F; the flashing
+  codes drawn normal, not flashing).
+
+| Bit | Flag        | What                                                                                    |
+| --- | ----------- | --------------------------------------------------------------------------------------- |
+| 0   | RAW         | the characters are screen codes, not ASCII                                              |
+| 1   | ALT         | with RAW: the alt charset's, $40-$7F its glyphs 256-319 (mouse text, inverse lowercase) |
+| 7   | TRANSPARENT | the background left out (text over a picture)                                           |
+
+Clipped like a rect: nothing drawn, nor read, from a row off the surface; the characters past its right edge not
+read (with length 0, the string read up to its 0 or the edge). Errors: FLAGS, an unknown flag or ALT without RAW;
+FONT, a number neither 0-7 nor $FF; ADVANCE, 0.
+
+```asm
+list    .db 12                 ; TEXT: a score, yellow on black, in the ROM's font
+        .dw 8, 2, score        ; x, y, the string
+        .db 0, $FF, 8          ; up to its 0, the ROM's font, 8 dots a character
+        .db 13, 0, 0           ; yellow on black, opaque
+        .db 12                 ; TEXT: mouse text, the //e's spacing, over the picture
+        .dw 8, 12, icons
+        .db 3, $FF, 7          ; 3 characters, the ROM's font, 7 dots
+        .db 15, 0, $83         ; white; RAW | ALT | TRANSPARENT
+        .db 0                  ; END
+score   .str "SCORE 001200"
+        .db 0
+icons   .db $40, $41, $42      ; the alt charset's: closed and open apples, a pointer
+```
+
+`examples/videocard-expand.asm`, `-collisions`, `-scroll-log` and `-invaders`: their texts, a TEXT a string.
+
+## The VRAM's layout
+
+The card's own regions, at the VRAM's end, fixed: a program finds them where they are, the rest is its own.
+
+| Rows    | Address | What                                                    |
+| ------- | ------- | ------------------------------------------------------- |
+| 0-199   | $00000  | the bitmap (the display start at 0, 0)                  |
+| 200-730 | $0FA00  | the program's: images, tiles, sprites, a second screen  |
+| 731-754 | $391C0  | the console's colour plane (PR#n, without one set)      |
+| 755-818 | $3AFC0  | the fonts, 7 down to 0, 8 rows each: font n at 811 - 8n |
+
+Only a convention: a region the program doesn't use is its own (a font not used, its 8 rows), and the commands go
+anywhere. The ring of `examples/videocard-scroll-log.asm` is the whole VRAM, the fonts' rows too: it draws in the
+ROM's font.
 
 ## The display
 
@@ -700,7 +766,7 @@ CSW at $C307, then prints it. The card's ROM does the same: PR#n points CSW at $
 vector and copy CSW back after each call: it initialises once, $Cn07 after. IN#n (KSW at the card) gives KSW back to
 KEYIN.
 
-The initialisation: without a plane, one at row 787 ($3D7C0), filled with the //e's text colours (TBCOLOR's, as the
+The initialisation: without a plane, one at row 731 ($391C0), filled with the //e's text colours (TBCOLOR's, as the
 monitor shows them), the pen too: the screen looks the same until a colour code. A plane already set (COLOURS) is
 kept, and the pen. TRACK set either way: the card watches the text page.
 
