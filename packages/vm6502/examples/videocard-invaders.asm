@@ -21,7 +21,8 @@ asm $4000
 ; with the mini-assembler), then 4000G in the console, CALL 16384 from BASIC or 4000G from
 ; the Monitor. It finds the card's slot (its ROM's ID bytes); without one, it beeps and returns.
 ;
-; Registers, at $C080 + slot * $10 + offset: X holds slot * $10
+; Registers, at $C080 + slot * $10 + offset: read and written by the stubs at IO, patched for
+; the card's slot
 :MODE     EQU $C080
 :VBL      EQU $C087
 :PAL_IX   EQU $C088
@@ -68,7 +69,6 @@ asm $4000
 ; The HUD's list, built by PRINT: an EXPAND a character
 :PRTBUF   EQU $7800
 ; Variables
-:SLOT16   EQU $7B00
 ; The formation's x, 16 bits, biased by 128 (its screen x is FXL/FXH - 128 + 24 * column); its y;
 ; its way (0 right, 1 left); the frames to its next step; the aliens alive
 :FXL      EQU $7B01
@@ -117,22 +117,16 @@ asm $4000
         ; No card: a beep
         JMP $FF3A
 :FOUNDCARD
-        TXA
-        ASL
-        ASL
-        ASL
-        ASL
-        STA :SLOT16
+        JSR :PATCHIO
         JSR :INIT
         ; 320x200x8, the images set up by the first list
-        LDX :SLOT16
         LDA #1
-        STA :MODE,X
+        JSR :WMODE
         LDA #<:SETUP
         LDY #>:SETUP
         JSR :RUN
         ; A bad command: the //e's modes back, a beep
-        LDA :GO,X
+        JSR :RGO
         AND #$40
         BEQ :NEWGAME
         JSR :QUIT
@@ -165,23 +159,23 @@ asm $4000
 ;
 ; A frame: wait for the VBL's start (its interrupt pending, enabled or not); the collision masks
 ; of the frame just shown read (each byte cleared as read); the game moved on; the table sent
-:FRAME  LDX :SLOT16
-:WAIT   LDA :VBL,X
+:FRAME
+:WAIT   JSR :RVBL
         BPL :WAIT
         ; Cleared, the interrupt kept off
         LDA #$80
-        STA :VBL,X
+        JSR :WVBL
         ; Bytes 0-3, sprite with sprite; 4-7, with the bitmap (the stars, the HUD), cleared unused
         LDA #0
-        STA :COLL_IX,X
+        JSR :WCOLIX
         LDY #0
-:RDMASK LDA :COLL_DAT,X
+:RDMASK JSR :RCOLDT
         STA :C0,Y
         INY
         CPY #4
         BNE :RDMASK
         LDY #4
-:CLMASK LDA :COLL_DAT,X
+:CLMASK JSR :RCOLDT
         DEY
         BNE :CLMASK
         LDA :GSTATE
@@ -218,34 +212,80 @@ asm $4000
         LDY #>:QUITLIST
         JSR :RUN
         LDA #0
-        STA :PAL_IX,X
-        STA :PAL_DAT,X
-        STA :PAL_DAT,X
-        STA :PAL_DAT,X
-        STA :MODE,X
+        JSR :WPALIX
+        JSR :WPALDT
+        JSR :WPALDT
+        JSR :WPALDT
+        JSR :WMODE
         STA :AKD
         RTS
 ;
-; Runs the list at YA; X slot * $10 after
-:RUN    LDX :SLOT16
-        STA :CMD_LO,X
+; Runs the list at YA
+:RUN    JSR :WCMDLO
         TYA
-        STA :CMD_HI,X
-        STA :GO,X
+        JSR :WCMDHI
+        JMP :WGO
+;
+; The card's registers, a stub each (4 bytes: the access, RTS); A kept on a write, the flags
+; set on a read; X and Y untouched. PATCHIO puts the slot X in their addresses: $C080-$C08F,
+; slot 0's, become $C080 + slot * $10 - bits 4-6 of their low byte
+:IO
+:WMODE  STA :MODE
+        RTS
+:RVBL   LDA :VBL
+        RTS
+:WVBL   STA :VBL
+        RTS
+:WPALIX STA :PAL_IX
+        RTS
+:WPALDT STA :PAL_DAT
+        RTS
+:WCMDLO STA :CMD_LO
+        RTS
+:WCMDHI STA :CMD_HI
+        RTS
+:WGO    STA :GO
+        RTS
+:RGO    LDA :GO
+        RTS
+:WCOLIX STA :COLL_IX
+        RTS
+:RCOLDT LDA :COLL_DAT
+        RTS
+:NIO    EQU 11
+;
+; Bits 4-6 cleared first: run again, from another slot, it patches them right
+:PATCHIO
+        TXA
+        ASL
+        ASL
+        ASL
+        ASL
+        STA :TMP
+        LDY #0
+:PIO    LDA :IO+1,Y
+        AND #$8F
+        ORA :TMP
+        STA :IO+1,Y
+        INY
+        INY
+        INY
+        INY
+        CPY #:NIO*4
+        BCC :PIO
         RTS
 ;
 ; The palette's entries from COLOURS, ZEROS cleared, the high score 0, the random seed;
 ; the shot's and the bombs' entries (their images, hidden)
-:INIT   LDX :SLOT16
-        LDY #0
+:INIT   LDY #0
 :PAL    LDA :COLOURS,Y
-        STA :PAL_IX,X
+        JSR :WPALIX
         LDA :COLOURS+1,Y
-        STA :PAL_DAT,X
+        JSR :WPALDT
         LDA :COLOURS+2,Y
-        STA :PAL_DAT,X
+        JSR :WPALDT
         LDA :COLOURS+3,Y
-        STA :PAL_DAT,X
+        JSR :WPALDT
         INY
         INY
         INY
