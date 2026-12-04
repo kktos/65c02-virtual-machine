@@ -38,7 +38,7 @@ Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots
 Not real hardware either (`src/machines/apple2/slots/soundcard/`, the spec in `docs/apple2/SOUNDCARD.md`): a
 Mockingboard (its VIAs and AYs at `$Cn00`/`$Cn80`, `MockingboardCard` inside) and, at `$C080 + slot * $10`, its
 own registers: `"SC"` at `$E-$F`, 1M of sample RAM (ADDR/DATA), command lists (CMD/GO, UPLOAD by DMA), its IRQ.
-Planned: stereo, 32 voices, a MOD player in the card, a mixer.
+Its AYs left and right (the audio is stereo). Planned: 32 voices, a MOD player in the card, a mixer.
 
 ## The mini-assembler
 

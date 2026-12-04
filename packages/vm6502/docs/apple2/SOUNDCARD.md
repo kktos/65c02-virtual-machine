@@ -33,8 +33,9 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
 
 1. **The Mockingboard, the card's registers** (done, version 1): the Mockingboard's code reused; the ID, the sample RAM (ADDR/DATA),
    the command lists (CMD/GO), UPLOAD.
-2. **Stereo**: the audio path is mono (`speaker.ts`, `audioSink.class.ts`); stereo through it, the AYs left and
-   right as on the Mockingboard C.
+2. **Stereo** (done): the audio path stereo (`speaker.ts`'s sources render a left and a right channel, the
+   worker sends both, `audioSink.class.ts` plays 2 channels); the speaker in the middle, the AYs left and right as
+   on the Mockingboard (the Mockingboard card's too, not only this one's).
 3. **Voices**: SAMPLE, PLAY, SET, STOP; the voices' end IRQ.
 4. **The MOD player**: MOD, MODCTRL; POS, ROW, SYNC read back.
 5. **The mixer**: MIXER.

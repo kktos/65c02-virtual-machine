@@ -12,8 +12,8 @@ describe("Speaker", () => {
 	beforeEach(() => {
 		samples = 0;
 		vi.stubGlobal("self", {
-			postMessage: (msg: { type: string; buffer: Float32Array }) => {
-				if (msg.type === "audio") samples += msg.buffer.length;
+			postMessage: (msg: { type: string; left: Float32Array }) => {
+				if (msg.type === "audio") samples += msg.left.length;
 			},
 		});
 		const bus = { registerTickHandler: () => {}, unregisterTickHandler: () => {} } as unknown as IBus;
@@ -37,7 +37,13 @@ describe("Speaker", () => {
 
 	it("renders the toggles as a square wave", () => {
 		const chunks: Float32Array[] = [];
-		vi.stubGlobal("self", { postMessage: (msg: { buffer: Float32Array }) => chunks.push(msg.buffer) });
+		const rights: Float32Array[] = [];
+		vi.stubGlobal("self", {
+			postMessage: (msg: { left: Float32Array; right: Float32Array }) => {
+				chunks.push(msg.left);
+				rights.push(msg.right);
+			},
+		});
 		speaker.setClockSpeed(1.023);
 		// 1 kHz tone: a toggle every 511.5 cycles, ~11 samples per half period at 22050 Hz
 		for (let index = 0; index < 100; index++) {
@@ -52,5 +58,22 @@ describe("Speaker", () => {
 		// 512 samples = ~23 ms of a 1 kHz tone: ~46 half periods
 		expect(transitions).toBeGreaterThanOrEqual(44);
 		expect(transitions).toBeLessThanOrEqual(48);
+		// The speaker in the middle: the same on both channels
+		expect(rights[0]).toEqual(wave);
+	});
+
+	it("mixes its sources in, each on the channel it renders to", () => {
+		const chunks: { left: Float32Array; right: Float32Array }[] = [];
+		vi.stubGlobal("self", { postMessage: (msg: (typeof chunks)[number]) => chunks.push(msg) });
+		speaker.addSource({
+			render: (_left, right, start, count) => {
+				for (let index = start; index < start + count; index++) right[index]! += 0.5;
+			},
+		});
+		speaker.setClockSpeed(1.023);
+		for (let cycles = 0; cycles < 30_000; cycles += 4) speaker.tick(4);
+		const { left, right } = chunks[0]!;
+		expect(left.every((sample) => sample === -0.25)).toBe(true);
+		expect(right.every((sample) => sample === 0.25)).toBe(true);
 	});
 });

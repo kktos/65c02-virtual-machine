@@ -202,11 +202,11 @@ export class VirtualMachine {
 
 	/** The worker's messages other than the start-up and the replies (`WorkerClient` takes those). */
 	private handleWorkerMessage(event: MessageEvent) {
-		const { type, history, total, buffer, channel, text, payload } = event.data;
+		const { type, history, total, left, right, channel, text, payload } = event.data;
 
 		switch (type) {
 			case "audio":
-				this.audio.queue(buffer);
+				this.audio.queue(left, right);
 				break;
 			case "trace":
 				this.handleTraceReceived(history, total);

@@ -97,16 +97,35 @@ describe("Mockingboard card", () => {
 		expect(mb.readRom(0x83)).toBe(0x00);
 	});
 
+	const amplitude = (out: Float32Array) => Math.max(...out) - Math.min(...out);
+
 	it("is silent once reset, sounds after an AY setup", () => {
 		const mb = card();
-		const out = new Float32Array(2048);
-		mb.render(out, 0, out.length, SAMPLE_RATE);
-		expect(out.every((sample) => sample === 0)).toBe(true);
+		const left = new Float32Array(2048);
+		const right = new Float32Array(2048);
+		mb.render(left, right, 0, left.length, SAMPLE_RATE);
+		expect([...left, ...right].every((sample) => sample === 0)).toBe(true);
 		writeAy(mb, 0, 0x40);
 		writeAy(mb, 7, 0x3e);
 		writeAy(mb, 8, 0x0f);
-		mb.render(out, 0, out.length, SAMPLE_RATE);
-		expect(Math.max(...out) - Math.min(...out)).toBeGreaterThan(0.1);
+		mb.render(left, right, 0, left.length, SAMPLE_RATE);
+		expect(amplitude(left)).toBeGreaterThan(0.1);
+	});
+
+	it.each([
+		[0x00, "left"],
+		[0x80, "right"],
+	])("plays the AY of the VIA at $%s on the %s", (base, side) => {
+		const mb = card();
+		writeAy(mb, 0, 0x40, base);
+		writeAy(mb, 7, 0x3e, base);
+		writeAy(mb, 8, 0x0f, base);
+		const left = new Float32Array(2048);
+		const right = new Float32Array(2048);
+		mb.render(left, right, 0, left.length, SAMPLE_RATE);
+		const [playing, silent] = side === "left" ? [left, right] : [right, left];
+		expect(amplitude(playing)).toBeGreaterThan(0.1);
+		expect(silent.every((sample) => sample === 0)).toBe(true);
 	});
 });
 

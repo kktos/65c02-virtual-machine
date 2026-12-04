@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** stereo sound (SOUNDCARD.md's step 2): `AudioSource.render` takes a left and a right channel, the
+  speaker sends both (`{ type: "audio", left, right }`, their buffers transferred, not copied), `AudioSink.queue`
+  plays them as a 2-channel buffer. The //e's speaker in the middle; the Mockingboard's first AY on the left, its
+  second on the right, as the card's two outputs, a DC blocker each (also the sound card's Mockingboard)
 - **ADDED** the sound card (`soundcard`, docs/apple2/SOUNDCARD.md, its step 1, version 1): a Mockingboard (its VIAs
   and AYs at $Cn00 / $Cn80, `MockingboardCard` inside) and its own registers at $C080 + slot * $10, which a
   Mockingboard doesn't decode: `"SC"` at $E-$F, the version at $D; 1M of sample RAM through ADDR (20 bits) / DATA;
