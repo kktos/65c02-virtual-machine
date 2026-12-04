@@ -1,13 +1,20 @@
-// The sound card (docs/apple2/SOUNDCARD.md): its Mockingboard, its ID, the sample RAM's port, UPLOAD by DMA, its IRQ.
+// The sound card (docs/apple2/SOUNDCARD.md): its Mockingboard, its ID, the sample RAM's port, UPLOAD by DMA, its IRQ;
+// its voices (SAMPLE, PLAY, SET, STOP, ENDED), heard or, the sound off, moving on unheard.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
 import { MEMORY_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import type { IBus } from "@/types/bus.interface";
+import { Speaker } from "../speaker";
 import {
 	IRQ_ENABLED,
 	IRQ_ENDED,
 	IRQ_PENDING,
+	AMIGA_CLOCK,
 	NO_VOICE,
+	PlayFlag,
+	SampleFormat,
+	SetField,
 	SAMPLE_RAM_SIZE,
 	SOUNDCARD_VERSION,
 	STATUS_ERROR,
@@ -187,5 +194,217 @@ describe("Sound card on the //e", () => {
 		bus.write(0xc0cc, 0);
 		expect(bus.read(0xc0cc)).toBe(0);
 		expect(card.sampleRam.subarray(0x10, 0x12)).toEqual(new Uint8Array([0xde, 0xad]));
+	});
+});
+
+const SAMPLE_RATE = 22050;
+
+/** SAMPLE's bytes: the sample, its address, length, loop start, loop length, format */
+const sampleCmd = (index: number, address: number, length: number, loopStart = 0, loopLength = 0, format = 0) => {
+	const triple = (value: number) => [value & 0xff, (value >> 8) & 0xff, value >> 16];
+	return [
+		SoundCardCmd.SAMPLE,
+		index,
+		...triple(address),
+		...triple(length),
+		...triple(loopStart),
+		...triple(loopLength),
+		format,
+	];
+};
+/** PLAY's bytes */
+const playCmd = (voice: number, sample: number, rate: number, volume = 64, pan = 128, flags = 0) => [
+	SoundCardCmd.PLAY,
+	voice,
+	sample,
+	rate & 0xff,
+	rate >> 8,
+	volume,
+	pan,
+	flags,
+];
+/** SET's bytes */
+const setCmd = (voice: number, which: number, rate = 0, volume = 0, pan = 0) => [
+	SoundCardCmd.SET,
+	voice,
+	which,
+	rate & 0xff,
+	rate >> 8,
+	volume,
+	pan,
+];
+
+/** The card's `count` samples, left and right */
+const render = (card: SoundCard, count: number) => {
+	const left = new Float32Array(count);
+	const right = new Float32Array(count);
+	card.render(left, right, 0, count, SAMPLE_RATE);
+	return { left: [...left], right: [...right] };
+};
+
+const near = (values: number[], expected: number[]) =>
+	expected.forEach((value, index) => expect(values[index]).toBeCloseTo(value, 5));
+
+describe("Sound card's voices", () => {
+	/** A card, the S8 sample 0 at $100 (`bytes`, or 0, 64, -64, 127: its 4 frames) defined, the list's status */
+	const withSample = (list: number[], bytes = [0, 64, 0xc0, 127], loopStart = 0, loopLength = 0, format = 0) => {
+		const { card, memory, bus } = makeCard();
+		card.sampleRam.set(bytes, 0x100);
+		const status = runList(card, memory, 0x6000, [
+			...sampleCmd(0, 0x100, bytes.length / (format === SampleFormat.S16 ? 2 : 1), loopStart, loopLength, format),
+			...list,
+			SoundCardCmd.END,
+		]);
+		return { card, memory, bus, status };
+	};
+
+	it("plays a sample at the output's rate: its frames, at the speaker's level, in the middle on both sides", () => {
+		const { card, status } = withSample(playCmd(0, 0, SAMPLE_RATE));
+		expect(status).toBe(0);
+		const { left, right } = render(card, 4);
+		near(left, [0, 0.125, -0.125, 0.25 * (127 / 128)]);
+		expect(right).toEqual(left);
+	});
+
+	it("interpolates between frames, at half the rate", () => {
+		const { card } = withSample(playCmd(0, 0, SAMPLE_RATE / 2));
+		near(render(card, 4).left, [0, 0.0625, 0.125, 0]);
+	});
+
+	it.each([
+		["U8", [128, 192], SampleFormat.U8, [0, 0.125]],
+		["S16", [0x00, 0x00, 0x00, 0x40], SampleFormat.S16, [0, 0.125]],
+	])("reads %s frames", (_name, bytes, format, expected) => {
+		const { card } = withSample(playCmd(0, 0, SAMPLE_RATE), bytes, 0, 0, format);
+		near(render(card, 2).left, expected);
+	});
+
+	it("pans: 0 all left, 255 all right; the volume out of 64", () => {
+		const { card } = withSample([...playCmd(0, 0, SAMPLE_RATE, 32, 0), ...playCmd(1, 0, SAMPLE_RATE, 64, 255)]);
+		const { left, right } = render(card, 2);
+		near(left, [0, 0.0625]);
+		near(right, [0, 0.125]);
+	});
+
+	it("takes a rate as an Amiga period", () => {
+		const { card } = withSample(playCmd(3, 0, 428, 64, 128, PlayFlag.PERIOD));
+		expect(card.voices.voices[3]!.rate).toBeCloseTo(AMIGA_CLOCK / 428);
+	});
+
+	it("ends a sample without a loop: ENDED gives its voice once, the IRQ raised then cleared by it", () => {
+		const { card, bus } = withSample(playCmd(5, 0, SAMPLE_RATE));
+		card.writeIo(SoundCardReg.IRQ, IRQ_ENABLED);
+		bus.updateIrq.mockClear();
+		render(card, 3);
+		expect(card.irq).toBe(false);
+		render(card, 2);
+		expect(card.voices.voices[5]!.playing).toBe(false);
+		expect(card.irq).toBe(true);
+		expect(card.readIo(SoundCardReg.IRQ)).toBe(IRQ_PENDING | IRQ_ENABLED | IRQ_ENDED);
+		expect(card.peekIo(SoundCardReg.ENDED)).toBe(5);
+		expect(card.readIo(SoundCardReg.ENDED)).toBe(5);
+		expect(card.readIo(SoundCardReg.ENDED)).toBe(NO_VOICE);
+		expect(card.irq).toBe(false);
+		expect(bus.updateIrq).toHaveBeenCalledTimes(2);
+	});
+
+	it("gives the ended voices lowest first", () => {
+		const { card } = withSample([
+			...playCmd(9, 0, SAMPLE_RATE),
+			...playCmd(2, 0, SAMPLE_RATE),
+			...playCmd(31, 0, SAMPLE_RATE),
+		]);
+		render(card, 8);
+		expect([0, 1, 2, 3].map(() => card.readIo(SoundCardReg.ENDED))).toEqual([2, 9, 31, NO_VOICE]);
+	});
+
+	it("loops from the loop's start", () => {
+		const { card } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40], 1, 3);
+		expect(render(card, 8).left.map((value) => Math.round((value / 0.25) * 128))).toEqual([
+			10, 20, 30, 40, 20, 30, 40, 20,
+		]);
+		expect(card.voices.voices[0]!.playing).toBe(true);
+	});
+
+	it("loops back and forth, ping-pong", () => {
+		const { card } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40], 1, 3, SampleFormat.PING_PONG);
+		expect(render(card, 9).left.map((value) => Math.round((value / 0.25) * 128))).toEqual([
+			10, 20, 30, 40, 30, 20, 30, 40, 30,
+		]);
+	});
+
+	it("SET changes a playing voice without restarting it; STOP stops it, not ended", () => {
+		const { card, memory } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40], 0, 4);
+		render(card, 2);
+		runList(card, memory, 0x7000, [...setCmd(0, SetField.VOLUME | SetField.PAN, 0, 32, 0), SoundCardCmd.END]);
+		const { left, right } = render(card, 2);
+		near(left, [(30 / 128) * 0.125, (40 / 128) * 0.125]);
+		near(right, [0, 0]);
+		runList(card, memory, 0x7000, [SoundCardCmd.STOP, 0x01, 0, 0, 0, SoundCardCmd.END]);
+		expect(card.voices.voices[0]!.playing).toBe(false);
+		expect(card.readIo(SoundCardReg.ENDED)).toBe(NO_VOICE);
+		expect(render(card, 2).left).toEqual([0, 0]);
+	});
+
+	it("SET takes a period too", () => {
+		const { card, memory } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40], 0, 4);
+		runList(card, memory, 0x7000, [...setCmd(0, SetField.RATE | SetField.PERIOD, 214), SoundCardCmd.END]);
+		expect(card.voices.voices[0]!.rate).toBeCloseTo(AMIGA_CLOCK / 214);
+	});
+
+	it("keeps playing a sample redefined: the voice has its copy", () => {
+		const { card, memory } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40]);
+		runList(card, memory, 0x7000, [...sampleCmd(0, 0x200, 1), SoundCardCmd.END]);
+		expect(render(card, 4).left.map((value) => Math.round((value / 0.25) * 128))).toEqual([10, 20, 30, 40]);
+	});
+
+	it.each([
+		["SAMPLE's format 3", sampleCmd(0, 0, 4, 0, 0, 3), SoundCardError.SAMPLE.FORMAT],
+		["SAMPLE's format bit 2", sampleCmd(0, 0, 4, 0, 0, 0x04), SoundCardError.SAMPLE.FORMAT],
+		["SAMPLE's loop past its end", sampleCmd(0, 0, 4, 2, 3), SoundCardError.SAMPLE.LOOP],
+		["PLAY's voice 32", playCmd(32, 0, 8000), SoundCardError.PLAY.VOICE],
+		["PLAY's volume 65", playCmd(0, 0, 8000, 65), SoundCardError.PLAY.VOLUME],
+		["PLAY's flags", playCmd(0, 0, 8000, 64, 128, 0x02), SoundCardError.PLAY.FLAGS],
+		["PLAY's rate 0", playCmd(0, 0, 0), SoundCardError.PLAY.RATE],
+		["SET's voice 32", setCmd(32, SetField.VOLUME), SoundCardError.SET.VOICE],
+		["SET's which", setCmd(0, 0x10), SoundCardError.SET.FIELDS],
+		["SET's volume 65", setCmd(0, SetField.VOLUME, 0, 65), SoundCardError.SET.VOLUME],
+		["SET's rate 0", setCmd(0, SetField.RATE), SoundCardError.SET.RATE],
+	])("stops on %s", (_name, command, error) => {
+		const { card, memory } = makeCard();
+		expect(runList(card, memory, 0x6000, [...command, SoundCardCmd.END])).toBe(STATUS_ERROR | error);
+	});
+
+	it("RESET stops the voices, keeps the samples' definitions", () => {
+		const { card } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40], 0, 4);
+		card.reset();
+		expect(card.voices.active).toBe(false);
+		expect(card.voices.samples[0]!.length).toBe(4);
+	});
+
+	it("saves and restores its voices", () => {
+		const { card } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40], 0, 4);
+		render(card, 2);
+		const { card: other } = makeCard();
+		other.restoreSnapshot(structuredClone(card.snapshot()));
+		expect(render(other, 2)).toEqual(render(card, 2));
+	});
+
+	it("moves on unheard with the sound off: the speaker still ticks it, and it ends", () => {
+		const posted = vi.fn();
+		vi.stubGlobal("self", { postMessage: posted });
+		const register = vi.fn();
+		const speakerBus = { registerTickHandler: register, unregisterTickHandler: vi.fn() } as unknown as IBus;
+		const speaker = new Speaker(speakerBus);
+		speaker.init(SAMPLE_RATE);
+		speaker.setClockSpeed(1.023);
+		speaker.setEnabled(false);
+		const { card } = withSample(playCmd(0, 0, SAMPLE_RATE), [10, 20, 30, 40]);
+		speaker.addSource(card);
+		expect(register).toHaveBeenCalledTimes(2); // at its start, and again for the card
+		for (let cycles = 0; cycles < 1000; cycles += 4) speaker.tick(4);
+		expect(card.readIo(SoundCardReg.ENDED)).toBe(0);
+		expect(posted).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
 	});
 });

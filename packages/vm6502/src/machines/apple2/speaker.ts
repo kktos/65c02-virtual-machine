@@ -9,6 +9,11 @@ const DEFAULT_CLOCK_HZ = 1_023_000;
 /** A sound source the speaker mixes in: adds `count` samples, from `start`, to the left and right channels. */
 export interface AudioSource {
 	render(left: Float32Array, right: Float32Array, start: number, count: number, sampleRate: number): void;
+	/**
+	 * The sound off: `count` samples gone by, unheard. For a source whose state the program sees moving on with the
+	 * sound (a sound card's voices ending): the speaker keeps ticking for it.
+	 */
+	advance?(count: number, sampleRate: number): void;
 }
 
 export class Speaker {
@@ -21,6 +26,8 @@ export class Speaker {
 	/** What it registers as the bus's tick handler (the bus brings it up to date before a toggle). */
 	public readonly tickHandler = this.tick.bind(this);
 	private isEnabled = false;
+	/** Its tick handler registered: the sound on, or a source to advance with it off */
+	private registered = false;
 
 	/** The chunk being filled: stereo, the speaker's own sound in both (it's in the middle) */
 	private left = new Float32Array(CHUNK_SIZE);
@@ -34,10 +41,15 @@ export class Speaker {
 	}
 
 	public setEnabled(enabled: boolean) {
-		if (this.isEnabled === enabled) return;
 		this.isEnabled = enabled;
+		this.updateRegistration();
+	}
 
-		if (enabled) this.bus.registerTickHandler(this.tickHandler);
+	private updateRegistration() {
+		const needed = this.isEnabled || this.sources.some((source) => source.advance);
+		if (needed === this.registered) return;
+		this.registered = needed;
+		if (needed) this.bus.registerTickHandler(this.tickHandler);
 		else this.bus.unregisterTickHandler(this.tickHandler);
 	}
 
@@ -68,6 +80,7 @@ export class Speaker {
 	/** A sound source mixed into the output (a sound card): it adds its samples to the speaker's. */
 	public addSource(source: AudioSource) {
 		this.sources.push(source);
+		this.updateRegistration();
 	}
 
 	public tick(cycles: number) {
@@ -77,6 +90,12 @@ export class Speaker {
 		if (samplesToGenerate === 0) return;
 
 		this.accumulatedCycles -= samplesToGenerate * this.cyclesPerSample;
+
+		if (!this.isEnabled) {
+			for (let index = 0; index < this.sources.length; index++)
+				this.sources[index]!.advance?.(samplesToGenerate, this.sampleRate);
+			return;
+		}
 
 		const value = this.speakerOn ? HIGH_LEVEL : LOW_LEVEL;
 

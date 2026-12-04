@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **ADDED** the sound card's voices (version 2, SOUNDCARD.md's step 3, `sound.card.voices.ts`): 32 of them, 256
+  samples. SAMPLE ($02: address, length, loop start and length in frames; 8-bit signed or unsigned, 16-bit; a
+  ping-pong loop), PLAY ($03: the rate in Hz or an Amiga period, volume 0-64, pan), SET ($04: rate / period,
+  volume, pan of a playing voice), STOP ($05). Linear interpolation at the output's rate, the pan a balance. A
+  sample without a loop ends: ENDED gives its voice (lowest first), the IRQ's bit 0, cleared once all are read.
+  `AudioSource.advance`: with the sound off the speaker still ticks a source that has one, the voices moving on
+  unheard (a program waiting for ENDED doesn't hang). RESET keeps the samples' definitions; the save state has the
+  voices
 - **ADDED** stereo sound (SOUNDCARD.md's step 2): `AudioSource.render` takes a left and a right channel, the
   speaker sends both (`{ type: "audio", left, right }`, their buffers transferred, not copied), `AudioSink.queue`
   plays them as a 2-channel buffer. The //e's speaker in the middle; the Mockingboard's first AY on the left, its
