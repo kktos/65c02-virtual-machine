@@ -44,6 +44,8 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
    disk; its menu, `examples/soundcard-modplay.bas`.
 5. **The mixer** (done, version 4): MIXER.
 6. **Its panel** (done, [Its panel](#its-panel)): its voices, its samples, its sample RAM.
+7. **The library in the aux memory** (done, [Its API](#its-api)): a stub in the main memory, one entry point,
+   STATUS, PAUSE, RESUME, SETPOS, MUTE, XCALL: for [the tracker](TRACKER.md).
 
 ## The Mockingboard
 
@@ -183,38 +185,42 @@ On the 6502 (`examples/soundcard-mod.asm`), not in the card: the Amiga's way, it
 playing the samples. The card stays a sound chip; the program has the song in hand (its own sync points, effects,
 formats; sound effects on the voices after the song's).
 
-- **A library under BASIC.SYSTEM**: MODPLAYER, a BIN at $7800 (assembled from the listing, then BSAVEd on the
-  ProDOS disk: `BSAVE MODPLAYER,A$7800,L4507` from BASIC.SYSTEM, or the console's `BSAVE MODPLAYER $7800:$899A`),
-  its variables and buffers up to $99FF (BASIC.SYSTEM's code from $9A00). Its entry points: LOAD ($7800), START
-  ($7803), STOP ($7806); ERR ($7809) says why one failed (a ProDOS error, $FE no sound card, $FD over 1M, $FC no
-  song loaded); PATH ($7810) the pathname LOAD reads. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the
-  directory, a file asked for, played until a key. A game can use it the same way, with its own menu.
-- **Its place**: `HIMEM: 29696` ($7400) first, no file open. BASIC.SYSTEM keeps its 1K general buffer at HIMEM
-  ($7400-$77FF; a file opened, its buffer there, the general one moved below): the player starts above it. Not
-  GETBUFR: with a block reserved, BASIC.SYSTEM opens no file (CAT, BLOAD: NO BUFFERS AVAILABLE).
-- **LOAD**: the card found (a VIA at $Cn00, then `"SC"` in that slot's I/O); the pathname made full (a partial one
-  after ProDOS's prefix, which BASIC.SYSTEM leaves empty: then the volume of the last device used, DEVNUM's ON_LINE
-  name, as BASIC.SYSTEM does); the file read through ProDOS's MLI (OPEN, GET_EOF, READ 1.5K at a time, CLOSE), each
-  part UPLOADed to the card's RAM after the one before: the MOD as is, at 0. Then its headers and orders read back
-  through ADDR/DATA, its 31 samples defined (SAMPLE 1-31: after the patterns, 1084 + patterns * 1024). Put on the
-  disk from the computer by the disk editor's Add files.
-- **Its ticks**: START gives ProDOS its interrupt handler (ALLOC_INTERRUPT; STOP, DEALLOC_INTERRUPT), the
-  Mockingboard's first VIA (the card's) interrupting at the tempo, T1 free-running (125 BPM: 50 Hz; F with 32 or
-  more, the latch from a table). A tick: a row's notes on its first (every SPEED ticks, read through ADDR/DATA),
-  then the effects, then one command list for the 4 voices (PLAY a note, from its offset; else SET its period,
-  volume, pan), run by GO. The Amiga's periods go to the card as they are (PERIOD): no division on the 6502.
+- **A library under BASIC.SYSTEM, in the aux memory**: MODPLAYER, a BIN at $2000 (assembled from the listing, then
+  BSAVEd on the ProDOS disk: `BSAVE MODPLAYER,A$2000,L5460`, the length the assembler reports), its installer and
+  the images of its three parts. `HIMEM: 35840` ($8C00) first, no file open (BASIC.SYSTEM's 1K general buffer at
+  HIMEM, $8C00-$8FFF), then `BRUN MODPLAYER`. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the directory,
+  a file asked for, played until a key. A game can use it the same way, with its own menu.
+- **Installing**: a 128K //e (MACHID; $FA otherwise), the card found (a VIA at $Cn00, then `"SC"` in that slot's
+  I/O; $FE otherwise); the main stub to $9000-$99FF (below BASIC.SYSTEM's $9A00), its code to aux $0800-$1EFF, the
+  bridge to $9800-$99FF in both banks; ProDOS's /RAM disconnected (it is the aux memory: ProDOS Technical Note #8,
+  its unit, slot 3 drive 2, taken out of DEVLST, its driver NODEV); the bridge's interrupt handler given to ProDOS
+  (ALLOC_INTERRUPT), once, kept. BERR ($9810, 38928): 0, or why not. BRUN again: the song stopped, the code copied
+  again, the handler kept. Not GETBUFR: with a block reserved, BASIC.SYSTEM opens no file (CAT, BLOAD: NO
+  BUFFERS AVAILABLE).
+- **LOAD**: in the main memory (the MLI's): the pathname made full (a partial one after ProDOS's prefix, which
+  BASIC.SYSTEM leaves empty: then the volume of the last device used, DEVNUM's ON_LINE name, as BASIC.SYSTEM does);
+  the file read through the MLI (OPEN, GET_EOF, READ 512 bytes at a time, CLOSE), each part UPLOADed to the card's
+  RAM after the one before: the MOD as is, at 0. Then, in the aux, its headers and orders read back through
+  ADDR/DATA, its 31 samples defined (SAMPLE 1-31: after the patterns, 1084 + patterns * 1024). Put on the disk from
+  the computer by the disk editor's Add files.
+- **Its ticks**: START, the Mockingboard's first VIA (the card's) interrupting at the tempo, T1 free-running
+  (125 BPM: 50 Hz; F with 32 or more, the latch from a table), and the 6502's interrupts on (CLI: BASIC.SYSTEM's
+  prompt leaves them off). ProDOS calls the bridge's handler; the bridge goes to the aux for the tick. A tick: a
+  row's notes on its first (every SPEED ticks, read through ADDR/DATA; the card's ADDR saved first, put back
+  after), then the effects, then one command list for the 4 voices (PLAY a note, from its offset; else SET its
+  period, volume, pan), run by GO. The Amiga's periods go to the card as they are (PERIOD): no division on the 6502. The handler claims the VIA's T1 only when its interrupt is on (IER and IFR): another card's, C set.
 - **INTCXROM**: the //e's ROM turns it on before $3FE (its IRQ entry, $C3FA: ProDOS's dispatch then the handler),
   and the console's G starts a program with it on (the //e's keyboard loop runs in its internal ROM): the slots'
-  ROMs, the VIA, hidden. LOAD, START, STOP and the handler turn it off ($C006) for the VIA, then back as they found
-  it.
+  ROMs, the VIA, hidden. The installer, START, STOP, PAUSE, RESUME and the handler turn it off ($C006) for the VIA,
+  then back as they found it.
 - **Its effects**: 0 arpeggio, 1 / 2 portamento, 3 tone portamento, 4 vibrato, 5 / 6, 8 pan (the card's), 9 sample
   offset, A volume slide, B position jump, C volume, D pattern break, E1 / E2, E6 pattern loop, E9 retrigger,
   EA / EB, EC note cut, ED note delay, EE pattern delay, F speed / tempo; the finetunes (their periods computed:
   within one of ProTracker's tables). Not: 7 tremolo, E3 E4 E5 E7 EF. 4 channels (M.K.), on voices 0-3, panned
   left, right, right, left (at $40 / $C0: not fully). The song loops at its end.
 - **Its cost**: 11.7% of the 6502 at 1 MHz on a busy song (a note every row on the 4 channels, an effect each), its
-  longest tick 4,707 cycles (a quarter of one at 125 BPM). Measured in the emulator, its handler on $3FE then:
-  ProDOS's dispatch adds a little.
+  longest tick 4,707 cycles (a quarter of one at 125 BPM). Measured in the emulator (version 1, in the main memory),
+  its handler on $3FE then: ProDOS's dispatch adds a little, the bridge a few dozen cycles more.
 
 ```asm
 ; slot 4: the 6502's list at a tick, a note on voice 0, voice 1 sliding
@@ -227,6 +233,105 @@ list    .db $03, 0, 1        ; PLAY voice 0, sample 1
         .db 48, $c0
         .db 0                ; END
 ```
+
+### Its memory
+
+| Where       | What                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| main $9000  | the MLI's 1K buffer (LOAD's file)                                                         |
+| main $9400  | LOAD's file part: its code, the MLI's parameters, the full pathname ($95A0)               |
+| main $9600  | the part read, 512 bytes                                                                  |
+| $9800-$99FF | the bridge, the same bytes in both banks: DISPATCH, BASIC's call block, PBUF, the handler |
+| aux $0800   | the player's code and tables                                                              |
+| aux $1C00   | its variables (STATUS's 40 bytes at $1E40)                                                |
+
+The aux memory's $0000-$07FF is left alone (the 80-column text page, PAGE2 with 80STORE), and $2000-$BFFF but the
+bridge is free (the tracker's at $4000).
+
+### Its API
+
+Version 2 of the library (not the card's): one entry point, the MLI's way, in the main memory or the aux. For the
+programs following the song (a viewer: [the tracker](TRACKER.md); a game's sync points).
+
+```asm
+        JSR $9800        ; DISPATCH
+        .DB $06          ; the command: SETPOS
+        .DW parms        ; its parameters, in the caller's bank
+        BCS error        ; carry set: A the error; clear: A 0
+        ...
+parms   .DB 1            ; the count: the parameters' bytes after it (checked: $04 otherwise)
+        .DB 3            ; the position
+```
+
+- **The bridge** runs in the caller's bank (RAMRD and RAMWRT the same, ALTZP off): the bytes after the JSR read
+  (and skipped on return), the parameters (the count and its bytes, 79 at most) copied to PBUF ($9820) in both
+  banks (RAMRD the caller's, RAMWRT main then aux, a byte at a time), the command run in the aux (RAMRD / RAMWRT
+  aux), STATUS's PBUF copied back to the caller's parameters, the caller's bank again. What goes across the switch
+  is on the stack (the main one: ALTZP off).
+- **The ticks**: the enhanced //e's IRQ entry ($C3FA, $C400) saves the memory's switches (RAMRD, RAMWRT, ALTZP,
+  the language card, PAGE2) and sets the main memory before ProDOS's dispatch, then puts them back: a tick
+  interrupting a program in the aux (the tracker), or the bridge itself, finds the main memory; the handler
+  ($9803) switches to the aux for the tick and back.
+
+| Cmd | Name   | Count | Parameters                                                                        |
+| --- | ------ | ----- | --------------------------------------------------------------------------------- |
+| $01 | LOAD   | any   | the pathname: its length, then its characters (64 at most)                        |
+| $02 | START  | 0     | the song from its start (nothing if playing)                                      |
+| $03 | STOP   | 0     | the VIA's interrupt off, the voices stopped                                       |
+| $04 | PAUSE  | 0     | the ticks off, the voices stopped, the song where it was                          |
+| $05 | RESUME | 0     | the ticks again; the voices from their next notes                                 |
+| $06 | SETPOS | 1     | the position (0 - SONGLEN-1): the next row its pattern's first, as B              |
+| $07 | MUTE   | 1     | the channels muted (bits 0-3): their voices stopped, their effects still computed |
+| $08 | STATUS | 40    | filled: the 40 bytes below, taken between two ticks                               |
+| $09 | XCALL  | 2     | an address in the aux: JSR there (RAMRD / RAMWRT aux), its RTS back to the caller |
+
+The errors: a ProDOS one (LOAD's: $46 file not found...), $01 an unknown command, $04 the count, $FB SETPOS past
+the song's end, $FC no song loaded, $FD the file over the card's 1M; the installer's, $FA no aux memory, $FE no
+sound card.
+
+**From BASIC**: the bridge's call block, at $9806 (38918): `JSR DISPATCH`, the command at $9809 (38921), PBUF's
+address, then the error to BERR ($9810, 38928), `RTS`. The parameters POKEd at PBUF ($9820, 38944: the count, then
+them), the command POKEd, `CALL 38918`, `PEEK(38928)`. LOAD: `POKE 38944, LEN(F$) + 1: POKE 38945, LEN(F$)`, the
+characters after; STATUS: `POKE 38944, 40`, then its bytes from 38945.
+
+| Address | What                                            |
+| ------- | ----------------------------------------------- |
+| $9800   | DISPATCH                                        |
+| $9803   | the interrupt handler (ProDOS's)                |
+| $9806   | BASIC's call block; its command at $9809        |
+| $9810   | BERR: the installer's or the call block's error |
+| $9811   | the API's version: 2                            |
+| $9812   | `"MP"`: installed                               |
+| $9814   | ProDOS's number of the interrupt handler        |
+| $9820   | PBUF: the parameters (80 bytes)                 |
+
+STATUS's 40 bytes:
+
+| Offset | What                                                               |
+| ------ | ------------------------------------------------------------------ |
+| +0     | POS: the position in the orders                                    |
+| +1     | ROW (0-63): the row playing, or the next one at TICK 0             |
+| +2     | TICK: the ticks done in the row (0: the next row's coming)         |
+| +3     | SPEED: ticks a row                                                 |
+| +4     | BPM                                                                |
+| +5     | the pattern (the orders' at POS)                                   |
+| +6     | SONGLEN                                                            |
+| +7     | the patterns' count                                                |
+| +8     | ROWSEQ: one more each row (a jump, a SETPOS too), wrapping         |
+| +9     | flags: bit 7 playing, bit 6 paused, bit 0 a song loaded            |
+| +10    | MUTE's channels                                                    |
+| +11    | the card's slot * $10                                              |
+| +12    | 4 bytes, a channel each: its sample (1-31, 0 none)                 |
+| +16    | its volume (0-64), as heard (after the slides)                     |
+| +20    | its period's low bytes, as heard (after the arpeggio, the vibrato) |
+| +24    | its period's high bytes                                            |
+| +28    | its effect (0-F)                                                   |
+| +32    | its parameter                                                      |
+| +36    | HITS: one more each note started on the channel (muted too)        |
+
+The handler saves the card's ADDR and restores it after its tick: a client reads the song in the card's RAM (its
+patterns, its samples) through ADDR / DATA, the song playing. A client running its own lists on the card (sound
+effects) writes CMD and GO between SEI and CLI.
 
 ## Its panel
 
