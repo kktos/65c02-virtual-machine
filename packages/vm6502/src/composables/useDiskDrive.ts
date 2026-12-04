@@ -5,6 +5,7 @@
 
 import { shallowReadonly, shallowRef } from "vue";
 import { useFormatting } from "@/composables/useDataFormattings";
+import { useDiskEditor } from "@/composables/useDiskEditor";
 import { type StoredDisk, useDiskStorage } from "@/composables/useDiskStorage";
 import { formatExtensions } from "@/lib/disk/formats";
 import { useNotes } from "@/composables/useNotes";
@@ -219,8 +220,8 @@ export function useDiskDrive() {
 
 	/**
 	 * The drive wrote to its disk (`mediaChanged` from the worker): the new bytes go to the library, under the key
-	 * it was inserted with (still that disk's, even if another was inserted since). A URL disk isn't in the
-	 * library: its writes last until it is ejected.
+	 * it was inserted with (still that disk's, even if another was inserted since), and to the disk editor if it
+	 * shows that disk. A URL disk isn't in the library: its writes last until it is ejected.
 	 */
 	const saveWrites = async (key: IDBValidKey | undefined, data: Uint8Array) => {
 		const disk = key === undefined ? undefined : await loadDisk(key);
@@ -229,6 +230,8 @@ export function useDiskDrive() {
 			return;
 		}
 		await updateDiskData(key as IDBValidKey, data.slice().buffer);
+		// The disk editor looking at it reads it again (a BSAVE, a SAVE: a new file in its catalog)
+		await useDiskEditor().refreshDisk(key as IDBValidKey);
 	};
 
 	/** The library disks the machine's drive takes. */

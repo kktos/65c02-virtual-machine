@@ -26,6 +26,10 @@ vi.mock("@/composables/useDiskStorage", () => ({
 			library.set(key, { type: "url", name, path, size: 0 }),
 		deleteDisk: async (key: unknown) => library.delete(key),
 		touchDisk: async (key: unknown) => void touched.push(key),
+		updateDiskData: async (key: unknown, data: ArrayBuffer) => {
+			const rec = library.get(key);
+			if (rec) Object.assign(rec, { data, size: data.byteLength });
+		},
 		renameDisk: async (key: unknown, name: string) => {
 			const rec = library.get(key);
 			if (rec) rec.name = name;
@@ -43,6 +47,9 @@ vi.mock("@/composables/useSymbols", () => ({
 	}),
 }));
 vi.mock("@/composables/useDataFormattings", () => ({ useFormatting: () => ({ setDiskKey: setDiskKey("formats") }) }));
+// The disk editor: told when a disk changed
+const refreshDisk = vi.fn(async (_key: unknown) => {});
+vi.mock("@/composables/useDiskEditor", () => ({ useDiskEditor: () => ({ refreshDisk }) }));
 vi.mock("@/composables/useNotes", () => ({ useNotes: () => ({ setDiskKey: setDiskKey("notes") }) }));
 
 const { diskExtensions, isDiskFor, useDiskDrive } = await import("@/composables/useDiskDrive");
@@ -265,5 +272,21 @@ describe("useDiskDrive", () => {
 		await drive.restoreLastDisk(asVm);
 		expect(drive.inserted.value).toMatchObject({ key: url, name: "My game" });
 		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "game.po", key: expect.anything() });
+	});
+
+	it("the drive's writes go to the library, and the disk editor reads the disk again", async () => {
+		library.set("a.po", { type: "physical", name: "a.po", path: "a.po", size: 4, data: bytes(4) });
+		refreshDisk.mockClear();
+		await drive.saveWrites("a.po", new Uint8Array([1, 2, 3, 4]));
+		expect([...new Uint8Array(library.get("a.po")?.data as ArrayBuffer)]).toEqual([1, 2, 3, 4]);
+		expect(refreshDisk).toHaveBeenCalledWith("a.po");
+	});
+
+	it("a URL disk's writes aren't saved: the editor isn't told", async () => {
+		library.set("u", { type: "url", name: "u.po", path: "https://x.org/u.po", size: 0 });
+		refreshDisk.mockClear();
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		await drive.saveWrites("u", new Uint8Array(4));
+		expect(refreshDisk).not.toHaveBeenCalled();
 	});
 });
