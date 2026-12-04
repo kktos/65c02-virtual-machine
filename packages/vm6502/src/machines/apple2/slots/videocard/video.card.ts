@@ -8,7 +8,7 @@
 // ROM only identifies it (video.card.rom.ts). The //e's text's colours: the //e's or a colour plane in the VRAM, a
 // foreground and a background a cell (COLOURS, video.card.text.ts), taken at the VBL too. Its console: PR#n hooks
 // its ROM in front of the //e's firmware, the card takes the colour codes and colours what is written to the text
-// page (video.card.console.ts).
+// page (video.card.console.ts); its input, the 40-column cursor drawn by the card, blinking at the frame's pace.
 
 import type { IBus } from "@/types/bus.interface";
 import type { ApplePicture, PictureContext } from "../../video/picture";
@@ -17,6 +17,8 @@ import type { VideoCardInfo } from "./video.card.info";
 import { VideoCardPicture } from "./video.card.picture";
 import {
 	VIDEOCARD_CHAR_OFFSET,
+	VIDEOCARD_CURSOR_OFF_OFFSET,
+	VIDEOCARD_CURSOR_ON_OFFSET,
 	VIDEOCARD_INIT_OFFSET,
 	VIDEOCARD_TAKEN_OFFSET,
 	writeVideoCardRom,
@@ -62,6 +64,8 @@ export { definedFonts, FONT_COUNT, FONT_FROM_ROM, FONT_ROM, FONT_SIZE, fontAddre
 export { COLOUR_PLANE_BG, COLOUR_PLANE_SIZE } from "./video.card.text";
 export {
 	VIDEOCARD_CHAR_OFFSET,
+	VIDEOCARD_CURSOR_OFF_OFFSET,
+	VIDEOCARD_CURSOR_ON_OFFSET,
 	VIDEOCARD_ID,
 	VIDEOCARD_ID_OFFSET,
 	VIDEOCARD_INIT_OFFSET,
@@ -357,10 +361,22 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		return this.rom[offset] ?? 0;
 	}
 
-	/** Its ROM space written: the console's calls (video.card.rom.ts), INIT (PR#n) and CHAR (a character sent) */
+	/**
+	 * Its ROM space written: the console's calls (video.card.rom.ts), INIT (PR#n), CHAR (a character sent), CURSOR_ON
+	 * (at BASL + CH, read by DMA) and CURSOR_OFF
+	 */
 	writeRom(offset: number, value: number) {
 		if (offset === VIDEOCARD_INIT_OFFSET) this.initConsole();
 		else if (offset === VIDEOCARD_CHAR_OFFSET) this.taken = consoleChar(this.console, value);
+		else if (offset === VIDEOCARD_CURSOR_ON_OFFSET) this.console.cursor = this.cursorAddress();
+		else if (offset === VIDEOCARD_CURSOR_OFF_OFFSET) this.console.cursor = -1;
+	}
+
+	/** BASL + CH, from the //e's zero page */
+	private cursorAddress() {
+		const bus = this.bus;
+		if (!bus) return -1;
+		return ((bus.read(0x28) | (bus.read(0x29) << 8)) + bus.read(0x24)) & 0xffff;
 	}
 
 	/** `readIo` without its side effects: the data ports don't advance, the collision byte isn't cleared. */

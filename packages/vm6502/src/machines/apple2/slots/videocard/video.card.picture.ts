@@ -123,8 +123,10 @@ export class VideoCardPicture implements ApplePicture {
 		}
 		this.textPage2 = frame.isPage2;
 		this.text80 = frame.is80Col;
-		const { ramFont, colourPlane } = this.card;
-		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn, ramFont, colourPlane);
+		const { ramFont, colourPlane, console } = this.card;
+		// The console's cursor (40 columns): the checkerboard half the time, the character under it the other half
+		const cursor = this.flashOn && !frame.is80Col ? console.cursor : -1;
+		drawTextPage(this.textPixels, this.context.ram, frame, this.flashOn, ramFont, colourPlane, cursor);
 	}
 
 	/**

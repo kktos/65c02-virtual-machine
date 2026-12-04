@@ -1,6 +1,6 @@
 // The video card's ROM: what identifies it in its slot, and its code run by the CPU (PR#n / IN#n, the console's
 // output, the Pascal entries). And what it sees on the bus: the //e's mode switches, the text page.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseHexData } from "@/lib/array.utils";
 import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
 import {
@@ -11,8 +11,11 @@ import {
 	REG_SP_OFFSET,
 	REG_STATUS_OFFSET,
 	REG_X_OFFSET,
+	REG_Y_OFFSET,
 	STACK_METADATA_OFFSET,
 } from "@/virtualmachine/cpu/shared-memory";
+import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
+import type { LoadedDevice } from "@/types/machine.interface";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
 import {
@@ -33,6 +36,11 @@ const SLOT = 1;
 const CN = 0xc000 + SLOT * 0x100;
 const COUT1 = 0xfdf0;
 const KEYIN = 0xfd1b;
+
+let devices: LoadedDevice[] = [];
+beforeAll(async () => {
+	devices = await loadDevices(apple2e.devices);
+});
 
 describe("VideoCard: its ROM", () => {
 	let bus: AppleBus;
@@ -67,6 +75,7 @@ describe("VideoCard: its ROM", () => {
 		for (const c of apple2e.memory.chunks ?? [])
 			bus.load(c.addr, typeof c.data === "string" ? parseHexData(c.data) : (c.data as Uint8Array), c.bank, c.tag);
 		bus.setRegistersView(regs);
+		bus.installDevices(devices);
 		initCPU(bus, regs, null, memory, new Uint8Array(buffer, STACK_METADATA_OFFSET, 256));
 		setRunning(false);
 	};
@@ -106,7 +115,7 @@ describe("VideoCard: its ROM", () => {
 		}
 	});
 
-	it("PR#n: the console initialised (a plane in the //e's colours, the text watched), CSW at $Cn07, on to COUT1", () => {
+	it("PR#n: the console initialised (a plane in the //e's colours, the text watched), CSW at $Cn07, KSW at $Cn05, on to COUT1", () => {
 		const card = bus.slots[SLOT] as VideoCard;
 		card.appleColours = { fg: 13, bg: 2 };
 		setHooks(CN, KEYIN);
@@ -114,7 +123,7 @@ describe("VideoCard: its ROM", () => {
 		call(CN);
 		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
 		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
-		expect([word(0x36), word(0x38)]).toEqual([CN + 7, KEYIN]);
+		expect([word(0x36), word(0x38)]).toEqual([CN + 7, CN + 5]);
 		expect(card.console).toMatchObject({ fg: 13, bg: 2, tracking: true });
 		expect(card.watchingText).toBe(true);
 		const plane = CONSOLE_PLANE + 23 * BITMAP_WIDTH;
@@ -174,9 +183,56 @@ describe("VideoCard: its ROM", () => {
 		expect(runTo(0x0303, COUT1, 0xc307)).toBe(COUT1);
 	});
 
-	it("$Cn05, the input entry: on to KEYIN", () => {
-		call(CN + 5);
-		expect(runTo(COUT1, KEYIN)).toBe(KEYIN);
+	describe("$Cn05, the input entry", () => {
+		const card = () => bus.slots[SLOT] as VideoCard;
+		/** RDKEY's call: the cursor at $0405 (row 0, col 5), A the character under it, the cell flashing */
+		const rdkey = () => {
+			bus.write(0x24, 5);
+			bus.write(0x28, 0x00);
+			bus.write(0x29, 0x04);
+			bus.write(0x405, 0x41); // A, flashing
+			bus.write(0x4e, 0xff);
+			bus.write(0x4f, 0x12);
+			regs.setUint8(REG_A_OFFSET, 0xc1);
+			call(CN + 5);
+		};
+		/** Steps `n` instructions (the wait loop's) */
+		const steps = (n: number) => {
+			for (let i = 0; i < n; i++) stepInstruction();
+		};
+
+		it("40 columns: the card's cursor at BASL + CH while the key is waited for (RNDL / RNDH counting)", () => {
+			rdkey();
+			steps(200);
+			expect(pc()).toBeGreaterThanOrEqual(CN + 0x70);
+			expect(card().console.cursor).toBe(0x405);
+			expect(bus.read(0x4f)).toBe(0x13);
+			bus.pressKey("B", "KeyB");
+			expect(runTo(0x0303)).toBe(0x0303);
+			expect(card().console.cursor).toBe(-1);
+			expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc2);
+			expect(regs.getUint8(REG_Y_OFFSET)).toBe(5);
+			expect(bus.read(0x405)).toBe(0xc1); // the character back
+			expect(bus.read(0xc000) & 0x80).toBe(0); // the strobe cleared
+		});
+
+		it("the character put back keeps its cell's colours", () => {
+			const c = card();
+			c.setColours(CONSOLE_PLANE, true);
+			rdkey();
+			c.vram[CONSOLE_PLANE + 5] = 9;
+			c.console.fg = 4;
+			bus.pressKey("B", "KeyB");
+			runTo(0x0303);
+			expect(c.vram[CONSOLE_PLANE + 5]).toBe(9);
+		});
+
+		it("80 columns (80VID): on to KEYIN, the 80-column firmware's cursor", () => {
+			bus.write(0xc00d, 0); // 80VID on
+			rdkey();
+			expect(runTo(COUT1, KEYIN)).toBe(KEYIN);
+			expect(card().console.cursor).toBe(-1);
+		});
 	});
 
 	describe("the console printing through the //e's ROM, 40 columns", () => {
@@ -271,20 +327,35 @@ describe("VideoCard: its ROM", () => {
 		expect(cellAt(0)).toBe(9);
 	});
 
-	it("IN#n: KSW given back to KEYIN, which reads the key", () => {
+	it("IN#n: KSW at $Cn05, on to the input; the console not initialised", () => {
 		setHooks(COUT1, CN);
 		call(CN);
-		expect(runTo(COUT1, KEYIN)).toBe(KEYIN);
-		expect([word(0x36), word(0x38)]).toEqual([COUT1, KEYIN]);
+		expect(runTo(COUT1, KEYIN, CN + 0x70)).toBe(CN + 0x70);
+		expect([word(0x36), word(0x38)]).toEqual([COUT1, CN + 5]);
+		expect((bus.slots[SLOT] as VideoCard).watchingText).toBe(false);
 	});
 
-	it("through DOS's vectors (neither hook at it): PR#n's, CSW at $Cn07 for DOS to pick up, the character printed", () => {
+	it("PR#n again, KSW at $Cn05 (not $Cn00): PR#n's", () => {
+		setHooks(CN, CN + 5);
+		call(CN);
+		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
+		expect((bus.slots[SLOT] as VideoCard).watchingText).toBe(true);
+	});
+
+	it("DOS's hooks in place (Applesoft's own PR#, a lowercase pr#1): PR#n's, CSW at $Cn07, DOS's input hook kept", () => {
 		setHooks(0x9ebd, 0x9e81);
 		regs.setUint8(REG_A_OFFSET, 0xc1);
 		call(CN);
 		expect(runTo(COUT1, KEYIN)).toBe(COUT1);
 		expect(regs.getUint8(REG_A_OFFSET)).toBe(0xc1);
 		expect([word(0x36), word(0x38)]).toEqual([CN + 7, 0x9e81]);
+	});
+
+	it("PR#n after PR#3: the 80-column firmware's input ($C305) taken", () => {
+		setHooks(CN, 0xc305);
+		call(CN);
+		runTo(COUT1, KEYIN);
+		expect(word(0x38)).toBe(CN + 5);
 	});
 
 	describe("docs/apple2/VIDEOCARD.md's findCard (assembled at $0800)", () => {
