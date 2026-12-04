@@ -27,7 +27,7 @@ export type AssemblerOutput = {
 type AssemblerLineResult = number | string;
 
 type AssemblerOptions = {
-	parseExpression: (expr: string) => number;
+	/** The comma-separated values of `expr`: numbers, strings; NaN for a symbol not yet defined */
 	parseExpressions: (expr: string) => (number | string)[];
 	defineSymbol: (name: string, value: number, isLocal?: boolean) => void;
 	isPass1?: boolean;
@@ -68,7 +68,12 @@ export function collapseSpaces(text: string) {
 }
 
 function assembleLine(pc: number, text: string, bytes: number[], options: AssemblerOptions): AssemblerLineResult {
-	const { parseExpression, parseExpressions, defineSymbol } = options;
+	const { parseExpressions, defineSymbol } = options;
+	// An operand is one number: its first value (a string isn't one)
+	const parseExpression = (expr: string) => {
+		const [value] = parseExpressions(expr);
+		return typeof value === "number" ? value : NaN;
+	};
 	const startBytesLen = bytes.length;
 
 	// Normalize spaces
