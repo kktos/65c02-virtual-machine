@@ -1,5 +1,12 @@
 <template>
-	<div v-if="dir" class="h-full overflow-auto text-xs">
+	<div
+		v-if="dir"
+		class="h-full overflow-auto text-xs"
+		:class="{ 'drop-on': dropping }"
+		@dragover="onDragOver"
+		@dragleave="dropping = false"
+		@drop="onDrop"
+	>
 		<div class="header">
 			<span class="flex items-baseline gap-2">
 				<span class="normal-case text-gray-200">{{ dir.title }}</span>
@@ -11,6 +18,14 @@
 					@click="panel = { kind: 'copy', ids: [...selected] }"
 				>
 					<Copy class="h-3 w-3" /> Copy {{ selected.size || "" }} to…
+				</button>
+				<button
+					v-if="canImport"
+					class="copy-btn"
+					title="Files from the computer to this directory (or drop them here)"
+					@click="openImport([])"
+				>
+					<FileUp class="h-3 w-3" /> Add files…
 				</button>
 			</span>
 			<span class="text-gray-500">
@@ -70,8 +85,8 @@
 </template>
 
 <script lang="ts" setup>
-import { Copy } from "lucide-vue-next";
-import { computed, watch } from "vue";
+import { Copy, FileUp } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
 import type { DiskEntry, OpenedDisk } from "@/lib/disk/diskFormat.type";
 
@@ -86,6 +101,30 @@ const dir = computed(() => {
 /** Files can be copied off this disk: the ones of this directory that can (not a directory, not deleted) */
 const canCopy = computed(() => !!props.disk.exportFile);
 const copyable = computed(() => (dir.value?.entries ?? []).filter((e) => !e.isDir && !e.deleted).map((e) => e.id));
+
+/** Files from the computer can be added to this directory: the disk is writable */
+const canImport = computed(() => !!props.disk.target && view.value.kind === "dir");
+const dropping = ref(false);
+
+const openImport = (files: File[]) => {
+	const v = view.value;
+	if (v.kind === "dir") panel.value = { kind: "import", dirId: v.id, files };
+};
+
+const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+/** A file dragged over a writable directory: taken here, not by the app (which opens a dropped file) */
+const onDragOver = (e: DragEvent) => {
+	if (!canImport.value || !hasFiles(e)) return;
+	e.preventDefault();
+	e.dataTransfer!.dropEffect = "copy";
+	dropping.value = true;
+};
+const onDrop = (e: DragEvent) => {
+	dropping.value = false;
+	if (!canImport.value || !hasFiles(e)) return;
+	e.preventDefault();
+	openImport([...(e.dataTransfer?.files ?? [])]);
+};
 
 // The ticks are this directory's
 watch(
@@ -147,6 +186,9 @@ td {
 }
 .copy-btn {
 	@apply flex items-center gap-1 px-1.5 py-px rounded border border-gray-700 text-gray-300 hover:border-cyan-500 hover:text-cyan-200 disabled:opacity-40 disabled:hover:border-gray-700 disabled:hover:text-gray-300;
+}
+.drop-on {
+	@apply outline-2 outline-dashed outline-cyan-500 -outline-offset-4;
 }
 .tick {
 	@apply rounded bg-gray-800 border-gray-600 text-cyan-500 focus:ring-cyan-500 cursor-pointer;
