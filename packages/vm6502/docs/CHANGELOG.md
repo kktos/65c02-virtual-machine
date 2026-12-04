@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
+- **FIXED** the disk editor didn't see the drive's writes: a BSAVE, a SAVE on the disk it shows, its catalog stayed
+  as it was. The drive's writes saved to the library (`useDiskDrive().saveWrites`), the editor reads that disk again
+  (`refreshDisk`), staying where it is.
+- **CHANGED** the MOD player's menu (`examples/soundcard-modplay.bas`) BLOADs MODPLAYER again, always: the
+  SmartPort disk takes writes now, the player BSAVEd on it (tried on a ProDOS hard disk: BSAVE MODPLAYER, then
+  PLAYMOD SAVEd, both there after a cold boot). Gone, its check for a player in memory, not saved.
 - **ADDED** the //e's console commands `BSAVE name start:end` and `BLOAD name [address]`
   (`machines/apple2/commands/disk.commands.ts`): BASIC.SYSTEM's, without it, on the ProDOS disk in the drive as it
   is now (the machine paused meanwhile). BSAVE writes a BIN file (aux type: the start address), replacing a BIN
