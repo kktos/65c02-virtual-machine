@@ -224,6 +224,38 @@ describe("DOS 3.3", () => {
 	});
 });
 
+describe("DOS 3.3 editing", () => {
+	const open = (image: DiskImage) => apple2Format.open(image.data, "game.dsk", null)!;
+	const files = (image: DiskImage) => analyzeDisk(image.data, "game.dsk").dos33!.files;
+
+	it("a file's name, type, lock; its id (catalog index) kept", () => {
+		const image = dos33Disk("dos");
+		const edit = () => open(image).edit!;
+		expect(edit().info("0")).toEqual({ name: "HELLO", fileType: 0x04, auxType: null, locked: true });
+		expect(edit().info("1")).toBeNull();
+		expect(() => edit().rename("0", "WORLD")).toThrow(/HELLO is locked/);
+		edit().setInfo("0", { locked: false });
+		expect(edit().renameName("my, prog ")).toBe("MY PROG");
+		expect(edit().rename("0", "my prog")).toBe("0");
+		edit().setInfo("0", { fileType: 0x00, locked: true });
+		expect(files(image)[0]).toMatchObject({ name: "MY PROG", type: "T", typeByte: 0x80, locked: true });
+		expect(open(image).readDir("catalog").entries[0]?.name).toBe("MY PROG");
+	});
+
+	it("a name taken, not a letter first, a type DOS 3.3 hasn't, a deleted file: an error, nothing written", () => {
+		const image = dos33Disk("prodos");
+		const edit = open(image).edit!;
+		edit.setInfo("0", { locked: false });
+		const before = image.data.slice();
+		expect(() => open(image).edit!.rename("0", "1ST")).toThrow(/starts with a letter/);
+		expect(() => open(image).edit!.setInfo("0", { fileType: 0x03 })).toThrow(/no type/);
+		expect(() => open(image).edit!.setInfo("1", { locked: true })).toThrow(/No file 1/);
+		expect(image.data).toEqual(before);
+		// OLD is deleted: its name is free
+		expect(open(image).edit!.rename("0", "OLD")).toBe("0");
+	});
+});
+
 describe("ProDOS", () => {
 	it.each([
 		["vol.po", "prodos"],

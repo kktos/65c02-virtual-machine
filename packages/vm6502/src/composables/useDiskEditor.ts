@@ -6,7 +6,7 @@
 import { computed, reactive, ref, shallowRef } from "vue";
 import { useDiskStorage } from "@/composables/useDiskStorage";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
-import type { DiskEditorView, DiskFormat, DiskLink, OpenedDisk } from "@/lib/disk/diskFormat.type";
+import type { DiskEditorView, DiskEntryChange, DiskFormat, DiskLink, OpenedDisk } from "@/lib/disk/diskFormat.type";
 import { sameRawView } from "@/lib/disk/diskLayout.utils";
 import { DISK_FORMATS } from "@/lib/disk/formats";
 import type { HgrMode } from "@/lib/disk/hgrImage.utils";
@@ -54,7 +54,7 @@ const panel = shallowRef<DiskEditorPanel | null>(null);
  */
 export type DiskFileTrail = { fileId: string; group: string; kind: "index" | "data"; items: DiskLink[] };
 const fileTrail = shallowRef<DiskFileTrail | null>(null);
-/** The disk a rename wrote to: if it's in the drive, the machine sees the change once it's inserted again */
+/** The disk an edit (a rename...) wrote to: if it's in the drive, the machine sees it once it's inserted again */
 const renamedDisk = shallowRef<IDBValidKey | null>(null);
 
 /** The machine's viewers (ids), as its config lists them */
@@ -180,19 +180,31 @@ const movedId = (id: string, from: string, to: string) =>
 	id === from ? to : id.startsWith(`${from}/`) ? `${to}${id.slice(from.length)}` : id;
 
 /**
- * Renames a file or a directory of the disk looked at (the root: the volume), on its bytes as the library has
- * them (read again: what the editor shows may be older), saved. The editor stays where it was, under the new name.
- * Its new id; throws why it can't be renamed.
+ * Changes a file or a directory of the disk looked at (the root: the volume, renamed only): its name, type, aux
+ * type, lock, what `change` gives. On its bytes as the library has them (read again: what the editor shows may be
+ * older), saved once, all of it or nothing. The editor stays where it was, under the new name.
+ * Its new id; throws why it can't be changed.
  */
-const renameEntry = async (id: string, name: string) => {
+const editEntry = async (id: string, change: DiskEntryChange) => {
 	const src = source.value;
 	if (!src) throw new Error("No disk");
 	const { disk, data } = await fetchDiskData(src.key);
 	if (disk.type === "url") throw new Error("A URL disk is fetched each time it's used: nothing to write to.");
-	const target = openWithFormats(data, disk).disk?.target;
-	if (!target?.rename) throw new Error(analysis.value?.readOnlyReason ?? "Nothing can be renamed on this disk");
-	const to = target.rename(id, name);
-	if (to === id) return to;
+	// Opened again for each step: a format reads its directories when it opens
+	const edit = () => {
+		const opened = openWithFormats(data, disk).disk?.edit;
+		if (!opened) throw new Error(analysis.value?.readOnlyReason ?? "Nothing can be changed on this disk");
+		return opened;
+	};
+	const before = data.slice();
+	const { name, ...info } = change;
+	const hasInfo = Object.values(info).some((v) => v !== undefined);
+	// A locked entry isn't renamed: unlocked first, locked after
+	let to = id;
+	if (hasInfo && info.locked === false) edit().setInfo(id, info);
+	if (name !== undefined) to = edit().rename(id, name);
+	if (hasInfo && info.locked !== false) edit().setInfo(to, info);
+	if (data.every((byte, i) => byte === before[i])) return to;
 	await useDiskStorage().updateDiskData(
 		src.key,
 		data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
@@ -211,6 +223,9 @@ const renameEntry = async (id: string, name: string) => {
 	}
 	return to;
 };
+
+/** Renames a file or a directory (the root: the volume): `editEntry` */
+const renameEntry = (id: string, name: string) => editEntry(id, { name });
 
 /**
  * Closes the window and forgets the disk: another machine came, whose disks, file systems and viewers aren't
@@ -264,6 +279,7 @@ export function useDiskEditor() {
 		openDisk,
 		refreshDisk,
 		renameEntry,
+		editEntry,
 		fetchDiskData,
 		openWithFormats,
 		machineFormats,

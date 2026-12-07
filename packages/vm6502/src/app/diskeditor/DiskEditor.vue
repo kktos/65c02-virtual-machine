@@ -64,7 +64,7 @@
 				v-if="renamedInDrive"
 				class="flex items-center gap-2 px-3 py-1 border-b border-gray-700 text-xs text-amber-300"
 			>
-				Renamed: the disk is in the drive, the machine sees the new name once it's inserted again.
+				Changed: the disk is in the drive, the machine sees the change once it's inserted again.
 				<button class="new-btn" @click="reinsert">Insert it again</button>
 				<button class="ml-auto text-gray-400 hover:text-gray-100" title="Dismiss" @click="renamedDisk = null">
 					<X class="h-3.5 w-3.5" />

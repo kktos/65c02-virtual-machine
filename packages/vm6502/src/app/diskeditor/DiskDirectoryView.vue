@@ -1,112 +1,108 @@
 <template>
 	<div
 		v-if="dir"
-		class="h-full overflow-auto text-xs"
+		class="flex flex-col h-full min-h-0 text-xs"
 		:class="{ 'drop-on': dropping }"
 		@dragover="onDragOver"
 		@dragleave="dropping = false"
 		@drop="onDrop"
 	>
-		<div class="header">
-			<span class="flex items-baseline gap-2">
-				<DiskRenameField
-					v-if="dirId"
-					:disk="disk"
-					:id="dirId"
-					:current="dirName"
-					:title="dirId === disk.root?.id ? 'Rename the volume' : 'Rename this directory'"
-				>
-					<span class="normal-case text-gray-200">{{ dir.title }}</span>
-				</DiskRenameField>
-				<button
-					v-if="canCopy"
-					class="copy-btn"
-					:disabled="!selected.size"
-					:title="selected.size ? 'Copy the files ticked to another disk' : 'Tick files to copy them'"
-					@click="panel = { kind: 'copy', ids: [...selected] }"
-				>
-					<Copy class="h-3 w-3" /> Copy {{ selected.size || "" }} to…
-				</button>
-				<button
-					v-if="canImport"
-					class="copy-btn"
-					title="Files from the computer to this directory (or drop them here)"
-					@click="openImport([])"
-				>
-					<FileUp class="h-3 w-3" /> Add files…
-				</button>
-			</span>
-			<span class="text-gray-500">
-				{{ dir.where.label }}
-				<button
-					v-for="(link, i) in dir.where.links"
-					:key="i"
-					class="link font-mono mr-1"
-					:disabled="!link.view"
-					@click="link.view && (view = link.view)"
-				>
-					{{ link.label }}
-				</button>
-			</span>
+		<div ref="scroller" class="flex-1 min-h-0 overflow-auto outline-none" tabindex="0" @keydown="onKey">
+			<div class="header">
+				<span class="flex items-baseline gap-2">
+					<DiskRenameField
+						v-if="dirId"
+						:disk="disk"
+						:id="dirId"
+						:current="dirName"
+						:title="dirId === disk.root?.id ? 'Rename the volume' : 'Rename this directory'"
+					>
+						<span class="normal-case text-gray-200">{{ dir.title }}</span>
+					</DiskRenameField>
+					<button
+						v-if="canCopy"
+						class="copy-btn"
+						:disabled="!selected.size"
+						:title="selected.size ? 'Copy the files ticked to another disk' : 'Tick files to copy them'"
+						@click="panel = { kind: 'copy', ids: [...selected] }"
+					>
+						<Copy class="h-3 w-3" /> Copy {{ selected.size || "" }} to…
+					</button>
+					<button
+						v-if="canImport"
+						class="copy-btn"
+						title="Files from the computer to this directory (or drop them here)"
+						@click="openImport([])"
+					>
+						<FileUp class="h-3 w-3" /> Add files…
+					</button>
+				</span>
+				<span class="text-gray-500">
+					{{ dir.where.label }}
+					<button
+						v-for="(link, i) in dir.where.links"
+						:key="i"
+						class="link font-mono mr-1"
+						:disabled="!link.view"
+						@click="link.view && (view = link.view)"
+					>
+						{{ link.label }}
+					</button>
+				</span>
+			</div>
+			<p v-if="dir.error" class="error">{{ dir.error }}</p>
+			<table class="w-full">
+				<thead>
+					<tr>
+						<th v-if="canCopy" class="w-6">
+							<input
+								type="checkbox"
+								class="tick"
+								title="All the files"
+								:checked="copyable.length > 0 && selected.size === copyable.length"
+								:indeterminate="selected.size > 0 && selected.size < copyable.length"
+								:disabled="!copyable.length"
+								@change="toggleAll(($event.target as HTMLInputElement).checked)"
+							/>
+						</th>
+						<th v-for="(col, i) in dir.columns" :key="i" :class="headClass(col.cls)">{{ col.label }}</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr
+						v-for="entry in dir.entries"
+						:key="entry.id"
+						:data-id="entry.id"
+						class="row"
+						:class="{ 'opacity-50 line-through': entry.deleted, 'row-on': entry.id === current }"
+						:title="entry.title"
+						@click="current = entry.id"
+						@dblclick="openEntry(entry)"
+					>
+						<td v-if="canCopy" class="w-6" @click.stop>
+							<input
+								v-if="copyable.includes(entry.id)"
+								type="checkbox"
+								class="tick"
+								:checked="selected.has(entry.id)"
+								@change="toggle(entry.id)"
+							/>
+						</td>
+						<td v-for="(cell, i) in entry.cells" :key="i" :class="dir.columns[i]?.cls">{{ cell }}</td>
+					</tr>
+				</tbody>
+			</table>
 		</div>
-		<p v-if="dir.error" class="error">{{ dir.error }}</p>
-		<table class="w-full">
-			<thead>
-				<tr>
-					<th v-if="canCopy" class="w-6">
-						<input
-							type="checkbox"
-							class="tick"
-							title="All the files"
-							:checked="copyable.length > 0 && selected.size === copyable.length"
-							:indeterminate="selected.size > 0 && selected.size < copyable.length"
-							:disabled="!copyable.length"
-							@change="toggleAll(($event.target as HTMLInputElement).checked)"
-						/>
-					</th>
-					<th v-for="(col, i) in dir.columns" :key="i" :class="headClass(col.cls)">{{ col.label }}</th>
-				</tr>
-			</thead>
-			<tbody>
-				<tr
-					v-for="entry in dir.entries"
-					:key="entry.id"
-					class="row"
-					:class="{ 'opacity-50 line-through': entry.deleted }"
-					:title="entry.title"
-					@click="openEntry(entry)"
-				>
-					<td v-if="canCopy" class="w-6" @click.stop>
-						<input
-							v-if="copyable.includes(entry.id)"
-							type="checkbox"
-							class="tick"
-							:checked="selected.has(entry.id)"
-							@change="toggle(entry.id)"
-						/>
-					</td>
-					<td v-for="(cell, i) in entry.cells" :key="i" :class="dir.columns[i]?.cls">
-						<DiskRenameField
-							v-if="dir.columns[i]?.name && !entry.deleted"
-							:disk="disk"
-							:id="entry.id"
-							:current="entry.name"
-						>
-							{{ cell }}
-						</DiskRenameField>
-						<template v-else>{{ cell }}</template>
-					</td>
-				</tr>
-			</tbody>
-		</table>
+		<DiskEntryBar v-if="currentEntry" :disk="disk" :entry="currentEntry" @changed="(id) => (current = id)" />
 	</div>
 </template>
 
 <script lang="ts" setup>
 import { Copy, FileUp } from "lucide-vue-next";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
 import type { DiskEntry, OpenedDisk } from "@/lib/disk/diskFormat.type";
+import DiskEntryBar from "./DiskEntryBar.vue";
 import DiskRenameField from "./DiskRenameField.vue";
 
 const props = defineProps<{ disk: OpenedDisk }>();
@@ -149,11 +145,41 @@ const onDrop = (e: DragEvent) => {
 	openImport([...(e.dataTransfer?.files ?? [])]);
 };
 
-// The ticks are this directory's
+/** The row picked (a single click): its bar edits it, a double click or Enter opens it */
+const current = ref<string | null>(null);
+const currentEntry = computed(() => dir.value?.entries.find((e) => e.id === current.value) ?? null);
+const scroller = ref<HTMLElement | null>(null);
+
+// The ticks and the row picked are this directory's
 watch(
 	() => (view.value.kind === "dir" ? view.value.id : null),
-	() => selected.clear(),
+	() => {
+		selected.clear();
+		current.value = null;
+	},
 );
+
+/** Up / Down pick the row above / below, Enter opens it, Esc drops it */
+const onKey = (e: KeyboardEvent) => {
+	if ((e.target as HTMLElement) !== scroller.value) return;
+	const entries = dir.value?.entries ?? [];
+	const at = entries.findIndex((entry) => entry.id === current.value);
+	if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+		e.preventDefault();
+		const next = entries[e.key === "ArrowDown" ? Math.min(at + 1, entries.length - 1) : Math.max(at - 1, 0)];
+		if (!next) return;
+		current.value = next.id;
+		nextTick(() =>
+			scroller.value?.querySelector(`tr[data-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: "nearest" }),
+		);
+	} else if (e.key === "Enter" && currentEntry.value) {
+		e.preventDefault();
+		openEntry(currentEntry.value);
+	} else if (e.key === "Escape" && current.value) {
+		e.stopPropagation();
+		current.value = null;
+	}
+};
 
 const toggle = (id: string) => {
 	if (selected.has(id)) selected.delete(id);
@@ -199,7 +225,11 @@ td {
 	@apply px-2 py-0.5 text-gray-300;
 }
 .row {
-	@apply cursor-pointer hover:bg-gray-800;
+	@apply cursor-pointer select-none hover:bg-gray-800;
+}
+.row-on,
+.row-on:hover {
+	@apply bg-cyan-900/50;
 }
 .link {
 	@apply text-cyan-400 hover:text-cyan-300 hover:underline;

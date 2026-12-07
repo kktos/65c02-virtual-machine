@@ -25,7 +25,7 @@
 
 <script lang="ts" setup>
 // A name of the disk that can be renamed in place: its pencil, then a field (Enter renames, Esc or leaving it
-// doesn't). The disk must be one the format writes (`DiskTarget.rename`).
+// doesn't). The disk must be one the format edits (`DiskEditing.rename`).
 
 import { Pencil } from "lucide-vue-next";
 import { computed, nextTick, ref } from "vue";
@@ -35,7 +35,7 @@ import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
 const props = defineProps<{ disk: OpenedDisk; id: string; current: string; title?: string }>();
 const { renameEntry } = useDiskEditor();
 
-const canRename = computed(() => !!props.disk.target?.rename);
+const canRename = computed(() => !!props.disk.edit);
 const editing = ref(false);
 const busy = ref(false);
 const name = ref("");
@@ -43,7 +43,7 @@ const error = ref<string | null>(null);
 const input = ref<HTMLInputElement | null>(null);
 
 /** The name as the file system will have it */
-const taken = computed(() => (name.value.trim() ? (props.disk.target?.renameName?.(name.value.trim()) ?? "") : ""));
+const taken = computed(() => (name.value.trim() ? (props.disk.edit?.renameName(name.value.trim()) ?? "") : ""));
 
 const start = async () => {
 	name.value = props.current;
