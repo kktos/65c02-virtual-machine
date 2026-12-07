@@ -130,7 +130,9 @@ describe("useDiskEditor: renaming", () => {
 	it("the volume: every id moves", async () => {
 		await editor.openDisk("hd.po");
 		editor.expanded.add("/HD");
+		editor.fileTrail.value = { fileId: "/HD/SONG", group: "Data", kind: "data", items: [] };
 		expect(await editor.renameEntry("/HD", "work")).toBe("/WORK");
+		expect(editor.fileTrail.value?.fileId).toBe("/WORK/SONG");
 		expect(editor.view.value).toEqual({ kind: "dir", id: "/WORK" });
 		expect([...editor.expanded]).toEqual(["/WORK"]);
 	});

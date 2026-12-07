@@ -6,7 +6,7 @@
 import { computed, reactive, ref, shallowRef } from "vue";
 import { useDiskStorage } from "@/composables/useDiskStorage";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
-import type { DiskEditorView, DiskFormat, OpenedDisk } from "@/lib/disk/diskFormat.type";
+import type { DiskEditorView, DiskFormat, DiskLink, OpenedDisk } from "@/lib/disk/diskFormat.type";
 import { DISK_FORMATS } from "@/lib/disk/formats";
 import type { HgrMode } from "@/lib/disk/hgrImage.utils";
 import type { MachineConfig } from "@/types/machine.interface";
@@ -43,6 +43,12 @@ export type DiskEditorPanel =
 	| { kind: "copy"; ids: string[] }
 	| { kind: "import"; dirId: string; files: File[] };
 const panel = shallowRef<DiskEditorPanel | null>(null);
+/**
+ * The file a block / sector was opened from (its Data, Index... chips): the raw view steps through the group's
+ * blocks in the file's order while it shows one of them
+ */
+export type DiskFileTrail = { fileId: string; group: string; kind: "index" | "data"; items: DiskLink[] };
+const fileTrail = shallowRef<DiskFileTrail | null>(null);
 /** The disk a rename wrote to: if it's in the drive, the machine sees the change once it's inserted again */
 const renamedDisk = shallowRef<IDBValidKey | null>(null);
 
@@ -94,6 +100,7 @@ const homeView = (): DiskEditorView => analysis.value?.home ?? { kind: "sector",
 
 const setReading = (value: string | null) => {
 	reading.value = value;
+	fileTrail.value = null;
 	expanded.clear();
 	selected.clear();
 	view.value = homeView();
@@ -130,6 +137,7 @@ const openDisk = async (key: IDBValidKey, show = true) => {
 		selected.clear();
 		panel.value = null;
 		renamedDisk.value = null;
+		fileTrail.value = null;
 		view.value = homeView();
 		viewer.value = HEX;
 	} catch (e) {
@@ -175,6 +183,8 @@ const renameEntry = async (id: string, name: string) => {
 
 	const v = view.value;
 	if (v.kind === "dir" || v.kind === "file") view.value = { ...v, id: movedId(v.id, id, to) };
+	const trail = fileTrail.value;
+	if (trail) fileTrail.value = { ...trail, fileId: movedId(trail.fileId, id, to) };
 	for (const set of [expanded, selected]) {
 		const ids = [...set];
 		set.clear();
@@ -197,6 +207,7 @@ const closeDisk = () => {
 	selected.clear();
 	panel.value = null;
 	renamedDisk.value = null;
+	fileTrail.value = null;
 	view.value = { kind: "sector", track: 0, sector: 0 };
 	viewer.value = HEX;
 	loading.value = false;
@@ -222,6 +233,7 @@ export function useDiskEditor() {
 		selected,
 		panel,
 		renamedDisk,
+		fileTrail,
 		viewer,
 		viewers,
 		hgrMode,

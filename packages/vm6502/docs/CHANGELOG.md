@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **CHANGED** the disk editor's file view: a file's blocks / sectors in runs (`linkRuns`, `diskLayout.utils.ts`):
+  "37–841" one chip, opening its first; holes one after the other one chip. A group of more than 12 runs folded
+  (its count and runs said), unfolded in a box of its own that scrolls: every block reachable (they stopped at 512,
+  "+N more"), the viewer keeping its room. Index blocks still a line of their own.
+- **ADDED** the disk editor's raw view, opened from a file's chip: the file's name (back to it), its block / sector
+  in the group (Data block 15 / 819), typed or stepped through in the file's order (holes skipped), a data one's
+  file offset.
 - **ADDED** TRACKER's browser (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): a fullscreen list of a
   directory's entries on the video card (their names, types, sizes in K; the directories gold), the current
   volume's at first. The arrows choose, return lists a directory or LOADs and STARTs a song, ← the parent directory,

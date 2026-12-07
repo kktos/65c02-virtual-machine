@@ -74,6 +74,43 @@
 			<DiskViewerSwitch class="ml-auto" />
 		</div>
 
+		<!-- Opened from a file: its place in the file, stepped through in the file's order -->
+		<div
+			v-if="trail"
+			class="flex flex-wrap items-center gap-2 px-2 py-1 border-b border-gray-800 text-[11px] text-gray-400"
+		>
+			<button class="link font-mono" title="Back to the file" @click="backToFile">{{ trail.name }}</button>
+			<button
+				class="nav-btn"
+				:disabled="trail.prev < 0"
+				@click="toTrail(trail.prev)"
+				:title="`Previous ${trail.unit} of the file`"
+			>
+				<ChevronLeft class="h-3.5 w-3.5" />
+			</button>
+			<label class="flex items-center gap-1"
+				>{{ trail.group }} {{ trail.unit }}
+				<input
+					class="num-input w-12!"
+					:value="String(trail.at)"
+					title="Its place in the file, from 0"
+					@change="setTrail(($event.target as HTMLInputElement).value)"
+				/>
+			</label>
+			<span class="text-gray-500">/ {{ trail.last }}</span>
+			<button
+				class="nav-btn"
+				:disabled="trail.next < 0"
+				@click="toTrail(trail.next)"
+				:title="`Next ${trail.unit} of the file`"
+			>
+				<ChevronRight class="h-3.5 w-3.5" />
+			</button>
+			<span v-if="trail.offset !== null"
+				>File offset <span class="text-gray-200 font-mono">${{ toHex(trail.offset, 4) }}</span></span
+			>
+		</div>
+
 		<!-- Where it is, what it belongs to -->
 		<div class="px-2 py-1 text-[11px] text-gray-400 border-b border-gray-800 flex flex-wrap gap-x-4">
 			<span>Image offset <span class="text-gray-200 font-mono">${{ toHex(offset, 5) }}</span></span>
@@ -116,14 +153,14 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-vue-next";
 import { computed } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
-import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
+import type { DiskEditorView, OpenedDisk } from "@/lib/disk/diskFormat.type";
 import { sectorIndex, tsLabel } from "@/lib/disk/diskLayout.utils";
 import { toHex } from "@/lib/hex.utils";
 import DiskViewerSwitch from "./DiskViewerSwitch.vue";
 import { useCurrentViewer } from "./viewers";
 
 const props = defineProps<{ disk: OpenedDisk }>();
-const { view, ownerOfSector, ownerOfBlock } = useDiskEditor();
+const { view, ownerOfSector, ownerOfBlock, fileTrail } = useDiskEditor();
 const current = useCurrentViewer();
 
 const tracks = computed(() => props.disk.layout.tracks);
@@ -199,6 +236,58 @@ const owner = computed(() => {
 	return undefined;
 });
 
+const sameView = (a: DiskEditorView | null, b: DiskEditorView) =>
+	!!a &&
+	((a.kind === "block" && b.kind === "block" && a.block === b.block) ||
+		(a.kind === "sector" && b.kind === "sector" && a.track === b.track && a.sector === b.sector));
+
+/** The file it was opened from, while it shows one of that file's blocks / sectors: where it is in it */
+const trail = computed(() => {
+	const t = fileTrail.value;
+	const v = view.value;
+	if (!t) return null;
+	const at = t.items.findIndex((item) => sameView(item.view, v));
+	if (at < 0) return null;
+	const unit = v.kind === "sector" ? "sector" : "block";
+	const size = v.kind === "sector" ? SECTOR_SIZE : (blocks.value?.size ?? 512);
+	const findFrom = (i: number, delta: number) => {
+		for (; i >= 0 && i < t.items.length; i += delta) if (t.items[i]?.view) return i;
+		return -1;
+	};
+	return {
+		name: props.disk.readFile(t.fileId)?.name ?? t.fileId,
+		group: t.group,
+		unit,
+		at,
+		last: t.items.length - 1,
+		prev: findFrom(at - 1, -1),
+		next: findFrom(at + 1, 1),
+		/** A data one's offset in the file; an index one isn't in the file's bytes */
+		offset: t.kind === "data" ? at * size : null,
+		findFrom,
+	};
+});
+
+const toTrail = (i: number) => {
+	const target = fileTrail.value?.items[i]?.view;
+	if (target) view.value = target;
+};
+
+/** Typed: that one, else (a hole) the next one there is, else the one before */
+const setTrail = (text: string) => {
+	const t = trail.value;
+	const i = parseNum(text, false);
+	if (!t || Number.isNaN(i)) return;
+	const n = clamp(i, 0, t.last);
+	const found = t.findFrom(n, 1);
+	toTrail(found >= 0 ? found : t.findFrom(n, -1));
+};
+
+const backToFile = () => {
+	const t = fileTrail.value;
+	if (t) view.value = { kind: "file", id: t.fileId };
+};
+
 const wrap = (n: number, count: number) => ((n % count) + count) % count;
 const clamp = (n: number, min: number, max: number) => Math.min(Math.max(n, min), max);
 
@@ -272,7 +361,7 @@ const onKeydown = (e: KeyboardEvent) => {
 	@apply bg-cyan-900/50 text-cyan-200;
 }
 .nav-btn {
-	@apply p-1 rounded text-gray-400 hover:text-cyan-300 hover:bg-gray-800 transition-colors;
+	@apply p-1 rounded text-gray-400 hover:text-cyan-300 hover:bg-gray-800 transition-colors disabled:opacity-30 disabled:pointer-events-none;
 }
 .num-input {
 	@apply w-9 bg-gray-950 border border-gray-700 rounded px-1 py-0 font-mono text-gray-200 focus:border-cyan-500 focus:outline-none;
