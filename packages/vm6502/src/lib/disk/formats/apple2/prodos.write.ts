@@ -4,7 +4,7 @@
 // depending on the sector order, and `writeBlock` puts them back either way.
 
 import { BLOCK_SIZE, DiskImage } from "./diskImage";
-import { isDirectory, readBitmap, readDirectory, readFile, VOLUME_DIR_BLOCK } from "./prodos";
+import { isDirectory, type ProdosDirectory, readBitmap, readDirectory, readFile, VOLUME_DIR_BLOCK } from "./prodos";
 
 const VOLUME_DIR_BLOCKS = 4;
 const BITMAP_BLOCK = VOLUME_DIR_BLOCK + VOLUME_DIR_BLOCKS;
@@ -289,11 +289,60 @@ export function deleteFile(image: DiskImage, keyBlock: number, name: string) {
 
 	const content = readFile(image, entry);
 	if (content.error) throw new Error(`${name}: ${content.error}`);
+	removeEntry(image, keyBlock, entry, [
+		...content.indexBlocks,
+		...content.dataBlocks,
+		...(content.resourceBlocks ?? []),
+	]);
+}
+
+/**
+ * Deletes a subdirectory of the directory whose key block is `keyBlock` (ProDOS's DESTROY): its blocks freed, its
+ * entry emptied. `withContents`: what it holds deleted first, once nothing in it is found locked (or unreadable):
+ * then nothing is written. Else one not empty: an error.
+ */
+export function deleteDirectory(image: DiskImage, keyBlock: number, name: string, withContents = false) {
+	const dir = readDirectory(image, keyBlock);
+	if (dir.error) throw new Error(dir.error);
+	const entry = dir.entries.find((e) => e.name === name);
+	if (!entry) throw new Error(`${name} isn't in the directory`);
+	if (!isDirectory(entry)) throw new Error(`${name} isn't a directory`);
+	if (!(entry.access & ACCESS_DESTROY)) throw new Error(`${name} is locked`);
+	const sub = readDirectory(image, entry.keyPointer);
+	if (sub.error) throw new Error(`${name}: ${sub.error}`);
+	if (sub.entries.length) {
+		if (!withContents) throw new Error(`${name} isn't empty`);
+		checkDeletable(image, sub, name);
+		for (const e of sub.entries)
+			if (isDirectory(e)) deleteDirectory(image, sub.keyBlock, e.name, true);
+			else deleteFile(image, sub.keyBlock, e.name);
+	}
+	removeEntry(image, keyBlock, entry, sub.blocks);
+}
+
+/** Everything a directory holds, all the way down, can be deleted: else an error, its path and why */
+function checkDeletable(image: DiskImage, dir: ProdosDirectory, path: string) {
+	for (const e of dir.entries) {
+		const at = `${path}/${e.name}`;
+		if (!(e.access & ACCESS_DESTROY)) throw new Error(`${at} is locked`);
+		if (isDirectory(e)) {
+			const sub = readDirectory(image, e.keyPointer);
+			if (sub.error) throw new Error(`${at}: ${sub.error}`);
+			checkDeletable(image, sub, at);
+		} else if (!FILE_STORAGE.includes(e.storageType)) throw new Error(`${at} isn't a file`);
+		else {
+			const content = readFile(image, e);
+			if (content.error) throw new Error(`${at}: ${content.error}`);
+		}
+	}
+}
+
+/** An entry of the directory whose key block is `keyBlock` taken out: its blocks freed, the file count down */
+function removeEntry(image: DiskImage, keyBlock: number, entry: { block: number; index: number }, blocks: number[]) {
 	const volume = readDirectory(image);
 	const bitmap = readBitmap(image, volume);
 	if (!bitmap) throw new Error("No volume bitmap");
-	for (const block of [...content.indexBlocks, ...content.dataBlocks, ...(content.resourceBlocks ?? [])])
-		if (block > 0 && block < bitmap.free.length) bitmap.free[block] = true;
+	for (const block of blocks) if (block > 0 && block < bitmap.free.length) bitmap.free[block] = true;
 	bitmap.blocks.forEach((block, n) => {
 		const b = new Uint8Array(BLOCK_SIZE);
 		for (let i = 0; i < BLOCKS_PER_BITMAP; i++)

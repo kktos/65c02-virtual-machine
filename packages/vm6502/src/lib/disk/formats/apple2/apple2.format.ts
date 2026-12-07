@@ -30,7 +30,7 @@ import {
 	toProdosFile,
 	VTOC,
 } from "./dos33";
-import { DOS33_TYPE_BYTES, dos33Name, renameDos33File, setDos33FileInfo } from "./dos33.write";
+import { DOS33_TYPE_BYTES, deleteDos33File, dos33Name, renameDos33File, setDos33FileInfo } from "./dos33.write";
 import {
 	fileBlocks,
 	fileSize,
@@ -59,6 +59,8 @@ import {
 } from "./prodos";
 import {
 	addFile,
+	deleteDirectory,
+	deleteFile,
 	formatVolume,
 	MAX_NAME_LENGTH,
 	prodosName,
@@ -232,6 +234,7 @@ function dos33(image: DiskImage, catalog: Dos33Catalog, layout: DiskLayout) {
 		},
 		setInfo: (id, change) =>
 			setDos33FileInfo(image, fileOf(id), { typeByte: change.fileType, locked: change.locked }),
+		remove: (id) => deleteDos33File(image, fileOf(id)),
 	};
 
 	return {
@@ -479,6 +482,14 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 			const dir = id !== rootId && at > 0 ? findDir(id.slice(0, at)) : null;
 			if (!dir) throw new Error(`No ${id}`);
 			setEntryInfo(image, dir.keyBlock, id.slice(at + 1), change);
+		},
+		remove: (id) => {
+			const at = id.lastIndexOf("/");
+			const dir = id !== rootId && at > 0 ? findDir(id.slice(0, at)) : null;
+			const entry = dir && findEntry(id);
+			if (!dir || !entry) throw new Error(`No ${id}`);
+			if (isDirectory(entry)) deleteDirectory(image, dir.keyBlock, entry.name, true);
+			else deleteFile(image, dir.keyBlock, entry.name);
 		},
 	};
 

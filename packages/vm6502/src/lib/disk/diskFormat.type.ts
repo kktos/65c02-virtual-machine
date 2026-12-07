@@ -146,7 +146,10 @@ export type DiskEntryInfo = {
 /** A change to an entry: what is given changes */
 export type DiskEntryChange = { name?: string; fileType?: number; auxType?: number; locked?: boolean };
 
-/** The entries of a disk changed in place (on the bytes given to `DiskFormat.open`): renamed, retyped, locked */
+/**
+ * The entries of a disk changed in place (on the bytes given to `DiskFormat.open`): renamed, retyped, locked,
+ * deleted
+ */
 export type DiskEditing = {
 	/** A file or a directory renamed (the root: the volume): its id then. Throws why not (a name taken, locked). */
 	rename(id: string, name: string): string;
@@ -158,6 +161,11 @@ export type DiskEditing = {
 	info(id: string): DiskEntryInfo | null;
 	/** Its type, aux type, lock set (what `change` gives). Throws why not. */
 	setInfo(id: string, change: Omit<DiskEntryChange, "name">): void;
+	/**
+	 * Deletes a file, a directory and all it holds: its sectors / blocks freed. Throws why not (locked: then nothing
+	 * of a directory is deleted).
+	 */
+	remove(id: string): void;
 };
 
 /** A blank disk a format makes */

@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **ADDED** the disk editor deletes files and directories: the ones ticked (directories get a tick; Copy to… takes
+  the files ticked), Delete N… by Copy to… and Add files… (or Del / Backspace), confirmed in the bottom bar
+  (`DiskEditing.remove`, `deleteEntries`: those that can be, saved once as an edit is, the others saying why in
+  that bar; the editor back on its directory). ProDOS: a file (`deleteFile`), a directory and all it holds
+  (`deleteDirectory`, once nothing in it is found locked: else nothing of it deleted); DOS 3.3 as DELETE does
+  (`deleteDos33File`: its sectors freed in the VTOC, $FF in the entry, its T/S list track in the name's last byte:
+  the row stays, deleted). `editEntry` and `deleteEntries` share `writeDisk`.
 - **CHANGED** the disk editor's directory: a click picks a row, a double click (or Enter) opens it, Up / Down move,
   Esc drops it. The row picked has a bar (`DiskEntryBar.vue`): on a disk the format edits
   (`OpenedDisk.edit`, `DiskEditing`) its name, type, aux type, lock, written at once (`editEntry`, a locked entry

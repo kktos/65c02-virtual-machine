@@ -5,6 +5,7 @@ import { DiskImage, FLOPPY_SIZE } from "@/lib/disk/formats/apple2/diskImage";
 import { readBitmap, readDirectory, readFile } from "@/lib/disk/formats/apple2/prodos";
 import {
 	addFile,
+	deleteDirectory,
 	deleteFile,
 	fileBlocks,
 	findPath,
@@ -231,6 +232,47 @@ describe("ProDOS paths, deleting", () => {
 		expect(() => deleteFile(image, 2, "LOCKED")).toThrow(/locked/);
 		expect(() => deleteFile(image, 2, "SUB")).toThrow(/isn't a file/);
 		expect(() => deleteFile(image, 2, "NONE")).toThrow(/isn't in the directory/);
+	});
+
+	it("an empty subdirectory deleted, its blocks freed; one not empty, a file: not", () => {
+		const image = volume();
+		expect(() => deleteDirectory(image, 2, "SUB")).toThrow(/SUB is locked/);
+		setEntryInfo(image, 2, "SUB", { locked: false });
+		expect(() => deleteDirectory(image, 2, "SUB")).toThrow(/SUB isn't empty/);
+		expect(() => deleteDirectory(image, 2, "TOP")).toThrow(/isn't a directory/);
+		deleteFile(image, 7, "INNER");
+		const before = freeBlocks(image);
+		deleteDirectory(image, 2, "SUB");
+		expect(freeBlocks(image)).toBe((before ?? 0) + 1);
+		const vol = readDirectory(image);
+		expect(vol.entries.map((e) => e.name)).toEqual(["TOP"]);
+		expect(vol.fileCount).toBe(1);
+	});
+
+	it("with its contents: once nothing in it is locked, all its blocks freed", () => {
+		const image = volume();
+		setEntryInfo(image, 2, "SUB", { locked: false });
+		addFile(image, 7, { ...file("SAFE", 1), locked: true });
+		const before = image.data.slice();
+		expect(() => deleteDirectory(image, 2, "SUB", true)).toThrow(/SUB\/SAFE is locked/);
+		expect(image.data).toEqual(before);
+		setEntryInfo(image, 7, "SAFE", { locked: false });
+		const free = freeBlocks(image) ?? 0;
+		deleteDirectory(image, 2, "SUB", true);
+		expect(freeBlocks(image)).toBe(free + 1 + fileBlocks(3000).total + fileBlocks(1).total);
+		expect(readDirectory(image).entries.map((e) => e.name)).toEqual(["TOP"]);
+	});
+
+	it("through the format: a file, a directory and all it holds, by id", () => {
+		const image = volume();
+		const edit = () => apple2Format.open(image.data, "t.po", null)!.edit!;
+		expect(() => edit().remove("/T/SUB")).toThrow(/SUB is locked/);
+		edit().setInfo("/T/SUB", { locked: false });
+		edit().remove("/T/TOP");
+		edit().remove("/T/SUB");
+		expect(() => edit().remove("/T")).toThrow(/No \/T/);
+		expect(readDirectory(image).entries).toEqual([]);
+		expect(readDirectory(image).fileCount).toBe(0);
 	});
 });
 
