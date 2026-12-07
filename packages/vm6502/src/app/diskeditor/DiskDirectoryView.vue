@@ -9,7 +9,15 @@
 	>
 		<div class="header">
 			<span class="flex items-baseline gap-2">
-				<span class="normal-case text-gray-200">{{ dir.title }}</span>
+				<DiskRenameField
+					v-if="dirId"
+					:disk="disk"
+					:id="dirId"
+					:current="dirName"
+					:title="dirId === disk.root?.id ? 'Rename the volume' : 'Rename this directory'"
+				>
+					<span class="normal-case text-gray-200">{{ dir.title }}</span>
+				</DiskRenameField>
 				<button
 					v-if="canCopy"
 					class="copy-btn"
@@ -77,7 +85,17 @@
 							@change="toggle(entry.id)"
 						/>
 					</td>
-					<td v-for="(cell, i) in entry.cells" :key="i" :class="dir.columns[i]?.cls">{{ cell }}</td>
+					<td v-for="(cell, i) in entry.cells" :key="i" :class="dir.columns[i]?.cls">
+						<DiskRenameField
+							v-if="dir.columns[i]?.name && !entry.deleted"
+							:disk="disk"
+							:id="entry.id"
+							:current="entry.name"
+						>
+							{{ cell }}
+						</DiskRenameField>
+						<template v-else>{{ cell }}</template>
+					</td>
 				</tr>
 			</tbody>
 		</table>
@@ -89,6 +107,7 @@ import { Copy, FileUp } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
 import type { DiskEntry, OpenedDisk } from "@/lib/disk/diskFormat.type";
+import DiskRenameField from "./DiskRenameField.vue";
 
 const props = defineProps<{ disk: OpenedDisk }>();
 const { view, expanded, selected, panel } = useDiskEditor();
@@ -97,6 +116,10 @@ const dir = computed(() => {
 	const v = view.value;
 	return v.kind === "dir" ? props.disk.readDir(v.id) : null;
 });
+
+/** The directory shown, its name: the last part of its id (the root's: the volume's) */
+const dirId = computed(() => (view.value.kind === "dir" ? view.value.id : null));
+const dirName = computed(() => dirId.value?.split("/").pop() ?? "");
 
 /** Files can be copied off this disk: the ones of this directory that can (not a directory, not deleted) */
 const canCopy = computed(() => !!props.disk.exportFile);

@@ -43,6 +43,8 @@ export type DiskEditorPanel =
 	| { kind: "copy"; ids: string[] }
 	| { kind: "import"; dirId: string; files: File[] };
 const panel = shallowRef<DiskEditorPanel | null>(null);
+/** The disk a rename wrote to: if it's in the drive, the machine sees the change once it's inserted again */
+const renamedDisk = shallowRef<IDBValidKey | null>(null);
 
 /** The machine's viewers (ids), as its config lists them */
 const viewers = computed(() => machine.value?.disk?.viewers ?? []);
@@ -127,6 +129,7 @@ const openDisk = async (key: IDBValidKey, show = true) => {
 		expanded.clear();
 		selected.clear();
 		panel.value = null;
+		renamedDisk.value = null;
 		view.value = homeView();
 		viewer.value = HEX;
 	} catch (e) {
@@ -145,6 +148,41 @@ const refreshDisk = async (key: IDBValidKey) => {
 	if (source.value?.key === key) fileData.value = data;
 };
 
+/** An id moved by a rename: the renamed entry itself, or one inside it (a renamed directory, the volume) */
+const movedId = (id: string, from: string, to: string) =>
+	id === from ? to : id.startsWith(`${from}/`) ? `${to}${id.slice(from.length)}` : id;
+
+/**
+ * Renames a file or a directory of the disk looked at (the root: the volume), on its bytes as the library has
+ * them (read again: what the editor shows may be older), saved. The editor stays where it was, under the new name.
+ * Its new id; throws why it can't be renamed.
+ */
+const renameEntry = async (id: string, name: string) => {
+	const src = source.value;
+	if (!src) throw new Error("No disk");
+	const { disk, data } = await fetchDiskData(src.key);
+	if (disk.type === "url") throw new Error("A URL disk is fetched each time it's used: nothing to write to.");
+	const target = openWithFormats(data, disk).disk?.target;
+	if (!target?.rename) throw new Error(analysis.value?.readOnlyReason ?? "Nothing can be renamed on this disk");
+	const to = target.rename(id, name);
+	if (to === id) return to;
+	await useDiskStorage().updateDiskData(
+		src.key,
+		data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
+	);
+	await refreshDisk(src.key);
+	renamedDisk.value = src.key;
+
+	const v = view.value;
+	if (v.kind === "dir" || v.kind === "file") view.value = { ...v, id: movedId(v.id, id, to) };
+	for (const set of [expanded, selected]) {
+		const ids = [...set];
+		set.clear();
+		for (const each of ids) set.add(movedId(each, id, to));
+	}
+	return to;
+};
+
 /**
  * Closes the window and forgets the disk: another machine came, whose disks, file systems and viewers aren't
  * this one's. Opened again, the editor starts from the new machine's drive.
@@ -158,6 +196,7 @@ const closeDisk = () => {
 	expanded.clear();
 	selected.clear();
 	panel.value = null;
+	renamedDisk.value = null;
 	view.value = { kind: "sector", track: 0, sector: 0 };
 	viewer.value = HEX;
 	loading.value = false;
@@ -182,6 +221,7 @@ export function useDiskEditor() {
 		expanded,
 		selected,
 		panel,
+		renamedDisk,
 		viewer,
 		viewers,
 		hgrMode,
@@ -189,6 +229,7 @@ export function useDiskEditor() {
 		reading,
 		openDisk,
 		refreshDisk,
+		renameEntry,
 		fetchDiskData,
 		openWithFormats,
 		machineFormats,

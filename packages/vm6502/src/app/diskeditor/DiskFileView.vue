@@ -2,7 +2,10 @@
 	<div v-if="file" class="flex flex-col h-full min-h-0 text-xs text-gray-300">
 		<div class="px-3 py-2 border-b border-gray-800 space-y-1.5">
 			<div class="flex items-baseline gap-2">
-				<span class="font-mono text-sm text-gray-100 whitespace-pre">{{ file.name }}</span>
+				<DiskRenameField v-if="fileId && !file.deleted" :disk="disk" :id="fileId" :current="fileName">
+					<span class="font-mono text-sm text-gray-100 whitespace-pre">{{ file.name }}</span>
+				</DiskRenameField>
+				<span v-else class="font-mono text-sm text-gray-100 whitespace-pre">{{ file.name }}</span>
 				<span class="text-gray-400">{{ file.typeLabel }}</span>
 				<span v-if="file.locked" class="text-amber-400">locked</span>
 				<span v-if="file.deleted" class="text-red-400">deleted</span>
@@ -65,6 +68,7 @@ import { computed, ref } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
 import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
 import { toHex } from "@/lib/hex.utils";
+import DiskRenameField from "./DiskRenameField.vue";
 import DiskViewerSwitch from "./DiskViewerSwitch.vue";
 import { useCurrentViewer } from "./viewers";
 
@@ -81,6 +85,8 @@ const file = computed(() => {
 });
 
 const fileId = computed(() => (view.value.kind === "file" ? view.value.id : null));
+/** Its name in its directory: the last part of its id (a ProDOS file's `name` is its whole path) */
+const fileName = computed(() => fileId.value?.split("/").pop() ?? "");
 
 const shown = computed(() => {
 	const f = file.value;

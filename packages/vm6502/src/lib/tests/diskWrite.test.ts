@@ -10,6 +10,8 @@ import {
 	findPath,
 	formatVolume,
 	prodosName,
+	renameEntry,
+	renameVolume,
 } from "@/lib/disk/formats/apple2/prodos.write";
 
 const bytes = (length: number) => Uint8Array.from({ length }, (_, i) => (i * 7 + (i >> 9)) & 0xff);
@@ -228,5 +230,72 @@ describe("ProDOS paths, deleting", () => {
 		expect(() => deleteFile(image, 2, "LOCKED")).toThrow(/locked/);
 		expect(() => deleteFile(image, 2, "SUB")).toThrow(/isn't a file/);
 		expect(() => deleteFile(image, 2, "NONE")).toThrow(/isn't in the directory/);
+	});
+});
+
+describe("ProDOS renaming", () => {
+	const volume = () => {
+		const image = new DiskImage(formatVolume(280, "T"), "prodos");
+		addSubdirectory(image);
+		const vol = image.readBlock(2).slice();
+		vol[4 + 0x27 + 0x1e] = 0xe3; // SUB: unlocked
+		image.writeBlock(2, vol);
+		addFile(image, 2, file("TOP", 10));
+		addFile(image, 7, file("INNER", 3000));
+		return image;
+	};
+
+	it("a file: its entry renamed, a ProDOS name made of what is given; its data the same", () => {
+		const image = volume();
+		expect(renameEntry(image, 7, "INNER", "my game")).toBe("MY.GAME");
+		const entry = readDirectory(image, 7).entries[0]!;
+		expect(entry).toMatchObject({ name: "MY.GAME", storageType: 2, eof: 3000 });
+		expect(readFile(image, entry).data).toEqual(bytes(3000));
+		expect(renameEntry(image, 7, "MY.GAME", "MY.GAME")).toBe("MY.GAME");
+	});
+
+	it("a directory: its entry and its header, the files in it still there", () => {
+		const image = volume();
+		expect(renameEntry(image, 2, "SUB", "games")).toBe("GAMES");
+		expect(findPath(image, "/T/GAMES/INNER").entry?.eof).toBe(3000);
+		expect(readDirectory(image, 7).name).toBe("GAMES");
+	});
+
+	it("a name taken, a locked entry, no such entry: an error, nothing written", () => {
+		const image = volume();
+		addFile(image, 2, { ...file("LOCKED", 1), locked: true });
+		const before = image.data.slice();
+		expect(() => renameEntry(image, 2, "TOP", "sub")).toThrow(/SUB is already in the directory/);
+		expect(() => renameEntry(image, 2, "LOCKED", "FREE")).toThrow(/LOCKED is locked/);
+		expect(() => renameEntry(image, 2, "NONE", "X")).toThrow(/isn't in the directory/);
+		expect(image.data).toEqual(before);
+	});
+
+	it("GS/OS case bits cleared: the name is all upper case then", () => {
+		const image = volume();
+		const b = image.readBlock(2).slice();
+		const top = readDirectory(image).entries.find((e) => e.name === "TOP")!;
+		b.set([0x00, 0xc0], 4 + top.index * 0x27 + 0x1c);
+		image.writeBlock(2, b);
+		renameEntry(image, 2, "TOP", "NEW");
+		const renamed = readDirectory(image).entries.find((e) => e.name === "NEW")!;
+		expect([renamed.version, renamed.minVersion]).toEqual([0, 0]);
+	});
+
+	it("the volume", () => {
+		const image = volume();
+		expect(renameVolume(image, "work disk")).toBe("WORK.DISK");
+		expect(readDirectory(image).name).toBe("WORK.DISK");
+	});
+
+	it("through the format: a file, a directory, the volume; the new id", () => {
+		const image = volume();
+		const target = () => apple2Format.open(image.data, "t.po", null)!.target!;
+		expect(target().renameName!("my file")).toBe("MY.FILE");
+		expect(target().rename!("/T/SUB/INNER", "song")).toBe("/T/SUB/SONG");
+		expect(target().rename!("/T/SUB", "music")).toBe("/T/MUSIC");
+		expect(target().rename!("/T", "hd")).toBe("/HD");
+		expect(apple2Format.open(image.data, "t.po", null)!.readFile("/HD/MUSIC/SONG")?.data).toEqual(bytes(3000));
+		expect(() => target().rename!("/HD/NONE/X", "Y")).toThrow(/No \/HD\/NONE\/X/);
 	});
 });
