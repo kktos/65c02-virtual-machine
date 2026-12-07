@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **CHANGED** TRACKER (`examples/videocard-tracker.asm`): a sample's name that's a path (AXEL.F.MOD's
+  `HD:Audio/instr/synbras`, an Amiga's `st-01:kick`) shows only what's after its last `/`, `:` or `\` (`:STRIP`,
+  as the header is read).
+- **CHANGED** TRACKER: the pattern moves a row at a time, no longer scrolling smoothly through a row's ticks (a row
+  is played or it isn't): the row playing sits in the bar for all its ticks, its notes' attack to decay.
+- **ADDED** the MOD player's STEP (`examples/soundcard-mod.asm`, command $0A, the API's version 3): paused, the next
+  row played (its ticks), then paused again (the voices stopped, the row left the one played, STATUS's flags bit 5
+  while it plays); RESUME from the next row. TRACKER's return key.
 - **FIXED** the //e's $C3 page and $C800-$CFFF (`AppleBus`): SLOTC3ROM was read the wrong way round, $C3xx giving
   the internal ROM with it on (and setting INTC8ROM then), the slot's with it off. The reset (`$F8B7`) turns it
   on to look for an 80-column card's signature at $C305/$C307: it found the internal page (and the copy of it the

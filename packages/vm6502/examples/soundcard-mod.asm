@@ -19,7 +19,8 @@ asm $2000
 ;   JSR $9800 / .DB the command / .DW its parameters (a count, then that many bytes): C set, A the error
 ;   $01 LOAD (the pathname: its length, then its characters), $02 START, $03 STOP, $04 PAUSE, $05 RESUME,
 ;   $06 SETPOS (the position), $07 MUTE (the channels muted, bits 0-3), $08 STATUS (40 bytes, filled),
-;   $09 XCALL (an address in the aux memory: JSR there, RAMRD / RAMWRT aux)
+;   $09 XCALL (an address in the aux memory: JSR there, RAMRD / RAMWRT aux), $0A STEP (paused, the next row played,
+;   paused again at its end)
 ;   The errors: a ProDOS one, $01 an unknown command, $04 the count, $FB SETPOS past the song, $FC no song
 ;   loaded, $FD the file over the card's 1M.
 ; From BASIC, the call block at $9806 (38918): the parameters POKEd at PBUF ($9820, 38944: the count, then
@@ -571,7 +572,7 @@ asm $2000
  STA $9810
  RTS
 ; $9810: BERR; $9811: the API's version; "MP"; $9814: ProDOS's number of the interrupt handler
- .DB 0,2
+ .DB 0,3
  .DB "MP"
  .DB 0
  .DB 0,0,0,0,0,0,0,0,0,0,0
@@ -701,7 +702,7 @@ asm $2000
  JMP :INIT
 :K1 TAX
  BEQ :KBAD
- CPX #10
+ CPX #11
  BCS :KBAD
  LDA :KCOUNT,X
  BMI :K2
@@ -722,11 +723,11 @@ asm $2000
  CLC
  RTS
 ; The commands' parameters' counts ($FF: any), their routines minus 1 (pushed, then RTS)
-:KCOUNT .DB 0,$FF,0,0,0,0,1,1,40,2
+:KCOUNT .DB 0,$FF,0,0,0,0,1,1,40,2,0
 :KLO .DB 0,<(:LOAD-1),<(:START-1),<(:STOP-1),<(:PAUSE-1),<(:RESUME-1),<(:SETPOS-1),<(:MUTE-1),<(:STATUS-1)
- .DB <(:XCALL-1)
+ .DB <(:XCALL-1),<(:STEP-1)
 :KHI .DB 0,>(:LOAD-1),>(:START-1),>(:STOP-1),>(:PAUSE-1),>(:RESUME-1),>(:SETPOS-1),>(:MUTE-1),>(:STATUS-1)
- .DB >(:XCALL-1)
+ .DB >(:XCALL-1),>(:STEP-1)
 ;
 ; INIT ($80, the installer's): the card's slot * $10, the VIA's page ($Cn)
 :INIT LDA :PBUF+1
@@ -793,7 +794,7 @@ asm $2000
  JSR :CXBACK
  LDA :SFLAGS
  ORA #$80
- AND #$BF
+ AND #$9F
  STA :SFLAGS
  PLP
 ; The interrupts on (at BASIC's prompt the //e's left them off)
@@ -814,7 +815,7 @@ asm $2000
  JSR :CXBACK
  JSR :STOPALL
  LDA :SFLAGS
- AND #$3F
+ AND #$1F
  STA :SFLAGS
  PLP
 :SP1 JMP :KOK
@@ -848,23 +849,51 @@ asm $2000
  PLP
 :PA9 JMP :KOK
 ;
-; RESUME: the VIA's interrupt on again
+; RESUME: the VIA's interrupt on again (after a step, from the next row)
 :RESUME LDA :SFLAGS
  AND #$40
  BEQ :RE9
  PHP
  SEI
- JSR :CXOFF
+ LDA :TICK
+ CMP :SPEED
+ BCC :RE1
+ STZ :TICK
+ JSR :NEXTROW
+:RE1 JSR :CXOFF
  LDA #$C0
  LDY #$0E
  JSR :VIAW
  JSR :CXBACK
  LDA :SFLAGS
- AND #$BF
+ AND #$9F
  STA :SFLAGS
  PLP
  CLI
 :RE9 JMP :KOK
+;
+; STEP: paused (if playing), the next row played, its ticks, then paused again (PLAYTICK): the voices stopped, TICK
+; left at SPEED, the row the one played. Paused in a row (TICK not 0), the next one; at TICK 0 (a SETPOS), that one
+:STEP LDA :SFLAGS
+ BPL :SQ9
+ JSR :PAUSE
+ PHP
+ SEI
+ LDA :TICK
+ BEQ :SQ1
+ STZ :TICK
+ JSR :NEXTROW
+:SQ1 JSR :CXOFF
+ LDA #$C0
+ LDY #$0E
+ JSR :VIAW
+ JSR :CXBACK
+ LDA :SFLAGS
+ ORA #$20
+ STA :SFLAGS
+ PLP
+ CLI
+:SQ9 JMP :KOK
 ;
 ; SETPOS: the next row the first of the position's pattern (as B)
 :SETPOS LDA :SFLAGS
@@ -1212,10 +1241,22 @@ asm $2000
  LDA :TICK
  CMP :SPEED
  BCC :PT3
+ LDA :SFLAGS
+ AND #$20
+ BNE :PT4
  LDA #0
  STA :TICK
  JSR :NEXTROW
 :PT3 RTS
+; A step's row done: the VIA's interrupt off, the voices stopped, paused (TICK at SPEED: the row still this one)
+:PT4 LDA #$40
+ LDY #$0E
+ JSR :VIAW
+ JSR :STOPALL
+ LDA :SFLAGS
+ AND #$DF
+ STA :SFLAGS
+ RTS
 ;
 ; The next row: a pattern delay's repeat, a break / jump / loop, or the next one (the next position after 64);
 ; ROWSEQ counting the rows, PATTERN the position's

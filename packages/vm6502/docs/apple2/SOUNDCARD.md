@@ -45,7 +45,7 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
 5. **The mixer** (done, version 4): MIXER.
 6. **Its panel** (done, [Its panel](#its-panel)): its voices, its samples, its sample RAM.
 7. **The library in the aux memory** (done, [Its API](#its-api)): a stub in the main memory, one entry point,
-   STATUS, PAUSE, RESUME, SETPOS, MUTE, XCALL: for [the tracker](TRACKER.md).
+   STATUS, PAUSE, RESUME, STEP, SETPOS, MUTE, XCALL: for [the tracker](TRACKER.md).
 
 ## The Mockingboard
 
@@ -279,11 +279,12 @@ parms   .DB 1            ; the count: the parameters' bytes after it (checked: $
 | $02 | START  | 0     | the song from its start (nothing if playing)                                      |
 | $03 | STOP   | 0     | the VIA's interrupt off, the voices stopped                                       |
 | $04 | PAUSE  | 0     | the ticks off, the voices stopped, the song where it was                          |
-| $05 | RESUME | 0     | the ticks again; the voices from their next notes                                 |
+| $05 | RESUME | 0     | the ticks again; the voices from their next notes (after a STEP, the next row's)  |
 | $06 | SETPOS | 1     | the position (0 - SONGLEN-1): the next row its pattern's first, as B              |
 | $07 | MUTE   | 1     | the channels muted (bits 0-3): their voices stopped, their effects still computed |
 | $08 | STATUS | 40    | filled: the 40 bytes below, taken between two ticks                               |
 | $09 | XCALL  | 2     | an address in the aux: JSR there (RAMRD / RAMWRT aux), its RTS back to the caller |
+| $0A | STEP   | 0     | paused, the next row's ticks, paused again: voices stopped, TICK at SPEED         |
 
 The errors: a ProDOS one (LOAD's: $46 file not found...), $01 an unknown command, $04 the count, $FB SETPOS past
 the song's end, $FC no song loaded, $FD the file over the card's 1M; the installer's, $FA no aux memory, $FE no
@@ -300,34 +301,34 @@ characters after; STATUS: `POKE 38944, 40`, then its bytes from 38945.
 | $9803   | the interrupt handler (ProDOS's)                |
 | $9806   | BASIC's call block; its command at $9809        |
 | $9810   | BERR: the installer's or the call block's error |
-| $9811   | the API's version: 2                            |
+| $9811   | the API's version: 3 (STEP)                     |
 | $9812   | `"MP"`: installed                               |
 | $9814   | ProDOS's number of the interrupt handler        |
 | $9820   | PBUF: the parameters (80 bytes)                 |
 
 STATUS's 40 bytes:
 
-| Offset | What                                                               |
-| ------ | ------------------------------------------------------------------ |
-| +0     | POS: the position in the orders                                    |
-| +1     | ROW (0-63): the row playing, or the next one at TICK 0             |
-| +2     | TICK: the ticks done in the row (0: the next row's coming)         |
-| +3     | SPEED: ticks a row                                                 |
-| +4     | BPM                                                                |
-| +5     | the pattern (the orders' at POS)                                   |
-| +6     | SONGLEN                                                            |
-| +7     | the patterns' count                                                |
-| +8     | ROWSEQ: one more each row (a jump, a SETPOS too), wrapping         |
-| +9     | flags: bit 7 playing, bit 6 paused, bit 0 a song loaded            |
-| +10    | MUTE's channels                                                    |
-| +11    | the card's slot * $10                                              |
-| +12    | 4 bytes, a channel each: its sample (1-31, 0 none)                 |
-| +16    | its volume (0-64), as heard (after the slides)                     |
-| +20    | its period's low bytes, as heard (after the arpeggio, the vibrato) |
-| +24    | its period's high bytes                                            |
-| +28    | its effect (0-F)                                                   |
-| +32    | its parameter                                                      |
-| +36    | HITS: one more each note started on the channel (muted too)        |
+| Offset | What                                                                                |
+| ------ | ----------------------------------------------------------------------------------- |
+| +0     | POS: the position in the orders                                                     |
+| +1     | ROW (0-63): the row playing, or the next one at TICK 0                              |
+| +2     | TICK: the ticks done in the row (0: the next row's coming)                          |
+| +3     | SPEED: ticks a row                                                                  |
+| +4     | BPM                                                                                 |
+| +5     | the pattern (the orders' at POS)                                                    |
+| +6     | SONGLEN                                                                             |
+| +7     | the patterns' count                                                                 |
+| +8     | ROWSEQ: one more each row (a jump, a SETPOS too), wrapping                          |
+| +9     | flags: bit 7 playing, bit 6 paused, bit 5 a STEP's row playing, bit 0 a song loaded |
+| +10    | MUTE's channels                                                                     |
+| +11    | the card's slot * $10                                                               |
+| +12    | 4 bytes, a channel each: its sample (1-31, 0 none)                                  |
+| +16    | its volume (0-64), as heard (after the slides)                                      |
+| +20    | its period's low bytes, as heard (after the arpeggio, the vibrato)                  |
+| +24    | its period's high bytes                                                             |
+| +28    | its effect (0-F)                                                                    |
+| +32    | its parameter                                                                       |
+| +36    | HITS: one more each note started on the channel (muted too)                         |
 
 The handler saves the card's ADDR and restores it after its tick: a client reads the song in the card's RAM (its
 patterns, its samples) through ADDR / DATA, the song playing. A client running its own lists on the card (sound
