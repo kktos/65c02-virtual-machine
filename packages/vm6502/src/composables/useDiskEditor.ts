@@ -6,7 +6,14 @@
 import { computed, reactive, ref, shallowRef } from "vue";
 import { useDiskStorage } from "@/composables/useDiskStorage";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
-import type { DiskEditorView, DiskEntryChange, DiskFormat, DiskLink, OpenedDisk } from "@/lib/disk/diskFormat.type";
+import type {
+	DiskEditing,
+	DiskEditorView,
+	DiskEntryChange,
+	DiskFormat,
+	DiskLink,
+	OpenedDisk,
+} from "@/lib/disk/diskFormat.type";
 import { sameRawView } from "@/lib/disk/diskLayout.utils";
 import { DISK_FORMATS } from "@/lib/disk/formats";
 import type { HgrMode } from "@/lib/disk/hgrImage.utils";
@@ -181,36 +188,20 @@ const movedId = (id: string, from: string, to: string) =>
 
 /**
  * Changes a file or a directory of the disk looked at (the root: the volume, renamed only): its name, type, aux
- * type, lock, what `change` gives. On its bytes as the library has them (read again: what the editor shows may be
- * older), saved once, all of it or nothing. The editor stays where it was, under the new name.
+ * type, lock, what `change` gives (`writeDisk`). The editor stays where it was, under the new name.
  * Its new id; throws why it can't be changed.
  */
 const editEntry = async (id: string, change: DiskEntryChange) => {
-	const src = source.value;
-	if (!src) throw new Error("No disk");
-	const { disk, data } = await fetchDiskData(src.key);
-	if (disk.type === "url") throw new Error("A URL disk is fetched each time it's used: nothing to write to.");
-	// Opened again for each step: a format reads its directories when it opens
-	const edit = () => {
-		const opened = openWithFormats(data, disk).disk?.edit;
-		if (!opened) throw new Error(analysis.value?.readOnlyReason ?? "Nothing can be changed on this disk");
-		return opened;
-	};
-	const before = data.slice();
-	const { name, ...info } = change;
-	const hasInfo = Object.values(info).some((v) => v !== undefined);
-	// A locked entry isn't renamed: unlocked first, locked after
 	let to = id;
-	if (hasInfo && info.locked === false) edit().setInfo(id, info);
-	if (name !== undefined) to = edit().rename(id, name);
-	if (hasInfo && info.locked !== false) edit().setInfo(to, info);
-	if (data.every((byte, i) => byte === before[i])) return to;
-	await useDiskStorage().updateDiskData(
-		src.key,
-		data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
-	);
-	await refreshDisk(src.key);
-	renamedDisk.value = src.key;
+	const saved = await writeDisk((edit) => {
+		const { name, ...info } = change;
+		const hasInfo = Object.values(info).some((v) => v !== undefined);
+		// A locked entry isn't renamed: unlocked first, locked after
+		if (hasInfo && info.locked === false) edit().setInfo(id, info);
+		if (name !== undefined) to = edit().rename(id, name);
+		if (hasInfo && info.locked !== false) edit().setInfo(to, info);
+	});
+	if (!saved) return to;
 
 	const v = view.value;
 	if (v.kind === "dir" || v.kind === "file") view.value = { ...v, id: movedId(v.id, id, to) };
@@ -222,6 +213,56 @@ const editEntry = async (id: string, change: DiskEntryChange) => {
 		for (const each of ids) set.add(movedId(each, id, to));
 	}
 	return to;
+};
+
+/**
+ * Deletes files (empty directories) of the disk looked at, saved once as `editEntry` saves: those that can be, the
+ * others say why (locked...). The editor on one deleted (its view, its trail of sectors) goes back to `dirId`.
+ */
+const deleteEntries = async (ids: string[], dirId: string) => {
+	const results: { id: string; error?: string }[] = [];
+	await writeDisk((edit) => {
+		for (const id of ids)
+			try {
+				edit().remove(id);
+				results.push({ id });
+			} catch (e) {
+				results.push({ id, error: (e as Error).message });
+			}
+	});
+	const gone = (id: string) => results.some((r) => !r.error && (id === r.id || id.startsWith(`${r.id}/`)));
+	const v = view.value;
+	if ((v.kind === "dir" || v.kind === "file") && gone(v.id)) view.value = { kind: "dir", id: dirId };
+	if (fileTrail.value && gone(fileTrail.value.fileId)) fileTrail.value = null;
+	for (const set of [selected, expanded]) for (const id of set) if (gone(id)) set.delete(id);
+	return results;
+};
+
+/**
+ * Changes the disk looked at, on its bytes as the library has them (read again: what the editor shows may be
+ * older), through its format's `DiskEditing` (opened again for each step: a format reads its directories when it
+ * opens); saved once, all of it or nothing. Whether anything changed (and was saved).
+ */
+const writeDisk = async (change: (edit: () => DiskEditing) => void) => {
+	const src = source.value;
+	if (!src) throw new Error("No disk");
+	const { disk, data } = await fetchDiskData(src.key);
+	if (disk.type === "url") throw new Error("A URL disk is fetched each time it's used: nothing to write to.");
+	const edit = () => {
+		const opened = openWithFormats(data, disk).disk?.edit;
+		if (!opened) throw new Error(analysis.value?.readOnlyReason ?? "Nothing can be changed on this disk");
+		return opened;
+	};
+	const before = data.slice();
+	change(edit);
+	if (data.every((byte, i) => byte === before[i])) return false;
+	await useDiskStorage().updateDiskData(
+		src.key,
+		data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
+	);
+	await refreshDisk(src.key);
+	renamedDisk.value = src.key;
+	return true;
 };
 
 /** Renames a file or a directory (the root: the volume): `editEntry` */
@@ -280,6 +321,7 @@ export function useDiskEditor() {
 		refreshDisk,
 		renameEntry,
 		editEntry,
+		deleteEntries,
 		fetchDiskData,
 		openWithFormats,
 		machineFormats,

@@ -254,6 +254,19 @@ describe("DOS 3.3 editing", () => {
 		// OLD is deleted: its name is free
 		expect(open(image).edit!.rename("0", "OLD")).toBe("0");
 	});
+
+	it("deleting a file frees its sectors, marks its entry deleted (its id kept); a locked one, a deleted one: not", () => {
+		const image = dos33Disk("prodos");
+		expect(() => open(image).edit!.remove("0")).toThrow(/HELLO is locked/);
+		expect(() => open(image).edit!.remove("1")).toThrow(/No file 1/);
+		open(image).edit!.setInfo("0", { locked: false });
+		open(image).edit!.remove("0");
+		const { vtoc, files: after } = analyzeDisk(image.data, "game.dsk").dos33!;
+		expect(after[0]).toMatchObject({ name: "HELLO", deleted: true, tsList: { track: 0x12, sector: 0x0f } });
+		expect(vtoc.freeSectors).toBe(21);
+		for (const sector of [0x0d, 0x0e, 0x0f]) expect(vtoc.free[0x12][sector]).toBe(true);
+		expect(open(image).readDir("catalog").title).toBe("Catalog · 0 files");
+	});
 });
 
 describe("ProDOS", () => {

@@ -1,9 +1,9 @@
-// DOS 3.3, writing in place: a catalog entry's name, type and lock (the file's sectors untouched).
+// DOS 3.3, writing in place: a catalog entry's name, type and lock (the file's sectors untouched), a file deleted.
 // Beneath Apple DOS, chapter 4: an entry is 35 bytes, the type byte at +2 (bit 7: locked), the name at +3
 // (30 characters, high bit on, padded with spaces).
 
 import type { DiskImage } from "./diskImage";
-import type { Dos33Catalog, Dos33File } from "./dos33";
+import { type Dos33Catalog, type Dos33File, readFile, VTOC } from "./dos33";
 
 export const DOS33_MAX_NAME_LENGTH = 30;
 const ENTRY_AT = 0x0b;
@@ -74,4 +74,27 @@ export function setDos33FileInfo(image: DiskImage, file: Dos33File, change: { ty
 	const type = change.typeByte ?? file.typeByte & ~LOCKED;
 	const locked = change.locked ?? file.locked;
 	writeEntryByte(image, file, 2, [type | (locked ? LOCKED : 0)]);
+}
+
+/**
+ * Deletes a file as DOS 3.3's DELETE does: its sectors (T/S lists and data) freed in the VTOC, its first T/S list
+ * track moved to the name's last byte, $FF in its place (the entry stays: its id, its index, kept). A locked file,
+ * a deleted one: an error, nothing written.
+ */
+export function deleteDos33File(image: DiskImage, file: Dos33File) {
+	if (file.deleted) throw new Error(`${file.name} is deleted`);
+	if (file.locked) throw new Error(`${file.name} is locked`);
+	const content = readFile(image, file);
+	if (content.error) throw new Error(`${file.name}: ${content.error}`);
+
+	const vtoc = image.sectorOffset(VTOC.track, VTOC.sector);
+	for (const ts of [...content.tsListSectors, ...content.dataSectors]) {
+		if (!ts) continue;
+		// 4 bytes a track: bits FEDCBA98 76543210 (1 = free)
+		const at = vtoc + 0x38 + ts.track * 4 + (ts.sector < 8 ? 1 : 0);
+		image.data[at] |= 1 << (ts.sector & 7);
+	}
+	const entry = image.sectorOffset(file.entry.track, file.entry.sector) + entryOffset(file);
+	image.data[entry + 0x20] = image.data[entry];
+	image.data[entry] = 0xff;
 }

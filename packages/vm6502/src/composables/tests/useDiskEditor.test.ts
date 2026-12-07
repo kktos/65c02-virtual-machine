@@ -177,3 +177,46 @@ describe("useDiskEditor: editing an entry", () => {
 		expect(editor.analysis.value?.edit?.info("/HD/TUNE")).toMatchObject({ auxType: 0x4000, locked: true });
 	});
 });
+
+describe("useDiskEditor: deleting files", () => {
+	const editor = useDiskEditor();
+
+	beforeEach(() => {
+		editor.setMachine(apple);
+		editor.closeDisk();
+		vi.clearAllMocks();
+		const disk = formatVolume(280, "HD");
+		const file = (name: string, locked: boolean) => ({
+			name,
+			data: new Uint8Array(10),
+			fileType: 6,
+			auxType: 0,
+			locked,
+		});
+		apple2Format
+			.open(disk, "hd.po", null)!
+			.target!.addFiles("/HD", [file("SONG", false), file("TUNE", false), file("KEPT", true)]);
+		stored.set("hd.po", disk.buffer);
+	});
+
+	it("those that can be, saved once; a locked one says why; the editor back on its directory", async () => {
+		await editor.openDisk("hd.po");
+		editor.view.value = { kind: "file", id: "/HD/SONG" };
+		for (const id of ["/HD/SONG", "/HD/TUNE", "/HD/KEPT"]) editor.selected.add(id);
+		expect(await editor.deleteEntries([...editor.selected], "/HD")).toEqual([
+			{ id: "/HD/SONG" },
+			{ id: "/HD/TUNE" },
+			{ id: "/HD/KEPT", error: "KEPT is locked" },
+		]);
+		expect(updateDiskData).toHaveBeenCalledOnce();
+		expect(editor.view.value).toEqual({ kind: "dir", id: "/HD" });
+		expect([...editor.selected]).toEqual(["/HD/KEPT"]);
+		expect(editor.analysis.value?.readDir("/HD").entries.map((e) => e.name)).toEqual(["KEPT"]);
+	});
+
+	it("none deleted: nothing saved", async () => {
+		await editor.openDisk("hd.po");
+		expect(await editor.deleteEntries(["/HD/KEPT"], "/HD")).toEqual([{ id: "/HD/KEPT", error: "KEPT is locked" }]);
+		expect(updateDiskData).not.toHaveBeenCalled();
+	});
+});
