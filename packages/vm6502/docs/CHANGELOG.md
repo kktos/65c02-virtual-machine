@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **ADDED** TRACKER's browser (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): a fullscreen list of a
+  directory's entries on the video card (their names, types, sizes in K; the directories gold), the current
+  volume's at first. The arrows choose, return lists a directory or LOADs and STARTs a song, ← the parent directory,
+  ESC back. Opened by XCALL with no song loaded, and by L from the pattern's view (another song). The menu
+  (`soundcard-modplay.bas`) runs the tracker first; its typed names only without a video card.
+- **ADDED** the MOD player's CATALOG (`examples/soundcard-mod.asm`, command $0B, the API's version 4): a directory
+  listed in the aux memory (its full pathname, then 20 bytes an entry: name, type, EOF), a block at a time through
+  the main memory's MDIR. LOAD refuses a file that isn't a 4-channel MOD (M.K., M!K!, 4CHN, FLT4 at 1080): $F8.
+  FULL moved to $95BC; an empty pathname is the current directory.
 - **ADDED** the disk editor renames a file or a directory of a ProDOS disk (the root: the volume): a pencil by its
   name in the directory's table, the directory's title, the file's view; Enter renames (the ProDOS name it gets
   shown as it's typed), Esc doesn't. Written on the library's bytes and saved, the editor staying where it was under

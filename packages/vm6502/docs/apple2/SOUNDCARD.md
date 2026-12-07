@@ -239,14 +239,14 @@ list    .db $03, 0, 1        ; PLAY voice 0, sample 1
 | Where       | What                                                                                      |
 | ----------- | ----------------------------------------------------------------------------------------- |
 | main $9000  | the MLI's 1K buffer (LOAD's file)                                                         |
-| main $9400  | LOAD's file part: its code, the MLI's parameters, the full pathname ($95A0)               |
+| main $9400  | the MLI's part (LOAD's, CATALOG's): its code, the MLI's parameters, FULL ($95BC)          |
 | main $9600  | the part read, 512 bytes                                                                  |
 | $9800-$99FF | the bridge, the same bytes in both banks: DISPATCH, BASIC's call block, PBUF, the handler |
 | aux $0800   | the player's code and tables                                                              |
 | aux $1C00   | its variables (STATUS's 40 bytes at $1E40)                                                |
 
 The aux memory's $0000-$07FF is left alone (the 80-column text page, PAGE2 with 80STORE), and $2000-$BFFF but the
-bridge is free (the tracker's at $4000).
+bridge is free (the tracker's at $4000), $9500-$97FF but while CATALOG runs (its copies of FULL and the block).
 
 ### Its API
 
@@ -273,20 +273,29 @@ parms   .DB 1            ; the count: the parameters' bytes after it (checked: $
   interrupting a program in the aux (the tracker), or the bridge itself, finds the main memory; the handler
   ($9803) switches to the aux for the tick and back.
 
-| Cmd | Name   | Count | Parameters                                                                        |
-| --- | ------ | ----- | --------------------------------------------------------------------------------- |
-| $01 | LOAD   | any   | the pathname: its length, then its characters (64 at most)                        |
-| $02 | START  | 0     | the song from its start (nothing if playing)                                      |
-| $03 | STOP   | 0     | the VIA's interrupt off, the voices stopped                                       |
-| $04 | PAUSE  | 0     | the ticks off, the voices stopped, the song where it was                          |
-| $05 | RESUME | 0     | the ticks again; the voices from their next notes (after a STEP, the next row's)  |
-| $06 | SETPOS | 1     | the position (0 - SONGLEN-1): the next row its pattern's first, as B              |
-| $07 | MUTE   | 1     | the channels muted (bits 0-3): their voices stopped, their effects still computed |
-| $08 | STATUS | 40    | filled: the 40 bytes below, taken between two ticks                               |
-| $09 | XCALL  | 2     | an address in the aux: JSR there (RAMRD / RAMWRT aux), its RTS back to the caller |
-| $0A | STEP   | 0     | paused, the next row's ticks, paused again: voices stopped, TICK at SPEED         |
+| Cmd | Name    | Count | Parameters                                                                                                              |
+| --- | ------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
+| $01 | LOAD    | any   | the pathname: its length, then its characters (64 at most)                                                              |
+| $02 | START   | 0     | the song from its start (nothing if playing)                                                                            |
+| $03 | STOP    | 0     | the VIA's interrupt off, the voices stopped                                                                             |
+| $04 | PAUSE   | 0     | the ticks off, the voices stopped, the song where it was                                                                |
+| $05 | RESUME  | 0     | the ticks again; the voices from their next notes (after a STEP, the next row's)                                        |
+| $06 | SETPOS  | 1     | the position (0 - SONGLEN-1): the next row its pattern's first, as B                                                    |
+| $07 | MUTE    | 1     | the channels muted (bits 0-3): their voices stopped, their effects still computed                                       |
+| $08 | STATUS  | 40    | filled: the 40 bytes below, taken between two ticks                                                                     |
+| $09 | XCALL   | 2     | an address in the aux: JSR there (RAMRD / RAMWRT aux), its RTS back to the caller                                       |
+| $0A | STEP    | 0     | paused, the next row's ticks, paused again: voices stopped, TICK at SPEED                                               |
+| $0B | CATALOG | 4+    | a directory listed in the aux memory: a pathname (none: LOAD's current directory), the list's address, the most entries |
 
-The errors: a ProDOS one (LOAD's: $46 file not found...), $01 an unknown command, $04 the count, $FB SETPOS past
+CATALOG's list, at its address in the aux memory: the directory's full pathname (65 bytes: its length, then it, no
+/ at its end), the entries' count, then each entry, 20 bytes: its storage type and name's length (ProDOS's byte),
+its name (15), its file type, its EOF (3, low byte first). The deleted entries and the headers left out, the others
+as ProDOS keeps them. Its main part (MDIR) opens the directory, reads a block at a time (its 512 bytes, with FULL,
+copied to the aux's $9500-$97FF), closes it; the aux code picks the entries.
+
+LOAD refuses a file that isn't a 4-channel MOD: M.K., M!K!, 4CHN or FLT4 at 1080 ($F8, nothing loaded).
+
+The errors: a ProDOS one (LOAD's: $46 file not found...), $01 an unknown command, $04 the count, $F8 not a MOD, $FB SETPOS past
 the song's end, $FC no song loaded, $FD the file over the card's 1M; the installer's, $FA no aux memory, $FE no
 sound card.
 
@@ -301,7 +310,7 @@ characters after; STATUS: `POKE 38944, 40`, then its bytes from 38945.
 | $9803   | the interrupt handler (ProDOS's)                |
 | $9806   | BASIC's call block; its command at $9809        |
 | $9810   | BERR: the installer's or the call block's error |
-| $9811   | the API's version: 3 (STEP)                     |
+| $9811   | the API's version: 4 (CATALOG)                  |
 | $9812   | `"MP"`: installed                               |
 | $9814   | ProDOS's number of the interrupt handler        |
 | $9820   | PBUF: the parameters (80 bytes)                 |

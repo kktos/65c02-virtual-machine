@@ -11,16 +11,20 @@ A viewer first; editing later. Notes from the design discussion of 2026-12-04; d
   RESUME, STEP, SETPOS, MUTE for the viewer's keys ([Its API](SOUNDCARD.md#its-api)). It knows nothing of the tracker: a
   game, a demo or the BASIC menu use it the same way.
 - **TRACKER, the viewer** (`examples/videocard-tracker.asm`): a BIN at $2000, BRUN once (its installer copies it
-  to aux $4000-$4DF4, then $2000 is free again), run by the library's XCALL $4000. Back on ESC (A 0, C clear), the
-  song still playing; $F9 no video card, $FC no song loaded. It reads the song from the sound card's RAM (its
-  header, patterns, samples), the player's state from STATUS; it writes only the video card and calls the library.
+  to aux $4000-$5363, then $2000 is free again), run by the library's XCALL $4000. No song loaded, its
+  [browser](#the-browser) first. Back on ESC (A 0, C clear), the song still playing (if one is); $F9 no video card.
+  It reads the song from the sound card's RAM (its header, patterns, samples), the player's state from STATUS; it
+  writes only the video card and calls the library (LOAD, START and CATALOG for the browser).
 
-The menu (`examples/soundcard-modplay.bas`): `HIMEM: 35840`, BRUN MODPLAYER, BRUN TRACKER, then for each song LOAD,
-START, XCALL $4000 (TRACKER, until ESC), STOP. Without a video card, XCALL's $F9: a key stops the song, as before.
+The menu (`examples/soundcard-modplay.bas`): `HIMEM: 35840`, BRUN MODPLAYER, BRUN TRACKER, XCALL $4000 (TRACKER: its
+browser, a song, until ESC), STOP. Without a video card, XCALL's $F9: the text menu (CAT, a name typed, LOAD, START,
+a key stops the song).
 
-The aux memory's map: $0800-$1EFF the player, $4000-$4DF4 the tracker (its code, its lists, Pixelon's glyphs),
-$7000-$75BF its variables (STATUS's buffer, the song's orders, the samples' lengths and names, the texts), $9800-$99FF
-the library's bridge; $0000-$07FF left alone (the 80-column text page, PAGE2 with 80STORE), $2000-$3FFF too (PAGE2
+The aux memory's map: $0800-$1EFF the player, $4000-$5363 the tracker (its code, its lists, Pixelon's glyphs),
+$5800-$6241 the browser's directory (CATALOG's list), $6300-$64FF its rows' texts, $7000-$75BF the variables
+(STATUS's buffer, the song's orders, the samples' lengths and names, the texts), $7600-$76E0 the browser's (the
+directory's pathname, the selection, a command's parameters), $9500-$97FF CATALOG's copies, $9800-$99FF the
+library's bridge; $0000-$07FF left alone (the 80-column text page, PAGE2 with 80STORE), $2000-$3FFF too (PAGE2
 with HIRES). It uses the zero page's $06-$07 (BASIC's free bytes; the main one, ALTZP off).
 
 ## The screen
@@ -104,8 +108,31 @@ A channel's level: its HITS changed (a note started), its volume (0-64 dots); th
 | return | STEP: paused, the next row played, then paused |
 | 1-4    | a channel muted or not (MUTE)                  |
 | ← / →  | the previous / next position (SETPOS)          |
+| L      | the browser: another song (ESC: this one)      |
+
+## The browser
+
+A directory's entries, fullscreen: the current one at first (ProDOS's prefix, or the last device's volume: the
+library's LOAD's), then the last one shown. Each entry a row, 16 shown: its name (15), its type (`DIR`, `BIN`,
+`TXT`, `BAS`, `SYS`, else `$xx`), a file's size in K (its EOF, rounded up); the directories gold. At the top the
+directory's full pathname and the selected entry / the count (hex), at the bottom the keys or the error (`NOT A MOD
+(M.K.)`, `FILE NOT FOUND`, `TOO BIG FOR THE SOUND CARD (1M)`, else `ERROR $xx`), until the next key.
+
+The list from the library's CATALOG ([Its API](SOUNDCARD.md#its-api)): 128 entries at most, as ProDOS keeps them
+(not sorted). Redrawn whole on each key (one list, at the VBL: the background, the texts TRANSPARENT over the bar).
+
+| Key        | What                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| ↑ / ↓      | the previous / next entry, the rows following it                                          |
+| return     | a directory listed; a file LOADed and STARTed (LOADING... first), then the pattern's view |
+| ← / delete | the parent directory (none above the volume's)                                            |
+| ESC        | back: to the song playing, or (none) to BASIC                                             |
+
+A file not a MOD (no M.K., M!K!, 4CHN or FLT4 at 1080) refused by LOAD ($F8): the song playing stopped, none loaded
+then.
 
 ## Later
 
 Editing (a cursor in the pattern, notes typed, written back to the card's RAM); the song's orders; 8-channel MODs;
-the samples' shapes scaled to their own peaks.
+the samples' shapes scaled to their own peaks. The browser: the volumes (ON_LINE) above a volume's directory, the
+entries sorted, a directory's entry selected when going back up to it.

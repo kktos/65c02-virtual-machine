@@ -4,14 +4,18 @@ asm $2000
 ; MODPLAYER (examples/soundcard-mod.asm) plays; the tracker follows it through its STATUS.
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $2000-$2DFA; then BSAVE TRACKER,A$2000,L3579 (the length the assembler reports), from BASIC.SYSTEM.
+; $2000-$33A2; then BSAVE TRACKER,A$2000,L5027 (the length the assembler reports), from BASIC.SYSTEM.
 ; Installing it: BRUN TRACKER (after BRUN MODPLAYER): its installer copies it to aux $4000. Running it: the
 ; library's XCALL $4000 (examples/soundcard-modplay.bas: POKE 38944,2: POKE 38945,0: POKE 38946,64: POKE
-; 38921,9: CALL 38918), a song loaded and playing. ESC back to BASIC (the //e's text), the song still playing.
-; The error, PEEK(38928): $F9 no video card, $FC no song loaded.
+; 38921,9: CALL 38918): a song playing, its view; none loaded, the browser first (a song opened from the disk).
+; ESC back to BASIC (the //e's text), the song still playing. The error, PEEK(38928): $F9 no video card.
 ;
 ; Its keys: ESC back; space PAUSE / RESUME; return STEP (paused, the next row played); 1-4 a channel muted or not;
-; the arrows the previous / next position.
+; the arrows the previous / next position; L the browser.
+;
+; The browser: a directory's entries (the library's CATALOG), fullscreen: the current directory at first, then the
+; last one shown. The arrows up / down an entry, return opens it (a directory listed, a file LOADed and STARTed),
+; ← (or delete) the parent directory, ESC back (to the song playing, or to BASIC).
 ;
 ; The screen (Pixelon's 5x7 glyphs in the card's font 7, 6 dots a character): the title and the song's state;
 ; each channel's sample (its number, its name), its shape (64x16), its level; the pattern, 19 rows, the row playing
@@ -41,12 +45,15 @@ asm $2000
 :S_DATA EQU $C084
 ; The library: DISPATCH (in both banks); its commands
 :DISPATCH EQU $9800
+:K_LOAD EQU $01
+:K_START EQU $02
 :K_PAUSE EQU $04
 :K_RESUME EQU $05
 :K_SETPOS EQU $06
 :K_MUTE EQU $07
 :K_STATUS EQU $08
 :K_STEP EQU $0A
+:K_CATALOG EQU $0B
 ; Errors
 :E_NOVIDEO EQU $F9
 :E_NOLOAD EQU $FC
@@ -154,6 +161,21 @@ asm $2000
 :HB EQU $72E0
 ; The samples' names, 22 bytes each (0-31)
 :NAMES EQU $7300
+; The browser's: the directory's list (CATALOG's: its full pathname, 65; the count; the entries, 20 bytes each),
+; 128 entries at most; the rows' texts (16 of 32)
+:LIST EQU $5800
+:LCOUNT EQU $5841
+:LENT EQU $5842
+:MAXENT EQU 128
+:RTXT EQU $6300
+; The directory shown (its full pathname: its length, then it); the entry selected, the first shown, their count;
+; a command's parameters (their count, a pathname, CATALOG's list and most); the path's line (up to a 0)
+:BPATH EQU $7600
+:BSEL EQU $7641
+:BTOP EQU $7642
+:BCNT EQU $7643
+:BP EQU $7650
+:BPTXT EQU $76A0
 ;
 ; ---- The installer, at $2000 (BRUN): the tracker to aux $4000 ----
 :INSTALL LDA #<:IMG
@@ -196,18 +218,27 @@ asm $2000
  LDA #:E_NOVIDEO
  SEC
  RTS
-:MA1 JSR :GETSTAT
+; No song loaded: the browser first (the current directory)
+:MA1 JSR :SCREEN
+ STZ :BPATH
+ JSR :GETSTAT
  LDA :SFLAGS
  LSR A
  BCS :MA2
- LDA #:E_NOLOAD
- SEC
- RTS
-:MA2 LDA :SSLOT
+ JSR :BROWSE
+; Still none (ESC): back
+:MA2 JSR :GETSTAT
+ LDA :SFLAGS
+ LSR A
+ BCS :MA6
+ JMP :QUIT
+:MA6 LDA :SSLOT
  STA :SX
  JSR :READSONG
  JSR :TABLES
- JSR :SCREEN
+ LDA #<:SLIST
+ LDY #>:SLIST
+ JSR :VRUN
  JSR :SHAPES
 ; The rows: those around the one playing drawn; the levels from 0
  STZ :CURL
@@ -233,7 +264,14 @@ asm $2000
  AND #$7F
  CMP #$1B
  BEQ :QUIT
- JSR :KEY
+ CMP #$4C
+ BEQ :MA4
+ CMP #$6C
+ BNE :MA5
+; L: the browser, then the song (another, or the same)
+:MA4 JSR :BROWSE
+ JMP :MA2
+:MA5 JSR :KEY
  BRA :LOOP
 ; Back: the //e's modes, the port's step 1
 :QUIT LDX :VX
@@ -520,7 +558,7 @@ asm $2000
  BCC :TB1
  RTS
 ;
-; The screen: 320x200x8, the palette's entries, the font, then the still parts (one list)
+; The screen: 320x200x8, the palette's entries, the font
 :SCREEN LDX :VX
  LDA #1
  STA :V_MODE,X
@@ -555,9 +593,7 @@ asm $2000
  LDA :OUT+1
  CMP #>(:GLYPHS+768)
  BNE :SC2
- LDA #<:SLIST
- LDY #>:SLIST
- JMP :VRUN
+ RTS
 ;
 ; The samples' shapes: 64 of each one's bytes, evenly spaced, a column each from the middle (row 8) to the byte /
 ; 16, through the port (its step 320: down a column). The samples after the patterns, 1084 + patterns * 1024
@@ -1215,6 +1251,455 @@ asm $2000
  PLA
  JMP :PUTNIB
 ;
+;
+; ---- The browser: a directory's entries (the library's CATALOG), one opened: a directory listed, a song loaded
+; and started. Its keys: the arrows up / down an entry, return opens it, ← (or delete) the parent directory, ESC
+; back. C clear: a song started; C set: none (ESC) ----
+:BROWSE CLC
+ JSR :BMAKE
+ JSR :BCAT
+:BR1 JSR :BDRAW
+:BR2 LDA :KBD
+ BPL :BR2
+ STA :KBDSTRB
+ AND #$7F
+ PHA
+ JSR :BHINT
+ PLA
+ CMP #$1B
+ BNE :BR3
+ SEC
+ RTS
+; Up, down: the selection; the rows shown follow it
+:BR3 CMP #$0B
+ BNE :BR4
+ LDA :BSEL
+ BEQ :BR2
+ DEC :BSEL
+ LDA :BSEL
+ CMP :BTOP
+ BCS :BR1
+ STA :BTOP
+ BRA :BR1
+:BR4 CMP #$0A
+ BNE :BR5
+ LDA :BSEL
+ INC A
+ CMP :BCNT
+ BCS :BR2
+ STA :BSEL
+ SEC
+ SBC :BTOP
+ CMP #16
+ BCC :BR1
+ INC :BTOP
+ BRA :BR1
+:BR5 CMP #$08
+ BEQ :BR6
+ CMP #$7F
+ BNE :BR7
+:BR6 JSR :BUP
+ BRA :BR1
+:BR7 CMP #$0D
+ BNE :BR2
+ LDA :BCNT
+ BEQ :BR2
+; Return: the entry's pathname (the directory's, /, its name); a directory listed, a file loaded
+ JSR :ENTRY
+ SEC
+ JSR :BMAKE
+ BCC :BR8
+ LDA #$40
+ JSR :BERROR
+ JMP :BR1
+:BR8 LDY #16
+ JSR :ELDA
+ CMP #$0F
+ BNE :BR9
+ JSR :BCAT
+ JMP :BR1
+:BR9 LDA #<:SLOAD
+ LDY #>:SLOAD
+ JSR :BSTATUS
+ JSR :BDRAW
+ LDA :BP+1
+ INC A
+ STA :BP
+ JSR :DISPATCH
+ .DB :K_LOAD
+ .DW :BP
+ BCS :BR10
+ JSR :DISPATCH
+ .DB :K_START
+ .DW :P0
+ BCS :BR10
+ JSR :BHINT
+ CLC
+ RTS
+:BR10 JSR :BERROR
+ JMP :BR1
+;
+; BP's pathname: BPATH's; C set, then / and the selected entry's name (ENTRY): C set, too long (64 at most)
+:BMAKE PHP
+ LDX #0
+:BM1 CPX :BPATH
+ BCS :BM2
+ LDA :BPATH+1,X
+ STA :BP+2,X
+ INX
+ BRA :BM1
+:BM2 PLP
+ BCC :BM5
+ LDY #0
+ JSR :ELDA
+ AND #$0F
+ STA :TMP
+ SEC
+ ADC :BPATH
+ CMP #65
+ BCS :BM9
+ LDA #$2F
+ STA :BP+2,X
+ INX
+:BM3 INY
+ JSR :ELDA
+ STA :BP+2,X
+ INX
+ CPY :TMP
+ BCC :BM3
+:BM5 STX :BP+1
+ CLC
+:BM9 RTS
+;
+; The directory at BP's pathname listed (CATALOG to LIST): its full pathname to BPATH, its first entry selected.
+; C set: an error, in the status line (the list as it was)
+:BCAT LDX :BP+1
+ LDA #<:LIST
+ STA :BP+2,X
+ LDA #>:LIST
+ STA :BP+3,X
+ LDA #:MAXENT
+ STA :BP+4,X
+ TXA
+ CLC
+ ADC #4
+ STA :BP
+ JSR :DISPATCH
+ .DB :K_CATALOG
+ .DW :BP
+ BCC :BC1
+ JMP :BERROR
+:BC1 LDX #64
+:BC2 LDA :LIST,X
+ STA :BPATH,X
+ DEX
+ BPL :BC2
+ LDA :LCOUNT
+ STA :BCNT
+ STZ :BSEL
+ STZ :BTOP
+ JSR :BHINT
+ CLC
+ RTS
+;
+; The parent directory: BPATH up to its last / (the volume's directory: no parent)
+:BUP LDX :BPATH
+:BU1 CPX #2
+ BCC :BU9
+ LDA :BPATH,X
+ DEX
+ CMP #$2F
+ BNE :BU1
+ PHX
+ CLC
+ JSR :BMAKE
+ PLX
+ STX :BP+1
+ JMP :BCAT
+:BU9 RTS
+;
+; The status line: the hint, the text at A (low), Y (high); an error (A): its text, or ERROR $xx; C set
+:BHINT LDA #<:SHINT
+ LDY #>:SHINT
+:BSTATUS STA :BSTA
+ STY :BSTA+1
+ RTS
+:BERROR LDX #2
+:BE1 CMP :ECODES,X
+ BEQ :BE2
+ DEX
+ BPL :BE1
+ PHA
+ LDA #<:SERR
+ STA :OUT
+ LDA #>:SERR
+ STA :OUT+1
+ LDY #7
+ PLA
+ JSR :PUTHEX
+ LDA #<:SERR
+ LDY #>:SERR
+ JSR :BSTATUS
+ SEC
+ RTS
+:BE2 LDA :EMSGLO,X
+ LDY :EMSGHI,X
+ JSR :BSTATUS
+ SEC
+ RTS
+; The errors told: not a MOD (the library's), over the sound card's RAM, ProDOS's file not found
+:ECODES .DB $F8,$FD,$46
+:EMSGLO .DB <:SNOTMOD,<:STOOBIG,<:SNOTFND
+:EMSGHI .DB >:SNOTMOD,>:STOOBIG,>:SNOTFND
+:SNOTMOD .DB "NOT A MOD (M.K.)",0
+:STOOBIG .DB "TOO BIG FOR THE SOUND CARD (1M)",0
+:SNOTFND .DB "FILE NOT FOUND",0
+:BTITLE .DB "OPEN A SONG",0
+:SHINT .DB "RETURN OPEN    <- UP    ESC BACK",0
+:SLOAD .DB "LOADING...",0
+:SERR .DB "ERROR $00",0
+:BPOS .DB "00/00"
+;
+; ELDA: the entry's byte Y (X, Y kept); ENTRY points it to the selected entry, ENTRYA to entry A (LENT + A * 20)
+:ENTRY LDA :BSEL
+:ENTRYA STA :YLO
+ STZ :YHI
+ ASL :YLO
+ ROL :YHI
+ ASL :YLO
+ ROL :YHI
+ LDA :YLO
+ STA :T0
+ LDA :YHI
+ STA :T0+1
+ ASL :T0
+ ROL :T0+1
+ ASL :T0
+ ROL :T0+1
+ CLC
+ LDA :T0
+ ADC :YLO
+ STA :T0
+ LDA :T0+1
+ ADC :YHI
+ STA :T0+1
+ CLC
+ LDA :T0
+ ADC #<:LENT
+ STA :ELDA+1
+ LDA :T0+1
+ ADC #>:LENT
+ STA :ELDA+2
+ RTS
+:ELDA LDA $FFFF,Y
+ RTS
+;
+; The browser's screen: the directory, the position (hex: the entry / the count), the rows (BTOP's 16), the bar
+; on the one selected; the list run at the VBL
+:BDRAW LDX #0
+:BD1 CPX :BPATH
+ BCS :BD2
+ LDA :BPATH+1,X
+ STA :BPTXT,X
+ INX
+ BRA :BD1
+:BD2 STZ :BPTXT,X
+ LDA #<:BPOS
+ STA :OUT
+ LDA #>:BPOS
+ STA :OUT+1
+ LDY #0
+ LDA :BCNT
+ BEQ :BD2A
+ LDA :BSEL
+ INC A
+:BD2A JSR :PUTHEX
+ INY
+ LDA :BCNT
+ JSR :PUTHEX
+; The rows: RTXT + K * 32, 28 characters; their colours in BLIST (BROWS + 10, 13 bytes a TEXT)
+ LDA #<(:BROWS+10)
+ STA :BFG+1
+ LDA #>(:BROWS+10)
+ STA :BFG+2
+ STZ :K
+:BD3 LDA :K
+ ASL A
+ ASL A
+ ASL A
+ ASL A
+ ASL A
+ STA :OUT
+ LDA :K
+ LSR A
+ LSR A
+ LSR A
+ CLC
+ ADC #>:RTXT
+ STA :OUT+1
+ LDY #27
+ LDA #$20
+:BD4 STA (:OUT),Y
+ DEY
+ BPL :BD4
+ LDA :BTOP
+ CLC
+ ADC :K
+ CMP :BCNT
+ BCS :BD5
+ JSR :ENTRYA
+ JSR :BROW
+ BRA :BFG
+:BD5 LDA #:C_NOTE
+:BFG STA $FFFF
+ CLC
+ LDA :BFG+1
+ ADC #13
+ STA :BFG+1
+ BCC :BD6
+ INC :BFG+2
+:BD6 INC :K
+ LDA :K
+ CMP #16
+ BCC :BD3
+; The bar: y 29 + (BSEL - BTOP) * 10; none, no entries
+ LDA :BSEL
+ SEC
+ SBC :BTOP
+ ASL A
+ STA :TMP
+ ASL A
+ ASL A
+ CLC
+ ADC :TMP
+ ADC #29
+ STA :BBARY
+ LDA #9
+ LDX :BCNT
+ BNE :BD7
+ LDA #0
+:BD7 STA :BBARH
+ JSR :WAITVBL
+ LDA #<:BLIST
+ LDY #>:BLIST
+ JMP :VRUN
+;
+; An entry's row at OUT (ELDA's entry): its name (15), its type (DIR, BIN, TXT, BAS, SYS; else $xx), its size in
+; K (a file's: its EOF / 1024, rounded up). A its colour: a directory's gold, a file's white
+:BROW LDY #0
+ JSR :ELDA
+ AND #$0F
+ STA :TMP
+ LDY #1
+:BW1 JSR :ELDA
+ DEY
+ STA (:OUT),Y
+ INY
+ INY
+ CPY :TMP
+ BCC :BW1
+ BEQ :BW1
+ LDY #16
+ JSR :ELDA
+ STA :N
+ LDX #4
+:BW2 CMP :FTYPES,X
+ BEQ :BW3
+ DEX
+ BPL :BW2
+ LDY #17
+ LDA #$24
+ STA (:OUT),Y
+ INY
+ LDA :N
+ JSR :PUTHEX
+ BRA :BW4
+:BW3 STX :I
+ TXA
+ ASL A
+ ADC :I
+ TAX
+ LDY #17
+ LDA :FTNAMES,X
+ STA (:OUT),Y
+ INY
+ LDA :FTNAMES+1,X
+ STA (:OUT),Y
+ INY
+ LDA :FTNAMES+2,X
+ STA (:OUT),Y
+:BW4 LDA :N
+ CMP #$0F
+ BNE :BW5
+ LDA #:C_ROW4
+ RTS
+; EOF / 1024: (its high, middle bytes) / 4, + 1 for what's left
+:BW5 LDY #18
+ JSR :ELDA
+ STA :PLO
+ AND #3
+ STA :TMP
+ LDY #19
+ JSR :ELDA
+ STA :PHI
+ LDY #17
+ JSR :ELDA
+ ORA :TMP
+ STA :TMP
+ LSR :PHI
+ ROR :PLO
+ LSR :PHI
+ ROR :PLO
+ LDA :TMP
+ BEQ :BW6
+ INC :PLO
+ BNE :BW6
+ INC :PHI
+:BW6 LDY #21
+ JSR :DEC16
+ LDA #$4B
+ STA (:OUT),Y
+ LDA #:C_NOTE
+ RTS
+:FTYPES .DB $0F,$06,$04,$FC,$FF
+:FTNAMES .DB "DIRBINTXTBASSYS"
+;
+; PLO, PHI in decimal at (OUT),Y, 5 characters, the leading zeros left out (spaces there); Y moved on
+:DEC16 LDX #0
+ STZ :I
+:DC1 LDA #$30
+ STA :CNT
+:DC2 LDA :PLO
+ CMP :D10LO,X
+ LDA :PHI
+ SBC :D10HI,X
+ BCC :DC3
+ STA :PHI
+ LDA :PLO
+ SBC :D10LO,X
+ STA :PLO
+ INC :CNT
+ BRA :DC2
+:DC3 LDA :CNT
+ CMP #$30
+ BNE :DC4
+ LDA :I
+ BEQ :DC5
+ LDA #$30
+:DC4 STA (:OUT),Y
+ STA :I
+:DC5 INY
+ INX
+ CPX #4
+ BCC :DC1
+ LDA :PLO
+ ORA #$30
+ STA (:OUT),Y
+ INY
+ RTS
+:D10LO .DB <10000,<1000,<100,<10
+:D10HI .DB >10000,>1000,>100,>10
+;
 ; The VBL's start waited for: out of it, then in
 :WAITVBL LDX :VX
 :WV1 LDA :V_VBL,X
@@ -1378,6 +1863,83 @@ asm $2000
  .DB 12
  .DW 99,1,:STXT
  .DB 31,:FONT,7,:C_LABEL,:C_BG,0
+ .DB 0
+;
+;
+; The browser's screen: its background, the title, the directory, the position, a line, the bar, the 16 rows
+; (their colours patched), the status line (its text's address patched)
+:BLIST .DB 1
+ .DW 0,0,320,200
+ .DB :C_BG
+ .DB 12
+ .DW 4,2,:BTITLE
+ .DB 0,:FONT,7,:C_TITLE,0,$80
+ .DB 12
+ .DW 4,15,:BPTXT
+ .DB 0,:FONT,7,:C_LABEL,0,$80
+ .DB 12
+ .DW 280,2,:BPOS
+ .DB 5,:FONT,7,:C_LABEL,0,$80
+ .DB 1
+ .DW 4,26,312,1
+ .DB :C_LINE
+ .DB 1
+ .DW 18
+:BBARY .DW 29,284
+:BBARH .DW 9
+ .DB :C_BAR
+:BROWS .DB 12
+ .DW 22,30,:RTXT+0
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,40,:RTXT+32
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,50,:RTXT+64
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,60,:RTXT+96
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,70,:RTXT+128
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,80,:RTXT+160
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,90,:RTXT+192
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,100,:RTXT+224
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,110,:RTXT+256
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,120,:RTXT+288
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,130,:RTXT+320
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,140,:RTXT+352
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,150,:RTXT+384
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,160,:RTXT+416
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,170,:RTXT+448
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 22,180,:RTXT+480
+ .DB 28,:FONT,7,:C_NOTE,0,$80
+ .DB 12
+ .DW 4,191
+:BSTA .DW :SHINT
+ .DB 0,:FONT,7,:C_SOFT,0,$80
  .DB 0
 ;
 ; Pixelon's glyphs, $20-$7F, 8 rows each (bit 7 the left dot): "Pixelon" by StudioAKTYPE (2024, freeware,

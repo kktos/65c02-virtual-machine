@@ -4,7 +4,7 @@ asm $2000
 ; did. ProTracker's 4-channel MODs (M.K.), 31 samples, read from a ProDOS disk into the card's RAM.
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $2000-$3553; then BSAVE MODPLAYER,A$2000,L5460 (the length the assembler reports), from BASIC.SYSTEM.
+; $2000-$373F; then BSAVE MODPLAYER,A$2000,L5952 (the length the assembler reports), from BASIC.SYSTEM.
 ; examples/soundcard-modplay.bas is its menu.
 ;
 ; Installing it, from BASIC: HIMEM: 35840 ($8C00) first, no file open (BASIC.SYSTEM's 1K general buffer at
@@ -20,13 +20,14 @@ asm $2000
 ;   $01 LOAD (the pathname: its length, then its characters), $02 START, $03 STOP, $04 PAUSE, $05 RESUME,
 ;   $06 SETPOS (the position), $07 MUTE (the channels muted, bits 0-3), $08 STATUS (40 bytes, filled),
 ;   $09 XCALL (an address in the aux memory: JSR there, RAMRD / RAMWRT aux), $0A STEP (paused, the next row played,
-;   paused again at its end)
-;   The errors: a ProDOS one, $01 an unknown command, $04 the count, $FB SETPOS past the song, $FC no song
-;   loaded, $FD the file over the card's 1M.
+;   paused again at its end), $0B CATALOG (a directory listed in the aux memory: the pathname, then the list's
+;   address and the most entries)
+;   The errors: a ProDOS one, $01 an unknown command, $04 the count, $F8 not a MOD (M.K.), $FB SETPOS past the
+;   song, $FC no song loaded, $FD the file over the card's 1M.
 ; From BASIC, the call block at $9806 (38918): the parameters POKEd at PBUF ($9820, 38944: the count, then
 ; them), the command at 38921, CALL 38918, the error PEEK(38928).
 ;
-; The memory: main $9000-$93FF the MLI's buffer, $9400-$95FF LOAD's file part (its code, the MLI's calls),
+; The memory: main $9000-$93FF the MLI's buffer, $9400-$95FF the MLI's part (LOAD's, CATALOG's: code, calls),
 ; $9600-$97FF the part read, $9800-$99FF the bridge; aux $0800-$1BFF the player's code and tables, $1C00-$1EFF
 ; its variables, $9800-$99FF the bridge again.
 ;
@@ -86,6 +87,7 @@ asm $2000
 :E_NOVOL EQU $45
 :E_BADCMD EQU $01
 :E_COUNT EQU $04
+:E_NOTMOD EQU $F8
 :E_NOAUX EQU $FA
 :E_POS EQU $FB
 :E_NOLOAD EQU $FC
@@ -109,7 +111,7 @@ asm $2000
 :IOBUF EQU $9000
 :RBUF EQU $9600
 :RLEN EQU $0200
-:FULL EQU $95A0
+:FULL EQU $95BC
 ; The bridge's parameters (both banks): their count, then them; LOAD's pathname after its count
 :PBUF EQU $9820
 :PATH EQU $9821
@@ -192,6 +194,12 @@ asm $2000
 :CEFF EQU $1E5C
 :CPAR EQU $1E60
 :CHITS EQU $1E64
+; CATALOG's: the most entries, their count, the block's entries left
+:CMAX EQU $1E68
+:CCNT EQU $1E69
+:CI EQU $1E6A
+; LOAD's: the file's signature (4)
+:SIG EQU $1E6C
 ;
 ; ---- The installer, at $2000 (BRUN) ----
 :INSTALL LDA :MACHID
@@ -394,7 +402,17 @@ asm $2000
 :MAINIMG
  .PHASE :MAINCODE
 ; The file at PATH read into the card's RAM at 0: A 0, or the error
-:MLOAD LDX :PATH
+:MLOAD JSR :MOPEN
+ BCC :ML5
+ RTS
+:ML5 JSR :MLI
+ .DB :M_GETEOF
+ .DW :P_EOF
+ BCC :ML5A
+ JMP :MLCL
+; PATH (uppercase) opened, full (a trailing / left out: "/VOL/", ProDOS's prefix, the volume's directory), its
+; reference number in GET_EOF's, READ's and CLOSE's parameters: C set, A the error
+:MOPEN LDX :PATH
  BEQ :ML3
 :ML2 LDA :PATH,X
  CMP #$61
@@ -406,22 +424,23 @@ asm $2000
  DEX
  BNE :ML2
 :ML3 JSR :FULLPATH
- BCC :ML4
- RTS
-:ML4 JSR :MLI
+ BCS :MO9
+ LDX :FULL
+ CPX #2
+ BCC :MO1
+ LDA :FULL,X
+ CMP #$2F
+ BNE :MO1
+ DEC :FULL
+:MO1 JSR :MLI
  .DB :M_OPEN
  .DW :P_OPEN
- BCC :ML5
- RTS
-:ML5 LDA :P_OPEN+5
+ BCS :MO9
+ LDA :P_OPEN+5
  STA :P_EOF+1
  STA :P_READ+1
  STA :P_CLOSE+1
- JSR :MLI
- .DB :M_GETEOF
- .DW :P_EOF
- BCC :ML5A
- JMP :MLCL
+:MO9 RTS
 ; Over 1M ($100000): too big for the card
 :ML5A LDA :P_EOF+4
  CMP #$10
@@ -485,14 +504,44 @@ asm $2000
  PLA
  RTS
 ;
+; CATALOG's part (A: 0 PATH opened, 1 its next block read, 2 closed): A 0, or C set and the error. Opened or read,
+; $9500-$97FF copied to the aux memory, the same addresses: FULL (the directory's full pathname) and the block
+:MDIR CMP #1
+ BEQ :MD2
+ BCS :MD4
+ JSR :MOPEN
+ BCS :MD9
+ BRA :MD3
+:MD2 JSR :MLI
+ .DB :M_READ
+ .DW :P_READ
+ BCS :MD9
+:MD3 STA :RAMWRA
+ LDY #0
+:MD5 LDA $9500,Y
+ STA $9500,Y
+ LDA $9600,Y
+ STA $9600,Y
+ LDA $9700,Y
+ STA $9700,Y
+ INY
+ BNE :MD5
+ STA :RAMWRM
+ LDA #0
+:MD9 RTS
+:MD4 LDA #0
+ JMP :MLCL
+;
 ; FULL: PATH as a full pathname. A partial one gets ProDOS's prefix in front; none set (BASIC.SYSTEM leaves it
 ; empty), the volume of the last device used (DEVNUM, its ON_LINE name), as BASIC.SYSTEM does. C set: an error (A)
 :FULLPATH LDA #0
  STA :FULL
+ LDX :PATH
+ BEQ :FP0
  LDA :PATH+1
  CMP #$2F
  BEQ :FP3
- JSR :MLI
+:FP0 JSR :MLI
  .DB :M_PREFIX
  .DW :P_PREFIX
  BCS :FP9
@@ -572,7 +621,7 @@ asm $2000
  STA $9810
  RTS
 ; $9810: BERR; $9811: the API's version; "MP"; $9814: ProDOS's number of the interrupt handler
- .DB 0,3
+ .DB 0,4
  .DB "MP"
  .DB 0
  .DB 0,0,0,0,0,0,0,0,0,0,0
@@ -687,6 +736,13 @@ asm $2000
  STA :RAMWRA
  STA :RAMRDA
  RTS
+; CATALOG's part (A, MDIR's), from the aux code: the main memory's, then back (A and C kept)
+:MAINDIR STA :RAMRDM
+ STA :RAMWRM
+ JSR :MDIR
+ STA :RAMWRA
+ STA :RAMRDA
+ RTS
  .DEPHASE
 :BRIDGEEND
 ;
@@ -702,7 +758,7 @@ asm $2000
  JMP :INIT
 :K1 TAX
  BEQ :KBAD
- CPX #11
+ CPX #12
  BCS :KBAD
  LDA :KCOUNT,X
  BMI :K2
@@ -723,11 +779,11 @@ asm $2000
  CLC
  RTS
 ; The commands' parameters' counts ($FF: any), their routines minus 1 (pushed, then RTS)
-:KCOUNT .DB 0,$FF,0,0,0,0,1,1,40,2,0
+:KCOUNT .DB 0,$FF,0,0,0,0,1,1,40,2,0,$FF
 :KLO .DB 0,<(:LOAD-1),<(:START-1),<(:STOP-1),<(:PAUSE-1),<(:RESUME-1),<(:SETPOS-1),<(:MUTE-1),<(:STATUS-1)
- .DB <(:XCALL-1),<(:STEP-1)
+ .DB <(:XCALL-1),<(:STEP-1),<(:CATALOG-1)
 :KHI .DB 0,>(:LOAD-1),>(:START-1),>(:STOP-1),>(:PAUSE-1),>(:RESUME-1),>(:SETPOS-1),>(:MUTE-1),>(:STATUS-1)
- .DB >(:XCALL-1),>(:STEP-1)
+ .DB >(:XCALL-1),>(:STEP-1),>(:CATALOG-1)
 ;
 ; INIT ($80, the installer's): the card's slot * $10, the VIA's page ($Cn)
 :INIT LDA :PBUF+1
@@ -753,11 +809,49 @@ asm $2000
  BEQ :LO1
  SEC
  RTS
-:LO1 JSR :LOADMOD
+:LO1 JSR :ISMOD
+ BCC :LO2
+ LDA #:E_NOTMOD
+ RTS
+:LO2 JSR :LOADMOD
  LDA :SFLAGS
  ORA #$01
  STA :SFLAGS
  JMP :KOK
+;
+; A 4-channel MOD in the card's RAM: its signature at 1080, M.K., M!K!, 4CHN or FLT4 (C clear)
+:ISMOD LDX :SLOTX
+ LDA #<1080
+ STA :ADDR_LO,X
+ LDA #>1080
+ STA :ADDR_MID,X
+ STZ :ADDR_HI,X
+ LDY #0
+:IM1 LDA :DATA,X
+ STA :SIG,Y
+ INY
+ CPY #4
+ BCC :IM1
+ LDX #0
+:IM2 LDY #0
+:IM3 LDA :SIGS,X
+ CMP :SIG,Y
+ BNE :IM4
+ INX
+ INY
+ CPY #4
+ BCC :IM3
+ CLC
+ RTS
+:IM4 TXA
+ ORA #3
+ TAX
+ INX
+ CPX #16
+ BCC :IM2
+ SEC
+ RTS
+:SIGS .DB "M.K.M!K!4CHNFLT4"
 ;
 ; START: the song from its start, on its interrupts (nothing if playing)
 :START LDA :SFLAGS
@@ -955,6 +1049,110 @@ asm $2000
 ;
 ; XCALL: the aux code at the address, its RTS back to DISPATCH
 :XCALL JMP (:PBUF+1)
+;
+; CATALOG: the directory at PATH (none: the current one, LOAD's: ProDOS's prefix, or the last device's volume)
+; listed in the aux memory at the address after the pathname (then the most entries): the directory's full
+; pathname (65 bytes: its length, then it), the entries' count, then each entry, 20 bytes: its storage type and
+; name's length, its name (15), its file type, its EOF (3, low byte first). Read a block at a time (MDIR, in the
+; main memory, copies each to the aux's $9600)
+:CATALOG LDX :PATH
+ TXA
+ CLC
+ ADC #4
+ CMP :PBUF
+ BEQ :CA1
+ LDA #:E_COUNT
+ SEC
+ RTS
+:CA1 LDA :PATH+1,X
+ STA :CAW+1
+ LDA :PATH+2,X
+ STA :CAW+2
+ LDA :PATH+3,X
+ STA :CMAX
+ STZ :CCNT
+ LDA #0
+ JSR :MAINDIR
+ BCC :CA2
+ RTS
+; The full pathname, then the count's place (written at the end)
+:CA2 LDY #0
+:CA2A LDA :FULL,Y
+ JSR :CAPUT
+ INY
+ CPY #65
+ BCC :CA2A
+ LDA :CAW+1
+ STA :CAC+1
+ LDA :CAW+2
+ STA :CAC+2
+ JSR :CAPUT
+; A block: its 13 entries at 4 + 39 * n; deleted ones (storage type 0) and the headers ($E, $F) left out
+:CA3 LDA #1
+ JSR :MAINDIR
+ BCC :CA4
+ CMP #:E_EOF
+ BNE :CA8
+ LDA #0
+ BRA :CA8
+:CA4 LDA #<(:RBUF+4)
+ STA :CAR+1
+ LDA #>(:RBUF+4)
+ STA :CAR+2
+ LDA #13
+ STA :CI
+:CA5 LDY #0
+ JSR :CAR
+ CMP #$10
+ BCC :CA7
+ CMP #$E0
+ BCS :CA7
+ LDA :CCNT
+ CMP :CMAX
+ BCS :CA7
+:CA6 JSR :CAR
+ JSR :CAPUT
+ INY
+ CPY #16
+ BCC :CA6
+ JSR :CAR
+ JSR :CAPUT
+ LDY #$15
+:CA6A JSR :CAR
+ JSR :CAPUT
+ INY
+ CPY #$18
+ BCC :CA6A
+ INC :CCNT
+:CA7 CLC
+ LDA :CAR+1
+ ADC #39
+ STA :CAR+1
+ BCC :CA7A
+ INC :CAR+2
+:CA7A DEC :CI
+ BNE :CA5
+ BRA :CA3
+; The count; the directory closed; A the error (0: none)
+:CA8 PHA
+ LDA :CCNT
+:CAC STA $FFFF
+ LDA #2
+ JSR :MAINDIR
+ PLA
+ BNE :CA9
+ JMP :KOK
+:CA9 SEC
+ RTS
+; The block's byte Y (of the entry CAR points to); A to the list, moved on (Y kept)
+:CAR LDA $FFFF,Y
+ RTS
+:CAPUT
+:CAW STA $FFFF
+ INC :CAW+1
+ BNE :CP1
+ INC :CAW+2
+:CP1 RTS
 ;
 ; The pattern playing: the orders' at POS
 :SETPAT LDY :POS
