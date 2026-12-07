@@ -4,6 +4,16 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **ADDED** the video card's console at power on, without PR#n (`VIDEOCARD.md`, The console at power on): the //e's
+  init script sets two hooks with the card's slot in their command: `vc_setvid` (on SETVID, $FE93: A the slot, on at
+  OUTPORT, a PR#n: the reset's, DOS 3.3's) and `vc_basic_sys` (on reads of BASIC.SYSTEM's PR#0 vector, $BE10: $Cn00
+  while it holds $FDF0). Without the card, the hooks removed and the routines not defined (the block last in the init,
+  a RETURN); one turned OFF stays off, its slot kept up to date. The init prints `Video card console ON, slot n` (or
+  OFF). A cold boot of DOS 3.3 and of ProDOS / BASIC.SYSTEM, Ctrl-Reset, all on the card's console.
+- **ADDED** the console's `SLOTS` (each slot, its card's id and name, or the machine's own) and the expression
+  functions `SLOT("id")` (a card's slot, 0: none), `CARD(n)` (a slot's card id, "": empty), `HOOK(type, address)`
+  (0: no hook there, 1: on, 2: off). `slotContents` (`slots.lib.ts`), shared with the MCP's `get_slots`;
+  `VirtualMachine.slots`.
 - **ADDED** the disk editor moves files and directories: rows of the directory shown dragged (the ticked ones if
   the row dragged is ticked) and dropped on a directory of the tree (the volume's too: a closed one opens when held
   over it) or of the list (`useDiskMoveDrop.ts`, its own drag type: a file from the computer is still an import).

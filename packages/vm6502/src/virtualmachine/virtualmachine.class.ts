@@ -44,7 +44,7 @@ import {
 	saveKeyboardJoystickConfig,
 } from "./keyboardJoystick";
 import { encodeIndexedPng } from "@/lib/png.lib";
-import { resolveMonitor, videoConfigFor, videoOutputs } from "@/lib/slots.lib";
+import { resolveMonitor, slotContents, videoConfigFor, videoOutputs } from "@/lib/slots.lib";
 import type { InterruptsState } from "@/types/interrupts.interface";
 import type { PanelTarget } from "@/types/panel.interface";
 import { WorkerClient } from "./workerClient.class";
@@ -856,6 +856,11 @@ export class VirtualMachine {
 				}),
 			),
 		};
+	}
+
+	/** Its slots and their cards, as it was built (none: the machine has no slots) */
+	public get slots() {
+		return slotContents(this.machineConfig.slots, this.slotLayout);
 	}
 
 	/** The video cards plugged in (they have an output of their own), by slot */

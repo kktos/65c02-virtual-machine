@@ -1,6 +1,11 @@
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import { type ExpressionParser, type ParsedResult, TokenType } from "./expressionParser";
+import { useBreakpoints } from "@/composables/useBreakpoints";
+import type { Breakpoint } from "@/types/breakpoint.interface";
 import { toHex } from "../hex.utils";
+
+/** HOOK's types, as ON's */
+const BP_TYPES: ReadonlySet<string> = new Set(["pc", "read", "write", "access"]);
 
 /** The registers INC can step, and the mask of each */
 const INC_REGISTERS = { A: 0xff, X: 0xff, Y: 0xff, SP: 0xff, PC: 0xffff } as const;
@@ -111,6 +116,43 @@ export const BUILTINS: Record<string, BuiltinFunctionDef> = {
 				throw new Error("SUBSTR expects a string and an index");
 			const res = val.value[index.value];
 			return { type: TokenType.STRING, value: res, raw: res };
+		},
+	},
+	SLOT: {
+		minArgs: 1,
+		maxArgs: 1,
+		impl: (args, vm) => {
+			const val = args[0];
+			if (val.type !== "string") throw new Error('SLOT expects a card id, e.g. SLOT("videocard")');
+			const id = val.value.toLowerCase();
+			const res = vm.slots.find((s) => s.card?.toLowerCase() === id)?.slot ?? 0;
+			return { type: TokenType.INTEGER, value: res, raw: res.toString() };
+		},
+	},
+	CARD: {
+		minArgs: 1,
+		maxArgs: 1,
+		impl: (args, vm) => {
+			const val = args[0];
+			if (val.type !== "number") throw new Error("CARD expects a slot number");
+			const res = vm.slots.find((s) => s.slot === val.value)?.card ?? "";
+			return { type: TokenType.STRING, value: res, raw: res };
+		},
+	},
+	HOOK: {
+		minArgs: 2,
+		maxArgs: 2,
+		impl: (args) => {
+			const [type, address] = args;
+			if (type.type !== "string" || !BP_TYPES.has(type.value.toLowerCase()))
+				throw new Error(`HOOK expects a type (${[...BP_TYPES].join(", ")}) and an address`);
+			if (address.type !== "number") throw new Error("HOOK expects an address");
+			const bp = useBreakpoints().getBreakpoint({
+				type: type.value.toLowerCase() as Breakpoint["type"],
+				address: address.value,
+			});
+			const res = !bp?.command ? 0 : bp.enabled ? 1 : 2;
+			return { type: TokenType.INTEGER, value: res, raw: res.toString() };
 		},
 	},
 	INC: {

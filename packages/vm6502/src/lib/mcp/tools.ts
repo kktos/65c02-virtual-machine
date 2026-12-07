@@ -37,7 +37,7 @@ import {
 import { describeTraceEntries } from "@/lib/instructionTrace.lib";
 import { availableMachines } from "@/machines";
 import type { MachineConfig, SlotLayout } from "@/types/machine.interface";
-import { applySlotChanges, resolveSlotLayout, sameSlotLayout } from "@/lib/slots.lib";
+import { applySlotChanges, resolveSlotLayout, sameSlotLayout, slotContents } from "@/lib/slots.lib";
 import { setMonitorFor, setSlotLayout } from "@/composables/useSlots";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -410,20 +410,10 @@ const describeSlots = (config: MachineConfig, layout: SlotLayout | undefined) =>
 	const slots = config.slots;
 	if (!slots?.count) return { machine: config.name, count: 0 };
 	const current = layout ?? resolveSlotLayout(slots);
-	const label = (id: string) => slots.cards.find((c) => c.id === id)?.label ?? id;
 	return {
 		machine: config.name,
 		count: slots.count,
-		slots: Array.from({ length: slots.count }, (_, i) => {
-			const card = current[i + 1];
-			const builtin = slots.builtin?.[i + 1];
-			return {
-				slot: i + 1,
-				card: card ?? null,
-				...(card && { label: label(card) }),
-				...(builtin && { builtin }),
-			};
-		}),
+		slots: slotContents(slots, current),
 		is_default: sameSlotLayout(current, resolveSlotLayout(slots)),
 		cards: slots.cards.map((c) => ({ id: c.id, label: c.label, slots: c.slots ?? "any" })),
 	};

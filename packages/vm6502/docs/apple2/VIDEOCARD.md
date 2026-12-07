@@ -829,6 +829,27 @@ The card's side is served at once, as its command lists are: its controller hold
 I/O bytes are all used: the ROM's space is decoded on writes (`writeRom`, as the Mockingboard has its 6522s there);
 TAKEN is read there too.
 
+### The console at power on
+
+Without PR#n: two hooks the //e's init script sets (`scripts/init.ts`), for now, in place of a card setting. The
+card's slot (`SLOT("videocard")`) is in the hooks' command (`&vc_setvid 1`). The slots change at a power on, which
+runs the init again: the hooks set again with the slot. The block is last in the init: without the card, it
+removes the hooks an earlier load set and returns, its routines (`vc_*`) not defined.
+
+- `SETVID` ($FE93, `LDA #$00` then OUTPORT at $FE95): the hook (`vc_setvid`) loads the card's slot in A and goes on
+  at $FE95, a PR#n. The reset calls it, DOS 3.3 too at its boot (and keeps CSW and KSW as its own I/O, $AA53): a
+  cold boot, Ctrl-Reset, DOS 3.3's prompt, all on the card. A typed PR#0 enters OUTPORT, after the hook: it still
+  disconnects the card.
+- BASIC.SYSTEM doesn't call SETVID: it sets CSW from its PR#0 vector, $BE10 in its global page, $FDF0 on its disk.
+  The hook on its reads (`vc_basic_sys`) points it at $Cn00 while it holds $FDF0, nothing else: under DOS 3.3,
+  $BE10 is RWTS's code. The cost: under BASIC.SYSTEM, PR#0 no longer leaves the card.
+
+A hook turned off (`OFF pc $FE93`) stays off at the next loads, its slot kept up to date (`HOOK()` 2: set again,
+then off). `BC $FE93` (or `BCR $BE10`) and the next load set it back. Without the card, the init removes whatever
+hooks are at $FE93 and $BE10. The init prints the console's state, the SETVID hook's: `Video card console ON, slot 1`
+(or OFF). The breakpoints are the app's, not the machine's: the hooks are there on another machine
+too, where their routines don't exist.
+
 ### Why the //e's firmware prints
 
 Not the card owning the output, as a Videx card does: the //e's own routines do much of the printing outside COUT.
