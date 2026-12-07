@@ -49,6 +49,26 @@ export function applySlotChanges(
 	return layout;
 }
 
+/** A slot and what is in it: `card` its card's id (null when empty), `builtin` what the machine has there. */
+export interface SlotContent {
+	slot: number;
+	card: string | null;
+	label?: string;
+	builtin?: string;
+}
+
+/** The machine's slots, 1 to `config.count`, with `layout`'s cards (the default's without one). */
+export function slotContents(config: SlotsConfig | undefined, layout: SlotLayout | undefined): SlotContent[] {
+	if (!config?.count) return [];
+	const current = layout ?? resolveSlotLayout(config);
+	return Array.from({ length: config.count }, (_, i) => {
+		const card = current[i + 1];
+		const builtin = config.builtin?.[i + 1];
+		const label = card && (config.cards.find((c) => c.id === card)?.label ?? card);
+		return { slot: i + 1, card: card ?? null, ...(label && { label }), ...(builtin && { builtin }) };
+	});
+}
+
 export const sameSlotLayout = (a: SlotLayout, b: SlotLayout) => {
 	const keys = new Set([...Object.keys(a), ...Object.keys(b)].map(Number));
 	return [...keys].every((slot) => a[slot] === b[slot]);

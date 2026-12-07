@@ -91,4 +91,41 @@ routine test
 			rts
 	.
 end
+
+; The video card's console at power on (docs/apple2/VIDEOCARD.md, The console at power on): with the card in a slot,
+; the //e's output is the card's console without PR#n. Two hooks, the card's slot in their command. The slots change
+; at a power on, which runs this again: the hooks set again with the slot. A hook turned OFF stays off (at the next
+; loads too, its slot kept up to date); BC sets it back at the next load.
+; Last in the script: without the card, the hooks an earlier load set are removed and the script ends here.
+if slot("videocard")==0 then bc $FE93 |> nop
+if slot("videocard")==0 then bcr $BE10 |> nop
+if slot("videocard")==0 then return
+
+routine vc_setvid @slot
+	; SETVID ($FE93, the reset's, DOS 3.3's at its boot): its LDA #$00 made LDA #slot, a PR#n
+	A=@slot
+	PC=$FE95
+end
+routine vc_basic_sys @slot
+	; BASIC.SYSTEM's PR#0 vector (its global page, $BE10) at the card, while it holds COUT1 ($FDF0)
+	if mem[$BE10]==$F0 && mem[$BE11]==$FD then &vc_pr0 @slot
+end
+routine vc_pr0 @slot
+	mem[$BE10]=0
+	mem[$BE11]=$C0+@slot
+end
+; each hook set with the slot, then off again if it was (@state: HOOK's)
+routine vc_hook_setvid @slot @state
+	on pc $FE93 do &vc_setvid @slot |> nop
+	if @state==2 then off pc $FE93 |> nop
+end
+routine vc_hook_basic_sys @slot @state
+	on read $BE10 do &vc_basic_sys @slot |> nop
+	if @state==2 then off read $BE10 |> nop
+end
+&vc_hook_setvid slot("videocard") hook("pc",$FE93)
+&vc_hook_basic_sys slot("videocard") hook("read",$BE10)
+; the console's state: SETVID's hook (OFF pc $FE93 / ON pc $FE93)
+if hook("pc",$FE93)==1 then print "Video card console ON, slot " + slot("videocard")
+if hook("pc",$FE93)==2 then print "Video card console OFF, slot " + slot("videocard")
 `;

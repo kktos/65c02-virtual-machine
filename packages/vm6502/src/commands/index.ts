@@ -23,6 +23,7 @@ import { run } from "./run.cmd";
 import { refreshCmd } from "./refresh.cmd";
 import { showCmd } from "./show.cmd";
 import { setMemView, setMemViewFn } from "./setMemView.cmd";
+import { slotsCmd } from "./slots.cmd";
 import { speed } from "./speed.cmd";
 import { keyCmd } from "./key.cmd";
 import { undefLabel } from "./undefLabel.cmd";
@@ -103,6 +104,7 @@ export const COMMANDDEF_LIST = {
 	RESET: reset,
 	REBOOT: reboot,
 	SPEED: speed,
+	SLOTS: slotsCmd,
 	KEY: keyCmd,
 
 	ASM: asmCmd,
