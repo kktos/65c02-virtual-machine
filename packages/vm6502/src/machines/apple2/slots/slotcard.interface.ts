@@ -12,6 +12,7 @@ export interface ISlotCard {
 	/** What `readIo` would give, without its side effects (the debugger's reads). None: 0. */
 	peekIo?(offset: number): number;
 	writeIo(offset: number, value: number): void;
+	/** Its $C800-$CFFF ROM, once its $Cn page selected it ($CFFF releases it). No side effects: the debugger reads it too. */
 	readExpansion(offset: number): number;
 	writeExpansion?(offset: number, value: number): void;
 	setRegisters?(view: DataView): void;

@@ -40,7 +40,7 @@ describe("AppleBus.readAsCpu", () => {
 		bus.read(0xcfff);
 		expect(bus.intC8Rom).toBe(false);
 
-		bus.slotC3Rom = true;
+		bus.slotC3Rom = false;
 		bus.readAsCpu(0xc300);
 		expect(bus.intC8Rom).toBe(false);
 		bus.read(0xc300);

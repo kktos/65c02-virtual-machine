@@ -1,7 +1,6 @@
 /** biome-ignore-all lint/complexity/useSimpleNumberKeys: Firmware addr in hex */
 import type { MachineConfig } from "@/types/machine.interface";
 import { C1_C7_INTROM, C8_CF_INTROM, LG_CARD_ROM } from "../rom/C1_FF";
-import { romSlot3 } from "../rom/slot3.rom";
 import { RAM_OFFSET } from "../shared-memory.consts";
 
 const BANKS = 4; // main + 3 aux banks (BANKSEL)
@@ -18,7 +17,7 @@ export const memoryConfig: MachineConfig["memory"] = {
 		},
 		// romSlot1,
 		// romSlot2,
-		romSlot3,
+		// romSlot3: a copy of the internal $C3 page, which the reset took for an 80-column card in slot 3
 		// romSlot6,
 		{
 			bank: 0,

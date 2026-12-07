@@ -885,14 +885,16 @@ export class AppleBus implements IBus {
 		if (address <= 0xcfff) {
 			const offset = address - 0xc100;
 
-			// Reading from $CFFF disables the internal Cx ROM and resets expansion
+			// $CFFF: the selected $C800-$CFFF ROM's byte read, then released (INTC8ROM off, no slot's)
 			if (address === 0xcfff) {
+				const value = this.readPhysical(address);
 				this.intC8Rom = false;
 				this.activeExpansionSlot = 0;
+				return value;
 			}
 
-			// Hardware hack: Accessing Internal C3 ($C3xx) enables intC8Rom
-			if (address >= 0xc300 && address <= 0xc3ff && this.slotC3Rom) {
+			// The internal $C3 ROM (SLOTC3ROM off) accessed: INTC8ROM, the 80-column firmware's $C800-$CFFF
+			if (address >= 0xc300 && address <= 0xc3ff && !this.slotC3Rom) {
 				this.intC8Rom = true;
 				return this.romC[offset] ?? 0;
 			}
@@ -912,15 +914,8 @@ export class AppleBus implements IBus {
 				return this.slotRoms[offset] ?? 0;
 			}
 
-			// Handle Slot ROMs ($C100-$C7FF)
-			// Determine slot number from address (C1xx = Slot 1, etc.)
+			// Handle Slot ROMs ($C100-$C7FF): the card's $Cn page selects its $C800-$CFFF ROM
 			const slot = (address >> 8) & 0x0f;
-
-			// Special case for C3: Check slotC3Rom softswitch
-			if (slot === 3 && !this.slotC3Rom) {
-				return this.romC[offset] ?? 0;
-			}
-
 			if (this.slots[slot]) {
 				this.activeExpansionSlot = slot;
 				// biome-ignore lint/style/noNonNullAssertion: all slots are defined
@@ -964,12 +959,17 @@ export class AppleBus implements IBus {
 			if (view.cxView === "INT") return this.romC[offset] ?? 0;
 			if (view.cxView === "SLOT") return this.slotRoms[offset] ?? 0;
 
-			// intC8Rom forces Internal
-			if (addr16 >= 0xc7ff && this.intC8Rom) return this.romC[offset] ?? 0;
+			// As `readC000` without its side effects
+			if (addr16 >= 0xc800 && this.intC8Rom) return this.romC[offset] ?? 0;
 
 			if (this.intCxRom) return this.romC[offset] ?? 0;
 
-			if (addr16 >= 0xc300 && addr16 <= 0xc3ff && this.slotC3Rom) return this.romC[offset] ?? 0;
+			if (addr16 >= 0xc300 && addr16 <= 0xc3ff && !this.slotC3Rom) return this.romC[offset] ?? 0;
+
+			if (addr16 >= 0xc800 && this.activeExpansionSlot > 0) {
+				const card = this.slots[this.activeExpansionSlot];
+				if (card) return card.readExpansion(addr16 - 0xc800);
+			}
 
 			return this.slotRoms[offset] ?? 0;
 		}
@@ -1119,6 +1119,12 @@ export class AppleBus implements IBus {
 			if (address === 0xcfff) {
 				this.intC8Rom = false;
 				this.activeExpansionSlot = 0;
+			}
+
+			// A write to the internal $C3 ROM selects the internal $C800-$CFFF as a read does
+			if (address >= 0xc300 && address <= 0xc3ff && !this.slotC3Rom) {
+				this.intC8Rom = true;
+				return;
 			}
 
 			if (this.intCxRom) return;

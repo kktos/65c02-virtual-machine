@@ -2,6 +2,18 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-07
+
+- **FIXED** the //e's $C3 page and $C800-$CFFF (`AppleBus`): SLOTC3ROM was read the wrong way round, $C3xx giving
+  the internal ROM with it on (and setting INTC8ROM then), the slot's with it off. The reset (`$F8B7`) turns it
+  on to look for an 80-column card's signature at $C305/$C307: it found the internal page (and the copy of it the
+  machine loaded as slot 3's ROM, `romSlot3`, no longer loaded), took it for a card and left SLOTC3ROM on, the
+  two mistakes cancelling. Now: no card in slot 3, SLOTC3ROM off, the internal $C3 page sets INTC8ROM (a write
+  too), a slot's $Cn page selects its card's $C800-$CFFF ROM (`readExpansion`, writes `writeExpansion`), $CFFF
+  reads the selected ROM's byte then releases it. `readPhysical` / `readAsCpu` (the disassembler's view) as
+  the CPU's: $C800 not $C7FF, the selected card's expansion ROM. Tests: `expansionRom.test.ts`, `boot.test.ts`
+  (PR#3 by the firmware, from $C800).
+
 ### 2026-12-04
 
 - **ADDED** TRACKER (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): the MOD player's viewer on the
