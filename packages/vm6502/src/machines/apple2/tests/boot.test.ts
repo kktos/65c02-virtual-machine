@@ -77,6 +77,21 @@ describe("//e boot with no disk in the SmartPort drive (slot 5)", () => {
 	});
 });
 
+describe("the 80-column firmware (the internal $C3 ROM, its $C800-$CFFF)", () => {
+	it("is found internal at reset (no card in slot 3: SLOTC3ROM off) and runs PR#3 from $C800", () => {
+		const m = boot();
+		runUntil(m, () => pc(m) === KEYIN_LOOP && textLine(m, 2) === "]");
+		expect(m.bus.slotC3Rom).toBe(false);
+		// JSR $C300 (PR#3), then "HI" through COUT, its $C800 code selected by INTC8ROM
+		const code = [0x20, 0x00, 0xc3, 0xa9, 0xc8, 0x20, 0xed, 0xfd, 0xa9, 0xc9, 0x20, 0xed, 0xfd, 0x4c, 0x0d, 0x03];
+		code.forEach((byte, i) => m.bus.write(0x300 + i, byte));
+		m.regs.setUint16(REG_PC_OFFSET, 0x300, true);
+		runUntil(m, () => pc(m) === 0x30d, 200_000);
+		expect(m.bus.getTextMode().cols).toBe(80);
+		expect(m.bus.getTextScreen().some((line) => line.includes("HI"))).toBe(true);
+	});
+});
+
 it("runUntil fails on a BRK (the check the tests above rely on)", () => {
 	const m = boot();
 	m.bus.write(0x300, 0xea); // NOP
