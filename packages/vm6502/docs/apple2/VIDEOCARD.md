@@ -44,8 +44,12 @@ commands and the card draws, as on the MSX2's V9938.
 10. **Text** (done): TEXT, a string from the //e's memory drawn in one of the card's fonts, the ROM's or a RAM one:
     the programs no longer carry glyphs of their own, nor build an EXPAND a character.
 11. **The cursor's shape** (done, [CURSOR](#cursor-0d)): the console's 40-column cursor, any glyph, over the
-    character or in its place, blinking at its own pace or steady, or hidden; the console's Ctrl-C for BASIC. The
-    80-column cursor, and the firmware's line editing (insert, delete, a modern editor's keys), later.
+    character or in its place, blinking at its own pace or steady, or hidden; the console's Ctrl-C for BASIC.
+12. **The line input** ([The line input](#the-line-input)): the card's firmware, its $C800-$CFFF ROM, editing the
+    line GETLN reads.
+    - 12a (done): 40 columns: insert mode (Open-Apple-E, the underscore cursor), DELETE (left) and Ctrl-D (under
+      the cursor), ← and Return anywhere in the line.
+    - 12b: 80 columns (the 80-column firmware's KEYIN for now), more of a modern editor's keys.
 
 Commands are issued as a list in the //e's memory the card reads by DMA (16 I/O bytes are too few for their
 parameters): the ProDOS MLI / SmartPort parameter block's shape, the DMA of the C64's REU, the command lists of the
@@ -65,13 +69,14 @@ Its ROM, $Cn00-$CnFF (`video.card.rom.ts`), tells what it is, and holds the cons
 | $Cn0C       | $A1     | The device signature: class $A (special purpose), ID 1                                  |
 | $Cn0D-$Cn10 |         | The init, read, write and status entry points (low bytes): IORESULT 3 in X, illegal I/O |
 | $CnF0-$CnF1 | $56 $43 | "VC": this card, not another of class $A                                                |
-| $CnF2       | $07     | The version: 7, the commands $01-$0D, the fonts numbered (FONT, TEXT), the console      |
+| $CnF2       | $08     | The version: 8, the commands $01-$0D, the fonts numbered (FONT, TEXT), the console      |
 
 Not class $8, the 80-column cards: software looking for one would print through it. $Cn00, where PR#n and IN#n
 send COUT and RDKEY: IN#n points KSW at $Cn05, the console's input ([The cursor](#the-cursor)); PR#n hooks the
 console, its output and its input ([The console](#the-console)). The versions: 1, the commands $01-$09, 128K of VRAM; 2, FONT ($0A), 256K; 3, COLOURS
 ($0B); 4, COLOURS' TRACK and the console; 5, the fonts numbered (FONT takes a number, not an address), TEXT ($0C),
-the console's plane at row 731; 6, the console's input (PR#n hooks KSW too, the card's cursor); 7, the cursor's shape (CURSOR, $0D; Ctrl-C). The card's panel
+the console's plane at row 731; 6, the console's input (PR#n hooks KSW too, the card's cursor); 7, the cursor's shape (CURSOR, $0D; Ctrl-C); 8,
+the line input's firmware ($C800-$CFFF: insert mode, INSERT at $CnFD). The card's panel
 shows it.
 
 A program finds the card's slot rather than assuming one. The slots' ROMs show with INTCXROM off: findCard turns it
@@ -599,7 +604,8 @@ The console's 40-column cursor ([The cursor](#the-cursor)), at once: its glyph, 
 | 2   | HIDDEN  | not shown: the character only                                |
 
 Errors: FLAGS, an unknown flag; FRAMES, 0 while blinking. RESET puts back the checkerboard, in the character's place,
-16 frames; a save state keeps them.
+16 frames; a save state keeps them. That is replace mode's cursor: in insert mode ([The line input](#the-line-input))
+the underscore is XORed over the character, blinking (or steady, or hidden) as the flags say.
 
 ```asm
 list    .db 13, $DF, 1, 8      ; CURSOR: an underscore under the character, 8 frames on, 8 off
@@ -895,30 +901,76 @@ $Cn70), RDKEY's KSW, A the character under the cursor (RDKEY made its cell flash
 ```asm
 $Cn70   BIT RD80VID      ; 80 columns: the //e's KEYIN (the 80-column firmware's solid cursor, ESC editing)
         BMI keyin
-        PHA              ; the character
+        PHA
+        LDA #$Cn
+        STA MSLOT        ; $07F8: an interrupt's handler gives the $C800 space back
+        PLA
+        BIT $CFFF        ; any other card's $C800 ROM released; this page's next fetch selects the card's
+        JMP $C800        ; the firmware (The line input)
+keyin   JMP KEYIN
+```
+
+The firmware puts the character back in its cell first (read, then written: the console keeps the cell's colours),
+then waits for the key as KEYIN does, RNDL / RNDH counting (Applesoft's RND, games' seeds), the cursor the card's:
+
+```asm
+        LDY CH
+        LDA (BASL),Y     ; the character under the cursor
         STA $CnFB        ; CURSOR_ON: the card's cursor at BASL + CH (the card reads them)
-wait    INC RNDL         ; RNDL / RNDH counting, as KEYIN does (Applesoft's RND, games' seeds)
+wait    INC RNDL
         BNE key
         INC RNDH
 key     LDA KBD
         BPL wait
         STA $CnFC        ; CURSOR_OFF
-        LDY CH
-        LDA (BASL),Y     ; read: the console keeps the cell's colours
-        PLA
-        STA (BASL),Y     ; the character back
-        LDA KBD
         BIT KBDSTRB      ; the key, its strobe cleared
+        LDY CH
         RTS
-keyin   JMP KEYIN
 ```
 
-CURSOR_ON's value is the character under the cursor as it was, RDKEY's A: not its flashing form (uppercase only).
-The card's output draws the cell with it, the cursor's glyph in its place or XORed over it, in the cell's colours,
-through the font shown: the checkerboard 16 frames, the character 16 at power on ([CURSOR](#cursor-0d) and Ctrl-C
-change them). Moved (a key typed), the cursor is shown at once, its blink from there. The text page isn't written:
-the motherboard's output shows the cell flashing, as RDKEY left it. The cursor's address, its character, its shape
-in the console's state: RESET clears them, a save state keeps them.
+CURSOR_ON's value is the character under the cursor. The card's output draws the cell with it, the cursor's glyph
+in its place or XORed over it, in the cell's colours, through the font shown: at power on the checkerboard 16
+frames, the character 16 ([CURSOR](#cursor-0d) and Ctrl-C change them; insert mode, the underscore over it). Moved
+(a key typed), the cursor is shown at once, its blink from there. The motherboard's output shows no cursor: the
+cell is put back before the wait. The cursor's address, its character, its shape, the insert mode in the console's
+state: RESET clears them (replace mode), a save state keeps them.
+
+### The line input
+
+The //e's GETLN ($FD6A) reads a line a key at a time through RDKEY, storing each in its buffer ($200, X its index),
+echoing it: ← moves back (the next key typed over), → takes the character under the cursor from the screen (the
+escape editing's copy), Return ends the line where the cursor is. The card's firmware (`video.card.firmware.ts`, a
+65C02 listing assembled by the mini-assembler for the card's slot) edits the line from below, in 40 columns: GETLN
+unchanged, each key it asks for given in a way that gets the line right.
+
+- **Is it GETLN reading?** RDCHAR's return address ($FD37) then GETLN's ($FD77) on the stack, an input hook's frame
+  above them (DOS 3.3's, BASIC.SYSTEM's): the key's line editing. Any other read (GET, a program's RDKEY, the
+  escape editing's keys): the key as it is, Open-Apple-E too.
+- **The line's end**: GETLN only knows the cursor (X). The firmware keeps the end, the characters past X in the
+  buffer as on screen. X at 0 elsewhere than where the line started: a new line.
+- **Open-Apple-E** (the host's left Alt, a Mac's left Option, with E): insert / replace mode (AppleWorks' key), replace
+  at power on. INSERT ($CnFD, the card's), read:
+  bit 7 the mode; written: set from bit 7. The card shows it in the cursor: the checkerboard in replace mode, the
+  underscore over the character in insert mode.
+- **A character in insert mode**, inside the line: the rest moved right in the buffer, given to GETLN (which stores
+  it and prints it over the cursor), the rest printed again after it at the next read. The buffer full ($F7
+  characters): typed over.
+- **DELETE** ($FF at $C000, the //e's DELETE key, top right: the host's Backspace), in insert mode: the character
+  left of the cursor taken out: ← given to GETLN, then at the next read the character there taken out. At the
+  line's start, nothing. In replace mode, a ←.
+- **Ctrl-D** (the host's Delete, fn-Delete on a Mac; the //e has no such key), in insert mode: the character under
+  the cursor taken out, the rest moved left in the buffer and on screen. In replace mode, nothing.
+- **←** at the line's start: nothing (GETLN would start a new line, its prompt again). Elsewhere GETLN's, the
+  character it overwrites with ← in its buffer put back at the next read.
+- **Return** inside the line: → given until its end (GETLN takes the characters from the screen), then Return: the
+  whole line, not its start.
+- **Esc** (the escape editing moves the cursor anywhere), **Ctrl-X** (the line cancelled): the line's end forgotten.
+
+The rest printed through $Cn07 (the card's output, then COUT1 or the 80-column firmware's $C307, not CSW: DOS's hook
+left out), ← to come back (the //e's ← goes up a row from the left edge: a line on two rows, three...), from a
+routine in the $Cn page that releases $CFFF after ($C307 selects the 80-column firmware's $C800 ROM). The firmware's
+state in the slot's screen holes ($0478 + n, $04F8 + n... $0778 + n). A program can still turn insert mode on or
+off (`POKE 49661,128` in slot 1).
 
 ### The text page watched
 

@@ -4,6 +4,19 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **ADDED** the video card's line input (version 8, `VIDEOCARD.md`, The line input): its firmware, a $C800-$CFFF
+  ROM (`video.card.firmware.ts`, a 65C02 listing assembled for its slot), $Cn05 handing the 40-column input over
+  to it (MSLOT set, $CFFF). Reading for the //e's GETLN (found on the stack, under DOS 3.3's or BASIC.SYSTEM's
+  hooks too), it edits the line: insert mode (Open-Apple-E; INSERT at $CnFD, replace at power on), in which DELETE
+  takes out the character left of the cursor and Ctrl-D the one under it (replace mode: DELETE a ←, Ctrl-D
+  nothing), ← stopped at the line's start, Return inside the line keeping its end. The host's Backspace is now the //e's DELETE ($7F, $FF at $C000, as on a real //e: no
+  longer ←), its Delete Ctrl-D. The cursor shows the mode: the checkerboard in its place (replace), the
+  underscore over the character (insert, `INSERT_CURSOR_GLYPH`); the cell put back before the wait, the
+  motherboard's output no longer flashing it. `assembleListing` (`mini-assembler/listing.ts`): a listing assembled
+  without the VM.
+- **FIXED** the Apple keys with a letter on a Mac: Option-E (a dead key, "Dead") and the key after it ("é") were
+  lost, the keyboard taking ASCII `key`s only. A letter or a digit the host turned into another character is now
+  read from its place (`code`: KeyE, Digit1), its case from Shift (`AppleKeyboard.pressKey`).
 - **ADDED** the video card's console at power on, without PR#n (`VIDEOCARD.md`, The console at power on): the //e's
   init script sets two hooks with the card's slot in their command: `vc_setvid` (on SETVID, $FE93: A the slot, on at
   OUTPORT, a PR#n: the reset's, DOS 3.3's) and `vc_basic_sys` (on reads of BASIC.SYSTEM's PR#0 vector, $BE10: $Cn00

@@ -16,10 +16,12 @@
 //   firmware: $C307 while the 80-column firmware is active (MODE, $4FB: bits $D6 clear, as the //e's ROM tests it),
 //   COUT1 otherwise.
 // - $Cn05, the input entry: in 80 columns (80VID), on to KEYIN (the 80-column firmware's: its cursor, ESC editing).
-//   In 40, the //e's 40-column KEYIN, its cursor the card's: CURSOR_ON (the card draws its checkerboard over the
-//   cell at BASL + CH, blinking at the frame's pace, not the CPU's), the key waited for (RNDL / RNDH counting, as
-//   KEYIN does), CURSOR_OFF, the character RDKEY made flash put back, the key read and its strobe cleared. The
-//   //e's own blink counts the 6502's cycles: 4 MHz, 4 times as fast.
+//   In 40, the card's firmware (its $C800-$CFFF ROM, video.card.firmware.ts): the //e's 40-column KEYIN, its cursor
+//   the card's (CURSOR_ON: the card draws it over the cell at BASL + CH, blinking at the frame's pace, not the
+//   CPU's: the //e's own blink counts the 6502's cycles, 4 MHz, 4 times as fast), and GETLN's line edited (insert
+//   mode, INSERT the card's).
+
+import { FIRMWARE_ORIGIN, videoCardFirmware } from "./video.card.firmware";
 
 /** The device signature at $Cn0C: class $A (special purpose), ID $1 */
 export const VIDEOCARD_PASCAL_ID = 0xa1;
@@ -30,25 +32,21 @@ export const VIDEOCARD_ID = [0x56, 0x43];
  * The version of its registers and commands, at $CnF2. 1: the commands $01-$09, 128K of VRAM. 2: FONT ($0A), 256K of
  * VRAM (ADDR_HI's bit 1). 3: COLOURS ($0B). 4: COLOURS' TRACK, the console (PR#n). 5: the fonts numbered (FONT takes
  * one), TEXT ($0C). 6: the console's input
- * (PR#n hooks KSW too, the card's cursor). 7: the cursor's shape (CURSOR, $0D; the console's Ctrl-C)
+ * (PR#n hooks KSW too, the card's cursor). 7: the cursor's shape (CURSOR, $0D; the console's Ctrl-C). 8: the line
+ * input's firmware ($C800-$CFFF: insert mode, Open-Apple-E; INSERT at $CnFD)
  */
 export const VIDEOCARD_VERSION_OFFSET = 0xf2;
-export const VIDEOCARD_VERSION = 7;
+export const VIDEOCARD_VERSION = 8;
 
 const CSWL = 0x36;
 const CSWH = 0x37;
 const KSWL = 0x38;
 const KSWH = 0x39;
-const CH = 0x24;
-const BASL = 0x28;
-const RNDL = 0x4e;
-const RNDH = 0x4f;
 const COUT1 = 0xfdf0;
 const KEYIN = 0xfd1b;
-const KBD = 0xc000;
-const KBDSTRB = 0xc010;
 const RD80VID = 0xc01f;
 
+const MSLOT = 0x7f8;
 const MODE = 0x4fb;
 const MODE_INACTIVE = 0xd6;
 const FIRMWARE_80COL_OUT = 0xc307;
@@ -64,13 +62,31 @@ export const VIDEOCARD_CURSOR_ON_OFFSET = 0xfb;
 /** Written: the cursor off */
 export const VIDEOCARD_CURSOR_OFF_OFFSET = 0xfc;
 
+/** Read: bit 7 set, the line input in insert mode; written, the mode set from bit 7 (the firmware's Open-Apple-E) */
+export const VIDEOCARD_INSERT_OFFSET = 0xfd;
+
 const PASCAL_ERROR = 0x12;
 const HOOK = 0x15;
 const OUTPUT = 0x48;
 const INPUT = 0x70;
+/** The firmware's print (in `input`) */
+const PRINT = INPUT + 0x15;
 
 const lo = (word: number) => word & 0xff;
 const hi = (word: number) => word >> 8;
+
+/** Its $C800-$CFFF ROM for slot `slot`: the firmware, the line input */
+export function writeVideoCardFirmware(rom: Uint8Array, slot: number) {
+	const cn = 0xc000 + slot * 0x100;
+	rom.set(
+		videoCardFirmware(slot, {
+			print: cn + PRINT,
+			insert: cn + VIDEOCARD_INSERT_OFFSET,
+			cursorOn: cn + VIDEOCARD_CURSOR_ON_OFFSET,
+			cursorOff: cn + VIDEOCARD_CURSOR_OFF_OFFSET,
+		}),
+	);
+}
 
 /** Its ROM for slot `slot` (its code jumps within $Cn00-$CnFF), written into `rom` (256 bytes) */
 export function writeVideoCardRom(rom: Uint8Array, slot: number) {
@@ -135,27 +151,24 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 		0x4c, INPUT, cn,                // input: JMP input
 	];
 
-	// RDKEY's: A the character under the cursor, the cell holding it flashing
+	// RDKEY's: A the character under the cursor, the cell holding it flashing. 40 columns: the firmware's (MSLOT set,
+	// $CFFF releasing any other $C800 ROM, this page's next fetch selecting the card's)
 	// oxfmt-ignore
 	const input = [
 		0x2c, lo(RD80VID), hi(RD80VID), // BIT RD80VID
-		0x30, 0x20,                     // BMI keyin       80 columns: the firmware's
-		0x48,                           // PHA             the character
-		0x8d, VIDEOCARD_CURSOR_ON_OFFSET, cn, // STA CURSOR_ON  the character under it
-		0xe6, RNDL,                     // wait: INC RNDL
-		0xd0, 0x02,                     // BNE key
-		0xe6, RNDH,                     // INC RNDH
-		0xad, lo(KBD), hi(KBD),         // key: LDA KBD
-		0x10, 0xf5,                     // BPL wait
-		0x8d, VIDEOCARD_CURSOR_OFF_OFFSET, cn, // STA CURSOR_OFF
-		0xa4, CH,                       // LDY CH
-		0xb1, BASL,                     // LDA (BASL),Y    read: the console keeps the cell's colours
+		0x30, 0x0d,                     // BMI keyin       80 columns: the firmware's
+		0x48,                           // PHA
+		0xa9, cn,                       // LDA #$Cn
+		0x8d, lo(MSLOT), hi(MSLOT),     // STA MSLOT       an interrupt's handler gives the $C800 space back
 		0x68,                           // PLA
-		0x91, BASL,                     // STA (BASL),Y    the character back
-		0xad, lo(KBD), hi(KBD),         // LDA KBD
-		0x2c, lo(KBDSTRB), hi(KBDSTRB), // BIT KBDSTRB
-		0x60,                           // RTS
+		0x2c, 0xff, 0xcf,               // BIT $CFFF
+		0x4c, lo(FIRMWARE_ORIGIN), hi(FIRMWARE_ORIGIN), // JMP $C800  the firmware
 		0x4c, lo(KEYIN), hi(KEYIN),     // keyin: JMP KEYIN
+		// print: the firmware's character out through the card's output, its $C800 space taken back after ($C307
+		// selects the 80-column firmware's)
+		0x20, 0x07, cn,                 // JSR $Cn07
+		0x2c, 0xff, 0xcf,               // BIT $CFFF
+		0x60,                           // RTS
 	];
 
 	rom.set(head, 0);
@@ -163,5 +176,6 @@ export function writeVideoCardRom(rom: Uint8Array, slot: number) {
 	rom.set(output, OUTPUT);
 	rom.set(input, INPUT);
 	rom.set(VIDEOCARD_ID, VIDEOCARD_ID_OFFSET);
+	rom[VIDEOCARD_INSERT_OFFSET] = 0;
 	rom[VIDEOCARD_VERSION_OFFSET] = VIDEOCARD_VERSION;
 }

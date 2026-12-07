@@ -21,7 +21,8 @@ are (Node runs `.ts` files). The others go through vite (`scripts/bench-cpu.mjs`
 
 - `png.lib.ts`: `encodeIndexedPng` (an 8-bit indexed PNG), `decodePng` (any PNG to RGBA)
 - `image-convert.lib.ts`: `findBackground`, `findSprites`, `medianCut`, `convert`, `toAsm`, `toBytes`, `preview` (img2vc's work)
-- `mini-assembler/`: the console's assembler (`assemble`, `collapseSpaces`, `stripComment`)
+- `mini-assembler/`: the console's assembler (`assemble`, `collapseSpaces`, `stripComment`); `assembleListing`
+  (`listing.ts`), a listing to bytes without the VM (symbols given, `<` `>` `+` `-`): a card's firmware
 - `disassembler.ts`, `opcodes.ts`: the 6502 / 65C02 opcodes, disassembly
 - `disk/`: disk formats (DOS 3.3, ProDOS, D64), HGR images (`hgrImage.utils.ts`, `hgrRle.utils.ts`)
 

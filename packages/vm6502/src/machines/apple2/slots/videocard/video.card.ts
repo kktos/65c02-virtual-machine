@@ -20,7 +20,9 @@ import {
 	VIDEOCARD_CURSOR_OFF_OFFSET,
 	VIDEOCARD_CURSOR_ON_OFFSET,
 	VIDEOCARD_INIT_OFFSET,
+	VIDEOCARD_INSERT_OFFSET,
 	VIDEOCARD_TAKEN_OFFSET,
+	writeVideoCardFirmware,
 	writeVideoCardRom,
 } from "./video.card.rom";
 import { CONSOLE_PLANE, consoleChar, type ConsoleState, initialConsole, TextWatcher } from "./video.card.console";
@@ -70,6 +72,7 @@ export {
 	VIDEOCARD_ID,
 	VIDEOCARD_ID_OFFSET,
 	VIDEOCARD_INIT_OFFSET,
+	VIDEOCARD_INSERT_OFFSET,
 	VIDEOCARD_PASCAL_ID,
 	VIDEOCARD_TAKEN_OFFSET,
 	VIDEOCARD_VERSION,
@@ -158,6 +161,9 @@ export class VideoCard implements ISlotCard, CommandTarget {
 	public collIrqEnabled = false;
 	public collIrqPending = false;
 
+	/** Its $C800-$CFFF ROM */
+	private readonly firmware = new Uint8Array(0x800);
+
 	/** `rom`: its $Cn00-$CnFF space (the bus's, which the debugger reads), written once */
 	constructor(
 		public slot: number,
@@ -165,6 +171,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		private readonly rom: Uint8Array = new Uint8Array(0x100),
 	) {
 		writeVideoCardRom(rom, slot);
+		writeVideoCardFirmware(this.firmware, slot);
 	}
 
 	public setMode(mode: VideoCardMode) {
@@ -367,12 +374,13 @@ export class VideoCard implements ISlotCard, CommandTarget {
 
 	readRom(offset: number): number {
 		if (offset === VIDEOCARD_TAKEN_OFFSET) return this.taken ? 0x80 : 0;
+		if (offset === VIDEOCARD_INSERT_OFFSET) return this.console.insert ? 0x80 : 0;
 		return this.rom[offset] ?? 0;
 	}
 
 	/**
 	 * Its ROM space written: the console's calls (video.card.rom.ts), INIT (PR#n), CHAR (a character sent), CURSOR_ON
-	 * (at BASL + CH, read by DMA; the value, the character under it) and CURSOR_OFF
+	 * (at BASL + CH, read by DMA; the value, the character under it), CURSOR_OFF and INSERT (the line input's mode)
 	 */
 	writeRom(offset: number, value: number) {
 		if (offset === VIDEOCARD_INIT_OFFSET) this.initConsole();
@@ -381,6 +389,7 @@ export class VideoCard implements ISlotCard, CommandTarget {
 			this.console.cursor = this.cursorAddress();
 			this.console.cursorChar = value;
 		} else if (offset === VIDEOCARD_CURSOR_OFF_OFFSET) this.console.cursor = -1;
+		else if (offset === VIDEOCARD_INSERT_OFFSET) this.console.insert = (value & 0x80) !== 0;
 	}
 
 	/** BASL + CH, from the //e's zero page */
@@ -534,8 +543,9 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		this.palIndex = (this.palIndex + 1) & 0xff;
 	}
 
-	readExpansion(_offset: number): number {
-		return 0;
+	/** Its $C800-$CFFF ROM: the firmware (the line input) */
+	readExpansion(offset: number): number {
+		return this.firmware[offset] ?? 0;
 	}
 
 	createPicture(motherboard: ApplePicture, context: PictureContext): ApplePicture {

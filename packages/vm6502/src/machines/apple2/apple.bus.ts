@@ -1173,8 +1173,8 @@ export class AppleBus implements IBus {
 	}
 
 	// The host's keys, to the keyboard device (none: lost)
-	public pressKey(key: string, code?: string, ctrl?: boolean) {
-		this.keyboard?.pressKey(key, code, ctrl);
+	public pressKey(key: string, code?: string, ctrl?: boolean, shift?: boolean) {
+		this.keyboard?.pressKey(key, code, ctrl, shift);
 	}
 
 	public releaseKey(key?: string, code?: string) {

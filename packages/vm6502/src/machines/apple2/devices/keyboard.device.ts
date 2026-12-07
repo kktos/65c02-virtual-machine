@@ -11,12 +11,13 @@ const REPEAT_PERIOD = 68_000;
 /** The host's keys that aren't characters, to the //e's codes. */
 const SPECIAL_KEYS = new Map([
 	["Enter", 0x0d],
-	["Backspace", 0x08],
+	["Backspace", 0x7f], // the //e's DELETE, where Backspace is ($FF at $C000)
 	["ArrowLeft", 0x08], // Apple II Left is BS
 	["ArrowRight", 0x15], // Apple II Right is NAK
 	["ArrowUp", 0x0b],
 	["ArrowDown", 0x0a],
 	["Escape", 0x1b],
+	["Delete", 0x04], // Ctrl-D: forward delete (the video card's line input); the //e has no such key
 ]);
 /** The host's keys for the Apple keys. */
 const OPEN_APPLE_KEY = "AltLeft";
@@ -117,8 +118,12 @@ export class AppleKeyboard implements AppleKeyboardDevice {
 
 	// --- The host's keys (IBus) ---
 
-	/** A key pressed on the host (KeyboardEvent `key` and `code`): an Apple key, or a key latched. */
-	pressKey(key: string, code?: string, ctrl?: boolean) {
+	/**
+	 * A key pressed on the host (KeyboardEvent `key` and `code`): an Apple key, or a key latched. A letter or a digit
+	 * the host turned into another character (a Mac's Option, the Apple keys: Option-E a dead key, Option-A "å"; the
+	 * key after a dead key, "é"): the key's place (`code`) gives it, as the //e's Apple keys leave the character alone.
+	 */
+	pressKey(key: string, code?: string, ctrl?: boolean, shift?: boolean) {
 		if (code === OPEN_APPLE_KEY) {
 			this.openApple = true;
 			return;
@@ -127,6 +132,8 @@ export class AppleKeyboard implements AppleKeyboardDevice {
 			this.solidApple = true;
 			return;
 		}
+		if (!SPECIAL_KEYS.has(key) && (key.length !== 1 || key.charCodeAt(0) >= 0x80))
+			key = codeChar(code, shift) ?? key;
 		let ascii = SPECIAL_KEYS.get(key) ?? 0;
 		if (key.length === 1) {
 			ascii = key.charCodeAt(0);
@@ -271,6 +278,14 @@ export class AppleKeyboard implements AppleKeyboardDevice {
 }
 
 /** Text to //e key codes: Return for a new line (\n, \r or \r\n), ASCII kept, anything else skipped. */
+/** A letter's or a digit's key (KeyboardEvent `code`: KeyA, Digit1) to its character, a letter in its case */
+function codeChar(code: string | undefined, shift?: boolean) {
+	const match = code?.match(/^(?:Key([A-Z])|Digit([0-9]))$/);
+	if (!match) return undefined;
+	if (match[2]) return match[2];
+	return shift ? match[1] : match[1]!.toLowerCase();
+}
+
 export function textToKeyCodes(text: string): { codes: number[]; skipped: number } {
 	const codes: number[] = [];
 	let skipped = 0;
