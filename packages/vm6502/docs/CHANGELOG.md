@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **FIXED** the MOD player's test (`soundcardModPlayer.test.ts`), still on the $7800 player: the library installed
+  as BRUN does (its installer at $2000), LOAD / START / STOP through the API ($9800), the tempo's latch read in the
+  aux memory, ALLOC_INTERRUPT at the install, reads of 512 bytes.
 - **ADDED** the disk editor's viewers by file type: the machine lists them all (`disk.viewers`), a file's format
   says those its type fits (`DiskFile.viewers`, best first; `lib/disk/formats/apple2/fileViewers.ts` by ProDOS
   type, DOS 3.3 and Pascal mapped to it): a BAS file its listing, a BIN an 8K page at $2000 / $4000 HGR first, a
