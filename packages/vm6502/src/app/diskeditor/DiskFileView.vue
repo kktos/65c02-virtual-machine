@@ -25,22 +25,50 @@
 			</div>
 			<p v-if="file.error" class="text-red-400">{{ file.error }}</p>
 
-			<!-- Its sectors / blocks: click one to see it in the disk -->
-			<div v-for="group in file.groups" :key="group.label" class="flex flex-wrap items-baseline gap-1">
-				<span class="text-gray-500 mr-1">{{ group.label }}</span>
-				<button
-					v-for="(item, i) in group.items.slice(0, MAX_CHIPS)"
-					:key="i"
-					class="chip"
-					:class="[`chip-${group.kind}`, item.view ? '' : 'opacity-40 cursor-default']"
-					:disabled="!item.view"
-					@click="item.view && (view = item.view)"
+			<!-- Its sectors / blocks, in runs: click one to see its first in the disk -->
+			<div v-for="group in groups" :key="group.label">
+				<div class="flex flex-wrap items-baseline gap-1">
+					<button
+						v-if="group.folded !== null"
+						class="flex items-center text-gray-500 hover:text-gray-300 mr-1"
+						:title="group.folded ? 'Show them all' : 'Hide them'"
+						@click="toggle(group.label)"
+					>
+						<ChevronRight class="h-3 w-3 transition-transform" :class="{ 'rotate-90': !group.folded }" />
+						{{ group.label }}
+					</button>
+					<span v-else class="text-gray-500 mr-1">{{ group.label }}</span>
+					<span class="text-gray-500 mr-1">{{ group.summary }}</span>
+					<template v-if="group.folded === null">
+						<button
+							v-for="run in group.runs"
+							:key="run.start"
+							class="chip"
+							:class="[`chip-${group.kind}`, run.view ? '' : 'opacity-40 cursor-default']"
+							:disabled="!run.view"
+							:title="runTitle(group, run)"
+							@click="open(group, run)"
+						>
+							{{ run.label }}
+						</button>
+					</template>
+				</div>
+				<div
+					v-if="group.folded === false"
+					class="mt-1 ml-4 max-h-28 overflow-auto flex flex-wrap content-start gap-1 pr-1"
 				>
-					{{ item.label }}
-				</button>
-				<span v-if="group.items.length > MAX_CHIPS" class="text-gray-500">
-					+{{ group.items.length - MAX_CHIPS }} more
-				</span>
+					<button
+						v-for="run in group.runs"
+						:key="run.start"
+						class="chip"
+						:class="[`chip-${group.kind}`, run.view ? '' : 'opacity-40 cursor-default']"
+						:disabled="!run.view"
+						:title="runTitle(group, run)"
+						@click="open(group, run)"
+					>
+						{{ run.label }}
+					</button>
+				</div>
 			</div>
 		</div>
 
@@ -63,19 +91,21 @@
 </template>
 
 <script lang="ts" setup>
-import { Copy } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { ChevronRight, Copy } from "lucide-vue-next";
+import { computed, reactive, ref, watch } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
-import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
+import type { DiskFile, OpenedDisk } from "@/lib/disk/diskFormat.type";
+import { type DiskLinkRun, linkRuns } from "@/lib/disk/diskLayout.utils";
 import { toHex } from "@/lib/hex.utils";
 import DiskRenameField from "./DiskRenameField.vue";
 import DiskViewerSwitch from "./DiskViewerSwitch.vue";
 import { useCurrentViewer } from "./viewers";
 
-const MAX_CHIPS = 512;
+/** More runs than that in a group: folded, its count and runs said, the chips shown on demand */
+const MAX_INLINE_RUNS = 12;
 
 const props = defineProps<{ disk: OpenedDisk }>();
-const { view, panel } = useDiskEditor();
+const { view, panel, fileTrail } = useDiskEditor();
 const current = useCurrentViewer();
 const asLoaded = ref(true);
 
@@ -87,6 +117,43 @@ const file = computed(() => {
 const fileId = computed(() => (view.value.kind === "file" ? view.value.id : null));
 /** Its name in its directory: the last part of its id (a ProDOS file's `name` is its whole path) */
 const fileName = computed(() => fileId.value?.split("/").pop() ?? "");
+
+/** The groups unfolded, by label: back to folded for another file */
+const unfolded = reactive(new Set<string>());
+watch(fileId, () => unfolded.clear());
+const toggle = (label: string) => (unfolded.has(label) ? unfolded.delete(label) : unfolded.add(label));
+
+type Group = DiskFile["groups"][number] & {
+	runs: DiskLinkRun[];
+	summary: string;
+	/** null: few runs, shown inline; else whether they're hidden */
+	folded: boolean | null;
+};
+
+const groups = computed<Group[]>(() =>
+	(file.value?.groups ?? []).map((group) => {
+		const runs = linkRuns(props.disk.layout, group.items);
+		const unit = group.items.find((item) => item.view)?.view?.kind === "sector" ? "sector" : "block";
+		const n = group.items.length;
+		const summary = `${n} ${unit}${n > 1 ? "s" : ""}${runs.length > 1 ? `, ${runs.length} runs` : ""}`;
+		const folded = runs.length > MAX_INLINE_RUNS ? !unfolded.has(group.label) : null;
+		return { ...group, runs, summary, folded };
+	}),
+);
+
+/** A run's tooltip: where it is in the file */
+const runTitle = (group: Group, run: DiskLinkRun) => {
+	const unit = run.view?.kind === "sector" ? "sector" : "block";
+	const at = run.count > 1 ? `${unit}s ${run.start}–${run.start + run.count - 1}` : `${unit} ${run.start}`;
+	return `${group.label} ${at} of the file (${run.count})`;
+};
+
+/** Its first block / sector, the raw view then stepping through the group in the file's order */
+const open = (group: Group, run: DiskLinkRun) => {
+	if (!run.view || !fileId.value) return;
+	fileTrail.value = { fileId: fileId.value, group: group.label, kind: group.kind, items: group.items };
+	view.value = run.view;
+};
 
 const shown = computed(() => {
 	const f = file.value;

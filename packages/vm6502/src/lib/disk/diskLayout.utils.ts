@@ -32,3 +32,54 @@ export function sectorIndex(layout: DiskLayout) {
 		},
 	};
 }
+
+/** Links that follow each other on the disk, made one: a run of blocks / sectors, or of holes */
+export type DiskLinkRun = {
+	label: string;
+	/** Where its first one is; null: a run of holes */
+	view: DiskLink["view"];
+	/** Its first link's index in the list */
+	start: number;
+	count: number;
+};
+
+/**
+ * A file's links in runs: blocks one after the other (17, 18, 19), sectors one after the other on the disk, up
+ * or down (DOS 3.3 fills a track from its last sector: T11 SF, SE, SD), holes one after the other.
+ */
+export function linkRuns(layout: DiskLayout, links: DiskLink[]): DiskLinkRun[] {
+	const sectors = sectorIndex(layout);
+	const position = (link: DiskLink) => {
+		const v = link.view;
+		if (v?.kind === "block") return v.block;
+		if (v?.kind === "sector") return sectors.toIndex(v.track, v.sector);
+		return null;
+	};
+	const runs: DiskLinkRun[] = [];
+	let i = 0;
+	while (i < links.length) {
+		const first = links[i] as DiskLink;
+		const at = position(first);
+		let count = 1;
+		if (at === null) while (i + count < links.length && position(links[i + count] as DiskLink) === null) count++;
+		else {
+			const next = links[i + 1] ? position(links[i + 1] as DiskLink) : null;
+			const dir = next === at + 1 ? 1 : next === at - 1 ? -1 : 0;
+			if (dir)
+				while (i + count < links.length && position(links[i + count] as DiskLink) === at + dir * count) count++;
+		}
+		const last = links[i + count - 1] as DiskLink;
+		runs.push({ label: runLabel(first, last, count), view: first.view, start: i, count });
+		i += count;
+	}
+	return runs;
+}
+
+/** "17", "17–42", "T11 SF–S0" (the track said once), "sparse ×3" */
+function runLabel(first: DiskLink, last: DiskLink, count: number) {
+	if (!first.view) return count > 1 ? `${first.label} ×${count}` : first.label;
+	if (count === 1) return first.label;
+	const [a, b] = [first.label.split(" "), last.label.split(" ")];
+	const end = a.length === 2 && b.length === 2 && a[0] === b[0] ? b[1] : last.label;
+	return `${first.label}–${end}`;
+}
