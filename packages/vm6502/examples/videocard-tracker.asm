@@ -10,14 +10,15 @@ asm $2000
 ; 38921,9: CALL 38918), a song loaded and playing. ESC back to BASIC (the //e's text), the song still playing.
 ; The error, PEEK(38928): $F9 no video card, $FC no song loaded.
 ;
-; Its keys: ESC back; space PAUSE / RESUME; 1-4 a channel muted or not; the arrows the previous / next position.
+; Its keys: ESC back; space PAUSE / RESUME; return STEP (paused, the next row played); 1-4 a channel muted or not;
+; the arrows the previous / next position.
 ;
 ; The screen (Pixelon's 5x7 glyphs in the card's font 7, 6 dots a character): the title and the song's state;
 ; each channel's sample (its number, its name), its shape (64x16), its level; the pattern, 19 rows, the row playing
 ; in the middle's bar. The VRAM: rows 200-455 a ring of 32 rows of the pattern (8 dots each, a row of the song
 ; drawn once, as it comes in at the bottom), 456-567 the samples' shapes. Each frame (the VBL), one list: the
-; window COPYed from the ring (TRANSPARENT: the bar behind), its top TICK * 8 / SPEED - 4 dots into the row: the rows
-; scroll smoothly, the one playing through the bar during its ticks; the channels' shapes, headers, levels; the state.
+; window COPYed from the ring (TRANSPARENT: the bar behind), the row playing in the bar, the pattern moving a row at a
+; time as the song does (a row is played or it isn't); the channels' shapes, headers, levels; the state.
 ;
 ; The video card's registers, at $C080 + slot * $10 (X = slot * $10)
 :V_MODE EQU $C080
@@ -45,6 +46,7 @@ asm $2000
 :K_SETPOS EQU $06
 :K_MUTE EQU $07
 :K_STATUS EQU $08
+:K_STEP EQU $0A
 ; Errors
 :E_NOVIDEO EQU $F9
 :E_NOLOAD EQU $FC
@@ -101,14 +103,13 @@ asm $2000
 ; A command's parameter: its count, then it
 :P1 EQU $7030
 ; The cards' slots * $10; the line in the middle (a counter: its slot in the ring its low 5 bits); the row in the
-; middle (its position, its row) and ROWSEQ then; the dots into it
+; middle (its position, its row) and ROWSEQ then; the window's top in the ring
 :VX EQU $7040
 :SX EQU $7041
 :CURL EQU $7042
 :LASTSEQ EQU $7043
 :LPOS EQU $7044
 :LROW EQU $7045
-:FRAC EQU $7046
 :RINGY EQU $7047
 ; Temporaries: a 24-bit value; a row (y); a VRAM address; a count; a top; a sample; an index; the sample RAM's
 ; address and step; a line's offset, position, row, slot
@@ -244,8 +245,14 @@ asm $2000
  CLC
  RTS
 ;
-; A key (A, its ASCII): space PAUSE / RESUME, 1-4 MUTE, the arrows SETPOS
-:KEY CMP #$20
+; A key (A, its ASCII): space PAUSE / RESUME, return STEP, 1-4 MUTE, the arrows SETPOS
+:KEY CMP #$0D
+ BNE :KY0
+ JSR :DISPATCH
+ .DB :K_STEP
+ .DW :P0
+ RTS
+:KY0 CMP #$20
  BNE :KY2
  LDA :SFLAGS
  AND #$40
@@ -372,6 +379,7 @@ asm $2000
  INY
  CPY #22
  BCC :RS3
+ JSR :STRIP
  LDY :N
  LDA :S_DATA,X
  STA :SLENHI,Y
@@ -415,6 +423,46 @@ asm $2000
  BCC :PR2
 :PR1 LDA #$20
 :PR2 RTS
+; A name that's a path (HD:Audio/instr/kick, st-01:kick): only what's after its last /, : or \, one followed by
+; a character, before the first space (a message, "Greets: ...", kept), moved to the start, spaces after it
+:STRIP LDY #0
+ STZ :K
+:SP1 LDA (:OUT),Y
+ CMP #$20
+ BEQ :SP3
+ INY
+ CPY #22
+ BCS :SP3
+ CMP #$2F
+ BEQ :SP2
+ CMP #$3A
+ BEQ :SP2
+ CMP #$5C
+ BNE :SP1
+:SP2 LDA (:OUT),Y
+ CMP #$20
+ BEQ :SP3
+ STY :K
+ BRA :SP1
+:SP3 LDY :K
+ BEQ :SP6
+ STZ :TMP
+:SP4 LDA (:OUT),Y
+ PHY
+ LDY :TMP
+ STA (:OUT),Y
+ INC :TMP
+ PLY
+ INY
+ CPY #22
+ BCC :SP4
+ LDY :TMP
+ LDA #$20
+:SP5 STA (:OUT),Y
+ INY
+ CPY #22
+ BCC :SP5
+:SP6 RTS
 ;
 ; Each sample's (0-31) shape in the VRAM, 5 a band: x 64 * (n mod 5), y 456 + 16 * (n / 5); its name's address
 :TABLES LDX #0
@@ -1002,34 +1050,15 @@ asm $2000
  PLX
  RTS
 ;
-; The frame's list: the window from the ring (the rows TICK * 8 / SPEED dots on), the channels, the state
-:FRAME LDA :TICK
- ASL A
- ASL A
- ASL A
- LDX #0
- LDY :SPEED
- BEQ :FM2
-:FM1 CMP :SPEED
- BCC :FM2
- SBC :SPEED
- INX
- BRA :FM1
-:FM2 CPX #8
- BCC :FM3
- LDX #7
-:FM3 STX :FRAC
-; The window's top in the ring: (CURL - 9) * 8 + FRAC, the ring 256 rows; across its end, two COPYs
- LDA :CURL
+; The frame's list: the window from the ring, the channels, the state
+; The window's top in the ring: (CURL - 9) * 8, the row playing in the bar (a row at a time: played or not, no
+; scrolling between), the ring 256 rows; across its end, two COPYs
+:FRAME LDA :CURL
  SEC
  SBC #9
  ASL A
  ASL A
  ASL A
- CLC
- ADC :FRAC
- SEC
- SBC #4
  STA :RINGY
  CLC
  ADC #200

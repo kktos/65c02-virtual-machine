@@ -8,17 +8,17 @@ A viewer first; editing later. Notes from the design discussion of 2026-12-04; d
 ## Two programs, in the aux memory
 
 - **MODPLAYER, the library** (`examples/soundcard-mod.asm`): plays the song, says where it is (STATUS); PAUSE,
-  RESUME, SETPOS, MUTE for the viewer's keys ([Its API](SOUNDCARD.md#its-api)). It knows nothing of the tracker: a
+  RESUME, STEP, SETPOS, MUTE for the viewer's keys ([Its API](SOUNDCARD.md#its-api)). It knows nothing of the tracker: a
   game, a demo or the BASIC menu use it the same way.
 - **TRACKER, the viewer** (`examples/videocard-tracker.asm`): a BIN at $2000, BRUN once (its installer copies it
-  to aux $4000-$4DC1, then $2000 is free again), run by the library's XCALL $4000. Back on ESC (A 0, C clear), the
+  to aux $4000-$4DF4, then $2000 is free again), run by the library's XCALL $4000. Back on ESC (A 0, C clear), the
   song still playing; $F9 no video card, $FC no song loaded. It reads the song from the sound card's RAM (its
   header, patterns, samples), the player's state from STATUS; it writes only the video card and calls the library.
 
 The menu (`examples/soundcard-modplay.bas`): `HIMEM: 35840`, BRUN MODPLAYER, BRUN TRACKER, then for each song LOAD,
 START, XCALL $4000 (TRACKER, until ESC), STOP. Without a video card, XCALL's $F9: a key stops the song, as before.
 
-The aux memory's map: $0800-$1EFF the player, $4000-$4DC1 the tracker (its code, its lists, Pixelon's glyphs),
+The aux memory's map: $0800-$1EFF the player, $4000-$4DF4 the tracker (its code, its lists, Pixelon's glyphs),
 $7000-$75BF its variables (STATUS's buffer, the song's orders, the samples' lengths and names, the texts), $9800-$99FF
 the library's bridge; $0000-$07FF left alone (the 80-column text page, PAGE2 with 80STORE), $2000-$3FFF too (PAGE2
 with HIRES). It uses the zero page's $06-$07 (BASIC's free bytes; the main one, ALTZP off).
@@ -31,7 +31,7 @@ glyphs $A0-$FF: TEXT's ASCII), 6 dots a character. A pattern's row is 38 charact
 
 ```
  y 1-8     Axel F                POS 03/53 PAT 07 SPD 06 BPM 125    the title (15), the state (7 dots a character)
- y 12-19   04 HD:Audi   0C HD:Audi   02 HD:Audi   08 HD:Audi        each channel: its sample, its name's first 7
+ y 12-19   04 synbras   0C hihat2    02 digdug    08 dxtom          each channel: its sample, its name's first 7
  y 21-36   ╱╲╱╲_╱╲╱╲    ╲╱‾╲_____    ∿∿∿∿∿∿∿∿∿    ________          its sample's shape, 64x16
  y 38-41   ███████░░    █████░░░░    ███░░░░░░                      its level
  y 47-198  2B  C-2 0E 000  --- -- 000  E-3 11 A02  --- -- 000       the pattern: 19 rows
@@ -63,8 +63,8 @@ runs one list (256 bytes):
 
 1. FILL the pattern's window, FILL the bar.
 2. COPY the window (276x152, at 22, 47) from the ring, TRANSPARENT colour 0, its top at
-   `(line - 9) * 8 + TICK * 8 / SPEED - 4` in the ring (its 256 rows: 8-bit arithmetic wraps it): the rows scroll
-   smoothly, the playing one crossing the bar during its ticks (centred halfway). Across the ring's end, two COPYs
+   `(line - 9) * 8` in the ring (its 256 rows: 8-bit arithmetic wraps it): the playing row in the bar for all its
+   ticks, the pattern moving a row at a time (a row is played or it isn't). Across the ring's end, two COPYs
    (the second's height 0 otherwise).
 3. Each channel: COPY its sample's shape, TEXT its header, FILL its level's background and its level.
 4. TEXT the state.
@@ -87,7 +87,9 @@ shown); before the pattern's row 0, empty.
 ## The samples
 
 At start, from the sound card's RAM at 0, in one pass (its ADDR moving on by itself): the title (20), the 31
-samples' names (22) and lengths (words, high byte first), the song's orders (at 952). A sample's start: 1084 +
+samples' names (22) and lengths (words, high byte first), the song's orders (at 952). A name that's a path
+(`HD:Audio/instr/synbras`, `st-01:kick`) keeps what's after its last `/`, `:` or `\` (one followed by a character,
+before the first space: "Greets: ..." stays). A sample's start: 1084 +
 patterns * 1024, the lengths before it (\* 2). Its shape: 64 of its bytes, evenly spaced (the length / 32), each a
 column from the middle (row 8) to its value (signed, / 8, -8 to 7), through ADDR / DATA (STEP 320: down a column).
 
@@ -95,12 +97,13 @@ A channel's level: its HITS changed (a note started), its volume (0-64 dots); th
 
 ## Keys
 
-| Key   | What                                           |
-| ----- | ---------------------------------------------- |
-| ESC   | back to BASIC (MODE 0), the song still playing |
-| space | PAUSE / RESUME                                 |
-| 1-4   | a channel muted or not (MUTE)                  |
-| ← / → | the previous / next position (SETPOS)          |
+| Key    | What                                           |
+| ------ | ---------------------------------------------- |
+| ESC    | back to BASIC (MODE 0), the song still playing |
+| space  | PAUSE / RESUME                                 |
+| return | STEP: paused, the next row played, then paused |
+| 1-4    | a channel muted or not (MUTE)                  |
+| ← / →  | the previous / next position (SETPOS)          |
 
 ## Later
 
