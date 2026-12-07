@@ -166,6 +166,11 @@ export type DiskEditing = {
 	 * of a directory is deleted).
 	 */
 	remove(id: string): void;
+	/**
+	 * Moves a file, a directory and all it holds, to another directory (`dirId`): its new id. Throws why not (the
+	 * name taken there, locked, a directory into itself). None: a file system with one directory.
+	 */
+	move?(id: string, dirId: string): string;
 };
 
 /** A blank disk a format makes */

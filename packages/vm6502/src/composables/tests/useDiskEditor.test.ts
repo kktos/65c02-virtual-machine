@@ -220,3 +220,67 @@ describe("useDiskEditor: deleting files", () => {
 		expect(updateDiskData).not.toHaveBeenCalled();
 	});
 });
+
+describe("useDiskEditor: moving files", () => {
+	const editor = useDiskEditor();
+
+	beforeEach(async () => {
+		editor.setMachine(apple);
+		editor.closeDisk();
+		vi.clearAllMocks();
+		const { DiskImage } = await import("@/lib/disk/formats/apple2/diskImage");
+		const { addFile } = await import("@/lib/disk/formats/apple2/prodos.write");
+		const { readDirectory } = await import("@/lib/disk/formats/apple2/prodos");
+		const disk = formatVolume(280, "HD");
+		const image = new DiskImage(disk, "prodos");
+		const file = (name: string, locked = false) => ({
+			name,
+			data: new Uint8Array(10),
+			fileType: 6,
+			auxType: 0,
+			locked,
+		});
+		// A subdirectory SUB: a file made one (its entry's storage type, its key block a header)
+		addFile(image, 2, { ...file("SUB"), data: new Uint8Array(512), fileType: 0x0f });
+		const entry = readDirectory(image).entries[0]!;
+		const b = image.readBlock(2).slice();
+		b[4 + entry.index * 0x27] = 0xd3;
+		image.writeBlock(2, b);
+		const key = new Uint8Array(512);
+		key.set([0xe3, 0x53, 0x55, 0x42], 4);
+		key[4 + 0x10] = 0x75;
+		key.set([0x27, 0x0d, 0, 0, 2, 0, entry.index + 1, 0x27], 4 + 0x1f);
+		image.writeBlock(entry.keyPointer, key);
+		addFile(image, 2, file("SONG"));
+		addFile(image, 2, file("KEPT", true));
+		stored.set("hd.po", disk.buffer);
+	});
+
+	it("only to a directory the entries dragged aren't in, nor are", async () => {
+		await editor.openDisk("hd.po");
+		editor.dragging.value = ["/HD/SONG", "/HD/SUB"];
+		expect(editor.canMoveTo("/HD")).toBe(false);
+		expect(editor.canMoveTo("/HD/SUB")).toBe(false);
+		editor.dragging.value = ["/HD/SONG"];
+		expect(editor.canMoveTo("/HD/SUB")).toBe(true);
+		editor.dragging.value = null;
+		expect(editor.canMoveTo("/HD/SUB")).toBe(false);
+	});
+
+	it("those that can be, saved once; a locked one says why; the editor follows them", async () => {
+		await editor.openDisk("hd.po");
+		editor.view.value = { kind: "dir", id: "/HD" };
+		editor.selected.add("/HD/SONG");
+		editor.selected.add("/HD/KEPT");
+		expect(await editor.moveEntries(["/HD/SONG", "/HD/KEPT"], "/HD/SUB")).toEqual([
+			{ id: "/HD/SONG", to: "/HD/SUB/SONG" },
+			{ id: "/HD/KEPT", error: "KEPT is locked" },
+		]);
+		expect(updateDiskData).toHaveBeenCalledOnce();
+		expect(editor.moveErrors.value).toEqual(["KEPT is locked"]);
+		expect([...editor.selected]).toEqual(["/HD/KEPT"]);
+		expect(editor.expanded.has("/HD/SUB")).toBe(true);
+		expect(editor.analysis.value?.readDir("/HD/SUB").entries.map((e) => e.name)).toEqual(["SONG"]);
+		expect(editor.analysis.value?.readDir("/HD").entries.map((e) => e.name)).toEqual(["SUB", "KEPT"]);
+	});
+});

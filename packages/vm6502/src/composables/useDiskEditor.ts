@@ -61,6 +61,12 @@ const panel = shallowRef<DiskEditorPanel | null>(null);
  */
 export type DiskFileTrail = { fileId: string; group: string; kind: "index" | "data"; items: DiskLink[] };
 const fileTrail = shallowRef<DiskFileTrail | null>(null);
+/** The entries dragged from the directory shown (by id), to be moved to another directory: dropped on it */
+const dragging = shallowRef<string[] | null>(null);
+/** The directory the entries dragged are over, by id: it takes them */
+const dropTarget = ref<string | null>(null);
+/** What a move couldn't move, and why */
+const moveErrors = ref<string[]>([]);
 /** The disk an edit (a rename...) wrote to: if it's in the drive, the machine sees it once it's inserted again */
 const renamedDisk = shallowRef<IDBValidKey | null>(null);
 
@@ -163,6 +169,7 @@ const openDisk = async (key: IDBValidKey, show = true) => {
 		panel.value = null;
 		renamedDisk.value = null;
 		fileTrail.value = null;
+		moveErrors.value = [];
 		view.value = homeView();
 		viewer.value = HEX;
 		viewerOver.value = HEX;
@@ -238,6 +245,56 @@ const deleteEntries = async (ids: string[], dirId: string) => {
 	return results;
 };
 
+const parentOf = (id: string) => id.slice(0, id.lastIndexOf("/"));
+
+/**
+ * The entries dragged can go to the directory `dirId`: the disk's format moves entries, and it is neither the
+ * directory they are in nor one of them (or inside one: a directory into itself)
+ */
+const canMoveTo = (dirId: string) => {
+	const ids = dragging.value;
+	if (!ids?.length || !analysis.value?.edit?.move) return false;
+	return ids.every((id) => parentOf(id) !== dirId && dirId !== id && !dirId.startsWith(`${id}/`));
+};
+
+/**
+ * Moves files and directories (with all they hold) of the disk looked at to the directory `dirId`, saved once as
+ * `editEntry` saves: those that can be, the others say why (`moveErrors`: the name taken there, locked...). The
+ * editor follows them: its view, its trail, the directories open, under their new ids; the ticks dropped.
+ */
+const moveEntries = async (ids: string[], dirId: string) => {
+	const results: { id: string; to?: string; error?: string }[] = [];
+	moveErrors.value = [];
+	try {
+		await writeDisk((edit) => {
+			for (const id of ids)
+				try {
+					results.push({ id, to: edit().move!(id, dirId) });
+				} catch (e) {
+					results.push({ id, error: (e as Error).message });
+				}
+		});
+	} catch (e) {
+		moveErrors.value = [(e as Error).message];
+		return results;
+	}
+	moveErrors.value = results.flatMap((r) => (r.error ? [r.error] : []));
+	const moved = (id: string) => {
+		const r = results.find((r) => r.to && (id === r.id || id.startsWith(`${r.id}/`)));
+		return r ? movedId(id, r.id, r.to!) : id;
+	};
+	const v = view.value;
+	if (v.kind === "dir" || v.kind === "file") view.value = { ...v, id: moved(v.id) };
+	const trail = fileTrail.value;
+	if (trail) fileTrail.value = { ...trail, fileId: moved(trail.fileId) };
+	for (const r of results) if (r.to) selected.delete(r.id);
+	const open = [...expanded];
+	expanded.clear();
+	for (const id of open) expanded.add(moved(id));
+	expanded.add(dirId);
+	return results;
+};
+
 /**
  * Changes the disk looked at, on its bytes as the library has them (read again: what the editor shows may be
  * older), through its format's `DiskEditing` (opened again for each step: a format reads its directories when it
@@ -283,6 +340,7 @@ const closeDisk = () => {
 	panel.value = null;
 	renamedDisk.value = null;
 	fileTrail.value = null;
+	moveErrors.value = [];
 	view.value = { kind: "sector", track: 0, sector: 0 };
 	viewer.value = HEX;
 	viewerOver.value = HEX;
@@ -322,6 +380,11 @@ export function useDiskEditor() {
 		renameEntry,
 		editEntry,
 		deleteEntries,
+		moveEntries,
+		dragging,
+		dropTarget,
+		moveErrors,
+		canMoveTo,
 		fetchDiskData,
 		openWithFormats,
 		machineFormats,

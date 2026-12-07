@@ -97,8 +97,14 @@
 							</button>
 							<button
 								class="tree-item w-full"
-								:class="{ 'tree-on': view.kind === 'dir' && view.id === analysis.root.id }"
+								:class="{
+									'tree-on': view.kind === 'dir' && view.id === analysis.root.id,
+									'move-on': dropTarget === analysis.root.id,
+								}"
 								@click="go({ kind: 'dir', id: analysis.root.id })"
+								@dragover="onDragOver($event, analysis.root.id)"
+								@dragleave="onDragLeave($event, analysis.root.id)"
+								@drop="onDrop($event, analysis.root.id)"
 							>
 								<FolderOpen class="h-3.5 w-3.5 shrink-0 text-amber-300" />
 								<span class="truncate">{{ analysis.root.label }}</span>
@@ -160,6 +166,7 @@ import FloatingWindow from "@/components/FloatingWindow.vue";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { DISK_EDITOR_ID, type DiskEditorView, useDiskEditor } from "@/composables/useDiskEditor";
 import { useDiskDrive } from "@/composables/useDiskDrive";
+import { useDiskMoveDrop } from "@/composables/useDiskMoveDrop";
 import type { StoredDisk } from "@/composables/useDiskStorage";
 import { useMachine } from "@/composables/useMachine";
 import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
@@ -187,6 +194,8 @@ const {
 	machineFormats,
 } = useDiskEditor();
 const { inserted, listDisks, insertFromLibrary } = useDiskDrive();
+/** The volume's directory takes entries dragged from a subdirectory */
+const { onDragOver, onDragLeave, onDrop, dropTarget } = useDiskMoveDrop();
 const { vm } = useMachine();
 
 const windowRef = ref<InstanceType<typeof FloatingWindow> | null>(null);
@@ -286,6 +295,11 @@ watch(
 }
 .disk-editor .tree-on {
 	@apply bg-cyan-900/40 text-cyan-100;
+}
+/* A directory the entries dragged would be moved to */
+.disk-editor .move-on,
+.disk-editor .move-on:hover {
+	@apply bg-cyan-700/60 text-white outline outline-1 outline-cyan-400 -outline-offset-1;
 }
 .disk-editor .field {
 	@apply bg-gray-800 border border-gray-700 text-gray-200 text-xs rounded px-1.5 py-0.5 focus:outline-none focus:border-cyan-500;

@@ -450,3 +450,68 @@ export function setEntryInfo(
 		b[at + 0x1e] = change.locked ? b[at + 0x1e] & ~ACCESS_UNLOCK_BITS : b[at + 0x1e] | ACCESS_UNLOCK_BITS;
 	image.writeBlock(entry.block, b);
 }
+
+/** The key blocks of a directory and of all the directories it holds, all the way down */
+function directoryTree(image: DiskImage, keyBlock: number, found = new Set<number>()) {
+	if (found.has(keyBlock)) return found;
+	found.add(keyBlock);
+	const dir = readDirectory(image, keyBlock);
+	if (dir.error) throw new Error(dir.error);
+	for (const e of dir.entries) if (isDirectory(e)) directoryTree(image, e.keyPointer, found);
+	return found;
+}
+
+/**
+ * Moves an entry (a file, or a subdirectory and all it holds) of the directory whose key block is `fromKey` to the
+ * one whose key block is `toKey`: its entry moved, no data block; a subdirectory's header points to its new parent.
+ * The name taken there, a locked entry (no rename access), a directory into itself or one it holds, a full volume
+ * directory: an error, nothing written.
+ */
+export function moveEntry(image: DiskImage, fromKey: number, name: string, toKey: number) {
+	const from = readDirectory(image, fromKey);
+	if (from.error) throw new Error(from.error);
+	const entry = from.entries.find((e) => e.name === name);
+	if (!entry) throw new Error(`${name} isn't in the directory`);
+	if (fromKey === toKey) return;
+	if (!(entry.access & ACCESS_RENAME)) throw new Error(`${name} is locked`);
+	if (isDirectory(entry) && directoryTree(image, entry.keyPointer).has(toKey))
+		throw new Error(`${name} can't be moved into itself`);
+
+	const { dir: to, slot: found } = freeSlot(image, toKey);
+	if (to.entries.some((e) => e.name === name)) throw new Error(`${name} is already in ${to.name}`);
+	if (!found && to.isVolume) throw new Error("The volume directory is full (51 entries)");
+	const bytes = image
+		.readBlock(entry.block)
+		.slice(4 + entry.index * ENTRY_LENGTH, 4 + (entry.index + 1) * ENTRY_LENGTH);
+
+	let slot = found;
+	if (!slot) {
+		const blocks = allocator(image);
+		if (blocks.left < 1) throw new Error(`${to.name} is full and the disk too`);
+		slot = growDirectory(image, toKey, to.blocks[to.blocks.length - 1] as number, () => blocks.take());
+		blocks.commit();
+	}
+
+	setWord(bytes, 0x25, toKey);
+	const b = image.readBlock(slot.block).slice();
+	b.set(bytes, 4 + slot.index * ENTRY_LENGTH);
+	image.writeBlock(slot.block, b);
+	const toKeyBytes = image.readBlock(toKey).slice();
+	setWord(toKeyBytes, 4 + 0x21, word(toKeyBytes, 4 + 0x21) + 1);
+	image.writeBlock(toKey, toKeyBytes);
+
+	if (isDirectory(entry)) {
+		const header = image.readBlock(entry.keyPointer).slice();
+		setWord(header, 4 + 0x23, slot.block);
+		header[4 + 0x25] = slot.index + 1;
+		image.writeBlock(entry.keyPointer, header);
+	}
+
+	// Read again: growing the target may have changed the block the entry was in (the target's own entry)
+	const old = image.readBlock(entry.block).slice();
+	old.fill(0, 4 + entry.index * ENTRY_LENGTH, 4 + (entry.index + 1) * ENTRY_LENGTH);
+	image.writeBlock(entry.block, old);
+	const fromKeyBytes = image.readBlock(fromKey).slice();
+	setWord(fromKeyBytes, 4 + 0x21, word(fromKeyBytes, 4 + 0x21) - 1);
+	image.writeBlock(fromKey, fromKeyBytes);
+}
