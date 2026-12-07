@@ -74,6 +74,11 @@ export type DiskFile = {
 	loaded: { address: number; bytes: Uint8Array } | null;
 	/** Its sectors / blocks: the index ones (T/S lists, index blocks) and the data ones */
 	groups: { label: string; kind: "index" | "data"; items: DiskLink[] }[];
+	/**
+	 * The viewers that fit it, by its type (ids of the disk editor's viewers: "applesoft", "hgr"...), best first:
+	 * the machine's that are in it are shown, the hex dump always. None: all the machine's.
+	 */
+	viewers?: string[];
 };
 
 /** The map of the volume: what is free, a cell a sector (tracks across, sectors down) or a block */

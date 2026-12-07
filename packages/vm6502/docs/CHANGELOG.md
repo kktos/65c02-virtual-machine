@@ -4,6 +4,18 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **FIXED** the MOD player's test (`soundcardModPlayer.test.ts`), still on the $7800 player: the library installed
+  as BRUN does (its installer at $2000), LOAD / START / STOP through the API ($9800), the tempo's latch read in the
+  aux memory, ALLOC_INTERRUPT at the install, reads of 512 bytes.
+- **ADDED** the disk editor's viewers by file type: the machine lists them all (`disk.viewers`), a file's format
+  says those its type fits (`DiskFile.viewers`, best first; `lib/disk/formats/apple2/fileViewers.ts` by ProDOS
+  type, DOS 3.3 and Pascal mapped to it): a BAS file its listing, a BIN an 8K page at $2000 / $4000 HGR first, a
+  text file the hex dump alone (always there). A file opens in the one it fits best; a pick holds while the files
+  prefer the same one (`diskViewers.utils.ts`). Raw blocks stepped through from a file: its viewers.
+- **ADDED** the disk editor's Applesoft listing (`DiskApplesoftView.vue`, `applesoft.utils.ts`): keywords, strings,
+  REM / DATA coloured, a GOTO / GOSUB / THEN line number a link to its line, control characters as their pictures
+  (␄). A DOS 3.3 A file as loaded at $0801 (its length taken out), a ProDOS BAS at its aux type.
+
 - **CHANGED** the disk editor's file view: a file's blocks / sectors in runs (`linkRuns`, `diskLayout.utils.ts`):
   "37–841" one chip, opening its first; holes one after the other one chip. A group of more than 12 runs folded
   (its count and runs said), unfolded in a box of its own that scrolls: every block reachable (they stopped at 512,

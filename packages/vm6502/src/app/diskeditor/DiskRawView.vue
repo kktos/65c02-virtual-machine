@@ -153,8 +153,8 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-vue-next";
 import { computed } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
-import type { DiskEditorView, OpenedDisk } from "@/lib/disk/diskFormat.type";
-import { sectorIndex, tsLabel } from "@/lib/disk/diskLayout.utils";
+import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
+import { sameRawView, sectorIndex, tsLabel } from "@/lib/disk/diskLayout.utils";
 import { toHex } from "@/lib/hex.utils";
 import DiskViewerSwitch from "./DiskViewerSwitch.vue";
 import { useCurrentViewer } from "./viewers";
@@ -236,17 +236,12 @@ const owner = computed(() => {
 	return undefined;
 });
 
-const sameView = (a: DiskEditorView | null, b: DiskEditorView) =>
-	!!a &&
-	((a.kind === "block" && b.kind === "block" && a.block === b.block) ||
-		(a.kind === "sector" && b.kind === "sector" && a.track === b.track && a.sector === b.sector));
-
 /** The file it was opened from, while it shows one of that file's blocks / sectors: where it is in it */
 const trail = computed(() => {
 	const t = fileTrail.value;
 	const v = view.value;
 	if (!t) return null;
-	const at = t.items.findIndex((item) => sameView(item.view, v));
+	const at = t.items.findIndex((item) => sameRawView(item.view, v));
 	if (at < 0) return null;
 	const unit = v.kind === "sector" ? "sector" : "block";
 	const size = v.kind === "sector" ? SECTOR_SIZE : (blocks.value?.size ?? 512);

@@ -18,6 +18,7 @@ import type {
 } from "../../diskFormat.type";
 import { tsLink } from "../../diskLayout.utils";
 import { analyzeDisk, type DiskAnalysis, openDisk } from "./analyzeDisk";
+import { appleFileViewers, DOS33_TO_PRODOS } from "./fileViewers";
 import { BLOCK_SIZE, type DiskImage, type SectorOrder, SECTORS_PER_TRACK, TRACKS } from "./diskImage";
 import {
 	DOS33_TYPE_NAMES,
@@ -139,6 +140,8 @@ function dos33(image: DiskImage, catalog: Dos33Catalog, layout: DiskLayout) {
 		if (c.address !== undefined) fields.push(["Address", `$${toHex(c.address, 4)}`]);
 		if (c.length !== undefined) fields.push(["Length", `$${toHex(c.length, 4)} (${c.length})`]);
 		const isBinary = f.type.toUpperCase() === "B" && c.address !== undefined && c.length !== undefined;
+		const isApplesoft = f.type === "A" && c.length !== undefined;
+		const prodosType = DOS33_TO_PRODOS[f.type];
 		return {
 			name: f.name,
 			typeLabel: `${f.type} · ${DOS33_TYPE_NAMES[f.type] ?? `$${toHex(f.typeByte)}`}`,
@@ -147,12 +150,20 @@ function dos33(image: DiskImage, catalog: Dos33Catalog, layout: DiskLayout) {
 			fields,
 			error: c.error,
 			data: c.data,
-			// B: 4 bytes of address and length, then the bytes loaded there
-			loaded: isBinary ? { address: c.address!, bytes: c.data.subarray(4, 4 + c.length!) } : null,
+			// B: 4 bytes of address and length, then the bytes loaded there; A: its length, then the program ($0801)
+			loaded: isBinary
+				? { address: c.address!, bytes: c.data.subarray(4, 4 + c.length!) }
+				: isApplesoft
+					? { address: 0x0801, bytes: c.data.subarray(2, 2 + c.length!) }
+					: null,
 			groups: [
 				{ label: "T/S list", kind: "index", items: c.tsListSectors.map((ts) => tsLink(layout, ts)) },
 				{ label: "Data", kind: "data", items: c.dataSectors.map((ts) => tsLink(layout, ts)) },
 			],
+			viewers:
+				prodosType === undefined
+					? undefined
+					: appleFileViewers(prodosType, c.address ?? 0, c.length ?? c.data.length),
 		};
 	};
 
@@ -295,8 +306,15 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		];
 		if (c.resourceBlocks)
 			groups.push({ label: "Resource fork", kind: "index", items: c.resourceBlocks.map(blockLink) });
-		// BIN and SYS: the aux type is the load address
-		const loadAddress = e.fileType === 0x06 ? e.auxType : e.fileType === 0xff ? 0x2000 : null;
+		// BIN and BAS: the aux type is the load address; SYS: $2000
+		const loadAddress =
+			e.fileType === 0x06
+				? e.auxType
+				: e.fileType === 0xfc
+					? e.auxType || 0x0801
+					: e.fileType === 0xff
+						? 0x2000
+						: null;
 		return {
 			name: id,
 			typeLabel: `${fileTypeName(e.fileType)} · ${STORAGE_TYPES[e.storageType] ?? e.storageType}`,
@@ -315,6 +333,7 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 			data: c.data,
 			loaded: loadAddress !== null ? { address: loadAddress, bytes: c.data } : null,
 			groups: groups.filter((g) => g.items.length),
+			viewers: appleFileViewers(e.fileType, e.auxType, e.eof),
 		};
 	};
 
@@ -537,6 +556,7 @@ function pascal(image: DiskImage, volume: PascalVolume) {
 			data,
 			loaded: null,
 			groups: [{ label: "Blocks", kind: "data", items: fileBlocks(e).map(blockLink) }],
+			viewers: appleFileViewers(PASCAL_TO_PRODOS[e.kind] ?? 0x00, 0, data.length),
 		};
 	};
 

@@ -1,6 +1,7 @@
 // examples/soundcard-mod.asm: the 6502 MOD player, assembled by the console's ASM, run on a //e with the sound card
-// (slot 4). A fake ProDOS MLI at $BF00 (OPEN, GET_EOF, READ, CLOSE, ALLOC / DEALLOC_INTERRUPT) serves it a MOD built
-// here; LOAD reads it into the card's RAM, START ticks the song on the VIA's interrupts, through a fake ProDOS
+// (slot 4). Installed as BRUN does (its installer at $2000: the code to the aux memory), then called through its
+// API ($9800). A fake ProDOS MLI at $BF00 (OPEN, GET_EOF, READ, CLOSE, ALLOC / DEALLOC_INTERRUPT) serves it a MOD
+// built here; LOAD reads it into the card's RAM, START ticks the song on the VIA's interrupts, through a fake ProDOS
 // dispatcher. The card's voices show what it played.
 import "fake-indexeddb/auto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -28,13 +29,22 @@ await import("@/commands");
 const { asmCmd } = await import("@/commands/asm.cmd");
 
 const SLOT = 4;
-/** The player's entry points and its bytes for BASIC: ERR, PATH; its tempo's latch (LATLO, LATHI) */
-const LOAD = 0x7800;
-const START = 0x7803;
-const STOP = 0x7806;
-const ERR = 0x7809;
-const PATH = 0x7810;
-const LATCH = 0x8e2d;
+/** The installer (BRUN), the API's entry point (JSR / .DB the command / .DW its parameters), its commands */
+const INSTALL = 0x2000;
+const DISPATCH_API = 0x9800;
+const BERR = 0x9810;
+const LOAD = 0x01;
+const START = 0x02;
+const STOP = 0x03;
+/** The tempo's latch (LATLO, LATHI), in the aux memory */
+const LATCH = 0x1e2d;
+/** The test program's: LOAD's parameters (their count, the pathname), no parameters, the results ($FF until then) */
+const LOAD_PARAMS = 0x0280;
+const NO_PARAMS = 0x0290;
+const RESULT = 0x0270;
+const RESULT2 = 0x0271;
+/** ProDOS's MACHID: a 128K //e */
+const MACHID = 0xbf98;
 /** The MLI's calls the fake serves; ProDOS's errors it gives */
 const MLI = {
 	ALLOC: 0x40,
@@ -97,6 +107,16 @@ function buildMod(samples: Sample[], patterns: Note[][][], orders: number[]) {
 	return new Uint8Array([...header, ...patternBytes, ...samples.flatMap((sample) => sample.data)]);
 }
 
+/** JSR DISPATCH_API / .DB the command / .DW its parameters (none: a count of 0) */
+const apiCall = (command: number, params = NO_PARAMS) => [
+	0x20,
+	DISPATCH_API & 0xff,
+	DISPATCH_API >> 8,
+	command,
+	params & 0xff,
+	params >> 8,
+];
+
 /** A pattern: `rows[row][channel]`, the rows not given empty */
 const pattern = (rows: Record<number, Note[]>): Note[][] => Array.from({ length: 64 }, (_, row) => rows[row] ?? []);
 
@@ -106,7 +126,7 @@ describe("examples/soundcard-mod.asm", () => {
 	beforeAll(async () => {
 		devices = await loadDevices(apple2e.devices);
 		const { result, memory } = await assembleListing();
-		expect(JSON.stringify(result)).toMatch(/Assembled \$7800-/);
+		expect(JSON.stringify(result)).toMatch(/Assembled \$2000-/);
 		program = memory;
 	});
 
@@ -120,9 +140,9 @@ describe("examples/soundcard-mod.asm", () => {
 	};
 
 	/**
-	 * A //e with the sound card in slot 4, the player in memory, a fake MLI with the MOD as /HD/SONG.MOD; LOAD (PATH:
-	 * "song.mod", lower case and partial: the player makes it upper and full), then START if LOAD went well. `err`: ERR
-	 * after them.
+	 * A //e with the sound card in slot 4, the player in memory, a fake MLI with the MOD as /HD/SONG.MOD; the player
+	 * installed (BRUN), then LOAD ("song.mod", lower case and partial: the player makes it upper and full), then
+	 * START if LOAD went well. `err`: the first error (the installer's BERR, LOAD's, START's), else 0.
 	 */
 	const boot = (mod: Uint8Array, options: Boot = {}) => {
 		const { intCxRom = false, path = "song.mod", prefix = "", slots = { [SLOT]: "soundcard" } } = options;
@@ -153,6 +173,7 @@ describe("examples/soundcard-mod.asm", () => {
 		const calls: number[] = [];
 		let open: { data: Uint8Array; mark: number } | null = null;
 		const word = (at: number) => bus.read(at) | (bus.read(at + 1) << 8);
+		bus.write(MACHID, 0x30);
 		const mliCall = (command: number, params: number) => {
 			calls.push(command);
 			switch (command) {
@@ -225,25 +246,37 @@ describe("examples/soundcard-mod.asm", () => {
 			regs.setUint8(REG_STATUS_OFFSET, (regs.getUint8(REG_STATUS_OFFSET) & ~0x03) | (error ? 0x01 : 0x02));
 		};
 
-		[path.length, ...[...path].map((c) => c.charCodeAt(0))].forEach((byte, i) => bus.write(PATH + i, byte));
-		// JSR LOAD / LDA ERR / BNE + / JSR START / LDA ERR / + STA $06 / JMP *
+		[path.length + 1, path.length, ...[...path].map((c) => c.charCodeAt(0))].forEach((byte, i) =>
+			bus.write(LOAD_PARAMS + i, byte),
+		);
+		bus.write(NO_PARAMS, 0);
+		// JSR INSTALL / LDA BERR / BNE + / LOAD / BCS + / START / BCS + / LDA #0 / + STA RESULT / JMP *
 		// oxfmt-ignore
 		const program300 = [
-			0x20, LOAD & 0xff, LOAD >> 8, 0xad, ERR & 0xff, ERR >> 8, 0xd0, 0x06,
-			0x20, START & 0xff, START >> 8, 0xad, ERR & 0xff, ERR >> 8, 0x85, 0x06, 0x4c, 0x10, 0x03,
+			0x20, INSTALL & 0xff, INSTALL >> 8, 0xad, BERR & 0xff, BERR >> 8, 0xd0, 0x12,
+			...apiCall(LOAD, LOAD_PARAMS), 0xb0, 0x0a,
+			...apiCall(START), 0xb0, 0x02,
+			0xa9, 0x00, 0x8d, RESULT & 0xff, RESULT >> 8, 0x4c, 0x1d, 0x03,
 		];
 		program300.forEach((byte, index) => bus.write(0x300 + index, byte));
 		regs.setUint16(REG_PC_OFFSET, 0x300, true);
-		bus.write(0x06, 0xff);
+		bus.write(RESULT, 0xff);
+		bus.write(RESULT2, 0xff);
 		// Called from the console, the //e in its keyboard loop: the internal ROM in $C100-$CFFF
 		if (intCxRom) bus.write(0xc007, 0);
 		const run = (cycles: number) => {
 			const end = bus.totalCycles + cycles;
 			for (let i = 0; i < 2_000_000 && bus.totalCycles < end; i++) step();
 		};
-		// LOAD and START done: ERR stored ($FF until then), the VIA's T1 counting its first tick from there
-		for (let i = 0; i < 2_000_000 && bus.read(0x06) === 0xff; i++) step();
-		return { bus, card, run, calls, opened, err: bus.read(0x06) };
+		// Installed, LOAD and START done: the result stored ($FF until then), the VIA's T1 counting its first tick
+		const main = (at: number) => bus.readPhysical(at, { ramView: "MAIN" });
+		for (let i = 0; i < 2_000_000 && main(RESULT) === 0xff; i++) step();
+		/** The test program's loop ($031D) to `code` at $0320 instead */
+		const andThen = (code: number[]) => {
+			code.forEach((byte, index) => bus.write(0x320 + index, byte));
+			bus.write(0x31e, 0x20);
+		};
+		return { bus, card, run, andThen, main, calls, opened, err: main(RESULT) };
 	};
 
 	/** Ticks of the song (from START's return), and a little more: its last one done */
@@ -261,18 +294,19 @@ describe("examples/soundcard-mod.asm", () => {
 		const { card, run, err, calls } = boot(mod);
 		run(ticks(1));
 		expect(err).toBe(0);
-		// No prefix: the last device's volume in front of the partial pathname
+		// The interrupt handler given to ProDOS at the install; no prefix: the last device's volume in front of the
+		// partial pathname
 		expect(calls).toEqual([
+			MLI.ALLOC,
 			MLI.GET_PREFIX,
 			MLI.ON_LINE,
 			MLI.OPEN,
 			MLI.GET_EOF,
-			...calls.slice(4, -2),
+			...calls.slice(5, -1),
 			MLI.CLOSE,
-			MLI.ALLOC,
 		]);
-		// Read 1.5K at a time: the MOD's parts, then the end
-		expect(calls.filter((call) => call === MLI.READ)).toHaveLength(Math.ceil(mod.length / 0x600) + 1);
+		// Read 512 bytes at a time: the MOD's parts, then the end
+		expect(calls.filter((call) => call === MLI.READ)).toHaveLength(Math.ceil(mod.length / 0x200) + 1);
 		const samples = card.voices.samples;
 		expect(samples[1]).toEqual({ address: 1084 + 1024, length: 32, loopStart: 0, loopLength: 32, format: 0 });
 		expect(samples[2]).toMatchObject({ address: 1084 + 1024 + 32, length: 4, loopLength: 0 });
@@ -412,7 +446,8 @@ describe("examples/soundcard-mod.asm", () => {
 		);
 		run(ticks(1));
 		expect(voice(card, 0).pan).toBe(0x20);
-		expect(bus.read(LATCH) | (bus.read(LATCH + 1) << 8)).toBe(Math.round(1020484 / 60) - 2);
+		const aux = (at: number) => bus.readPhysical(at, { ramView: "AUX" });
+		expect(aux(LATCH) | (aux(LATCH + 1) << 8)).toBe(Math.round(1020484 / 60) - 2);
 	});
 
 	it("delays a note (ED2) to its tick, cuts one (EC3) at its tick", () => {
@@ -511,24 +546,23 @@ describe("examples/soundcard-mod.asm", () => {
 		expect(periodOf(card, 0)).toBe(320);
 	});
 
-	it("STOP stops the voices and the ticks", () => {
+	it("STOP stops the voices and the ticks, its interrupt handler kept", () => {
 		const mod = buildMod([{ data: square, loopLength: 32 }], [pattern({ 0: [{ sample: 1, period: 428 }] })], [0]);
-		const { bus, card, run, calls } = boot(mod);
+		const { card, run, andThen, calls } = boot(mod);
 		run(ticks(2));
 		expect(voice(card, 0).playing).toBe(true);
-		// JSR STOP / JMP *, from the JMP * at $310
-		[0x20, STOP & 0xff, STOP >> 8, 0x4c, 0x23, 0x03].forEach((byte, index) => bus.write(0x320 + index, byte));
-		bus.write(0x311, 0x20);
+		// STOP / JMP *
+		andThen([...apiCall(STOP), 0x4c, 0x26, 0x03]);
 		run(TICK * 3);
 		expect(voice(card, 0).playing).toBe(false);
-		expect(calls.at(-1)).toBe(MLI.DEALLOC);
+		expect(calls).not.toContain(MLI.DEALLOC);
 	});
 
 	it("says why it can't: the file not found, no sound card, over the card's 1M; nothing played", () => {
 		const mod = buildMod([{ data: square, loopLength: 32 }], [pattern({ 0: [{ sample: 1, period: 428 }] })], [0]);
 		const missing = boot(mod, { path: "other.mod" });
 		expect(missing.err).toBe(FILE_NOT_FOUND);
-		expect(missing.calls).toEqual([MLI.GET_PREFIX, MLI.ON_LINE, MLI.OPEN]);
+		expect(missing.calls).toEqual([MLI.ALLOC, MLI.GET_PREFIX, MLI.ON_LINE, MLI.OPEN]);
 
 		const noCard = boot(mod, { slots: { [SLOT]: "mockingboard" } });
 		expect(noCard.err).toBe(0xfe);
@@ -541,7 +575,7 @@ describe("examples/soundcard-mod.asm", () => {
 
 		const big = boot(mod, { files: { "/HD/SONG.MOD": new Uint8Array(0x100001) } });
 		expect(big.err).toBe(0xfd);
-		expect(big.calls).toEqual([MLI.GET_PREFIX, MLI.ON_LINE, MLI.OPEN, MLI.GET_EOF, MLI.CLOSE]);
+		expect(big.calls).toEqual([MLI.ALLOC, MLI.GET_PREFIX, MLI.ON_LINE, MLI.OPEN, MLI.GET_EOF, MLI.CLOSE]);
 		big.run(ticks(2));
 		expect(voice(big.card, 0).playing).toBe(false);
 	});
@@ -563,16 +597,13 @@ describe("examples/soundcard-mod.asm", () => {
 		expect(tooLong.err).toBe(0x40);
 	});
 
-	it("START without a song loaded: ERR $FC", () => {
+	it("START without a song loaded: $FC", () => {
 		const mod = buildMod([{ data: square, loopLength: 32 }], [pattern({})], [0]);
-		const { bus, run } = boot(mod, { path: "nothing" });
-		// JSR START / LDA ERR / STA $07 / JMP *
-		// oxfmt-ignore
-		[0x20, START & 0xff, START >> 8, 0xad, ERR & 0xff, ERR >> 8, 0x85, 0x07, 0x4c, 0x28, 0x03].forEach((byte, index) =>
-			bus.write(0x320 + index, byte),
-		);
-		bus.write(0x311, 0x20);
-		run(2000);
-		expect(bus.read(0x07)).toBe(0xfc);
+		const { main, run, andThen, err } = boot(mod, { path: "nothing" });
+		expect(err).toBe(FILE_NOT_FOUND);
+		// START / STA RESULT2 / JMP *
+		andThen([...apiCall(START), 0x8d, RESULT2 & 0xff, RESULT2 >> 8, 0x4c, 0x29, 0x03]);
+		run(5000);
+		expect(main(RESULT2)).toBe(0xfc);
 	});
 });
