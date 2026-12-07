@@ -29,7 +29,7 @@ export const apple2e: MachineConfig = {
 		enabled: true,
 		name: "SPDisk",
 		formats: ["apple2"],
-		viewers: ["hex", "hgr", "disasm"],
+		viewers: ["hex", "applesoft", "hgr", "disasm"],
 	},
 	// A listing typed at the ] prompt (the enhanced //e's Applesoft takes its keywords in lower case too)
 	files: [

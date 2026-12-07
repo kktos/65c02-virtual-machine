@@ -112,6 +112,8 @@ export const cbmFormat: DiskFormat = {
 				data: chain.data,
 				loaded: isPrg ? { address, bytes: chain.data.subarray(2) } : null,
 				groups: [{ label: "Sectors", kind: "data", items: sectors.map((ts) => tsLink(layout, ts)) }],
+				// A program: its code (a BASIC one's SYS stub too); SEQ, USR, REL: data
+				viewers: isPrg ? ["disasm"] : [],
 			};
 		};
 

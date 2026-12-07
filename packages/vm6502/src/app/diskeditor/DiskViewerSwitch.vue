@@ -14,7 +14,7 @@
 					: 'text-gray-400 hover:text-cyan-300 hover:bg-gray-800'
 			"
 			:title="v.title"
-			@click="viewer = v.id"
+			@click="pick(v.id)"
 		>
 			{{ v.label }}
 		</button>
@@ -24,6 +24,6 @@
 <script lang="ts" setup>
 import { useMachineViewers } from "./viewers";
 
-/** The machine's viewers (its config's `disk.viewers`) */
-const { list, current, viewer } = useMachineViewers();
+/** The machine's viewers (its config's `disk.viewers`) the file fits */
+const { list, current, pick } = useMachineViewers();
 </script>

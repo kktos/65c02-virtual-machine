@@ -2,7 +2,7 @@
 // numbered one after the other.
 
 import { toHex } from "@/lib/hex.utils";
-import type { DiskLayout, DiskLink, TrackSector } from "./diskFormat.type";
+import type { DiskEditorView, DiskLayout, DiskLink, TrackSector } from "./diskFormat.type";
 
 export const tsLabel = (layout: DiskLayout, track: number, sector: number) =>
 	layout.tracks?.hex ? `T${toHex(track)} S${toHex(sector, 1)}` : `T${track} S${sector}`;
@@ -83,3 +83,9 @@ function runLabel(first: DiskLink, last: DiskLink, count: number) {
 	const end = a.length === 2 && b.length === 2 && a[0] === b[0] ? b[1] : last.label;
 	return `${first.label}–${end}`;
 }
+
+/** The same sector / block (a file's or a directory's view never is) */
+export const sameRawView = (a: DiskEditorView | null, b: DiskEditorView) =>
+	!!a &&
+	((a.kind === "block" && b.kind === "block" && a.block === b.block) ||
+		(a.kind === "sector" && b.kind === "sector" && a.track === b.track && a.sector === b.sector));

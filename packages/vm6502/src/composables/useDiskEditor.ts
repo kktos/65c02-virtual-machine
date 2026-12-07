@@ -7,6 +7,7 @@ import { computed, reactive, ref, shallowRef } from "vue";
 import { useDiskStorage } from "@/composables/useDiskStorage";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
 import type { DiskEditorView, DiskFormat, DiskLink, OpenedDisk } from "@/lib/disk/diskFormat.type";
+import { sameRawView } from "@/lib/disk/diskLayout.utils";
 import { DISK_FORMATS } from "@/lib/disk/formats";
 import type { HgrMode } from "@/lib/disk/hgrImage.utils";
 import type { MachineConfig } from "@/types/machine.interface";
@@ -26,8 +27,12 @@ const reading = ref<string | null>(null);
 const view = ref<DiskEditorView>({ kind: "sector", track: 0, sector: 0 });
 const loading = ref(false);
 const error = ref<string | null>(null);
-/** The viewer picked: stays while moving around a disk, back to the hex dump for another disk */
+/**
+ * The viewer picked, and the one the file shown preferred then (`viewerOver`): the pick holds while the files
+ * shown prefer that same one (`lib/disk/diskViewers.utils.ts`). Back to the hex dump for another disk.
+ */
 const viewer = ref<string>(HEX);
+const viewerOver = ref<string>(HEX);
 const hgrMode = ref<HgrMode>("color");
 const disasmLabels = ref(true);
 /** The directories shown open in the tree, by id */
@@ -90,6 +95,19 @@ const opened = computed((): { disk: OpenedDisk | null; error: string | null } =>
 });
 
 const analysis = computed(() => opened.value.disk);
+
+/**
+ * The viewers the file shown fits, best first (its format says, by its type): the file's view, or one of its
+ * blocks / sectors stepped through from it. null: no file, or one whose type says nothing: any of the machine's.
+ */
+const fileViewers = computed((): string[] | null => {
+	const disk = analysis.value;
+	const v = view.value;
+	const trail = fileTrail.value;
+	if (!disk) return null;
+	const id = v.kind === "file" ? v.id : trail?.items.some((item) => sameRawView(item.view, v)) ? trail.fileId : null;
+	return (id !== null && disk.readFile(id)?.viewers) || null;
+});
 const formatError = computed(() => opened.value.error);
 
 const ownerOfSector = (track: number, sector: number) => analysis.value?.ownerOfSector(track, sector);
@@ -140,6 +158,7 @@ const openDisk = async (key: IDBValidKey, show = true) => {
 		fileTrail.value = null;
 		view.value = homeView();
 		viewer.value = HEX;
+		viewerOver.value = HEX;
 	} catch (e) {
 		if (loadGeneration !== generation) return;
 		console.error(e);
@@ -210,6 +229,7 @@ const closeDisk = () => {
 	fileTrail.value = null;
 	view.value = { kind: "sector", track: 0, sector: 0 };
 	viewer.value = HEX;
+	viewerOver.value = HEX;
 	loading.value = false;
 	error.value = null;
 };
@@ -235,7 +255,9 @@ export function useDiskEditor() {
 		renamedDisk,
 		fileTrail,
 		viewer,
+		viewerOver,
 		viewers,
+		fileViewers,
 		hgrMode,
 		disasmLabels,
 		reading,

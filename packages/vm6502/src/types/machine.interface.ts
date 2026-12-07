@@ -96,7 +96,8 @@ export interface DiskConfig {
 	formats?: string[];
 	/**
 	 * The disk editor: the viewers of a file / sector's bytes, in the order of their buttons (ids of
-	 * `app/diskeditor/viewers/index.ts`: "hex", "hgr", "disasm"). The hex dump is always there.
+	 * `app/diskeditor/viewers/index.ts`: "hex", "applesoft", "hgr", "disasm"). A file shows those its type fits
+	 * (its disk format says: `DiskFile.viewers`). The hex dump is always there.
 	 */
 	viewers?: string[];
 }
