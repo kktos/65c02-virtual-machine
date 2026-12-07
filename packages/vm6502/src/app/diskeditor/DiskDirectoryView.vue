@@ -89,10 +89,20 @@
 						:key="entry.id"
 						:data-id="entry.id"
 						class="row"
-						:class="{ 'opacity-50 line-through': entry.deleted, 'row-on': entry.id === current }"
+						:class="{
+							'opacity-50 line-through': entry.deleted,
+							'row-on': entry.id === current,
+							'move-on': entry.isDir && dropTarget === entry.id,
+						}"
 						:title="entry.title"
+						:draggable="canDrag(entry)"
 						@click="current = entry.id"
 						@dblclick="openEntry(entry)"
+						@dragstart="onDragStart($event, entry)"
+						@dragend="onDragEnd"
+						@dragover="entry.isDir && onMoveOver($event, entry.id)"
+						@dragleave="entry.isDir && onMoveLeave($event, entry.id)"
+						@drop="entry.isDir && onMoveDrop($event, entry.id)"
 					>
 						<td v-if="canTick" class="w-6" @click.stop>
 							<input
@@ -122,6 +132,11 @@
 			</button>
 			<button class="copy-btn" :disabled="deleting" title="Esc" @click="cancelDelete">Cancel</button>
 		</div>
+		<div v-else-if="moveErrors.length" class="bottom-bar">
+			<TriangleAlert class="h-4 w-4 shrink-0 text-amber-400" />
+			<span class="text-red-400">Not moved: {{ moveErrors.join(" · ") }}</span>
+			<button class="close-btn ml-auto" title="Close" @click="moveErrors = []"><X class="h-3.5 w-3.5" /></button>
+		</div>
 		<div v-else-if="deleteErrors.length" class="bottom-bar">
 			<span class="text-red-400">Not deleted: {{ deleteErrors.join(" · ") }}</span>
 			<button class="copy-btn ml-auto" @click="deleteErrors = []">OK</button>
@@ -131,15 +146,26 @@
 </template>
 
 <script lang="ts" setup>
-import { Copy, FileUp, Trash2, TriangleAlert } from "lucide-vue-next";
+import { Copy, FileUp, Trash2, TriangleAlert, X } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
+import { useDiskMoveDrop } from "@/composables/useDiskMoveDrop";
 import type { DiskEntry, OpenedDisk } from "@/lib/disk/diskFormat.type";
 import DiskEntryBar from "./DiskEntryBar.vue";
 import DiskRenameField from "./DiskRenameField.vue";
 
 const props = defineProps<{ disk: OpenedDisk }>();
-const { view, expanded, selected, panel, deleteEntries } = useDiskEditor();
+const { view, expanded, selected, panel, deleteEntries, moveErrors } = useDiskEditor();
+/** Rows dragged (the ticked ones, if the row is ticked) to a directory: the tree's, or one of this list */
+const {
+	canDrag,
+	onDragStart,
+	onDragEnd,
+	onDragOver: onMoveOver,
+	onDragLeave: onMoveLeave,
+	onDrop: onMoveDrop,
+	dropTarget,
+} = useDiskMoveDrop();
 
 const dir = computed(() => {
 	const v = view.value;
@@ -188,6 +214,7 @@ const tickedNames = computed(() => {
 const askDelete = () => {
 	if (!selected.size) return;
 	deleteErrors.value = [];
+	moveErrors.value = [];
 	confirming.value = true;
 	nextTick(() => confirmBtn.value?.focus());
 };
@@ -239,6 +266,11 @@ const current = ref<string | null>(null);
 const currentEntry = computed(() => dir.value?.entries.find((e) => e.id === current.value) ?? null);
 const scroller = ref<HTMLElement | null>(null);
 
+// A row picked: what a move said is done with
+watch(current, (id) => {
+	if (id) moveErrors.value = [];
+});
+
 // The ticks and the row picked are this directory's
 watch(
 	() => (view.value.kind === "dir" ? view.value.id : null),
@@ -247,6 +279,7 @@ watch(
 		current.value = null;
 		confirming.value = false;
 		deleteErrors.value = [];
+		moveErrors.value = [];
 	},
 );
 
@@ -325,6 +358,10 @@ td {
 .row-on:hover {
 	@apply bg-cyan-900/50;
 }
+.row.move-on,
+.row.move-on:hover {
+	@apply bg-cyan-700/60 outline outline-1 outline-cyan-400 -outline-offset-1;
+}
 .link {
 	@apply text-cyan-400 hover:text-cyan-300 hover:underline;
 }
@@ -342,6 +379,9 @@ td {
 }
 .delete-btn {
 	@apply hover:border-red-500 hover:text-red-300;
+}
+.close-btn {
+	@apply p-0.5 rounded text-gray-400 hover:bg-gray-800 hover:text-gray-100;
 }
 .drop-on {
 	@apply outline-2 outline-dashed outline-cyan-500 -outline-offset-4;

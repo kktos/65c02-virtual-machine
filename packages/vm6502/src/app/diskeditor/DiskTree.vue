@@ -4,10 +4,20 @@
 		<li v-for="entry in dir.entries" :key="entry.id">
 			<button
 				class="tree-item w-full"
-				:class="{ 'tree-on': isSelected(entry), 'opacity-50 line-through': entry.deleted }"
+				:class="{
+					'tree-on': isSelected(entry),
+					'opacity-50 line-through': entry.deleted,
+					'move-on': entry.isDir && dropTarget === entry.id,
+				}"
 				:style="indent"
 				:title="entry.title"
+				:draggable="canDrag(entry)"
 				@click="select(entry)"
+				@dragstart="onDragStart($event, entry)"
+				@dragend="onDragEnd"
+				@dragover="entry.isDir && onDragOverDir($event, entry)"
+				@dragleave="entry.isDir && onDragLeaveDir($event, entry)"
+				@drop="entry.isDir && onDropDir($event, entry)"
 			>
 				<template v-if="entry.isDir">
 					<ChevronDown v-if="expanded.has(entry.id)" class="h-3 w-3 shrink-0" @click.stop="toggle(entry)" />
@@ -34,15 +44,41 @@
 
 <script lang="ts" setup>
 import { ChevronDown, ChevronRight, File, Folder, Lock } from "lucide-vue-next";
-import { computed } from "vue";
+import { computed, onUnmounted } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
+import { useDiskMoveDrop } from "@/composables/useDiskMoveDrop";
 import type { DiskEntry, OpenedDisk } from "@/lib/disk/diskFormat.type";
 
 const MAX_DEPTH = 16;
 
 /** The entries of a directory, its subdirectories open below them when expanded */
 const props = defineProps<{ disk: OpenedDisk; dirId: string; depth: number }>();
-const { view, expanded } = useDiskEditor();
+const { view, expanded, dragging } = useDiskEditor();
+const { canDrag, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, dropTarget } = useDiskMoveDrop();
+
+/** Entries held over a closed directory a moment: it opens, to drop them deeper */
+const OPEN_AFTER_MS = 600;
+let opening: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
+const stopOpening = () => {
+	if (opening) clearTimeout(opening.timer);
+	opening = null;
+};
+onUnmounted(stopOpening);
+
+const onDragOverDir = (e: DragEvent, entry: DiskEntry) => {
+	onDragOver(e, entry.id);
+	if (!dragging.value || expanded.has(entry.id) || opening?.id === entry.id) return;
+	stopOpening();
+	opening = { id: entry.id, timer: setTimeout(() => expanded.add(entry.id), OPEN_AFTER_MS) };
+};
+const onDragLeaveDir = (e: DragEvent, entry: DiskEntry) => {
+	onDragLeave(e, entry.id);
+	if (opening?.id === entry.id && !(e.currentTarget as Node).contains(e.relatedTarget as Node | null)) stopOpening();
+};
+const onDropDir = (e: DragEvent, entry: DiskEntry) => {
+	stopOpening();
+	onDrop(e, entry.id);
+};
 
 const dir = computed(() => props.disk.readDir(props.dirId));
 const indent = computed(() => ({ paddingLeft: `${0.5 + (props.depth + 1) * 0.75}rem` }));

@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **ADDED** the disk editor moves files and directories: rows of the directory shown dragged (the ticked ones if
+  the row dragged is ticked) and dropped on a directory of the tree (the volume's too: a closed one opens when held
+  over it) or of the list (`useDiskMoveDrop.ts`, its own drag type: a file from the computer is still an import).
+  Only a directory that can take them lights up: not theirs, not one of them or inside one. `DiskEditing.move`,
+  `moveEntries`: those that can be, saved once, the others saying why in the bottom bar ("Not moved"); the editor
+  follows them (view, trail, open directories). ProDOS only (`moveEntry`: the entry moved, no data block; a
+  directory's header points to its new parent; a full directory grows a block; a locked entry, the name taken
+  there, the full volume directory: an error, nothing written).
 - **ADDED** the disk editor deletes files and directories: the ones ticked (directories get a tick; Copy to… takes
   the files ticked), Delete N… by Copy to… and Add files… (or Del / Backspace), confirmed in the bottom bar
   (`DiskEditing.remove`, `deleteEntries`: those that can be, saved once as an edit is, the others saying why in

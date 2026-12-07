@@ -10,6 +10,7 @@ import {
 	fileBlocks,
 	findPath,
 	formatVolume,
+	moveEntry,
 	prodosName,
 	renameEntry,
 	renameVolume,
@@ -386,5 +387,103 @@ describe("ProDOS type, aux type, lock", () => {
 		edit().setInfo("/T/TOP", { fileType: 0xfc, auxType: 0x0801, locked: true });
 		expect(edit().info("/T/TOP")).toMatchObject({ fileType: 0xfc, auxType: 0x0801, locked: true });
 		expect(() => edit().setInfo("/T", { locked: true })).toThrow(/No \/T/);
+	});
+});
+
+describe("ProDOS moving", () => {
+	/** A subdirectory made in the directory `parentKey`: its key block */
+	const makeDir = (image: DiskImage, parentKey: number, name: string) => {
+		addFile(image, parentKey, { ...file(name, 512, 0x0f, 0), data: new Uint8Array(512) });
+		const entry = readDirectory(image, parentKey).entries.find((e) => e.name === name)!;
+		const b = image.readBlock(entry.block).slice();
+		const at = 4 + entry.index * 0x27;
+		b[at] = 0xd0 | name.length;
+		image.writeBlock(entry.block, b);
+		const key = new Uint8Array(512);
+		key[4] = 0xe0 | name.length;
+		key.set(
+			[...name].map((c) => c.charCodeAt(0)),
+			5,
+		);
+		key[4 + 0x10] = 0x75;
+		key.set([0x27, 0x0d], 4 + 0x1f);
+		key.set([entry.block & 0xff, entry.block >> 8, entry.index + 1, 0x27], 4 + 0x23);
+		image.writeBlock(entry.keyPointer, key);
+		return entry.keyPointer;
+	};
+	const volume = () => {
+		const image = new DiskImage(formatVolume(280, "T"), "prodos");
+		const a = makeDir(image, 2, "A");
+		const b = makeDir(image, 2, "B");
+		const inner = makeDir(image, a, "INNER");
+		addFile(image, 2, file("TOP", 3000));
+		addFile(image, inner, file("DEEP", 10));
+		return { image, a, b, inner };
+	};
+	const names = (image: DiskImage, key: number) => readDirectory(image, key).entries.map((e) => e.name);
+
+	it("a file: its entry moved, its data and blocks the same, the counts", () => {
+		const { image, b } = volume();
+		const free = freeBlocks(image);
+		moveEntry(image, 2, "TOP", b);
+		expect(names(image, 2)).toEqual(["A", "B"]);
+		expect(readDirectory(image).fileCount).toBe(2);
+		const sub = readDirectory(image, b);
+		expect(sub.fileCount).toBe(1);
+		expect(sub.entries[0]).toMatchObject({ name: "TOP", eof: 3000 });
+		expect(readFile(image, sub.entries[0]!).data).toEqual(bytes(3000));
+		expect(freeBlocks(image)).toBe(free);
+		moveEntry(image, b, "TOP", 2);
+		expect(names(image, 2)).toEqual(["A", "B", "TOP"]);
+	});
+
+	it("a directory and all it holds: its header points to its new parent", () => {
+		const { image, a, b, inner } = volume();
+		moveEntry(image, a, "INNER", b);
+		expect(names(image, a)).toEqual([]);
+		expect(names(image, b)).toEqual(["INNER"]);
+		expect(names(image, inner)).toEqual(["DEEP"]);
+		expect(findPath(image, "/T/B/INNER/DEEP").entry).toMatchObject({ eof: 10 });
+		// Its header: renaming it (which reads its parent entry back through it) works
+		setEntryInfo(image, b, "INNER", { locked: false });
+		renameEntry(image, b, "INNER", "IN2");
+		expect(names(image, b)).toEqual(["IN2"]);
+		expect(readDirectory(image, inner).name).toBe("IN2");
+	});
+
+	it("into itself or one it holds, a name taken, locked, no such entry: an error, nothing written", () => {
+		const { image, a, inner } = volume();
+		addFile(image, a, file("TOP", 1));
+		addFile(image, 2, { ...file("LOCKED", 1), locked: true });
+		const before = image.data.slice();
+		expect(() => moveEntry(image, 2, "A", inner)).toThrow(/A can't be moved into itself/);
+		expect(() => moveEntry(image, 2, "A", a)).toThrow(/A can't be moved into itself/);
+		expect(() => moveEntry(image, 2, "TOP", a)).toThrow(/TOP is already in A/);
+		expect(() => moveEntry(image, 2, "LOCKED", a)).toThrow(/LOCKED is locked/);
+		expect(() => moveEntry(image, 2, "NONE", a)).toThrow(/NONE isn't in the directory/);
+		expect(image.data).toEqual(before);
+	});
+
+	it("a full directory grows a block; the full volume directory: an error", () => {
+		const { image, a, b } = volume();
+		for (let i = 0; i < 11; i++) addFile(image, a, file(`F${i}`, 1));
+		const free = freeBlocks(image) ?? 0;
+		moveEntry(image, 2, "TOP", a);
+		expect(readDirectory(image, a).blocks).toHaveLength(2);
+		expect(freeBlocks(image)).toBe(free - 1);
+		expect(names(image, a)).toContain("TOP");
+		for (let i = 0; i < 49; i++) addFile(image, 2, file(`V${i}`, 1));
+		expect(() => moveEntry(image, a, "TOP", 2)).toThrow(/volume directory is full/);
+		moveEntry(image, a, "TOP", b);
+	});
+
+	it("through the format: by id, the new id", () => {
+		const { image } = volume();
+		const edit = () => apple2Format.open(image.data, "t.po", null)!.edit!;
+		expect(edit().move!("/T/TOP", "/T/A/INNER")).toBe("/T/A/INNER/TOP");
+		expect(edit().move!("/T/A/INNER", "/T")).toBe("/T/INNER");
+		expect(names(image, 2)).toEqual(["A", "B", "INNER"]);
+		expect(() => edit().move!("/T", "/T/A")).toThrow(/No \/T/);
+		expect(() => edit().move!("/T/B", "/T/NONE")).toThrow(/No directory \/T\/NONE/);
 	});
 });

@@ -61,6 +61,7 @@ import {
 	addFile,
 	deleteDirectory,
 	deleteFile,
+	moveEntry,
 	formatVolume,
 	MAX_NAME_LENGTH,
 	prodosName,
@@ -490,6 +491,16 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 			if (!dir || !entry) throw new Error(`No ${id}`);
 			if (isDirectory(entry)) deleteDirectory(image, dir.keyBlock, entry.name, true);
 			else deleteFile(image, dir.keyBlock, entry.name);
+		},
+		move: (id, dirId) => {
+			const at = id.lastIndexOf("/");
+			const from = id !== rootId && at > 0 ? findDir(id.slice(0, at)) : null;
+			if (!from) throw new Error(`No ${id}`);
+			const to = findDir(dirId);
+			if (!to) throw new Error(`No directory ${dirId}`);
+			const name = id.slice(at + 1);
+			moveEntry(image, from.keyBlock, name, to.keyBlock);
+			return `${dirId}/${name}`;
 		},
 	};
 
