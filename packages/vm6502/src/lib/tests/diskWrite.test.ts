@@ -12,6 +12,7 @@ import {
 	prodosName,
 	renameEntry,
 	renameVolume,
+	setEntryInfo,
 } from "@/lib/disk/formats/apple2/prodos.write";
 
 const bytes = (length: number) => Uint8Array.from({ length }, (_, i) => (i * 7 + (i >> 9)) & 0xff);
@@ -290,12 +291,58 @@ describe("ProDOS renaming", () => {
 
 	it("through the format: a file, a directory, the volume; the new id", () => {
 		const image = volume();
-		const target = () => apple2Format.open(image.data, "t.po", null)!.target!;
-		expect(target().renameName!("my file")).toBe("MY.FILE");
-		expect(target().rename!("/T/SUB/INNER", "song")).toBe("/T/SUB/SONG");
-		expect(target().rename!("/T/SUB", "music")).toBe("/T/MUSIC");
-		expect(target().rename!("/T", "hd")).toBe("/HD");
+		const edit = () => apple2Format.open(image.data, "t.po", null)!.edit!;
+		expect(edit().renameName("my file")).toBe("MY.FILE");
+		expect(edit().rename("/T/SUB/INNER", "song")).toBe("/T/SUB/SONG");
+		expect(edit().rename("/T/SUB", "music")).toBe("/T/MUSIC");
+		expect(edit().rename("/T", "hd")).toBe("/HD");
 		expect(apple2Format.open(image.data, "t.po", null)!.readFile("/HD/MUSIC/SONG")?.data).toEqual(bytes(3000));
-		expect(() => target().rename!("/HD/NONE/X", "Y")).toThrow(/No \/HD\/NONE\/X/);
+		expect(() => edit().rename("/HD/NONE/X", "Y")).toThrow(/No \/HD\/NONE\/X/);
+	});
+});
+
+describe("ProDOS type, aux type, lock", () => {
+	const volume = () => {
+		const image = new DiskImage(formatVolume(280, "T"), "prodos");
+		addSubdirectory(image);
+		addFile(image, 2, file("TOP", 10));
+		return image;
+	};
+	const top = (image: DiskImage) => readDirectory(image).entries.find((e) => e.name === "TOP")!;
+
+	it("sets what is given, the rest as it was", () => {
+		const image = volume();
+		setEntryInfo(image, 2, "TOP", { fileType: 0x04, auxType: 0x0050 });
+		expect(top(image)).toMatchObject({ fileType: 0x04, auxType: 0x0050, access: 0xe3, eof: 10 });
+		setEntryInfo(image, 2, "TOP", { locked: true });
+		expect(top(image)).toMatchObject({ fileType: 0x04, auxType: 0x0050, access: 0x21 });
+		setEntryInfo(image, 2, "TOP", { locked: false });
+		expect(top(image).access).toBe(0xe3);
+	});
+
+	it("a directory keeps its type; a file isn't made one; no such entry: an error", () => {
+		const image = volume();
+		expect(() => setEntryInfo(image, 2, "SUB", { fileType: 0x06 })).toThrow(/a directory's type/);
+		expect(() => setEntryInfo(image, 2, "TOP", { fileType: 0x0f })).toThrow(/made a directory/);
+		expect(() => setEntryInfo(image, 2, "NONE", { locked: true })).toThrow(/isn't in the directory/);
+		setEntryInfo(image, 2, "SUB", { fileType: 0x0f, locked: false });
+		expect(readDirectory(image).entries.find((e) => e.name === "SUB")).toMatchObject({ fileType: 0x0f });
+	});
+
+	it("through the format: an entry's info, set by its id; the volume has none", () => {
+		const image = volume();
+		const edit = () => apple2Format.open(image.data, "t.po", null)!.edit!;
+		expect(edit().info("/T/TOP")).toEqual({
+			name: "TOP",
+			fileType: 0x06,
+			auxType: 0x2000,
+			locked: false,
+			typeFixed: false,
+		});
+		expect(edit().info("/T/SUB")).toMatchObject({ fileType: 0x0f, typeFixed: true });
+		expect(edit().info("/T")).toBeNull();
+		edit().setInfo("/T/TOP", { fileType: 0xfc, auxType: 0x0801, locked: true });
+		expect(edit().info("/T/TOP")).toMatchObject({ fileType: 0xfc, auxType: 0x0801, locked: true });
+		expect(() => edit().setInfo("/T", { locked: true })).toThrow(/No \/T/);
 	});
 });

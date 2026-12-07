@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **CHANGED** the disk editor's directory: a click picks a row, a double click (or Enter) opens it, Up / Down move,
+  Esc drops it. The row picked has a bar (`DiskEntryBar.vue`): on a disk the format edits
+  (`OpenedDisk.edit`, `DiskEditing`) its name, type, aux type, lock, written at once (`editEntry`, a locked entry
+  unlocked before its rename, locked after). ProDOS: all four (`setEntryInfo`, a directory keeps DIR); DOS 3.3:
+  name, type, lock (`dos33.write.ts`: 30 characters, a letter first, no comma). Renaming moved from `DiskTarget`
+  to `DiskEditing`; the rows' pencils gone (a directory's header keeps its own).
 - **FIXED** the MOD player's test (`soundcardModPlayer.test.ts`), still on the $7800 player: the library installed
   as BRUN does (its installer at $2000), LOAD / START / STOP through the API ($9800), the tempo's latch read in the
   aux memory, ALLOC_INTERRUPT at the install, reads of 512 bytes.

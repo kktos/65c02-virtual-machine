@@ -57,8 +57,8 @@ export type DiskDirectory = {
 	/** Where the directory is: its sectors / blocks */
 	where: { label: string; links: DiskLink[] };
 	error?: string;
-	/** cls: of the column's cells; name: the column of the entry's name (where it is renamed) */
-	columns: { label: string; cls?: string; name?: boolean }[];
+	/** cls: of the column's cells */
+	columns: { label: string; cls?: string }[];
 	entries: DiskEntry[];
 };
 
@@ -130,10 +130,34 @@ export type DiskTarget = {
 	typeFor(name: string): { fileType: number; auxType: number };
 	/** A file from the computer as `fileType` has it on this disk (a text file's line ends: CR) */
 	importData(data: Uint8Array, fileType: number): Uint8Array;
+};
+
+/** What can be changed of an entry, as it is: its type (a value of `DiskEditing.fileTypes`), aux type, lock */
+export type DiskEntryInfo = {
+	name: string;
+	fileType: number;
+	/** null: the file system has none (DOS 3.3) */
+	auxType: number | null;
+	locked: boolean;
+	/** Its type can't be changed (a directory) */
+	typeFixed?: boolean;
+};
+
+/** A change to an entry: what is given changes */
+export type DiskEntryChange = { name?: string; fileType?: number; auxType?: number; locked?: boolean };
+
+/** The entries of a disk changed in place (on the bytes given to `DiskFormat.open`): renamed, retyped, locked */
+export type DiskEditing = {
 	/** A file or a directory renamed (the root: the volume): its id then. Throws why not (a name taken, locked). */
-	rename?(id: string, name: string): string;
+	rename(id: string, name: string): string;
 	/** A name as `rename` makes it (upper case, what the file system takes) */
-	renameName?(name: string): string;
+	renameName(name: string): string;
+	/** The types an entry can be given, named */
+	fileTypes: { value: number; label: string }[];
+	/** An entry's type, aux type, lock; null: not one that can be changed (deleted, the volume) */
+	info(id: string): DiskEntryInfo | null;
+	/** Its type, aux type, lock set (what `change` gives). Throws why not. */
+	setInfo(id: string, change: Omit<DiskEntryChange, "name">): void;
 };
 
 /** A blank disk a format makes */
@@ -164,6 +188,8 @@ export interface OpenedDisk {
 	/** Files can be written to it; none: why not (a file system the format doesn't write) */
 	target?: DiskTarget;
 	readOnlyReason?: string;
+	/** Its entries can be renamed, retyped, locked */
+	edit?: DiskEditing;
 }
 
 export interface DiskFormat {

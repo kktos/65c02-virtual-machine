@@ -365,3 +365,39 @@ export function renameVolume(image: DiskImage, newName: string) {
 	image.writeBlock(VOLUME_DIR_BLOCK, b);
 	return name;
 }
+
+/** Access: destroy, rename, write: what a locked entry hasn't */
+const ACCESS_UNLOCK_BITS = 0xc2;
+const FILE_TYPE_DIR = 0x0f;
+
+/**
+ * Sets an entry's file type, aux type, lock (access: destroy, rename, write off / on, read and backup kept), in the
+ * directory whose key block is `keyBlock`: what `change` gives. A directory keeps its type (DIR). ProDOS's
+ * SET_FILE_INFO: a locked entry can be changed.
+ */
+export function setEntryInfo(
+	image: DiskImage,
+	keyBlock: number,
+	name: string,
+	change: { fileType?: number; auxType?: number; locked?: boolean },
+) {
+	const dir = readDirectory(image, keyBlock);
+	if (dir.error) throw new Error(dir.error);
+	const entry = dir.entries.find((e) => e.name === name);
+	if (!entry) throw new Error(`${name} isn't in the directory`);
+	if (change.fileType !== undefined && change.fileType !== entry.fileType) {
+		if (isDirectory(entry)) throw new Error(`${name}: a directory's type can't be changed`);
+		if (change.fileType === FILE_TYPE_DIR) throw new Error(`${name}: a file can't be made a directory`);
+		if (change.fileType < 0 || change.fileType > 0xff) throw new Error(`${name}: no type ${change.fileType}`);
+	}
+	if (change.auxType !== undefined && (change.auxType < 0 || change.auxType > 0xffff))
+		throw new Error(`${name}: no aux type ${change.auxType}`);
+
+	const b = image.readBlock(entry.block).slice();
+	const at = 4 + entry.index * ENTRY_LENGTH;
+	if (change.fileType !== undefined && !isDirectory(entry)) b[at + 0x10] = change.fileType;
+	if (change.auxType !== undefined) setWord(b, at + 0x1f, change.auxType);
+	if (change.locked !== undefined)
+		b[at + 0x1e] = change.locked ? b[at + 0x1e] & ~ACCESS_UNLOCK_BITS : b[at + 0x1e] | ACCESS_UNLOCK_BITS;
+	image.writeBlock(entry.block, b);
+}

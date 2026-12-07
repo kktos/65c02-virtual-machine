@@ -144,3 +144,36 @@ describe("useDiskEditor: renaming", () => {
 		expect(updateDiskData).not.toHaveBeenCalled();
 	});
 });
+
+describe("useDiskEditor: editing an entry", () => {
+	const editor = useDiskEditor();
+
+	beforeEach(() => {
+		editor.setMachine(apple);
+		editor.closeDisk();
+		vi.clearAllMocks();
+		const disk = formatVolume(280, "HD");
+		apple2Format
+			.open(disk, "hd.po", null)!
+			.target!.addFiles("/HD", [
+				{ name: "SONG", data: new Uint8Array(10), fileType: 6, auxType: 0, locked: true },
+			]);
+		stored.set("hd.po", disk.buffer);
+	});
+
+	it("unlocked and renamed at once (unlocked first), saved once", async () => {
+		await editor.openDisk("hd.po");
+		expect(await editor.editEntry("/HD/SONG", { name: "tune", locked: false, fileType: 4 })).toBe("/HD/TUNE");
+		expect(updateDiskData).toHaveBeenCalledOnce();
+		expect(editor.analysis.value?.edit?.info("/HD/TUNE")).toMatchObject({ fileType: 4, locked: false });
+	});
+
+	it("renamed and locked at once (locked after); a locked one not renamed, nothing saved", async () => {
+		await editor.openDisk("hd.po");
+		await expect(editor.editEntry("/HD/SONG", { name: "tune" })).rejects.toThrow(/SONG is locked/);
+		expect(updateDiskData).not.toHaveBeenCalled();
+		await editor.editEntry("/HD/SONG", { locked: false });
+		expect(await editor.editEntry("/HD/SONG", { name: "tune", locked: true, auxType: 0x4000 })).toBe("/HD/TUNE");
+		expect(editor.analysis.value?.edit?.info("/HD/TUNE")).toMatchObject({ auxType: 0x4000, locked: true });
+	});
+});

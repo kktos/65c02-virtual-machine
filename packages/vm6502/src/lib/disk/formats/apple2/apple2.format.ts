@@ -6,8 +6,10 @@ import { toHex } from "@/lib/hex.utils";
 import type {
 	DiskCopyResult,
 	DiskDirectory,
+	DiskEditing,
 	DiskEditorView,
 	DiskEntry,
+	DiskEntryInfo,
 	DiskFile,
 	DiskFileCopy,
 	DiskFormat,
@@ -28,6 +30,7 @@ import {
 	toProdosFile,
 	VTOC,
 } from "./dos33";
+import { DOS33_TYPE_BYTES, dos33Name, renameDos33File, setDos33FileInfo } from "./dos33.write";
 import {
 	fileBlocks,
 	fileSize,
@@ -54,7 +57,15 @@ import {
 	readFile as readProdosFile,
 	STORAGE_TYPES,
 } from "./prodos";
-import { addFile, formatVolume, MAX_NAME_LENGTH, prodosName, renameEntry, renameVolume } from "./prodos.write";
+import {
+	addFile,
+	formatVolume,
+	MAX_NAME_LENGTH,
+	prodosName,
+	renameEntry,
+	renameVolume,
+	setEntryInfo,
+} from "./prodos.write";
 
 const CATALOG_ID = "catalog";
 const MAX_DEPTH = 16;
@@ -197,6 +208,32 @@ function dos33(image: DiskImage, catalog: Dos33Catalog, layout: DiskLayout) {
 		return f && !f.deleted ? { name: f.name, locked: f.locked, ...toProdosFile(image, f) } : null;
 	};
 
+	/** A file of the catalog, not deleted: its name, type, lock changed in place (its id, its index, kept) */
+	const fileOf = (id: string) => {
+		const f = catalog.files[Number(id)];
+		if (!f || f.deleted) throw new Error(`No file ${id} in the catalog`);
+		return f;
+	};
+	const edit: DiskEditing = {
+		rename: (id, name) => {
+			renameDos33File(image, catalog, fileOf(id), name);
+			return id;
+		},
+		renameName: dos33Name,
+		fileTypes: Object.entries(DOS33_TYPE_BYTES).map(([letter, value]) => ({
+			value,
+			label: `${letter} ${DOS33_TYPE_NAMES[letter]}`,
+		})),
+		info: (id): DiskEntryInfo | null => {
+			const f = catalog.files[Number(id)];
+			return f && !f.deleted
+				? { name: f.name, fileType: f.typeByte & 0x7f, auxType: null, locked: f.locked }
+				: null;
+		},
+		setInfo: (id, change) =>
+			setDos33FileInfo(image, fileOf(id), { typeByte: change.fileType, locked: change.locked }),
+	};
+
 	return {
 		root: { id: CATALOG_ID, label: "Catalog" },
 		volume: { label: "VTOC · sector map", read: readVolume },
@@ -209,7 +246,8 @@ function dos33(image: DiskImage, catalog: Dos33Catalog, layout: DiskLayout) {
 			return names[0] === names[1] ? names[0] : names.join(" / ");
 		},
 		exportFile,
-		readOnlyReason: "DOS 3.3 disks aren't written to: copy to a ProDOS volume",
+		readOnlyReason: "Files aren't added to a DOS 3.3 disk: copy to a ProDOS volume",
+		edit,
 	};
 }
 
@@ -258,7 +296,7 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		const dir = findDir(id);
 		const columns = [
 			{ label: "", cls: "w-4 text-amber-400" },
-			{ label: "Name", cls: "font-mono text-gray-100", name: true },
+			{ label: "Name", cls: "font-mono text-gray-100" },
 			{ label: "Type", cls: "w-10 font-mono" },
 			{ label: "Aux", cls: "w-14 font-mono text-gray-400" },
 			{ label: "Storage", cls: "w-20 text-gray-400" },
@@ -421,6 +459,29 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		return `${id.slice(0, at)}/${renameEntry(image, dir.keyBlock, id.slice(at + 1), name)}`;
 	};
 
+	const edit: DiskEditing = {
+		rename,
+		renameName: prodosName,
+		fileTypes: PRODOS_IMPORT.fileTypes,
+		info: (id): DiskEntryInfo | null => {
+			const e = id === rootId ? null : findEntry(id);
+			if (!e) return null;
+			return {
+				name: e.name,
+				fileType: e.fileType,
+				auxType: e.auxType,
+				locked: (e.access & 0xc2) !== 0xc2,
+				typeFixed: isDirectory(e),
+			};
+		},
+		setInfo: (id, change) => {
+			const at = id.lastIndexOf("/");
+			const dir = id !== rootId && at > 0 ? findDir(id.slice(0, at)) : null;
+			if (!dir) throw new Error(`No ${id}`);
+			setEntryInfo(image, dir.keyBlock, id.slice(at + 1), change);
+		},
+	};
+
 	return {
 		root: { id: rootId, label: rootId },
 		volume: { label: "Volume · block map", read: readVolume },
@@ -430,7 +491,8 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		ownerOfBlock,
 		ownerOfSector: (track: number, sector: number) => ownerOfBlock(image.sectorBlock(track, sector).block),
 		exportFile,
-		target: { dirs, addFiles, rename, renameName: prodosName, ...PRODOS_IMPORT },
+		target: { dirs, addFiles, ...PRODOS_IMPORT },
+		edit,
 	};
 }
 
@@ -502,7 +564,7 @@ function pascal(image: DiskImage, volume: PascalVolume) {
 		where: { label: "blocks", links: dirBlocks.map(blockLink) },
 		error: volume.error,
 		columns: [
-			{ label: "Name", cls: "font-mono text-gray-100", name: true },
+			{ label: "Name", cls: "font-mono text-gray-100" },
 			{ label: "Kind", cls: "w-12 font-mono" },
 			{ label: "Blocks", cls: "w-12 text-right tabular-nums" },
 			{ label: "Bytes", cls: "w-16 text-right tabular-nums" },
