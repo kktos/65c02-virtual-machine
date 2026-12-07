@@ -19,7 +19,7 @@ import {
 	textColumns,
 	type TextCursor,
 } from "./video.card.text";
-import { VideoCardCursor } from "./video.card.console";
+import { INSERT_CURSOR_GLYPH, VideoCardCursor } from "./video.card.console";
 import { FONT_CELL } from "./video.card.font";
 
 /** Its debug options (videocard.debug.conf.ts) */
@@ -135,10 +135,11 @@ export class VideoCardPicture implements ApplePicture {
 
 	/**
 	 * The console's cursor (40 columns): its glyph shown `cursorFrames` frames, then not as many (STEADY: always;
-	 * HIDDEN: never, the character under it shown). Moved (a key typed), shown at once, its blink from there.
+	 * HIDDEN: never, the character under it shown). Moved (a key typed), shown at once, its blink from there. In
+	 * insert mode, the underscore over the character, as the flags blink or hide it.
 	 */
 	private cursor(frame: AppleFrame): TextCursor | undefined {
-		const { cursor: address, cursorChar, cursorGlyph, cursorFlags, cursorFrames } = this.card.console;
+		const { cursor: address, cursorChar, cursorGlyph, cursorFlags, cursorFrames, insert } = this.card.console;
 		if (address !== this.cursorAt) {
 			this.cursorAt = address;
 			this.cursorFrames = 0;
@@ -153,8 +154,8 @@ export class VideoCardPicture implements ApplePicture {
 		return {
 			address,
 			char: cursorChar,
-			glyph: shown ? cursorGlyph : undefined,
-			overlay: (cursorFlags & VideoCardCursor.OVERLAY) !== 0,
+			glyph: shown ? (insert ? INSERT_CURSOR_GLYPH : cursorGlyph) : undefined,
+			overlay: insert || (cursorFlags & VideoCardCursor.OVERLAY) !== 0,
 		};
 	}
 

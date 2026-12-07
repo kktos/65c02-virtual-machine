@@ -63,7 +63,7 @@ export interface AppleKeyboardDevice extends AppleDevice {
 	readonly latch: number;
 	readonly openApple: boolean;
 	readonly solidApple: boolean;
-	pressKey(key: string, code?: string, ctrl?: boolean): void;
+	pressKey(key: string, code?: string, ctrl?: boolean, shift?: boolean): void;
 	releaseKey(key?: string, code?: string): void;
 	typeText(text: string): { queued: number; skipped: number };
 	holdKey(key: string | number | null): void;

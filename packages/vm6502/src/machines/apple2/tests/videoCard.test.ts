@@ -60,6 +60,7 @@ import {
 	CONSOLE_PLANE,
 	VIDEOCARD_CURSOR_OFF_OFFSET,
 	VIDEOCARD_CURSOR_ON_OFFSET,
+	VIDEOCARD_INSERT_OFFSET,
 	VideoCardCursor,
 	VideoCardColours,
 } from "../slots/videocard/video.card";
@@ -559,6 +560,8 @@ describe("VideoCard: the //e's text in 320x200", () => {
 		const CHECKERBOARD = [...FONT_8X8.subarray(0xff * 8, 0x100 * 8)];
 		const UNDERSCORE = [...FONT_8X8.subarray(0xdf * 8, 0xe0 * 8)];
 		const LOWER_A = [...FONT_8X8.subarray(0xe1 * 8, 0xe2 * 8)];
+		/** The underscore XORed over the lowercase a: OVERLAY's, insert mode's */
+		const UNDERLINED = LOWER_A.map((bits, line) => bits ^ UNDERSCORE[line]!);
 		/** The cursor on at row 0, col 5, over a lowercase a (the text page holding RDKEY's flashing A) */
 		const cursorOn = () => {
 			const s = setup();
@@ -571,7 +574,7 @@ describe("VideoCard: the //e's text in 320x200", () => {
 			for (let i = 0; i < frames; i++) p.draw(textFrame);
 		};
 
-		it("the checkerboard at once, 16 frames; then the character under it, as it was before RDKEY, 16", () => {
+		it("the checkerboard at once (replace mode), 16 frames; then the character under it, as it was before RDKEY, 16", () => {
 			const { card, picture: p, shown } = cursorOn();
 			draw(p, 1);
 			expect(shown()).toEqual(CHECKERBOARD);
@@ -598,14 +601,13 @@ describe("VideoCard: the //e's text in 320x200", () => {
 		it("OVERLAY: its glyph XORed over the character; STEADY: not blinking; HIDDEN: the character only", () => {
 			const { card, picture: p, shown } = cursorOn();
 			card.setCursor(0xdf, VideoCardCursor.OVERLAY, 4);
-			const underlined = LOWER_A.map((bits, line) => bits ^ UNDERSCORE[line]!);
 			draw(p, 4);
-			expect(shown()).toEqual(underlined);
+			expect(shown()).toEqual(UNDERLINED);
 			draw(p, 1);
 			expect(shown()).toEqual(LOWER_A);
 			card.setCursor(0xdf, VideoCardCursor.OVERLAY | VideoCardCursor.STEADY, 0);
 			draw(p, 40);
-			expect(shown()).toEqual(underlined);
+			expect(shown()).toEqual(UNDERLINED);
 			expect(card.console.cursorFrames).toBe(4);
 			card.setCursor(0xdf, VideoCardCursor.HIDDEN, 0);
 			draw(p, 40);
@@ -615,9 +617,33 @@ describe("VideoCard: the //e's text in 320x200", () => {
 		it("not in 80 columns", () => {
 			const { context, picture: p } = cursorOn();
 			p.draw({ ...textFrame, is80Col: true });
-			// 80 columns: col 11 is $405 (main, the odd columns), 4 dots wide; not the checkerboard
+			// 80 columns: col 11 is $405 (main, the odd columns), 4 dots wide; not the cursor
 			expect(context.buffer.some((v) => v !== 0)).toBe(true);
 			expect(cell(context.buffer, 5, 0)).not.toEqual(CHECKERBOARD);
+		});
+
+		it("insert mode (INSERT, the firmware's Open-Apple-E): the underscore over the character, blinking as set", () => {
+			const { card, picture: p, shown } = cursorOn();
+			card.writeRom(VIDEOCARD_INSERT_OFFSET, 0x80);
+			expect(card.readRom(VIDEOCARD_INSERT_OFFSET)).toBe(0x80);
+			draw(p, 1);
+			expect(shown()).toEqual(UNDERLINED);
+			draw(p, 16);
+			expect(shown()).toEqual(LOWER_A);
+			card.setCursor(0xff, VideoCardCursor.HIDDEN, 0);
+			draw(p, 16);
+			expect(shown()).toEqual(LOWER_A);
+			card.setCursor(0xff, 0, 0);
+			card.writeRom(VIDEOCARD_INSERT_OFFSET, 0);
+			expect(card.readRom(VIDEOCARD_INSERT_OFFSET)).toBe(0);
+			card.console.cursor = -1; // off, then on: shown at once
+			draw(p, 1);
+			card.console.cursor = 0x405;
+			draw(p, 1);
+			expect(shown()).toEqual(CHECKERBOARD);
+			card.writeRom(VIDEOCARD_INSERT_OFFSET, 0x80);
+			card.reset();
+			expect(card.console.insert).toBe(false);
 		});
 	});
 
@@ -2736,12 +2762,12 @@ describe("VideoCard: its console", () => {
 		const { card, memory, go } = setup();
 		const cursor = (glyph: number, flags: number, frames: number) =>
 			memory.set([VideoCardCmd.CURSOR, glyph, flags, frames, VideoCardCmd.END], LIST);
-		cursor(0xdf, VideoCardCursor.OVERLAY, 8);
+		cursor(0xdf, VideoCardCursor.STEADY, 8); // not the power on's: checkerboard, in place, 16
 		go();
 		expect(card.status).toBe(0);
 		expect(card.console).toMatchObject({
 			cursorGlyph: 0xdf,
-			cursorFlags: VideoCardCursor.OVERLAY,
+			cursorFlags: VideoCardCursor.STEADY,
 			cursorFrames: 8,
 		});
 		for (const [flags, frames, error] of [

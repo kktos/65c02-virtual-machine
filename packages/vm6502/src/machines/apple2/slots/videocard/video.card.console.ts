@@ -31,9 +31,12 @@ export const VideoCardCursor = {
 	HIDDEN:  0x04,
 } as const;
 export const CURSOR_FLAGS = VideoCardCursor.OVERLAY | VideoCardCursor.STEADY | VideoCardCursor.HIDDEN;
-/** The cursor at power on: the //e's checkerboard, in the character's place, 16 frames on, 16 off */
+/** The cursor at power on (replace mode): the //e's checkerboard, in the character's place, 16 frames on, 16 off */
 export const CURSOR_GLYPH_DEFAULT = 0xff;
+export const CURSOR_FLAGS_DEFAULT = 0;
 export const CURSOR_FRAMES_DEFAULT = 16;
+/** The cursor in insert mode (the line input's, the card's firmware): an underscore XORed over the character */
+export const INSERT_CURSOR_GLYPH = 0xdf;
 
 /** A text page byte just read: the cell (its plane offset) and the character, for the write that may copy it */
 interface LastRead {
@@ -62,6 +65,8 @@ export interface ConsoleState {
 	cursorFlags: number;
 	/** Frames on, then as many off, blinking */
 	cursorFrames: number;
+	/** The line input in insert mode (Open-Apple-E, the card's firmware): its cursor INSERT_CURSOR_GLYPH; else replace */
+	insert: boolean;
 }
 
 export const initialConsole = (): ConsoleState => ({
@@ -72,8 +77,9 @@ export const initialConsole = (): ConsoleState => ({
 	cursor: -1,
 	cursorChar: 0xa0,
 	cursorGlyph: CURSOR_GLYPH_DEFAULT,
-	cursorFlags: 0,
+	cursorFlags: CURSOR_FLAGS_DEFAULT,
 	cursorFrames: CURSOR_FRAMES_DEFAULT,
+	insert: false,
 });
 
 /** A hex digit's value (0-9, A-F, a-f; bit 7 ignored); -1 for another character */

@@ -252,6 +252,21 @@ describe("the keyboard device on the //e", () => {
 		expect(bus.read(0xc000)).toBe(0x1b);
 	});
 
+	it("a Mac's Option (the Apple keys) changing the character: the key's place gives it (Option-E, a dead key)", () => {
+		const bus = busWith();
+		const latched = (key: string, code: string, shift = false) => {
+			bus.pressKey(key, code, false, shift);
+			const value = bus.read(0xc010);
+			bus.releaseKey(key, code);
+			return value & 0x7f;
+		};
+		expect(latched("Dead", "KeyE")).toBe(0x65); // Option-E: e
+		expect(latched("é", "KeyE")).toBe(0x65); // the key after the dead key
+		expect(latched("Å", "KeyA", true)).toBe(0x41); // Option-Shift-A: A
+		expect(latched("¡", "Digit1")).toBe(0x31);
+		expect(latched("Dead", "BracketLeft")).toBe(0x31); // no letter or digit there: nothing latched
+	});
+
 	it("reads the latch at any of $C000-$C00F, whose writes stay the memory switches", () => {
 		const bus = busWith();
 		bus.pressKey("A", "KeyA");

@@ -235,6 +235,142 @@ describe("VideoCard: its ROM", () => {
 		});
 	});
 
+	describe("the line input, the firmware ($C800-$CFFF): the //e's GETLN, 40 columns", () => {
+		const GETLN = 0xfd6a;
+		const card = () => bus.slots[SLOT] as VideoCard;
+		/** The firmware's key wait (LDA KBD), found in its ROM */
+		let waitAt = 0;
+		/** Steps until the firmware waits for a key, none queued (or back at the caller) */
+		const settle = () => {
+			for (let i = 0; i < 400000; i++) {
+				if (pc() === 0x0303) return;
+				if (pc() === waitAt && bus.getKeyboardState().queued === 0 && !(bus.read(0xc000) & 0x80)) return;
+				stepInstruction();
+			}
+			throw new Error("no key wait");
+		};
+		const type = (text: string) => {
+			bus.typeText(text);
+			settle();
+		};
+		/** Open-Apple held, `key` typed */
+		const openApple = (key: string) => {
+			bus.pressKey("Alt", "AltLeft");
+			type(key);
+			bus.releaseKey("Alt", "AltLeft");
+		};
+		/** The line GETLN returned ($200, X long), the screen's row 0 */
+		const result = () => {
+			expect(pc()).toBe(0x0303);
+			const x = regs.getUint8(REG_X_OFFSET);
+			const text = (from: number, length: number) =>
+				Array.from({ length }, (_, i) => String.fromCharCode(bus.read(from + i) & 0x7f)).join("");
+			return { line: text(0x200, x), screen: text(0x400, 40).trimEnd() };
+		};
+
+		beforeEach(() => {
+			const rom = Array.from({ length: 0x800 }, (_, i) => card().readExpansion(i));
+			waitAt = 0xc800 + rom.findIndex((byte, i) => byte === 0xad && rom[i + 1] === 0x00 && rom[i + 2] === 0xc0);
+			bus.setKeyDelay(0);
+			card().appleColours = { fg: 15, bg: 0 };
+			setHooks(CN, KEYIN);
+			call(CN);
+			runTo(COUT1);
+			setHooks(CN + 7, CN + 5);
+			// The full screen, the cursor at the top left, the prompt `]`
+			[0, 40, 0, 24, 0, 0].forEach((byte, i) => bus.write(0x20 + i, byte));
+			bus.write(0x28, 0x00);
+			bus.write(0x29, 0x04);
+			bus.write(0x32, 0xff);
+			bus.write(0x33, 0xdd);
+			for (let i = 0; i < 80; i++) bus.write(0x400 + (i < 40 ? i : 0x80 + i - 40), 0xa0);
+			call(GETLN);
+			settle();
+		});
+
+		it("found: the firmware's code, its key wait", () => {
+			expect(waitAt).toBeGreaterThan(0xc800);
+			expect(card().console.cursor).toBe(0x401);
+		});
+
+		it("replace mode at first: a character typed over; Return inside the line keeps its end", () => {
+			type("HELLO\b\bJ\r");
+			expect(result()).toEqual({ line: "HELJO", screen: "]HELJO" });
+		});
+
+		it("insert mode (Open-Apple-E): the rest moved right, on screen too; again: replace", () => {
+			openApple("e");
+			expect(card().console.insert).toBe(true);
+			type("HELLO\b\b\bXY");
+			expect(card().console.insert).toBe(true);
+			openApple("E");
+			expect(card().console.insert).toBe(false);
+			type("Z\r");
+			expect(result()).toEqual({ line: "HEXYZLO", screen: "]HEXYZLO" });
+		});
+
+		it("insert mode at the line's end: added, as in replace mode", () => {
+			openApple("e");
+			type("AB\bC\r");
+			expect(result()).toEqual({ line: "ACB", screen: "]ACB" });
+		});
+
+		it("← at the line's start: nothing (GETLN would start a new line)", () => {
+			type("AB\b\b\b\bC\r");
+			expect(result()).toEqual({ line: "CB", screen: "]CB" });
+		});
+
+		it("Ctrl-D (the host's Delete), insert mode: the character under the cursor taken out, the rest moved left", () => {
+			openApple("e");
+			type("HELLO\b\b\b\x04");
+			expect(bus.read(0x400 + 4)).toBe(0xcf); // ]HELO: O at col 4, its old place blank
+			expect(bus.read(0x400 + 5)).toBe(0xa0);
+			type("\x04\r");
+			expect(result()).toEqual({ line: "HEO", screen: "]HEO" });
+		});
+
+		it("DELETE (the host's Backspace), insert mode: the character left of the cursor out; at the line's start, nothing", () => {
+			openApple("e");
+			type("HELLO\b\x7f");
+			expect(bus.read(0x400 + 4)).toBe(0xcf); // ]HELO: O at col 4, the cursor on it
+			expect(bus.read(0x400 + 5)).toBe(0xa0);
+			expect(card().console.cursor).toBe(0x404);
+			type("\x7f\x7f\x7f\x7f\x7f\r"); // L, E, H out, then nothing
+			expect(result()).toEqual({ line: "O", screen: "]O" });
+		});
+
+		it("replace mode: DELETE a ←, Ctrl-D nothing", () => {
+			type("HELLO\x7f\x7f\x04X\r");
+			expect(result()).toEqual({ line: "HELXO", screen: "]HELXO" });
+		});
+
+		it("→ copies from the screen, as GETLN does (the //e's escape editing)", () => {
+			for (let i = 0; i < 5; i++) bus.write(0x403 + i, 0xc1 + i); // ABCDE after ]XY
+			type("XY\x15\x15\r");
+			expect(result()).toEqual({ line: "XYAB", screen: "]XYAB" }); // Return: GETLN clears the rest of the row
+		});
+
+		it("a line wrapping on the next row: inserted into, the rest moved on both rows", () => {
+			openApple("e");
+			type(`${"A".repeat(38)}BCDE`);
+			type(`${"\b".repeat(6)}X\r`);
+			const { line } = result();
+			expect(line).toBe(`${"A".repeat(36)}XAABCDE`);
+			expect(bus.read(0x480 + 3)).toBe(0xc5); // E, row 1 col 3
+		});
+
+		it("another read (not GETLN's): the key as it is, Open-Apple-E too", () => {
+			call(CN + 5);
+			regs.setUint8(REG_A_OFFSET, 0xa0);
+			settle();
+			bus.pressKey("Alt", "AltLeft");
+			type("e");
+			expect(pc()).toBe(0x0303);
+			expect(regs.getUint8(REG_A_OFFSET)).toBe(0xe5);
+			expect(card().console.insert).toBe(false);
+		});
+	});
+
 	describe("the console printing through the //e's ROM, 40 columns", () => {
 		/** The text window, the full screen; the cursor at (row, col) */
 		const at = (row: number, col: number) => {
