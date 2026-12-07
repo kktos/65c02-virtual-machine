@@ -308,3 +308,60 @@ export function deleteFile(image: DiskImage, keyBlock: number, name: string) {
 	setWord(keyBlockBytes, 4 + 0x21, word(keyBlockBytes, 4 + 0x21) - 1);
 	image.writeBlock(keyBlock, keyBlockBytes);
 }
+
+/** Access: may be renamed */
+const ACCESS_RENAME = 0x40;
+/** A strict ProDOS name: what `prodosName` makes */
+const isProdosName = (name: string) => /^[A-Z][A-Z0-9.]{0,14}$/.test(name);
+
+/**
+ * GS/OS keeps a name's lower case letters in a word (bit 15 on: the case bits): stale after a rename, cleared,
+ * the name all upper case then
+ */
+const clearCaseBits = (b: Uint8Array, at: number) => {
+	if (b[at + 1] & 0x80) b.fill(0, at, at + 2);
+};
+
+/**
+ * Renames an entry of the directory whose key block is `keyBlock`: a file, or a subdirectory (its header too);
+ * the name it got (`prodosName`). A name taken, a locked entry (no rename access): an error, nothing written.
+ */
+export function renameEntry(image: DiskImage, keyBlock: number, oldName: string, newName: string) {
+	const name = prodosName(newName);
+	if (!isProdosName(name)) throw new Error(`${newName}: not a ProDOS name`);
+	const dir = readDirectory(image, keyBlock);
+	if (dir.error) throw new Error(dir.error);
+	const entry = dir.entries.find((e) => e.name === oldName);
+	if (!entry) throw new Error(`${oldName} isn't in the directory`);
+	if (name === oldName) return name;
+	if (dir.entries.some((e) => e.name === name)) throw new Error(`${name} is already in the directory`);
+	if (!(entry.access & ACCESS_RENAME)) throw new Error(`${oldName} is locked`);
+
+	if (isDirectory(entry)) {
+		if (entry.keyPointer <= 0 || entry.keyPointer >= image.blockCount)
+			throw new Error(`${oldName}: bad key block ${entry.keyPointer}`);
+		const key = image.readBlock(entry.keyPointer).slice();
+		if (key[4] >> 4 !== 0xe) throw new Error(`${oldName}: block ${entry.keyPointer} isn't its header`);
+		setName(key, 4, 0xe, name);
+		clearCaseBits(key, 4 + 0x1c);
+		image.writeBlock(entry.keyPointer, key);
+	}
+	const b = image.readBlock(entry.block).slice();
+	const at = 4 + entry.index * ENTRY_LENGTH;
+	setName(b, at, entry.storageType, name);
+	clearCaseBits(b, at + 0x1c);
+	image.writeBlock(entry.block, b);
+	return name;
+}
+
+/** Renames the volume: its directory's header; the name it got (`prodosName`) */
+export function renameVolume(image: DiskImage, newName: string) {
+	const name = prodosName(newName);
+	if (!isProdosName(name)) throw new Error(`${newName}: not a ProDOS name`);
+	const b = image.readBlock(VOLUME_DIR_BLOCK).slice();
+	if (b[4] >> 4 !== 0xf) throw new Error("No volume directory header");
+	setName(b, 4, 0xf, name);
+	clearCaseBits(b, 4 + 0x1a);
+	image.writeBlock(VOLUME_DIR_BLOCK, b);
+	return name;
+}

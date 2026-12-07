@@ -57,8 +57,8 @@ export type DiskDirectory = {
 	/** Where the directory is: its sectors / blocks */
 	where: { label: string; links: DiskLink[] };
 	error?: string;
-	/** cls: of the column's cells (width, alignment, colour) */
-	columns: { label: string; cls?: string }[];
+	/** cls: of the column's cells; name: the column of the entry's name (where it is renamed) */
+	columns: { label: string; cls?: string; name?: boolean }[];
 	entries: DiskEntry[];
 };
 
@@ -125,6 +125,10 @@ export type DiskTarget = {
 	typeFor(name: string): { fileType: number; auxType: number };
 	/** A file from the computer as `fileType` has it on this disk (a text file's line ends: CR) */
 	importData(data: Uint8Array, fileType: number): Uint8Array;
+	/** A file or a directory renamed (the root: the volume): its id then. Throws why not (a name taken, locked). */
+	rename?(id: string, name: string): string;
+	/** A name as `rename` makes it (upper case, what the file system takes) */
+	renameName?(name: string): string;
 };
 
 /** A blank disk a format makes */

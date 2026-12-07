@@ -53,7 +53,7 @@ import {
 	readFile as readProdosFile,
 	STORAGE_TYPES,
 } from "./prodos";
-import { addFile, formatVolume, MAX_NAME_LENGTH, prodosName } from "./prodos.write";
+import { addFile, formatVolume, MAX_NAME_LENGTH, prodosName, renameEntry, renameVolume } from "./prodos.write";
 
 const CATALOG_ID = "catalog";
 const MAX_DEPTH = 16;
@@ -247,7 +247,7 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		const dir = findDir(id);
 		const columns = [
 			{ label: "", cls: "w-4 text-amber-400" },
-			{ label: "Name", cls: "font-mono text-gray-100" },
+			{ label: "Name", cls: "font-mono text-gray-100", name: true },
 			{ label: "Type", cls: "w-10 font-mono" },
 			{ label: "Aux", cls: "w-14 font-mono text-gray-400" },
 			{ label: "Storage", cls: "w-20 text-gray-400" },
@@ -393,6 +393,15 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		});
 	};
 
+	/** The root renames the volume (every id changes); anything else, its entry in its directory */
+	const rename = (id: string, name: string) => {
+		if (id === rootId) return `/${renameVolume(image, name)}`;
+		const at = id.lastIndexOf("/");
+		const dir = at > 0 ? findDir(id.slice(0, at)) : null;
+		if (!dir) throw new Error(`No ${id}`);
+		return `${id.slice(0, at)}/${renameEntry(image, dir.keyBlock, id.slice(at + 1), name)}`;
+	};
+
 	return {
 		root: { id: rootId, label: rootId },
 		volume: { label: "Volume · block map", read: readVolume },
@@ -402,7 +411,7 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		ownerOfBlock,
 		ownerOfSector: (track: number, sector: number) => ownerOfBlock(image.sectorBlock(track, sector).block),
 		exportFile,
-		target: { dirs, addFiles, ...PRODOS_IMPORT },
+		target: { dirs, addFiles, rename, renameName: prodosName, ...PRODOS_IMPORT },
 	};
 }
 
@@ -474,7 +483,7 @@ function pascal(image: DiskImage, volume: PascalVolume) {
 		where: { label: "blocks", links: dirBlocks.map(blockLink) },
 		error: volume.error,
 		columns: [
-			{ label: "Name", cls: "font-mono text-gray-100" },
+			{ label: "Name", cls: "font-mono text-gray-100", name: true },
 			{ label: "Kind", cls: "w-12 font-mono" },
 			{ label: "Blocks", cls: "w-12 text-right tabular-nums" },
 			{ label: "Bytes", cls: "w-16 text-right tabular-nums" },

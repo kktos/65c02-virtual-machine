@@ -2,15 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const windows = { open: vi.fn(), close: vi.fn() };
 let release: (() => void) | undefined;
+/** Disks written (a rename): their bytes, read back by loadDisk */
+const stored = new Map<string, ArrayBuffer>();
 const loadDisk = vi.fn(async (key: string) => {
 	if (key === "slow.po") await new Promise<void>((resolve) => (release = resolve));
-	return { type: "physical", name: key, path: key, data: new ArrayBuffer(143360) };
+	return { type: "physical", name: key, path: key, data: stored.get(key) ?? new ArrayBuffer(143360) };
+});
+const updateDiskData = vi.fn(async (key: string, data: ArrayBuffer) => {
+	stored.set(key, data);
 });
 
 vi.mock("@/composables/useFloatingWindows", () => ({ useFloatingWindows: () => windows }));
-vi.mock("@/composables/useDiskStorage", () => ({ useDiskStorage: () => ({ loadDisk }) }));
+vi.mock("@/composables/useDiskStorage", () => ({ useDiskStorage: () => ({ loadDisk, updateDiskData }) }));
 
 const { DISK_EDITOR_ID, useDiskEditor } = await import("@/composables/useDiskEditor");
+const { formatVolume } = await import("@/lib/disk/formats/apple2/prodos.write");
+const { apple2Format } = await import("@/lib/disk/formats/apple2/apple2.format");
 
 const apple = {
 	name: "Apple //e",
@@ -90,5 +97,48 @@ describe("useDiskEditor: the machine's formats and viewers", () => {
 		editor.setMachine(pet);
 		expect(editor.source.value).toBeNull();
 		expect(editor.viewers.value).toEqual(["disasm"]);
+	});
+});
+
+describe("useDiskEditor: renaming", () => {
+	const editor = useDiskEditor();
+
+	beforeEach(() => {
+		editor.setMachine(apple);
+		editor.closeDisk();
+		vi.clearAllMocks();
+		const disk = formatVolume(280, "HD");
+		const opened = apple2Format.open(disk, "hd.po", null)!;
+		opened.target!.addFiles("/HD", [
+			{ name: "SONG", data: new Uint8Array(10), fileType: 6, auxType: 0, locked: false },
+		]);
+		stored.set("hd.po", disk.buffer);
+	});
+
+	it("saves the disk, the editor where it was under the new name", async () => {
+		await editor.openDisk("hd.po");
+		editor.view.value = { kind: "file", id: "/HD/SONG" };
+		editor.selected.add("/HD/SONG");
+		expect(await editor.renameEntry("/HD/SONG", "tune")).toBe("/HD/TUNE");
+		expect(updateDiskData).toHaveBeenCalledOnce();
+		expect(editor.view.value).toEqual({ kind: "file", id: "/HD/TUNE" });
+		expect([...editor.selected]).toEqual(["/HD/TUNE"]);
+		expect(editor.analysis.value?.readFile("/HD/TUNE")).not.toBeNull();
+		expect(editor.renamedDisk.value).toBe("hd.po");
+	});
+
+	it("the volume: every id moves", async () => {
+		await editor.openDisk("hd.po");
+		editor.expanded.add("/HD");
+		expect(await editor.renameEntry("/HD", "work")).toBe("/WORK");
+		expect(editor.view.value).toEqual({ kind: "dir", id: "/WORK" });
+		expect([...editor.expanded]).toEqual(["/WORK"]);
+	});
+
+	it("the same name, no such entry: nothing saved", async () => {
+		await editor.openDisk("hd.po");
+		await expect(editor.renameEntry("/HD/SONG", "song")).resolves.toBe("/HD/SONG");
+		await expect(editor.renameEntry("/HD/NONE", "x")).rejects.toThrow(/isn't in the directory/);
+		expect(updateDiskData).not.toHaveBeenCalled();
 	});
 });

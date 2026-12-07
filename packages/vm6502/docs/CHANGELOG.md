@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-07
 
+- **ADDED** the disk editor renames a file or a directory of a ProDOS disk (the root: the volume): a pencil by its
+  name in the directory's table, the directory's title, the file's view; Enter renames (the ProDOS name it gets
+  shown as it's typed), Esc doesn't. Written on the library's bytes and saved, the editor staying where it was under
+  the new name; a disk in the drive offers to be inserted again. `renameEntry` / `renameVolume`
+  (`prodos.write.ts`: a subdirectory's header renamed too, a locked entry or a name taken refused, GS/OS case bits
+  cleared), `DiskTarget.rename` / `renameName`, `useDiskEditor().renameEntry`, `DiskRenameField.vue`. Tests:
+  `diskWrite.test.ts`, `useDiskEditor.test.ts`.
 - **CHANGED** TRACKER (`examples/videocard-tracker.asm`): a sample's name that's a path (AXEL.F.MOD's
   `HD:Audio/instr/synbras`, an Amiga's `st-01:kick`) shows only what's after its last `/`, `:` or `\` (`:STRIP`,
   as the header is read).
