@@ -4,6 +4,29 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** native traps from the machine's config (`MachineConfig.nativeTraps`: name, the module's `path` and
+  `export`, a `scope`), loaded by the worker (`loaders/nativeTraps.loader.ts`) like the devices: the bus no longer
+  knows of them (`IBus.nativeTraps` gone). A set's `scope` ("rom") is checked through `IBus.getScope` at the trap's
+  address: the language card over the ROM, the code runs. `applesoft.math.ts` is `native/applesoft.traps.ts`.
+  `FASTMATH` is the //e's own command (`commands/applesoft.commands.ts`), there only on that machine; without a
+  parameter it says whether it is on.
+
+- **CHANGED** `FASTMATH`: the rest of Applesoft's float routines trapped: MUL10, DIV10, the moves (MOVFM, MOVMF and
+  its MOV1F / MOV2F / MOVVF entries, MOVAF, MOVFA, CONUPK), FLOAT, QINT, INT, SGN, SIGN, FCOMP, ROUND_FAC,
+  NORMALIZE_FAC, ZERO_FAC, FIN's ADDACC; 30 entry points (`APPLESOFT_MATH_ENTRIES`), each checked against the ROM
+  (50,000 random states once, 3,000 in the suite). A call charged 6 cycles (its RTS), not 60: never more than the
+  ROM's. The loop of `+ * / -`, SQR, SIN: 48.9M cycles, 5.0M (10.3M before); a modulo by INT, SGN, ABS: 31.0M, 11.2M.
+
+- **ADDED** native traps (`cpu/nativeTraps.ts`): a ROM's routines run in JS. On a trapped address the CPU calls the
+  trap before the instruction there; it does the routine's work and its RTS, or declines and the code runs. Given
+  by the bus (`IBus.nativeTraps`), off until turned on; one array lookup an instruction while on, nothing off.
+- **ADDED** `FASTMATH ON|OFF`: Applesoft's FADD, FSUB, FMULT, FDIV (and their T entries) in JS
+  (`machines/apple2/native/applesoft.math.ts`), while the ROM is what $D000-$FFFF reads. A port of the ROM's code,
+  its quirks kept: the zero page, A, X, Y, P, SP and the stack's bytes as the ROM leaves them, its errors
+  (?OVERFLOW, ?DIVISION BY ZERO) through its ERROR. Checked against the ROM on random states
+  (`tests/applesoft.math.test.ts`; 50,000 a routine once, 3,000 in the suite). 60 cycles a call. A loop of `+ * / -`,
+  SQR and SIN: 48.9M cycles, 10.3M with it (`docs/PROFILER.md`, Fast math).
+
 - **ADDED** the profiler (`docs/PROFILER.md`): where the cycles go. `PROFILE ON` / `OFF` / `CLEAR` / `PROFILE
   [count]` in the console, the MCP's `profile`. The worker adds each instruction's cycles to its address and to the
   BASIC line it runs for (`MachineConfig.profileLine`: Applesoft's CURLIN, $75), off by default

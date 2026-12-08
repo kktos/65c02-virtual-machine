@@ -182,6 +182,21 @@ export interface DeviceConfig {
 	panel?: string;
 }
 
+/**
+ * A set of native traps (cpu/nativeTraps.ts): a ROM's routines run in JS, loaded by the worker at run time like the
+ * devices, off until turned on by its name (`VirtualMachine.setNativeTraps`).
+ */
+export interface NativeTrapsConfig {
+	/** What turns it on or off ("applesoft") */
+	name: string;
+	/** Its module under machines/, without `.ts`: a `*.traps.ts` ("apple2/native/applesoft.traps") */
+	path: string;
+	/** The module's export: a function returning the traps, by address (`() => Map<number, NativeTrap>`) */
+	export: string;
+	/** The traps run only while the bus maps this scope at their address (`IBus.getScope`: "rom"), else the code does */
+	scope?: string;
+}
+
 /** A device whose class is loaded, given to the bus to build and wire (see `DeviceConfig`). */
 export interface LoadedDevice {
 	config: DeviceConfig;
@@ -248,6 +263,8 @@ export interface MachineConfig {
 	slots?: SlotsConfig;
 	/** The devices the bus installs besides the slot cards, in this order. */
 	devices?: DeviceConfig[];
+	/** Routines of its ROMs that can run in JS (native traps), off until turned on: see `NativeTrapsConfig`. */
+	nativeTraps?: NativeTrapsConfig[];
 	video?: VideoConfig;
 	disk?: DiskConfig;
 	/** The files the machine takes (a BASIC listing): see `FileHandlerConfig` */

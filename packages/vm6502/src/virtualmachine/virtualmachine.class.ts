@@ -294,6 +294,7 @@ export class VirtualMachine {
 				},
 				// Plain values (the config is reactive): the worker loads their classes itself
 				devices: JSON.parse(JSON.stringify(this.machineConfig.devices ?? [])),
+				nativeTraps: JSON.parse(JSON.stringify(this.machineConfig.nativeTraps ?? [])),
 				video: {
 					width: this.video?.width,
 					height: this.video?.height,
@@ -586,6 +587,18 @@ export class VirtualMachine {
 	public async panelAction(target: PanelTarget, name: string, value?: unknown) {
 		const plain = "slot" in target ? { slot: target.slot } : { device: target.device };
 		return (await this.request<{ done: boolean }>("panelAction", { target: plain, name, value })).done;
+	}
+	/**
+	 * Native traps (a ROM's routines run in JS): the set `name` on or off; without a name, only the sets. Rejects
+	 * with the worker's error (an unknown set).
+	 */
+	public async setNativeTraps(name?: string, on = false) {
+		const r = await this.request<{ sets?: { name: string; on: boolean }[]; error?: string }>("setNativeTraps", {
+			name,
+			on,
+		});
+		if (r.error) throw new Error(r.error);
+		return r.sets ?? [];
 	}
 	/** The profiler (cycles by address and BASIC line): on (cleared unless `clear` is false) or off (kept). */
 	public setProfiler(enabled: boolean, clear = true) {
