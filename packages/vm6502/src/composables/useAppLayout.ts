@@ -1,4 +1,5 @@
 import { reactive, ref } from "vue";
+import { useFloatingWindows } from "./useFloatingWindows";
 
 /**
  * The app layout: the video takes the whole window, the debugger panels float over it.
@@ -10,17 +11,17 @@ import { reactive, ref } from "vue";
  *   │┌mem───────┐│     ││
  *   └┴──────────┴┴─────┴┘
  *
- * A panel can be closed: the debugger menu (a small floating menu) lists them and opens them again.
+ * The panels are floating windows (FloatingWindow, see AppLayout) that follow the window's size. A panel can be
+ * closed: the debugger menu (a small floating menu) lists them and opens them again.
  */
 export type PanelId = "state" | "stack" | "trace" | "code" | "memory";
-/** A floating panel: position and size as fractions of the window, so they follow its size */
+
+/** A panel's default place: position and size as fractions of the window */
 export interface PanelGeometry {
 	x: number;
 	y: number;
 	w: number;
 	h: number;
-	/** Closed panels are hidden (not unmounted): the debugger menu opens them again */
-	open: boolean;
 }
 /** The debugger menu's position, as fractions of the room beside it (1: flush with the right / bottom edge) */
 export interface MenuPosition {
@@ -35,15 +36,24 @@ const LS_KEY = "vm6502-app-layout";
 const DEFAULT_OPACITY = 0.8;
 
 /** Registers top right, disassembly below them; stack and trace top left, memory below them */
-const PANEL_DEFAULTS: Record<PanelId, PanelGeometry> = {
-	state: { x: 0.56, y: 0.05, w: 0.43, h: 0.14, open: true },
-	stack: { x: 0.01, y: 0.05, w: 0.15, h: 0.53, open: true },
-	trace: { x: 0.17, y: 0.05, w: 0.38, h: 0.53, open: true },
-	code: { x: 0.56, y: 0.2, w: 0.43, h: 0.78, open: true },
-	memory: { x: 0.01, y: 0.6, w: 0.54, h: 0.38, open: true },
+export const PANEL_DEFAULTS: Record<PanelId, PanelGeometry> = {
+	state: { x: 0.56, y: 0.05, w: 0.43, h: 0.14 },
+	stack: { x: 0.01, y: 0.05, w: 0.15, h: 0.53 },
+	trace: { x: 0.17, y: 0.05, w: 0.38, h: 0.53 },
+	code: { x: 0.56, y: 0.2, w: 0.43, h: 0.78 },
+	memory: { x: 0.01, y: 0.6, w: 0.54, h: 0.38 },
 };
 
 export const PANEL_IDS = Object.keys(PANEL_DEFAULTS) as PanelId[];
+
+/** A panel's floating window id (the console's SHOW / HIDE know them by it) */
+export const PANEL_WINDOW_ID: Record<PanelId, string> = {
+	state: "panel_registers",
+	stack: "panel_stack",
+	trace: "panel_trace",
+	code: "panel_disassembly",
+	memory: "panel_memory",
+};
 
 /** The debugger menu starts in the bottom right corner */
 const MENU_DEFAULT: MenuPosition = { x: 1, y: 1, collapsed: false };
@@ -54,13 +64,32 @@ export const MIN_PANEL_OPACITY = 0.2;
 const clampNumber = (value: unknown, min: number, max: number, fallback: number) =>
 	typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 
-const loadPanel = (saved: Partial<PanelGeometry> | undefined, defaults: PanelGeometry): PanelGeometry => ({
-	x: clampNumber(saved?.x, 0, 1, defaults.x),
-	y: clampNumber(saved?.y, 0, 1, defaults.y),
-	w: clampNumber(saved?.w, 0.05, 1, defaults.w),
-	h: clampNumber(saved?.h, 0.05, 1, defaults.h),
-	open: typeof saved?.open === "boolean" ? saved.open : defaults.open,
-});
+/**
+ * The layout once saved the panels' geometry itself, as fractions of the window: moved to their floating windows'
+ * own saved state (the first time only), so a layout set up before isn't lost.
+ */
+const migratePanels = (saved: Record<string, any> | undefined) => {
+	if (!saved || typeof saved !== "object") return;
+	const viewport = { width: window.innerWidth, height: window.innerHeight };
+	for (const id of PANEL_IDS) {
+		const g = saved[id];
+		const key = `floating-window-${PANEL_WINDOW_ID[id]}`;
+		if (!g || localStorage.getItem(key) !== null) continue;
+		const d = PANEL_DEFAULTS[id];
+		const x = clampNumber(g.x, 0, 1, d.x);
+		const y = clampNumber(g.y, 0, 1, d.y);
+		const w = clampNumber(g.w, 0.05, 1, d.w);
+		const h = clampNumber(g.h, 0.05, 1, d.h);
+		const state = {
+			isOpen: typeof g.open === "boolean" ? g.open : true,
+			isCollapsed: false,
+			position: { x: x * viewport.width, y: y * viewport.height },
+			size: { width: w * viewport.width, height: h * viewport.height },
+			viewport,
+		};
+		localStorage.setItem(key, JSON.stringify(state));
+	}
+};
 
 const load = () => {
 	let saved: Record<string, any> = {};
@@ -69,11 +98,13 @@ const load = () => {
 	} catch {
 		// Unreadable: the defaults
 	}
+	try {
+		migratePanels(saved.panels);
+	} catch {
+		// Storage unavailable: the panels start in their default places
+	}
 	return {
 		opacity: clampNumber(saved.opacity, MIN_PANEL_OPACITY, 1, DEFAULT_OPACITY),
-		panels: Object.fromEntries(
-			PANEL_IDS.map((id) => [id, loadPanel(saved.panels?.[id], PANEL_DEFAULTS[id])]),
-		) as Record<PanelId, PanelGeometry>,
 		menu: {
 			x: clampNumber(saved.menu?.x, 0, 1, MENU_DEFAULT.x),
 			y: clampNumber(saved.menu?.y, 0, 1, MENU_DEFAULT.y),
@@ -85,20 +116,19 @@ const load = () => {
 const saved = load();
 /** The floating panels' opacity */
 const opacity = ref(saved.opacity);
-const panels = reactive<Record<PanelId, PanelGeometry>>(saved.panels);
 const menu = reactive<MenuPosition>(saved.menu);
-/** The last panel asked to be shown (seq: so asking again for the same one is seen) */
-const revealed = ref<{ id: PanelId; seq: number } | null>(null);
 
 const save = () => {
 	try {
-		localStorage.setItem(LS_KEY, JSON.stringify({ opacity: opacity.value, panels, menu }));
+		localStorage.setItem(LS_KEY, JSON.stringify({ opacity: opacity.value, menu }));
 	} catch {
 		// Storage unavailable (private mode, quota): the layout just won't be remembered
 	}
 };
 
 export function useAppLayout() {
+	const windows = useFloatingWindows();
+
 	const setOpacity = (value: number) => {
 		opacity.value = clampNumber(value, MIN_PANEL_OPACITY, 1, DEFAULT_OPACITY);
 		save();
@@ -106,29 +136,26 @@ export function useAppLayout() {
 
 	/** Put the floating panels back where they start, all open, and the debugger menu in its corner, unfolded */
 	const resetPanels = () => {
-		for (const id of PANEL_IDS) Object.assign(panels[id], PANEL_DEFAULTS[id]);
+		for (const id of PANEL_IDS) windows.reset(PANEL_WINDOW_ID[id]);
 		Object.assign(menu, MENU_DEFAULT);
 		save();
 	};
 
-	const setPanelOpen = (id: PanelId, value: boolean) => {
-		panels[id].open = value;
-		save();
-	};
+	/** Reactive: the panel is open */
+	const isPanelOpen = (id: PanelId) => windows.isOpen(PANEL_WINDOW_ID[id]);
+
+	const togglePanel = (id: PanelId) => windows.toggle(PANEL_WINDOW_ID[id]);
 
 	/** Bring a floating panel to the front, opened if closed */
-	const revealPanel = (id: PanelId) => {
-		revealed.value = { id, seq: (revealed.value?.seq ?? 0) + 1 };
-	};
+	const revealPanel = (id: PanelId) => windows.open(PANEL_WINDOW_ID[id]);
 
 	return {
 		opacity,
-		panels,
 		menu,
-		revealed,
 		setOpacity,
 		resetPanels,
-		setPanelOpen,
+		isPanelOpen,
+		togglePanel,
 		revealPanel,
 		save,
 	};

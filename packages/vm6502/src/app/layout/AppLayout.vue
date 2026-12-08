@@ -1,5 +1,5 @@
 <template>
-	<!-- The video fills the window; the debugger panels float over it (position: fixed, see LayoutPanel) -->
+	<!-- The video fills the window; the debugger panels float over it: floating windows following its size -->
 	<div ref="root" class="flex h-screen flex-col overflow-hidden">
 		<div
 			class="flex min-h-0 flex-1 flex-col overflow-hidden bg-[conic-gradient(#000_0_25%,#333_0_50%,#000_0_75%,#333_0_100%)] [background-size:1rem_1rem]"
@@ -18,27 +18,21 @@
 			</div>
 		</div>
 
-		<LayoutPanel id="state" title="Registers" :bounds="bounds" resize="height" :min-height="MIN_STATE">
+		<FloatingWindow :id="PANEL_WINDOW_ID.state" title="Registers" :options="options.state">
 			<slot name="state" />
-		</LayoutPanel>
-		<LayoutPanel id="stack" title="Stack" :bounds="bounds" resize="height" :min-height="MIN_HEIGHT">
+		</FloatingWindow>
+		<FloatingWindow :id="PANEL_WINDOW_ID.stack" title="Stack" :options="options.stack">
 			<slot name="stack" />
-		</LayoutPanel>
-		<LayoutPanel
-			id="trace"
-			title="Execution trace"
-			:bounds="bounds"
-			:min-width="MIN_WIDTH"
-			:min-height="MIN_HEIGHT"
-		>
+		</FloatingWindow>
+		<FloatingWindow :id="PANEL_WINDOW_ID.trace" title="Execution trace" :options="options.trace">
 			<slot name="trace" />
-		</LayoutPanel>
-		<LayoutPanel id="code" title="Disassembly" :bounds="bounds" :min-width="MIN_WIDTH" :min-height="MIN_HEIGHT">
+		</FloatingWindow>
+		<FloatingWindow :id="PANEL_WINDOW_ID.code" title="Disassembly" :options="options.code">
 			<slot name="code" />
-		</LayoutPanel>
-		<LayoutPanel id="memory" title="Memory" :bounds="bounds" :min-width="MIN_WIDTH" :min-height="MIN_HEIGHT">
+		</FloatingWindow>
+		<FloatingWindow :id="PANEL_WINDOW_ID.memory" title="Memory" :options="options.memory">
 			<slot name="memory" />
-		</LayoutPanel>
+		</FloatingWindow>
 
 		<!-- Opens the panels closed with their close box -->
 		<DebuggerMenu :bounds="bounds" />
@@ -46,9 +40,10 @@
 </template>
 
 <script setup lang="ts">
-import { useElementSize } from "@vueuse/core";
+import { useElementSize, useWindowSize } from "@vueuse/core";
 import { computed, ref } from "vue";
-import LayoutPanel from "./LayoutPanel.vue";
+import FloatingWindow, { type FloatingWindowOptions } from "@/components/FloatingWindow.vue";
+import { PANEL_DEFAULTS, PANEL_IDS, PANEL_WINDOW_ID, type PanelId } from "@/composables/useAppLayout";
 import DebuggerMenu from "./DebuggerMenu.vue";
 
 // Smallest panel sizes (px)
@@ -56,7 +51,47 @@ const MIN_WIDTH = 320;
 const MIN_STATE = 120;
 const MIN_HEIGHT = 160;
 
+/** Each panel's own: Registers and Stack as wide as their content, the height alone resized */
+const PANEL_OPTIONS: Record<PanelId, FloatingWindowOptions> = {
+	state: { resizable: "height", minHeight: MIN_STATE },
+	stack: { resizable: "height", minHeight: MIN_HEIGHT },
+	trace: { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT },
+	code: { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT },
+	memory: { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT },
+};
+
 const root = ref<HTMLElement | null>(null);
 const { width, height } = useElementSize(root);
 const bounds = computed(() => ({ width: width.value, height: height.value }));
+
+/**
+ * The panels: open from the start, never unmounted (closed, only hidden), following the window's size, folding
+ * to their title bar. No backdrop blur: it'd be the containing block of the position: fixed elements inside.
+ * Their default places are fractions of the window (PANEL_DEFAULTS).
+ */
+const windowSize = useWindowSize();
+const options = computed(() => {
+	const W = windowSize.width.value;
+	const H = windowSize.height.value;
+	return Object.fromEntries(
+		PANEL_IDS.map((id) => {
+			const d = PANEL_DEFAULTS[id];
+			const panel: FloatingWindowOptions = {
+				defaultOpen: true,
+				keepMounted: true,
+				scaleWithViewport: true,
+				collapsible: true,
+				contentScrollable: false,
+				backdropBlur: false,
+				minWidth: 0,
+				defaultX: d.x * W,
+				defaultY: d.y * H,
+				defaultWidth: d.w * W,
+				defaultHeight: d.h * H,
+				...PANEL_OPTIONS[id],
+			};
+			return [id, panel];
+		}),
+	) as Record<PanelId, FloatingWindowOptions>;
+});
 </script>
