@@ -2839,6 +2839,22 @@ describe("VideoCard: its console", () => {
 		expect(cellAt(card, 0, 0)).toEqual([9, 6]);
 	});
 
+	it("CURSOR_ON forgets the read: the firmware's, of the cell under the cursor, is no character copied", () => {
+		const { card } = setup();
+		card.setColours(PLANE, true);
+		Object.assign(card.console, { fg: 15, bg: 6 });
+		write(card, 0x400, 0xa0); // the cursor's cell, a space on blue
+		Object.assign(card.console, { fg: 13, bg: 0 });
+		read(card, 0x400, 0xa0); // LDA (BASL),Y
+		card.writeRom(VIDEOCARD_CURSOR_ON_OFFSET, 0xa0);
+		write(card, 0x480, 0xa0); // a key later, a space printed elsewhere: the pen's
+		write(card, 0x400, 0xa0); // or in that cell
+		expect([cellAt(card, 1, 0), cellAt(card, 0, 0)]).toEqual([
+			[13, 0],
+			[13, 0],
+		]);
+	});
+
 	it("80 columns: aux the even columns, main the odd ones; 40, aux not shown", () => {
 		const { card, bus } = setup();
 		card.setColours(PLANE, true);
