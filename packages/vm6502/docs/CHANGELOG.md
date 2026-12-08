@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** `examples/demo-cycling.asm` (CYCLING): a night scene animated by palette cycling alone, the 6502
+  waiting for a key once it is drawn. A waterfall, a lake, a volcano's lava (and its glow on the lake), twinkling
+  stars: the card's 4 CYCLE ranges. The third of `docs/apple2/DEMOS.md`'s ideas; second in `demo.bas`' menu (17
+  examples, the separator above the description gone: no row left).
 - **FIXED** the video card's examples (`videocard-*.asm`, 11 of them) started by `nG` from the console at the BASIC
   prompt: back into the wrong ROM (a BRK). FINDCARD's scan reads $C3xx, which gives the $C800 space to the //e's
   80 columns (INTC8ROM), and the G had stopped the //e in the video card's firmware ($C800-$CFFF, its line input).

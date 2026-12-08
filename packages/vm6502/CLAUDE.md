@@ -36,7 +36,8 @@ Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots
   `scroll-log`, `scroll-log-text`, `platformer`, horizontal; fonts: `font`, `font-pixelon`, `fonts`, four of
   them switched); a program's frame waits for the VBL flag, updates its sprite table, runs one list.
 - **Demos**: `docs/apple2/DEMOS.md`, ideas for examples showing both cards; the first, `examples/demo-intro.asm`
-  (a demoscene intro: CYCLE, a sprite sine scroller, stars, a MOD and its bars) and its launcher `demo-intro.bas`.
+  (a demoscene intro: CYCLE, a sprite sine scroller, stars, a MOD and its bars) and its launcher `demo-intro.bas`;
+  `examples/demo-cycling.asm`, a scene by palette cycling alone.
 
 ## The Apple //e's sound card
 
