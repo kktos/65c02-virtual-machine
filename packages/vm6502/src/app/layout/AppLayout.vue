@@ -2,18 +2,15 @@
 	<!-- The video fills the window; the debugger panels float over it: floating windows following its size -->
 	<div ref="root" class="flex h-screen flex-col overflow-hidden">
 		<div
-			class="flex min-h-0 flex-1 flex-col overflow-hidden bg-[conic-gradient(#000_0_25%,#333_0_50%,#000_0_75%,#333_0_100%)] [background-size:1rem_1rem]"
+			class="flex min-h-0 flex-1 overflow-hidden bg-[conic-gradient(#000_0_25%,#333_0_50%,#000_0_75%,#333_0_100%)] [background-size:1rem_1rem]"
+			:class="DIRECTION[toolbarSide]"
 		>
-			<!-- The top bar: the machine toolbar, the debugger one beside it -->
-			<div class="flex shrink-0 flex-wrap bg-gray-800">
-				<div class="min-w-80 flex-1 basis-0">
-					<slot name="video-header" />
-				</div>
-				<div class="min-w-80 flex-1 basis-0 border-l border-gray-700">
-					<slot name="toolbar" />
-				</div>
-			</div>
-			<div class="relative min-h-0 flex-1">
+			<!-- The main toolbar, along the edge picked: the machine toolbar, the debugger one beside it -->
+			<MainToolbar>
+				<template #machine><slot name="video-header" /></template>
+				<template #debugger><slot name="toolbar" /></template>
+			</MainToolbar>
+			<div class="relative min-h-0 min-w-0 flex-1">
 				<slot name="video" />
 			</div>
 		</div>
@@ -43,8 +40,25 @@
 import { useElementSize, useWindowSize } from "@vueuse/core";
 import { computed, ref } from "vue";
 import FloatingWindow, { type FloatingWindowOptions } from "@/components/FloatingWindow.vue";
-import { PANEL_DEFAULTS, PANEL_IDS, PANEL_WINDOW_ID, type PanelId } from "@/composables/useAppLayout";
+import {
+	PANEL_DEFAULTS,
+	PANEL_IDS,
+	PANEL_WINDOW_ID,
+	type PanelId,
+	type ToolbarSide,
+	useAppLayout,
+} from "@/composables/useAppLayout";
 import DebuggerMenu from "./DebuggerMenu.vue";
+import MainToolbar from "./MainToolbar.vue";
+
+/** The toolbar comes first in the flow, the video after it: the direction puts it on its edge */
+const DIRECTION: Record<ToolbarSide, string> = {
+	top: "flex-col",
+	bottom: "flex-col-reverse",
+	left: "flex-row",
+	right: "flex-row-reverse",
+};
+const { toolbarSide } = useAppLayout();
 
 // Smallest panel sizes (px)
 const MIN_WIDTH = 320;

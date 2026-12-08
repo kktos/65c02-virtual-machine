@@ -14,17 +14,21 @@
 		<!-- The row only wraps below 26rem, where the separators are hidden, so a separator never ends a wrapped row -->
 		<!-- (a container query can't target the @container element itself, hence the inner flex row) -->
 		<template #video-header>
-			<div class="@container p-1 bg-gray-800 border-b border-gray-700">
-				<div class="flex flex-wrap @[26rem]:flex-nowrap items-center gap-1">
+			<div class="@container p-1 bg-gray-800">
+				<!-- Along a side edge: one column, the machine name and labels dropped (the container is narrow) -->
+				<div
+					class="flex items-center gap-1"
+					:class="toolbarVertical ? 'flex-col' : 'flex-wrap @[26rem]:flex-nowrap'"
+				>
 					<MachineSelector
-						class="flex-1 basis-0 min-w-17"
+						:class="toolbarVertical ? 'flex-col' : 'flex-1 basis-0 min-w-17'"
 						:machines="availableMachines"
 						:selected-machine="selectedMachine"
 						@machine-selected="handleMachineSelected"
 						@power-cycle="handlePowerCycle"
 					/>
-					<div class="hidden @[26rem]:block toolbar-sep"></div>
-					<div class="flex items-center gap-0.5">
+					<div :class="toolbarSep"></div>
+					<div class="flex items-center gap-0.5" :class="{ 'flex-col': toolbarVertical }">
 						<VideoControl />
 						<SoundControl />
 						<GamepadControl v-if="hasGamepad" />
@@ -32,7 +36,7 @@
 						<DiskDriveControl v-if="hasDisk" />
 						<SlotsControl />
 					</div>
-					<div class="hidden @[26rem]:block toolbar-sep"></div>
+					<div :class="toolbarSep"></div>
 					<SpeedControl />
 				</div>
 			</div>
@@ -108,10 +112,14 @@ import DiskEditor from "@/app/diskeditor/DiskEditor.vue";
 import FormattingManager from "@/app/debugger/FormattingManager/FormattingManager.vue";
 import SymbolManager from "@/app/debugger/SymbolManager/SymbolManager.vue";
 import { useDisassembly } from "@/composables/useDisassembly";
+import { useAppLayout } from "@/composables/useAppLayout";
 
 const { vm, registers, selectedMachine, isRunning, videoCanvas, loadMachine, virtualRegisters, videoAspect } =
 	useMachine();
 const { showConsole } = useCmdConsole();
+const { toolbarVertical } = useAppLayout();
+// Wrapped (below 26rem), a horizontal bar hides its dividers: one never ends a row. A vertical bar never wraps
+const toolbarSep = computed(() => (toolbarVertical.value ? "toolbar-sep" : "hidden @[26rem]:block toolbar-sep"));
 const { logWindows } = useLogWindows();
 
 const hasGamepad = computed(() => vm.value?.inputs.some((d) => d.type === "joystick" || d.type === "gamepad") ?? false);
