@@ -10,7 +10,6 @@
 			minHeight: 320,
 			contentScrollable: false,
 		}"
-		window-class="disk-editor"
 		@open="onOpen"
 		@wheel.stop
 	>
@@ -18,7 +17,7 @@
 			<Disc3 class="h-4 w-4 text-gray-300" />
 		</template>
 
-		<div class="relative flex flex-col h-full min-h-0 text-gray-200">
+		<div class="disk-editor relative flex flex-col h-full min-h-0 text-gray-200">
 			<!-- The disk looked at, what it is -->
 			<div class="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-gray-700 bg-gray-900/60 text-xs">
 				<select

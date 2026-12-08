@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **FIXED** The disk editor's styles (the New disk button, the tree's rows, the panels): its `.disk-editor` class
+  went through `FloatingWindow`'s `windowClass` prop, gone; on the editor's own root now. Icon and name on one line
+  again.
+
 - **CHANGED** The breakpoint list is compact: one 20px line a breakpoint (smaller badge, checkbox, buttons), the
   address as wide as it needs (a range no longer cut), the add-hook button cyan and on the right, by the delete one.
 
