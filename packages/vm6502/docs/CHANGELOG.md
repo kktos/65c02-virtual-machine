@@ -4,6 +4,20 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **FIXED** `FloatingWindow` (a review of it):
+    - a double-click on a button in the title bar (the console's) no longer folds the window, nor does pressing
+      it start a drag: the bar's own controls are left out of both.
+    - a window can't lose its title bar any more: dragged or resized, its bar stays on screen; restored from
+      another screen's session, it's brought back on this one (no bigger than it, the bar in it).
+    - `open({ x: 0 })`: a 0 is no longer ignored (x, y, width, height).
+    - a window restored open at startup sends `open`, as any opening does: the disk editor's own watch for it gone.
+    - the registry reads a window's title when asked: a log's or a note's renamed window found by SHOW / HIDE.
+    - storage unavailable (private mode, quota): the state just isn't saved, no exception mid-drag.
+- **CHANGED** `FloatingWindow` drags and resizes as the debugger's panels do (`trackPointer`, pointer capture, their
+  12px snap), the screen's size read in one place; a resize never past the screen's edges; the state saved only
+  when it changed (not on every resize of the browser for every window); `windowClass` gone (a `class` falls
+  through); the body's background a theme's `--window-bg` if it sets one; the title bar's dead classes gone.
+
 - **ADDED** `FloatingWindow`'s `collapsible` option: the window folds to its title bar (a double-click on it, or its
   chevron), remembered with its position. Docked to the bottom, it stays docked: folded, its bar at the edge;
   unfolded, it grows upwards. The console is collapsible, and has a close button (Ctrl+Shift+D opens it again).
