@@ -1,0 +1,81 @@
+# Demos
+
+Ideas for examples showing the //e's video card (`docs/apple2/VIDEOCARD.md`) and sound card
+(`docs/apple2/SOUNDCARD.md`) at their best, for the demo disk's menu (`examples/demo.bas`). Notes from the
+discussion of 2026-12-08.
+
+## What the examples show already
+
+- Video card: sprites and their collisions (`walk`, `collisions`, `invaders`), hardware scrolling (`platformer`,
+  `scroll-log`, `scroll-log-text`, `scroll-text`), fonts (`font`, `font-pixelon`, `fonts`), EXPAND (`expand`), the
+  console's colours (`colours-40.bas`, `colours-80.bas`).
+- Sound card: the MOD player (`soundcard-mod.asm`), its menu (`soundcard-modplay.bas`), its viewer (`tracker`).
+
+Not shown yet: CYCLE, PAT8, COPY's raster ops (XOR); on the sound card, all but the MOD player: PLAY, SET, the pan,
+the ping-pong loops, MIXER, the ENDED IRQ, the AYs and the voices together.
+
+## The ideas
+
+### Both cards
+
+1. **A demoscene intro**: a logo shining by CYCLE, a starfield of sprites, a sine scroller (a sprite a letter, up to
+   64, the table computed at each VBL), a MOD playing through MODPLAYER, the logo flashing on the beat (its STATUS).
+   The most for the least 6502. The first one built: [The intro](#the-intro).
+2. **A breakout in stereo**: the hardware collision masks for the hits, each sound panned to the ball's x, its
+   pitch by the brick's row (SET), the bricks textured by PAT8. The invaders' companion.
+
+### The video card
+
+3. **A scene by palette cycling alone**: a waterfall, lava, a fire, 3-4 CYCLE ranges; the 6502 does nothing once it
+   is set up.
+4. **A small paint program**: PAT8's fill patterns, a rubber band (a rectangle, a line) by COPY XOR (drawn twice,
+   gone), FILL.
+5. **A slideshow**: img2vc's pictures, their transitions by COPY (wipes), DISPLAY (a slide), the palette (a fade),
+   a MOD under it.
+
+### The sound card
+
+6. **A sampled instrument's keyboard**: the //e's keys play a sample at their notes' rates (8 voices and more), the
+   arrows bend it (SET), the pan by the key's place; on screen a keyboard lit by FILL, a level a voice.
+7. **A drum machine**: 16 steps x 8 tracks, an XOR cursor, one-shot samples, the tempo by the ENDED IRQ or the
+   IMU's timer.
+8. **The AYs and the voices together**: a Mockingboard tune, sampled drums on the card's voices, MIXER's balance
+   moved by keys live.
+
+The order: 1 (the showpiece), 3 (quick, very visual), 6 (sound played), 2 (a game, both cards).
+
+## The intro
+
+`examples/demo-intro.asm` (BSAVEd as INTRO.FX, $4000-$4E67) and its launcher `examples/demo-intro.bas` (INTRO), in
+the disk's EXAMPLES folder; the first of `demo.bas`' menu. INTRO: HIMEM: 35840, BRUN MODPLAYER (the volume's root),
+LOAD SONGS/AXEL.F.MOD, START, BRUN INTRO.FX, STOP at its return, RUN DEMO. Without MODPLAYER ("MP" at $9812) or the
+song, the intro runs silent.
+
+```
+ y 3-4     ════════════ rainbow ════════════     range 2 (96-127), right
+ y 12-54   V M 6 5 0 2   5x5 dots, a shadow      range 0 (16-47), the glint down and right
+ y 62-69   VIDEO CARD + SOUND CARD               TEXT, the ROM's font
+ y 76-77   ════════════ rainbow ════════════     range 2, left
+ y 95-127        ▌  ▌  ▌  ▌                      a bar a channel: TILE of a 1x32 gradient
+ y 132-188  H E L L O   F R O M ...              22 sprites on a sine, range 1 (64-79)
+ y 194-195 ════════════ rainbow ════════════     range 2, right
+           . .  .   stars behind it all          32 sprites, BEHIND, 3 speeds
+```
+
+- **Set up once**: the glyphs ($20-$5F of `videocard-font.asm`'s Return of the Boss) doubled by the 6502 into a
+  16x16 sheet in its memory, EXPANDed a row at a time to VRAM (0-255, 200-263), each row in the gradient's entry
+  (64 + row mod 16): the gradient is in the sheet, the cycling moves it. The logo: the same glyphs, a 4x4 FILL a
+  dot, their colour 16 + (column + row) mod 32. The rainbows: 80 FILLs of 4x2 a line.
+- **A frame** (VBL polled): STATUS from MODPLAYER (its bridge, `JSR $9800`); the scroller's 22 entries (x, y on
+  SINY, the letter's image in the sheet); the stars moved; the bars (a list of 4 FILLs and 4 TILEs patched); the
+  table sent (SPRITES, 54 entries). Nothing else is redrawn: the palette's 3 ranges step on their own.
+- **The music**: a channel's HITS moved, its bar up to the note's volume, falling 2 a frame; ROWSEQ moved on a row
+  multiple of 4, the background (entry 0) flashes dark blue, fading in 8 frames.
+- **The cost**: at 1 MHz it keeps 60 frames a second, the MOD's ticks included.
+- `nG` from the console: FINDCARD's scan reads $C3xx, which gives the $C800 space to the //e's 80 columns
+  (INTC8ROM); a G may have stopped the //e in the video card's firmware ($C800-$CFFF, its line input), so
+  FINDCARD touches $CFFF, then the card's $Cn00, before returning. The other examples' FINDCARD don't: their G from
+  the console, at the prompt, comes back into the wrong ROM (a BRK).
+
+Ideas for later: the song's title (its first 20 bytes, in the sound card's RAM) in the subtitle; a second part
+(the scroller's text with pauses, a zoom of the logo by its sprites); a choice of songs.

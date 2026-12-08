@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** `examples/demo-intro.asm` (INTRO.FX) and its launcher `examples/demo-intro.bas` (INTRO): a demoscene
+  intro, both cards together. A logo, rainbow lines and the letters' gradient cycled by the palette (CYCLE), a sine
+  scroller of 22 sprites (Return of the Boss' glyphs doubled to 16x16), a starfield of 32 sprites behind the bitmap,
+  a MOD by MODPLAYER (SONGS/AXEL.F.MOD), a level bar a channel from STATUS (its HITS, its volumes), the background
+  flashing every 4 rows. 60 frames a second at 1 MHz. The first of `docs/apple2/DEMOS.md`'s ideas; INTRO first in
+  `demo.bas`' menu (16 examples, the list a row up).
 - **ADDED** `examples/demo.bas`, a menu of the examples BSAVEd in a ProDOS disk's EXAMPLES folder (the asm ones,
   COLOURS.40 / .80, IMU.TIMER, the volume's PLAY.MOD): the arrows choose, a description of the one chosen below,
   Return runs it; a binary run, the menu runs again (its choice kept at $3CF), EXPAND's 320x200x8 left on a key.
