@@ -34,6 +34,24 @@ describe("ASM", () => {
 		expect(bytes).toEqual([0xad, 0x09, 0x03, 0x09, 0x03, 0x02, 0x00, 0x09, 0x01, 0x60]);
 	});
 
+	it("refuses a label defined twice: a global, a local in its scope, an EQU; case doesn't matter", async () => {
+		for (const lines of [
+			["DUPA:   RTS", "dupa:   RTS"],
+			["G:", ":L      RTS", ":L      RTS"],
+			[":X EQU 1", ":X EQU 2"],
+			["Y EQU 1", "Y:      RTS"],
+		]) {
+			const { result } = await assembleListing(0x300, lines);
+			expect(result).toEqual({ error: expect.stringContaining("Duplicate label") });
+		}
+	});
+
+	it("takes the same local under two globals", async () => {
+		const { result } = await assembleListing(0x300, ["A:", ":L      RTS", "B:", ":L      RTS"]);
+
+		expect(result).toMatch(/^Assembled \$/);
+	});
+
 	it("refuses a .DW naming a label never defined", async () => {
 		const { result } = await assembleListing(0x300, ["        .DW :NOWHERE"]);
 

@@ -2,6 +2,12 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-08
+
+- **FIXED** the mini-assembler taking a label defined twice, the second one's value silently winning: a global, a
+  local in its scope, an EQU (case doesn't matter) now an error in pass 1, `Duplicate label: NAME` with its line.
+  The same local under two globals is still two labels.
+
 ### 2026-12-07
 
 - **ADDED** the video card's line input (version 8, `VIDEOCARD.md`, The line input): its firmware, a $C800-$CFFF

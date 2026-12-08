@@ -44,6 +44,9 @@ type AssemblerOptions = {
  */
 type PassState = { isPass1: boolean; scope: string; phase: number };
 
+/** The names pass 1 defined: a global's, a local's with its scope (`A:LOOP`), uppercase (case doesn't matter) */
+type DefinedNames = Set<string>;
+
 /** What pass 1 learnt of a line for pass 2: its operand named a symbol not defined yet */
 type LineInfo = { forwardRef?: boolean };
 
@@ -88,6 +91,7 @@ function assembleLine(
 	options: AssemblerOptions,
 	pass: PassState,
 	line: LineInfo,
+	defined: DefinedNames,
 ): AssemblerLineResult {
 	const parseExpressions = (expr: string) => options.parseExpressions(expr, pass.scope);
 	// An operand is one number (a string isn't one). More than one value (`LDA #1,2`): `extraValues`, an error
@@ -98,13 +102,20 @@ function assembleLine(
 		const [value] = values;
 		return typeof value === "number" ? value : NaN;
 	};
-	const defineSymbol = (name: string, value: number, isLocal: boolean) =>
+	// A name defined twice (a label, an EQU): an error, found in pass 1
+	const defineSymbol = (name: string, value: number, isLocal: boolean): string | undefined => {
+		if (pass.isPass1) {
+			const key = (isLocal ? `${pass.scope}${name}` : name).toUpperCase();
+			if (defined.has(key)) return `Duplicate label: ${name}`;
+			defined.add(key);
+		}
 		options.defineSymbol(name, value, isLocal, pass.scope);
+	};
 	// A global label starts a new scope for the locals (a global EQU doesn't)
 	const defineLabel = (name: string) => {
 		const isLocal = name.startsWith(":");
 		if (!isLocal) pass.scope = name;
-		defineSymbol(name, pc, isLocal);
+		return defineSymbol(name, pc, isLocal);
 	};
 	const startBytesLen = bytes.length;
 
@@ -119,8 +130,7 @@ function assembleLine(
 		const valueExpr = equMatch[2];
 		const val = parseExpression(valueExpr);
 		if (extraValues) return extraValues;
-		defineSymbol(labelName, val, labelName.startsWith(":"));
-		return pc;
+		return defineSymbol(labelName, val, labelName.startsWith(":")) ?? pc;
 	}
 
 	// Handle labels (e.g., "LABEL: LDA #$00" or "LABEL:")
@@ -129,13 +139,15 @@ function assembleLine(
 		if (colonIdx === 0) {
 			const spaceIdx = cleanText.indexOf(" ");
 			const potentialLabel = cleanText.substring(0, spaceIdx > 0 ? spaceIdx : undefined).trim();
-			if (potentialLabel) defineLabel(potentialLabel);
+			const error = potentialLabel ? defineLabel(potentialLabel) : undefined;
+			if (error) return error;
 			cleanText = cleanText.substring(potentialLabel.length + 1).trim();
 		} else {
 			const potentialLabel = cleanText.substring(0, colonIdx);
 			// A valid label should not contain internal spaces
 			if (potentialLabel && !potentialLabel.includes(" ")) {
-				defineLabel(potentialLabel);
+				const error = defineLabel(potentialLabel);
+				if (error) return error;
 				cleanText = cleanText.substring(colonIdx + 1).trim();
 			}
 		}
@@ -342,10 +354,11 @@ export function assemble(pc: number, text: string, options: AssemblerOptions): A
 	// --- PASS 1: Identify Labels ---
 	let pass1Pc = startPc;
 	const pass1: PassState = { isPass1: true, scope: "", phase: 0 };
+	const defined: DefinedNames = new Set();
 	for (const [index, line] of lines.entries()) {
 		// We use a dummy bytes array just to track length in Pass 1
 		const dummyBytes: number[] = [];
-		const result = assembleLine(pass1Pc, line, dummyBytes, options, pass1, lineInfos[index]!);
+		const result = assembleLine(pass1Pc, line, dummyBytes, options, pass1, lineInfos[index]!, defined);
 		if (typeof result === "string") return lineError(index, result);
 		pass1Pc = result;
 	}
@@ -360,7 +373,7 @@ export function assemble(pc: number, text: string, options: AssemblerOptions): A
 	for (const [index, line] of lines.entries()) {
 		const bytesBefore = currentSegment.bytes.length;
 		const written = currentPc - pass2.phase;
-		const result = assembleLine(currentPc, line, currentSegment.bytes, options, pass2, lineInfos[index]!);
+		const result = assembleLine(currentPc, line, currentSegment.bytes, options, pass2, lineInfos[index]!, defined);
 
 		if (typeof result === "string") return lineError(index, result);
 

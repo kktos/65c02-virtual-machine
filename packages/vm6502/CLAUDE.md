@@ -60,7 +60,7 @@ to end it. Dropped on the app or pasted in the console, it assembles in two pass
 - **Labels**: `:NAME` is local (not saved as a symbol), `NAME:` global (saved). A global label starts a new scope
   for the locals (a global EQU doesn't): `:LOOP` under `A:` and under `B:` are two labels, a local defined later in
   its scope found. A label without either (`START LDA #1`) is read as a mnemonic: an error. Case doesn't matter.
-- **EQU**: `:NAME EQU $C087` (or `.EQU`).
+- **EQU**: `:NAME EQU $C087` (or `.EQU`). A name defined twice (a label, an EQU, in its scope): an error.
 - **Comments**: `;` to the end of the line, on a line of its own or after an instruction (not inside a string).
 - **Its report**: each range written (a `.ORG` starts another) and its byte count: `Assembled $6000-$60F2 (243 bytes)`.
 - **Directives**: `.ORG`, `.DB`/`.BYTE`, `.DW`/`.WORD`, `.STR "text"` (strings also in `.DB`); `.PHASE addr` /
