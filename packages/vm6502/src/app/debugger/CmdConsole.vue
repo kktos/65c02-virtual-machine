@@ -3,7 +3,6 @@
 		ref="windowRef"
 		id="cmd_console"
 		title="Console"
-		window-class="rounded-none"
 		:options="{
 			defaultWidth: defaultWidth,
 			defaultHeight: 250,

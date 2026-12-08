@@ -3,7 +3,7 @@
 		v-if="isOpen"
 		ref="floatingWindow"
 		:style="floatingWindowStyle"
-		class="fixed grid grid-rows-[auto_1fr] border border-gray-700 rounded-lg shadow-2xl z-50 overflow-hidden"
+		class="fixed grid grid-rows-[auto_1fr] border border-gray-700 shadow-2xl z-50 overflow-hidden"
 		:class="windowClass"
 		@mousedown="bringToFront"
 	>
