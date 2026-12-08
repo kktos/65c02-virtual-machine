@@ -3,7 +3,6 @@
 		ref="windowRef"
 		id="cmd_console"
 		title="Console"
-		window-class="rounded-none"
 		:options="{
 			defaultWidth: defaultWidth,
 			defaultHeight: 250,
@@ -11,8 +10,8 @@
 			defaultY: defaultY,
 			resizable: true,
 			snappable: true,
-			snappableResize: true,
-			closable: false,
+			closable: true,
+			collapsible: true,
 			contentScrollable: false,
 		}"
 		@close="onWindowClose"

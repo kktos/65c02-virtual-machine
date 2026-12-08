@@ -246,14 +246,10 @@ const onOpen = async () => {
 	if (!source.value && !loading.value && inserted.value) await openDisk(inserted.value.key, false);
 };
 
-// Restored open at startup (the window remembers it), or the drive's disk restored after it
-watch(
-	() => windowRef.value?.isOpen && inserted.value,
-	(ready) => {
-		if (ready) onOpen();
-	},
-	{ immediate: true },
-);
+// The drive's disk restored after the window opened (restored open at startup, the window sends "open" too)
+watch(inserted, (disk) => {
+	if (disk && windowRef.value?.isOpen) onOpen();
+});
 </script>
 
 <style>

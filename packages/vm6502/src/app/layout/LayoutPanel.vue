@@ -7,7 +7,7 @@
 	-->
 	<div
 		ref="el"
-		class="floating-panel fixed flex min-h-0 min-w-0 flex-col rounded-md border border-gray-600 bg-black shadow-2xl"
+		class="floating-panel fixed flex min-h-0 min-w-0 flex-col rounded-md border border-gray-600 shadow-2xl"
 		:style="floatingStyle"
 		@pointerdown.capture="raise()"
 	>
@@ -28,7 +28,7 @@
 			</button>
 		</div>
 
-		<div class="min-h-0 min-w-0 flex-1 overflow-hidden rounded-b-md">
+		<div class="panel-body min-h-0 min-w-0 flex-1 overflow-hidden rounded-b-md bg-black">
 			<slot />
 		</div>
 
@@ -183,8 +183,8 @@ const startResize = (edge: Edge, event: PointerEvent) => {
 </script>
 
 <style scoped>
-/* Always see-through, so the screen behind shows */
-.floating-panel {
+/* The content see-through, so the screen behind shows; the title bar stays opaque */
+.panel-body {
 	opacity: var(--panel-opacity);
 }
 </style>
