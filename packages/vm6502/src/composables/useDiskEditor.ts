@@ -1,11 +1,14 @@
 // The disk editor's state: the library disk looked at (not the one in the drive: nothing is booted), what it is
-// (opened by one of the machine's disk formats), and what the window shows. The machine's config says which
+// (opened by one of the machine's disk formats), and what the window shows. A change written to the disk in the
+// drive goes to the drive too: the machine sees it at once (`writeLibraryDisk`). The machine's config says which
 // formats its disks are in and which viewers make sense (`disk.formats`, `disk.viewers`): nothing here knows
 // of a DOS or a machine.
 
 import { computed, reactive, ref, shallowRef } from "vue";
+import { useDiskDrive } from "@/composables/useDiskDrive";
 import { useDiskStorage } from "@/composables/useDiskStorage";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
+import { useMachine } from "@/composables/useMachine";
 import type {
 	DiskEditing,
 	DiskEditorView,
@@ -67,8 +70,6 @@ const dragging = shallowRef<string[] | null>(null);
 const dropTarget = ref<string | null>(null);
 /** What a move couldn't move, and why */
 const moveErrors = ref<string[]>([]);
-/** The disk an edit (a rename...) wrote to: if it's in the drive, the machine sees it once it's inserted again */
-const renamedDisk = shallowRef<IDBValidKey | null>(null);
 
 /** The machine's viewers (ids), as its config lists them */
 const viewers = computed(() => machine.value?.disk?.viewers ?? []);
@@ -167,7 +168,6 @@ const openDisk = async (key: IDBValidKey, show = true) => {
 		expanded.clear();
 		selected.clear();
 		panel.value = null;
-		renamedDisk.value = null;
 		fileTrail.value = null;
 		moveErrors.value = [];
 		view.value = homeView();
@@ -296,30 +296,56 @@ const moveEntries = async (ids: string[], dirId: string) => {
 };
 
 /**
- * Changes the disk looked at, on its bytes as the library has them (read again: what the editor shows may be
- * older), through its format's `DiskEditing` (opened again for each step: a format reads its directories when it
- * opens); saved once, all of it or nothing. Whether anything changed (and was saved).
+ * Changes a library disk (`change` writes in the bytes it gets, the whole file), saved once, all of it or nothing.
+ * The bytes are the latest: the library's (what the editor shows may be older); the drive's if the disk is in it
+ * (its writes not saved yet in), the machine paused meanwhile. Then, in the drive, the new bytes replace its disk's,
+ * as if the drive had written them: the machine reads them at once (a program with a file open on that disk may
+ * write over them, as with a floppy swapped). A machine whose drive doesn't hand out its disk (the PET's, read only)
+ * gets it inserted again. Whether anything changed (and was saved).
+ */
+const writeLibraryDisk = async (
+	key: IDBValidKey,
+	change: (data: Uint8Array, disk: { name: string; path: string }) => void,
+) => {
+	const vm = useMachine().vm.value;
+	const inDrive = vm !== null && useDiskDrive().inserted.value?.key === key;
+	const running = inDrive && vm.isRunningOrStarting;
+	if (running) await vm.pauseAndWait();
+	try {
+		const { disk, data: stored } = await fetchDiskData(key);
+		if (disk.type === "url") throw new Error("A URL disk is fetched each time it's used: nothing to write to.");
+		const media = inDrive ? await vm.getDisk() : null;
+		const data = media?.data ?? stored;
+		const before = data.slice();
+		change(data, disk);
+		if (data.every((byte, i) => byte === before[i])) return false;
+		if (inDrive && !(media && (await vm.setDisk(data.slice()))))
+			vm.insertDisk(data.slice(), { name: disk.path, key });
+		await useDiskStorage().updateDiskData(
+			key,
+			data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
+		);
+		await refreshDisk(key);
+		return true;
+	} finally {
+		if (running) vm.play();
+	}
+};
+
+/**
+ * Changes the disk looked at (`writeLibraryDisk`) through its format's `DiskEditing` (opened again for each step:
+ * a format reads its directories when it opens). Whether anything changed (and was saved).
  */
 const writeDisk = async (change: (edit: () => DiskEditing) => void) => {
 	const src = source.value;
 	if (!src) throw new Error("No disk");
-	const { disk, data } = await fetchDiskData(src.key);
-	if (disk.type === "url") throw new Error("A URL disk is fetched each time it's used: nothing to write to.");
-	const edit = () => {
-		const opened = openWithFormats(data, disk).disk?.edit;
-		if (!opened) throw new Error(analysis.value?.readOnlyReason ?? "Nothing can be changed on this disk");
-		return opened;
-	};
-	const before = data.slice();
-	change(edit);
-	if (data.every((byte, i) => byte === before[i])) return false;
-	await useDiskStorage().updateDiskData(
-		src.key,
-		data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
+	return writeLibraryDisk(src.key, (data, disk) =>
+		change(() => {
+			const opened = openWithFormats(data, disk).disk?.edit;
+			if (!opened) throw new Error(analysis.value?.readOnlyReason ?? "Nothing can be changed on this disk");
+			return opened;
+		}),
 	);
-	await refreshDisk(src.key);
-	renamedDisk.value = src.key;
-	return true;
 };
 
 /** Renames a file or a directory (the root: the volume): `editEntry` */
@@ -338,7 +364,6 @@ const closeDisk = () => {
 	expanded.clear();
 	selected.clear();
 	panel.value = null;
-	renamedDisk.value = null;
 	fileTrail.value = null;
 	moveErrors.value = [];
 	view.value = { kind: "sector", track: 0, sector: 0 };
@@ -366,7 +391,6 @@ export function useDiskEditor() {
 		expanded,
 		selected,
 		panel,
-		renamedDisk,
 		fileTrail,
 		viewer,
 		viewerOver,
@@ -377,6 +401,7 @@ export function useDiskEditor() {
 		reading,
 		openDisk,
 		refreshDisk,
+		writeLibraryDisk,
 		renameEntry,
 		editEntry,
 		deleteEntries,
