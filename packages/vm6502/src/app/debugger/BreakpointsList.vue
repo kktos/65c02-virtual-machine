@@ -1,7 +1,7 @@
 <template>
 	<div class="flex flex-col h-full">
 		<ScrollArea class="flex-1 min-h-0 w-full" type="always">
-			<ul class="space-y-1.5 text-sm text-gray-300 p-1.5 min-h-full">
+			<ul class="space-y-px text-xs text-gray-300 p-1 min-h-full">
 				<li
 					v-for="(bp, index) in breakpoints"
 					:key="bp.address + bp.type + index"
@@ -17,7 +17,7 @@
 							<button
 								type="button"
 								:class="[
-									'flex items-center justify-center w-15 text-xs font-bold text-white cursor-pointer outline-none',
+									'flex items-center justify-center w-12 shrink-0 text-[10px] leading-none font-bold text-white cursor-pointer outline-none',
 									getTypeStyles(bp.type).bg,
 									inactiveClass(bp),
 								]"
@@ -25,16 +25,16 @@
 								:title="bp.command ? `Hook on ${bp.type}${bp.once ? ' (once)' : ''}` : bp.type"
 							>
 								<span
-									class="tracking-wider uppercase flex flex-col items-center hover:scale-110 transition-transform"
+									class="tracking-wide uppercase flex items-center gap-0.5 hover:scale-110 transition-transform"
 								>
-									{{ bp.type }}<FishingHook v-if="bp.command" class="w-4 h-4" />
+									{{ bp.type }}<FishingHook v-if="bp.command" class="w-2.5 h-2.5" />
 								</span>
 							</button>
 						</PopoverTrigger>
 						<PopoverContent
 							align="start"
 							:side-offset="2"
-							class="w-15 p-0 border-0 bg-transparent rounded-none overflow-hidden shadow-lg shadow-black/50 flex flex-col"
+							class="w-12 p-0 border-0 bg-transparent rounded-none overflow-hidden shadow-lg shadow-black/50 flex flex-col"
 							@open-auto-focus="focusCurrentType"
 							@keydown="onTypeMenuKeydown"
 						>
@@ -44,7 +44,7 @@
 								type="button"
 								:data-type="type"
 								:class="[
-									'flex items-center justify-center py-1.5 text-xs font-bold text-white font-mono cursor-pointer outline-none',
+									'flex items-center justify-center py-1 text-[10px] font-bold text-white font-mono cursor-pointer outline-none',
 									'hover:brightness-125 focus-visible:brightness-125',
 									getTypeStyles(type).bg,
 									type === bp.type ? 'ring-1 ring-inset ring-white/70' : '',
@@ -55,21 +55,21 @@
 							</button>
 						</PopoverContent>
 					</Popover>
-					<div class="flex-1 min-w-0 flex flex-col pl-3 pr-2 py-0.5">
-						<div class="flex items-center gap-3">
+					<div class="flex-1 min-w-0 flex flex-col pl-1.5 pr-0.5">
+						<div class="flex items-center gap-1.5 h-5">
 							<input
 								type="checkbox"
 								:checked="bp.enabled"
 								@change="handleToggleEnable(bp)"
 								:class="!bp.enabled && 'opacity-60'"
-								class="form-checkbox h-4 w-4 text-cyan-600 transition duration-150 ease-in-out bg-gray-700 border-gray-500 rounded focus:ring-offset-gray-900 cursor-pointer focus:ring-cyan-500"
+								class="form-checkbox h-3 w-3 text-cyan-600 transition duration-150 ease-in-out bg-gray-700 border-gray-500 rounded focus:ring-offset-gray-900 cursor-pointer focus:ring-cyan-500"
 								title="Enable/Disable Breakpoint"
 							/>
 							<div v-if="isEditing(bp, 'address')" class="flex items-center">
 								<input
 									ref="editInput"
 									v-model="editValue"
-									class="bg-gray-900/90 px-1 py-0 rounded-sm text-indigo-200 font-mono text-sm w-36 focus:ring-1 focus:ring-indigo-400 focus:outline-none border border-indigo-700"
+									class="bg-gray-900/90 px-1 py-0 rounded-sm text-indigo-200 font-mono text-xs w-28 focus:ring-1 focus:ring-indigo-400 focus:outline-none border border-indigo-700"
 									@blur="saveEdit(bp)"
 									@keydown.enter.prevent="saveEdit(bp)"
 									@keydown.esc.prevent="cancelEdit"
@@ -78,7 +78,7 @@
 							<span
 								v-else
 								:class="inactiveClass(bp)"
-								class="text-indigo-300 cursor-pointer hover:text-white border-b border-transparent hover:border-indigo-500/50 transition-colors w-36 inline-block px-1 font-mono text-sm truncate"
+								class="text-indigo-300 cursor-pointer hover:text-white border-b border-transparent hover:border-indigo-500/50 transition-colors shrink-0 whitespace-nowrap px-1 font-mono text-xs"
 								@click="startEditing(bp, 'address')"
 							>
 								{{ formatAddress(bp.address) }}
@@ -92,27 +92,28 @@
 								:class="inactiveClass(bp)"
 								@click="startEditing(bp, 'command')"
 								title="Add hook command"
-								class="p-1 rounded-full hover:bg-gray-900/70 transition-colors"
+								class="ml-auto p-0.5 rounded-full hover:bg-gray-900 transition-colors"
 							>
-								<FishingHook class="w-4 h-4 text-gray-500 hover:text-cyan-400" />
+								<FishingHook class="w-3 h-3 text-cyan-400" />
 							</button>
 							<button
 								@click="handleRemoveBreakpoint(bp)"
-								class="ml-auto text-red-500 hover:text-red-400 text-lg p-1"
+								:class="bp.command || isEditing(bp, 'command') ? 'ml-auto' : ''"
+								class="text-red-500 hover:text-red-400 text-base leading-none px-1"
 								title="Remove Breakpoint"
 							>
 								&times;
 							</button>
 						</div>
 						<!-- Hook on its own full-width line: it can be a multi-line script (executeCommand runs it line by line) -->
-						<div v-if="isEditing(bp, 'command')" class="pb-1.5">
+						<div v-if="isEditing(bp, 'command')" class="pb-0.5">
 							<textarea
 								ref="editInput"
 								v-model="editValue"
 								rows="1"
 								spellcheck="false"
 								placeholder="Command(s) to run on hit, one per line"
-								class="block w-full resize-none overflow-hidden bg-gray-900/90 px-1.5 py-1 text-cyan-200 font-mono text-xs leading-4 focus:ring-1 focus:ring-cyan-400 focus:outline-none border border-cyan-700 placeholder:text-gray-500"
+								class="block w-full resize-none overflow-hidden bg-gray-900/90 px-1 py-0.5 text-cyan-200 font-mono text-xs leading-4 focus:ring-1 focus:ring-cyan-400 focus:outline-none border border-cyan-700 placeholder:text-gray-500"
 								title="Ctrl/Cmd+Enter to save, Esc to cancel"
 								@input="autosize"
 								@blur="saveEdit(bp)"
@@ -124,7 +125,7 @@
 						<pre
 							v-else-if="bp.command"
 							:class="inactiveClass(bp)"
-							class="mb-1.5 px-1.5 py-1 font-mono text-xs leading-4 text-cyan-200 whitespace-pre-wrap break-all cursor-pointer bg-gray-900/40 hover:bg-gray-900 border border-transparent hover:border-cyan-700/60"
+							class="mb-0.5 px-1 py-0.5 font-mono text-xs leading-4 text-cyan-200 whitespace-pre-wrap break-all cursor-pointer bg-gray-900/40 hover:bg-gray-900 border border-transparent hover:border-cyan-700/60"
 							title="Click to edit hook command"
 							@click="startEditing(bp, 'command')"
 							>{{ bp.command }}</pre>
@@ -139,16 +140,16 @@
 				-->
 				<li v-if="draftValue !== null" class="flex items-stretch bg-gray-800 font-mono overflow-hidden">
 					<span
-						class="flex items-center justify-center w-15 text-xs font-bold text-white tracking-wider uppercase"
+						class="flex items-center justify-center w-12 shrink-0 text-[10px] font-bold text-white tracking-wide uppercase"
 						:class="getTypeStyles('pc').bg"
 					>
 						pc
 					</span>
-					<div class="flex-1 min-w-0 flex items-center gap-3 pl-10 pr-2 py-0.5">
+					<div class="flex-1 min-w-0 flex items-center gap-1.5 h-5 pl-6 pr-0.5">
 						<input
 							ref="draftInput"
 							v-model="draftValue"
-							class="bg-gray-900/90 px-1 py-0 rounded-sm text-indigo-200 font-mono text-sm w-36 focus:ring-1 focus:ring-indigo-400 focus:outline-none border border-indigo-700"
+							class="bg-gray-900/90 px-1 py-0 rounded-sm text-indigo-200 font-mono text-xs w-28 focus:ring-1 focus:ring-indigo-400 focus:outline-none border border-indigo-700"
 							placeholder="addr or start-end"
 							title="Enter to add, Esc to cancel"
 							@blur="draftValue !== draftStart ? commitDraft() : dropDraft()"
@@ -160,11 +161,11 @@
 				<li v-else>
 					<button
 						type="button"
-						class="flex w-full items-center justify-center gap-1.5 px-2 py-1 text-xs text-gray-400 border border-dashed border-gray-600 hover:text-cyan-300 hover:border-cyan-600 transition-colors"
+						class="flex w-full items-center justify-center gap-1 px-2 py-0.5 mt-1 text-xs text-gray-400 border border-dashed border-gray-600 hover:text-cyan-300 hover:border-cyan-600 transition-colors"
 						title="Add a PC breakpoint, at the current PC by default"
 						@click="startDraft"
 					>
-						<Plus class="h-3.5 w-3.5" />
+						<Plus class="h-3 w-3" />
 						New breakpoint
 					</button>
 				</li>
