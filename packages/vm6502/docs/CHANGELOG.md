@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** The breakpoint list is compact: one 20px line a breakpoint (smaller badge, checkbox, buttons), the
+  address as wide as it needs (a range no longer cut), the add-hook button cyan and on the right, by the delete one.
+
 - **CHANGED** The debugger's five panels (Registers, Stack, Trace, Disassembly, Memory) are `FloatingWindow`s:
   `LayoutPanel` gone, one implementation for every floating window. The panels get the windows' square corners,
   focused title bar, folding (a double-click on the bar); the console's SHOW / HIDE know them (`panel_registers`,
