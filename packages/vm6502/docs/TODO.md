@@ -1,5 +1,15 @@
 # TODO
 
+### 2026-12-08
+
+- debugger, a cycle counter: nothing gives the cycles run, so timing code means counting instructions with the
+  trace (`get_trace`'s `recorded`, between a breakpoint on the start and one on the end: how the demo menu was
+  measured, `docs/apple2/DEMOS.md`, The menu's &), cycles only estimated from them. To discuss:
+    - a `CYCLES` value in the console's expressions (the CPU's total), `PRINT CYCLES` before and after
+    - the MCP's `run_until` (and `step`) returning the cycles elapsed: a measurement in one call
+    - a stopwatch between two breakpoints (start / stop, the cycles and the time at the bus's speed), hits summed
+      over several runs
+
 ### 2026-12-03
 
 - keyboard, pasting on any OS: Cmd (Windows key) combinations are now the host's (`inputController.class.ts`), so
