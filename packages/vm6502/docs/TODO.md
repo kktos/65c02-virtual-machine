@@ -1,5 +1,26 @@
 # TODO
 
+### 2026-12-08
+
+Noticed while looking for repeated data in the //e examples (`examples/*.asm`):
+
+- video card, flash fonts: the examples carry the same 8x8 fonts ($20-$7F, 768 bytes each): "Return of the Boss" in
+  `videocard-font`, `videocard-fonts` (BOSS) and `demo-intro`; PixelOn in `videocard-font-pixelon`, `videocard-fonts`
+  (PIXELON) and `videocard-tracker` (GLYPHS); Arcade in `videocard-fonts`. ~4.6K of glyphs across 5 files.
+    - the card gets some flash memory: a font uploaded once (a FONT flag? its own command) and kept across power
+      cycles, in the host's storage (the browser's, as the disks' state is)
+    - each flash font saved with its name, so a program checks whether it's there (a command that looks a name up
+      and gives its number back, or a status if missing) and uploads it only when it isn't
+    - fonts in flash usable as the RAM fonts are: by TEXT, and copied into a RAM font (as LOAD_ROM does the ROM's)
+    - to decide: how many fonts / bytes, the name's length, how a font is erased or replaced, whether flash holds
+      other things (images, palettes) later; the card's panel showing what's in flash
+    - then the examples check for their font and upload it only if it's missing (the glyphs still in the listing for
+      the first time)
+- video card, its $C800-$CFFF ROM: the firmware uses 504 of its 2048 bytes. The ~1.5K left could hold a small ROM
+  API for the examples: find the card (15 examples carry their own copy of that routine), wait for the VBL, a signed
+  sine table (only `demo-intro`'s SINY, 152 + 20 sin; `soundcard-mod`'s SINE is ProTracker's and stays), the hex
+  digits (`demo-menu`, `videocard-tracker`). Fixed entry points, the $C800 space selected first ($CnXX touched)
+
 ### 2026-12-03
 
 - keyboard, pasting on any OS: Cmd (Windows key) combinations are now the host's (`inputController.class.ts`), so
