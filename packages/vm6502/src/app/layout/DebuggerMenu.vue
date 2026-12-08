@@ -40,13 +40,13 @@
 				:key="item.id"
 				class="flex h-6 w-full items-center gap-2 px-2 text-left text-gray-300 hover:bg-gray-700 hover:text-cyan-300"
 				:class="{ 'border-b border-gray-800': index < ITEMS.length - 1 }"
-				:title="`${panels[item.id].open ? 'Close' : 'Open'} the ${item.title} panel`"
-				:aria-pressed="panels[item.id].open"
-				@click="toggle(item.id)"
+				:title="`${isPanelOpen(item.id) ? 'Close' : 'Open'} the ${item.title} panel`"
+				:aria-pressed="isPanelOpen(item.id)"
+				@click="togglePanel(item.id)"
 			>
 				<span
 					class="h-2 w-2 shrink-0 rounded-full border"
-					:class="panels[item.id].open ? 'border-green-500 bg-green-500' : 'border-gray-500'"
+					:class="isPanelOpen(item.id) ? 'border-green-500 bg-green-500' : 'border-gray-500'"
 				></span>
 				{{ item.label }}
 				<!-- Tracing slows the CPU and goes on with the panel closed: say so here -->
@@ -100,7 +100,7 @@ const ITEMS: { id: PanelId; label: string; title: string }[] = [
 	{ id: "memory", label: "Memory", title: "memory" },
 ];
 
-const { panels, menu, opacity, setPanelOpen, save } = useAppLayout();
+const { menu, opacity, isPanelOpen, togglePanel, save } = useAppLayout();
 const { overlayZIndex, isOpen: isWindowOpen, toggle: toggleWindow } = useFloatingWindows();
 const { traceEnabled } = useMachine();
 const { breakpoints } = useBreakpoints();
@@ -123,8 +123,6 @@ const style = computed(() => ({
 	zIndex: overlayZIndex.value,
 	opacity: opacity.value,
 }));
-
-const toggle = (id: PanelId) => setPanelOpen(id, !panels[id].open);
 
 /**
  * Fold / unfold, the title bar staying put: the position is a fraction of the room, which the new height

@@ -1,6 +1,9 @@
 <template>
+	<!-- keepMounted: closed, only hidden (display: none), its content keeps its state -->
 	<div
-		v-if="isOpen"
+		v-if="isOpen || config.keepMounted"
+		v-show="isOpen"
+		ref="root"
 		:style="floatingWindowStyle"
 		class="fixed grid grid-rows-[auto_1fr] border border-gray-700 shadow-2xl z-50"
 		@pointerdown.capture="bringToFront"
@@ -43,8 +46,11 @@
 		<!-- Content Slot: faded by the opacity setting, its background and blur with it; the title bar stays opaque -->
 		<div
 			v-show="!isCollapsed"
-			class="relative flex flex-col min-h-0 backdrop-blur-sm"
-			:class="config.contentScrollable ? 'overflow-auto' : 'overflow-hidden'"
+			class="relative flex flex-col min-h-0 min-w-0"
+			:class="[
+				config.contentScrollable ? 'overflow-auto' : 'overflow-hidden',
+				{ 'backdrop-blur-sm': config.backdropBlur },
+			]"
 			:style="contentStyle"
 		>
 			<slot />
@@ -52,7 +58,7 @@
 
 		<!-- The bottom right corner's grip: a hint only, the handles below do the resizing -->
 		<MoveDiagonal
-			v-if="config.resizable && !isCollapsed"
+			v-if="resizeMode === 'both' && !isCollapsed"
 			class="pointer-events-none absolute bottom-0 right-0 h-4 w-4 scale-x-[-1] text-gray-500"
 		/>
 
@@ -83,7 +89,11 @@ const BAR_HEIGHT = 24;
 const CONTROLS = "button, input, select, textarea, a, [role='button']";
 
 export interface FloatingWindowOptions {
-	resizable?: boolean;
+	/**
+	 * What the user can resize: true both axes, false none; "height" the height only, the width fitting the
+	 * content (its widest row); "width" the width only, the height fitting the content
+	 */
+	resizable?: boolean | "width" | "height";
 	contentScrollable?: boolean;
 	defaultWidth?: number;
 	defaultHeight?: number;
@@ -95,6 +105,17 @@ export interface FloatingWindowOptions {
 	closable?: boolean;
 	/** Folds to its title bar (a double-click on it, or its chevron); remembered with the rest of its state */
 	collapsible?: boolean;
+	/** Open the first time (no saved state yet) */
+	defaultOpen?: boolean;
+	/** Closed, only hidden (display: none), not unmounted: its content keeps its state */
+	keepMounted?: boolean;
+	/** Position and size follow the screen's size, in proportion (a layout tiling the screen) */
+	scaleWithViewport?: boolean;
+	/**
+	 * The content's background blurred. A backdrop-filter is the containing block of the position: fixed
+	 * elements inside: off for a content that has some
+	 */
+	backdropBlur?: boolean;
 }
 
 const props = defineProps<{
@@ -115,6 +136,10 @@ const defaultOptions: Required<FloatingWindowOptions> = {
 	snappable: true,
 	closable: true,
 	collapsible: false,
+	defaultOpen: false,
+	keepMounted: false,
+	scaleWithViewport: false,
+	backdropBlur: true,
 };
 
 const config = computed(() => ({ ...defaultOptions, ...props.options }));
@@ -126,10 +151,11 @@ const emit = defineEmits<{
 }>();
 
 const { register, unregister, nextZIndex, activeWindowId, setActiveWindow } = useFloatingWindows();
-const isOpen = ref(false);
+const isOpen = ref(config.value.defaultOpen);
 /** Folded to the title bar (only with the collapsible option) */
 const isCollapsed = ref(false);
 const dragHandle = ref<HTMLElement | null>(null);
+const root = ref<HTMLElement | null>(null);
 
 const position = ref({ x: config.value.defaultX, y: config.value.defaultY });
 const size = ref({ width: config.value.defaultWidth, height: config.value.defaultHeight });
@@ -138,12 +164,27 @@ const zIndex = ref(nextZIndex());
 
 const { height: measuredBar } = useElementSize(dragHandle, undefined, { box: "border-box" });
 const barHeight = computed(() => measuredBar.value || BAR_HEIGHT);
+
+const resizeMode = computed(() => {
+	const { resizable } = config.value;
+	return resizable === true ? "both" : resizable === false ? "none" : resizable;
+});
+/** The size follows the content on that axis: the stored one isn't used there */
+const fitWidth = computed(() => resizeMode.value === "height");
+const fitHeight = computed(() => resizeMode.value === "width");
+const measured = useElementSize(root, undefined, { box: "border-box" });
+
+/** The width on screen: the content's when fitted (the stored size until it's measured) */
+const shownWidth = computed(() => (fitWidth.value && measured.width.value ? measured.width.value : size.value.width));
 /** The height on screen: the title bar's alone when folded (size keeps the unfolded one); +2, the borders */
-const shownHeight = computed(() => (isCollapsed.value ? barHeight.value + 2 : size.value.height));
+const shownHeight = computed(() => {
+	if (isCollapsed.value) return barHeight.value + 2;
+	return fitHeight.value && measured.height.value ? measured.height.value : size.value.height;
+});
 
 const isFocused = computed(() => activeWindowId.value === props.id);
 
-const isSnappedRight = computed(() => Math.abs(position.value.x + size.value.width - winSize.value.width) <= SNAP);
+const isSnappedRight = computed(() => Math.abs(position.value.x + shownWidth.value - winSize.value.width) <= SNAP);
 const isSnappedBottom = computed(() => Math.abs(position.value.y + shownHeight.value - winSize.value.height) <= SNAP);
 
 const STORAGE_KEY = computed(() => `floating-window-${props.id}`);
@@ -154,8 +195,11 @@ const { opacity } = useAppLayout();
 const floatingWindowStyle = computed(() => ({
 	left: `${position.value.x}px`,
 	top: `${position.value.y}px`,
-	width: `${size.value.width}px`,
-	height: isCollapsed.value ? "auto" : `${size.value.height}px`,
+	// Fitted: as wide (tall) as the content, wherever the window is (auto would shrink it near the right edge)
+	width: fitWidth.value ? "max-content" : `${size.value.width}px`,
+	height: isCollapsed.value ? "auto" : fitHeight.value ? "max-content" : `${size.value.height}px`,
+	maxWidth: fitWidth.value ? `${winSize.value.width}px` : undefined,
+	maxHeight: fitHeight.value ? `${winSize.value.height}px` : undefined,
 	zIndex: zIndex.value,
 }));
 
@@ -187,6 +231,8 @@ const stateJson = () =>
 		isCollapsed: isCollapsed.value,
 		position: position.value,
 		size: size.value,
+		// The screen it was saved on: scaleWithViewport scales it to this one
+		viewport: winSize.value,
 	});
 
 /** The last state written: a save that would write the same is skipped */
@@ -224,9 +270,36 @@ const loadState = () => {
 			};
 		if (typeof state.isOpen === "boolean") isOpen.value = state.isOpen;
 		isCollapsed.value = config.value.collapsible && state.isCollapsed === true;
+		if (config.value.scaleWithViewport && isNumber(state.viewport?.width) && isNumber(state.viewport?.height))
+			scaleTo(state.viewport);
 	}
 	// Saved on another screen: brought back on this one
 	fitToViewport();
+};
+
+/** Position and size from a screen of size `from` to this one, in proportion */
+const scaleTo = (from: { width: number; height: number }) => {
+	if (from.width <= 0 || from.height <= 0) return;
+	const sx = winSize.value.width / from.width;
+	const sy = winSize.value.height / from.height;
+	if (sx === 1 && sy === 1) return;
+	position.value = { x: position.value.x * sx, y: position.value.y * sy };
+	size.value = {
+		width: Math.max(config.value.minWidth, size.value.width * sx),
+		height: Math.max(config.value.minHeight, size.value.height * sy),
+	};
+};
+
+/** Back to the default position and size, unfolded, open if it opens by default */
+const reset = () => {
+	const { defaultX, defaultY, defaultWidth, defaultHeight, defaultOpen } = config.value;
+	position.value = { x: defaultX, y: defaultY };
+	size.value = { width: defaultWidth, height: defaultHeight };
+	isCollapsed.value = false;
+	if (defaultOpen) open();
+	else close();
+	fitToViewport();
+	saveState();
 };
 
 const bringToFront = () => {
@@ -306,7 +379,7 @@ const onBarPointerDown = (event: PointerEvent) => {
 			let x = start.x + dx;
 			let y = start.y + dy;
 			if (config.value.snappable) {
-				x = snapToEdge(x, W - size.value.width);
+				x = snapToEdge(x, W - shownWidth.value);
 				y = snapToEdge(y, H - shownHeight.value);
 			}
 			position.value = { x: clamp(x, 0, W - MIN_VISIBLE), y: clamp(y, 0, H - barHeight.value) };
@@ -328,7 +401,14 @@ const EDGE_CLASS: Record<Edge, string> = {
 	nw: "-top-1 -left-1 h-3 w-3 cursor-nwse-resize",
 	se: "-bottom-1 -right-1 h-3 w-3 cursor-nwse-resize",
 };
-const edges = computed<Edge[]>(() => (!config.value.resizable ? [] : isCollapsed.value ? ["e", "w"] : EDGES));
+/** The handles: the axes the user resizes (folded: the width alone) */
+const edges = computed<Edge[]>(() => {
+	const width = resizeMode.value === "both" || resizeMode.value === "width";
+	const height = !isCollapsed.value && (resizeMode.value === "both" || resizeMode.value === "height");
+	return EDGES.filter((edge) =>
+		edge.length === 2 ? width && height : edge === "e" || edge === "w" ? width : height,
+	);
+});
 
 /**
  * Resize by an edge or a corner: never below the minimum size, never past the screen's edges; the moved edge
@@ -371,17 +451,28 @@ watch(
 	{ immediate: true },
 );
 
-/** The screen resized: a window docked to its right / bottom edge stays docked, and every window on screen */
+/**
+ * The screen resized: scaleWithViewport, the window scaled with it; otherwise a window docked to its right / bottom
+ * edge stays docked. Every window on screen.
+ */
 const updateWinSize = () => {
 	const wasSnappedRight = isSnappedRight.value;
 	const wasSnappedBottom = isSnappedBottom.value;
 
+	const from = winSize.value;
 	winSize.value = { width: window.innerWidth, height: window.innerHeight };
 	const { width: W, height: H } = winSize.value;
 
+	if (config.value.scaleWithViewport) {
+		scaleTo(from);
+		fitToViewport();
+		saveState();
+		return;
+	}
+
 	if (wasSnappedRight) {
 		if (size.value.width > W) size.value.width = W;
-		position.value.x = W - size.value.width;
+		position.value.x = W - shownWidth.value;
 	}
 	if (wasSnappedBottom) {
 		if (size.value.height > H) size.value.height = H;
@@ -397,6 +488,7 @@ onMounted(() => {
 		open,
 		close,
 		toggle,
+		reset,
 		isOpen: () => isOpen.value,
 		// A getter: a window's title can change (a log's name, a note's address)
 		get title() {
@@ -418,6 +510,7 @@ defineExpose({
 	toggle,
 	resize,
 	toggleCollapsed,
+	reset,
 	isOpen,
 	isCollapsed,
 	size,

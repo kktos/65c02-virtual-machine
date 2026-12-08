@@ -4,6 +4,8 @@ export interface WindowInstance {
 	open: (options?: { x?: number; y?: number; width?: number; height?: number }) => void;
 	close: () => void;
 	toggle: () => void;
+	/** Back to its default position and size (open if it opens by default) */
+	reset: () => void;
 	/** Reactive: reads the window's open state */
 	isOpen: () => boolean;
 	title: string;
@@ -41,6 +43,10 @@ export function useFloatingWindows() {
 		if (instance) instance.toggle();
 	};
 
+	const reset = (id: string) => {
+		windows.value.get(id)?.reset();
+	};
+
 	/** Reactive: false while the window is closed or not mounted */
 	const isOpen = (id: string) => windows.value.get(id)?.isOpen() ?? false;
 
@@ -66,6 +72,7 @@ export function useFloatingWindows() {
 		open,
 		close,
 		toggle,
+		reset,
 		isOpen,
 		availableWindows,
 		activeWindowId,

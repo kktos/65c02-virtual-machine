@@ -4,6 +4,18 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** The debugger's five panels (Registers, Stack, Trace, Disassembly, Memory) are `FloatingWindow`s:
+  `LayoutPanel` gone, one implementation for every floating window. The panels get the windows' square corners,
+  focused title bar, folding (a double-click on the bar); the console's SHOW / HIDE know them (`panel_registers`,
+  `panel_stack`, `panel_trace`, `panel_disassembly`, `panel_memory`). New `FloatingWindow` options for them:
+    - `resizable: "height" | "width"`: that axis alone resized, the other fitting the content (Registers, Stack);
+    - `keepMounted`: closed, only hidden (display: none), the content keeping its state;
+    - `scaleWithViewport`: position and size following the screen's size, in proportion (saved with the screen's
+      size, scaled to the next one's);
+    - `defaultOpen`: open the first time; `backdropBlur` (on by default): off for a content with fixed elements;
+    - `reset()` (and the registry's `reset(id)`): back to the defaults, the layout picker's reset uses it.
+      A layout saved before (`vm6502-app-layout`'s panels) is moved to the windows' own saved state once.
+
 - **CHANGED** `FloatingWindow` resizes from every edge and corner, as the debugger's panels (grab areas straddling
   its border; folded, the sides only), the moved edge sticking to the screen's. The `snappableResize` option (edges
   only while docked, the corner otherwise) gone; the bottom right grip a hint only.
