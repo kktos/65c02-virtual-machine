@@ -16,7 +16,7 @@
 						max="100"
 						step="5"
 						:value="Math.round(opacity * 100)"
-						title="The floating panels' opacity"
+						title="The windows' and panels' opacity"
 						@input="setOpacity(Number(($event.target as HTMLInputElement).value) / 100)"
 					/>
 					<span class="w-8 text-right tabular-nums text-gray-400">{{ Math.round(opacity * 100) }}%</span>

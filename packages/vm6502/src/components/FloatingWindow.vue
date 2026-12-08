@@ -3,7 +3,7 @@
 		v-if="isOpen"
 		ref="floatingWindow"
 		:style="floatingWindowStyle"
-		class="fixed grid grid-rows-[auto_1fr] bg-black/80 backdrop-blur-sm border border-gray-700 rounded-lg shadow-2xl z-50 overflow-hidden"
+		class="fixed grid grid-rows-[auto_1fr] border border-gray-700 rounded-lg shadow-2xl z-50 overflow-hidden"
 		:class="windowClass"
 		@mousedown="bringToFront"
 	>
@@ -32,8 +32,12 @@
 			</div>
 		</div>
 
-		<!-- Content Slot -->
-		<div class="relative flex flex-col min-h-0" :class="{ 'overflow-auto': config.contentScrollable }">
+		<!-- Content Slot: faded by the opacity setting, its background and blur with it; the title bar stays opaque -->
+		<div
+			class="relative flex flex-col min-h-0 backdrop-blur-sm"
+			:class="{ 'overflow-auto': config.contentScrollable }"
+			:style="contentStyle"
+		>
 			<slot />
 		</div>
 
@@ -73,6 +77,7 @@
 <script lang="ts" setup>
 import { X, MoveDiagonal } from "lucide-vue-next";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { useAppLayout } from "@/composables/useAppLayout";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
 
 const SNAP_THRESHOLD = 20;
@@ -145,14 +150,18 @@ const isAnySnapped = computed(
 
 const STORAGE_KEY = computed(() => `floating-window-${props.id}`);
 
+/** The toolbar's opacity setting, the same as the debugger's panels: the content's, not the title bar's */
+const { opacity } = useAppLayout();
+
 const floatingWindowStyle = computed(() => ({
 	left: `${position.value.x}px`,
 	top: `${position.value.y}px`,
 	width: `${size.value.width}px`,
 	height: `${size.value.height}px`,
 	zIndex: zIndex.value,
-	backgroundColor: "#000000cc",
 }));
+
+const contentStyle = computed(() => ({ backgroundColor: "#000000cc", opacity: opacity.value }));
 
 const headerStyle = computed(() => ({
 	backgroundColor: isFocused.value ? "var(--titlebar-focused)" : "var(--titlebar)",

@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** the toolbar's opacity (Panels · Theme) applies to every window, the console, the disk editor, the
+  routine editor, the log and card windows (`FloatingWindow`), not only the debugger's panels and menu. Only a
+  window's or a panel's content fades: its title bar stays opaque.
+
 - **CHANGED** native traps from the machine's config (`MachineConfig.nativeTraps`: name, the module's `path` and
   `export`, a `scope`), loaded by the worker (`loaders/nativeTraps.loader.ts`) like the devices: the bus no longer
   knows of them (`IBus.nativeTraps` gone). A set's `scope` ("rom") is checked through `IBus.getScope` at the trap's
