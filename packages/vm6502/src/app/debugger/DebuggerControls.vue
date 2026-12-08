@@ -1,7 +1,8 @@
 <template>
-	<!-- Same frame as the machine toolbar (App.vue) so both bars line up edge to edge -->
+	<!-- Same frame as the machine toolbar (App.vue) so both bars line up edge to edge; MainToolbar draws the rules -->
 	<!-- @container: the BRK text label are dropped (icons + tooltips remain) when the toolbar is narrow -->
-	<div class="@container flex flex-wrap items-center gap-1 p-1 bg-gray-800 border-b border-gray-700">
+	<!-- Along a side edge (useAppLayout): one column -->
+	<div class="@container flex items-center gap-1 p-1 bg-gray-800" :class="toolbarVertical ? 'flex-col' : 'flex-wrap'">
 		<!-- Execution -->
 		<button
 			@click="toggle"
@@ -110,6 +111,7 @@ import MachineState from "@/app/debugger/MachineState.vue";
 import Interrupts from "@/app/debugger/Interrupts.vue";
 import LayoutPicker from "@/app/layout/LayoutPicker.vue";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
+import { useAppLayout } from "@/composables/useAppLayout";
 import { useCmdConsole } from "@/composables/useCmdConsole";
 import { useMachine } from "@/composables/useMachine";
 
@@ -142,6 +144,8 @@ const pasteFromClipboard = async () => {
 		alert("Could not paste: Clipboard access denied or empty.");
 	}
 };
+
+const { toolbarVertical } = useAppLayout();
 
 const { isConsoleVisible } = useCmdConsole();
 const toggleCommandInterface = () => {

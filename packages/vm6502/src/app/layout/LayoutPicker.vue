@@ -7,6 +7,23 @@
 		</PopoverTrigger>
 		<PopoverContent class="w-64 p-1 bg-gray-800 border-gray-700 text-gray-100" align="end" :side-offset="8">
 			<div class="flex flex-col gap-1.5 px-2 pb-1 pt-2">
+				<div class="flex items-center gap-2 text-xs text-gray-300">
+					<span class="shrink-0">Toolbar</span>
+					<div class="ml-auto flex gap-0.5" role="radiogroup" aria-label="Toolbar position">
+						<button
+							v-for="side in SIDES"
+							:key="side.id"
+							class="flex h-6 w-6 items-center justify-center rounded hover:bg-gray-700"
+							:class="toolbarSide === side.id ? 'bg-gray-700 text-cyan-300' : 'text-gray-400'"
+							role="radio"
+							:aria-checked="toolbarSide === side.id"
+							:title="`Toolbar on the ${side.id}`"
+							@click="setToolbarSide(side.id)"
+						>
+							<component :is="side.icon" class="h-4 w-4" />
+						</button>
+					</div>
+				</div>
 				<label class="flex items-center gap-2 text-xs text-gray-300">
 					<span class="shrink-0">Opacity</span>
 					<input
@@ -38,10 +55,17 @@
 </template>
 
 <script setup lang="ts">
-import { PictureInPicture2, RotateCcw } from "lucide-vue-next";
+import { PanelBottom, PanelLeft, PanelRight, PanelTop, PictureInPicture2, RotateCcw } from "lucide-vue-next";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ThemeOptions from "./ThemeOptions.vue";
-import { MIN_PANEL_OPACITY, useAppLayout } from "@/composables/useAppLayout";
+import { MIN_PANEL_OPACITY, type ToolbarSide, useAppLayout } from "@/composables/useAppLayout";
 
-const { opacity, setOpacity, resetPanels } = useAppLayout();
+const { opacity, setOpacity, resetPanels, toolbarSide, setToolbarSide } = useAppLayout();
+
+const SIDES: { id: ToolbarSide; icon: typeof PanelTop }[] = [
+	{ id: "top", icon: PanelTop },
+	{ id: "bottom", icon: PanelBottom },
+	{ id: "left", icon: PanelLeft },
+	{ id: "right", icon: PanelRight },
+];
 </script>

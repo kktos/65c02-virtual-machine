@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { PopoverContentEmits, PopoverContentProps } from "reka-ui";
-import type { HTMLAttributes } from "vue";
+import { computed, type HTMLAttributes, inject } from "vue";
 import { reactiveOmit } from "@vueuse/core";
 import { PopoverContent, PopoverPortal, useForwardPropsEmits } from "reka-ui";
+import { TOOLBAR_POPOVER_SIDE } from "@/composables/useAppLayout";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
 import { cn } from "@/lib/utils";
 
@@ -21,13 +22,17 @@ const delegatedProps = reactiveOmit(props, "class");
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
 const { overlayZIndex } = useFloatingWindows();
+
+// In the main toolbar: opened away from the window edge it sits along, unless the popover says otherwise
+const toolbarSide = inject(TOOLBAR_POPOVER_SIDE, undefined);
+const side = computed(() => props.side ?? toolbarSide?.value);
 </script>
 
 <template>
 	<PopoverPortal>
 		<PopoverContent
 			data-slot="popover-content"
-			v-bind="{ ...$attrs, ...forwarded }"
+			v-bind="{ ...$attrs, ...forwarded, side }"
 			:style="{ zIndex: overlayZIndex }"
 			:class="
 				cn(

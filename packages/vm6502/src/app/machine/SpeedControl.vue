@@ -1,15 +1,26 @@
 <template>
 	<Popover v-model:open="open">
 		<PopoverTrigger as-child>
+			<!-- In a vertical toolbar (useAppLayout): narrow, MHz under the speed, no chevron -->
 			<button
-				class="flex items-center gap-1.5 h-8 px-2 shrink-0 rounded-md bg-gray-900 border border-gray-700 hover:border-gray-500 transition-colors"
+				class="flex items-center shrink-0 rounded-md bg-gray-900 border border-gray-700 hover:border-gray-500 transition-colors"
+				:class="toolbarVertical ? 'flex-col w-10 py-1' : 'gap-1.5 h-8 px-2'"
 				title="Clock Speed"
 			>
-				<span class="font-mono text-sm font-bold text-cyan-400 tabular-nums whitespace-nowrap">
-					<span class="inline-block min-w-[5ch] text-right">{{ speedMhz.toFixed(2) }}</span>
-					<span class="text-xs text-cyan-600"> MHz</span>
+				<span
+					v-if="toolbarVertical"
+					class="flex flex-col items-center font-mono font-bold text-cyan-400 tabular-nums leading-tight"
+				>
+					<span class="text-xs">{{ speedMhz.toFixed(2) }}</span>
+					<span class="text-[10px] text-cyan-600">MHz</span>
 				</span>
-				<ChevronDown class="h-3 w-3 text-gray-400" />
+				<template v-else>
+					<span class="font-mono text-sm font-bold text-cyan-400 tabular-nums whitespace-nowrap">
+						<span class="inline-block min-w-[5ch] text-right">{{ speedMhz.toFixed(2) }}</span>
+						<span class="text-xs text-cyan-600"> MHz</span>
+					</span>
+					<ChevronDown class="h-3 w-3 text-gray-400" />
+				</template>
 			</button>
 		</PopoverTrigger>
 		<PopoverContent align="end" class="w-52 p-2 bg-gray-800 border-gray-700 text-gray-100">
@@ -46,11 +57,14 @@
 import { Check, ChevronDown } from "lucide-vue-next";
 import { computed, inject, onUnmounted, type Ref, ref, watch } from "vue";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useAppLayout } from "@/composables/useAppLayout";
 import { useEmulatorSpeed } from "@/composables/useEmulatorSpeed";
 import { useMachine } from "@/composables/useMachine";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 
 const vm = inject<Ref<VirtualMachine>>("vm");
+
+const { toolbarVertical } = useAppLayout();
 
 const open = ref(false);
 const speedMhz = ref(0);

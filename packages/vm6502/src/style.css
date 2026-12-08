@@ -133,3 +133,8 @@
 @utility toolbar-sep {
 	@apply w-px h-6 mx-1 shrink-0 bg-gray-700;
 }
+
+/* The toolbar along a side edge (MainToolbar): its dividers lie flat */
+.toolbar-vertical .toolbar-sep {
+	@apply w-6 h-px mx-0 my-1;
+}

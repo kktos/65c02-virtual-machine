@@ -1,4 +1,4 @@
-import { reactive, ref } from "vue";
+import { type ComputedRef, computed, type InjectionKey, reactive, ref } from "vue";
 import { useFloatingWindows } from "./useFloatingWindows";
 
 /**
@@ -30,6 +30,14 @@ export interface MenuPosition {
 	/** Folded to its title bar (a double-click on it) */
 	collapsed: boolean;
 }
+
+/** The window edge the main toolbar (the machine and debugger bars) sits along */
+export type ToolbarSide = "top" | "bottom" | "left" | "right";
+export const TOOLBAR_SIDES: ToolbarSide[] = ["top", "bottom", "left", "right"];
+
+/** The side the main toolbar's menus open on (provided by MainToolbar, read by PopoverContent) */
+export const TOOLBAR_POPOVER_SIDE: InjectionKey<ComputedRef<"top" | "bottom" | "left" | "right">> =
+	Symbol("toolbarPopoverSide");
 
 const LS_KEY = "vm6502-app-layout";
 
@@ -104,6 +112,7 @@ const load = () => {
 		// Storage unavailable: the panels start in their default places
 	}
 	return {
+		toolbarSide: TOOLBAR_SIDES.includes(saved.toolbarSide) ? (saved.toolbarSide as ToolbarSide) : "top",
 		opacity: clampNumber(saved.opacity, MIN_PANEL_OPACITY, 1, DEFAULT_OPACITY),
 		menu: {
 			x: clampNumber(saved.menu?.x, 0, 1, MENU_DEFAULT.x),
@@ -117,10 +126,13 @@ const saved = load();
 /** The floating panels' opacity */
 const opacity = ref(saved.opacity);
 const menu = reactive<MenuPosition>(saved.menu);
+const toolbarSide = ref<ToolbarSide>(saved.toolbarSide);
+/** The toolbar stands along the left or right edge: its controls stacked */
+const toolbarVertical = computed(() => toolbarSide.value === "left" || toolbarSide.value === "right");
 
 const save = () => {
 	try {
-		localStorage.setItem(LS_KEY, JSON.stringify({ opacity: opacity.value, menu }));
+		localStorage.setItem(LS_KEY, JSON.stringify({ opacity: opacity.value, menu, toolbarSide: toolbarSide.value }));
 	} catch {
 		// Storage unavailable (private mode, quota): the layout just won't be remembered
 	}
@@ -131,6 +143,11 @@ export function useAppLayout() {
 
 	const setOpacity = (value: number) => {
 		opacity.value = clampNumber(value, MIN_PANEL_OPACITY, 1, DEFAULT_OPACITY);
+		save();
+	};
+
+	const setToolbarSide = (side: ToolbarSide) => {
+		toolbarSide.value = side;
 		save();
 	};
 
@@ -152,6 +169,9 @@ export function useAppLayout() {
 	return {
 		opacity,
 		menu,
+		toolbarSide,
+		toolbarVertical,
+		setToolbarSide,
 		setOpacity,
 		resetPanels,
 		isPanelOpen,
