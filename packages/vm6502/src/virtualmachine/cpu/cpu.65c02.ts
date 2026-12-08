@@ -24,6 +24,7 @@ import {
 	FLAG_N_MASK,
 	FLAG_Z_MASK,
 	REG_A_OFFSET,
+	REG_CYCLES_OFFSET,
 	REG_PC_OFFSET,
 	REG_SP_OFFSET,
 	REG_SPEED_OFFSET,
@@ -33,6 +34,7 @@ import {
 } from "./shared-memory";
 import { decodeHypercall } from "@/lib/hypercalls.lib";
 import { instructionTraceOn, recordInstruction } from "./instructionTrace";
+import { getProfileLine, profilerOn, recordCycles } from "./profiler";
 import type { CpuRegisters } from "./cpuRegisters";
 
 const STACK_PAGE_HI = 0x0100;
@@ -97,6 +99,8 @@ let regY = 0;
 let regSP = 0;
 let regP = 0;
 let regPC = 0;
+/** Cycles run since power-on (or since the main thread set REG_CYCLES_OFFSET), live as the registers are. */
+let cycleCount = 0;
 let registersLive = false;
 
 function loadRegisters(view: DataView) {
@@ -106,6 +110,7 @@ function loadRegisters(view: DataView) {
 	regSP = view.getUint8(REG_SP_OFFSET);
 	regP = view.getUint8(REG_STATUS_OFFSET);
 	regPC = view.getUint16(REG_PC_OFFSET, true);
+	cycleCount = view.getFloat64(REG_CYCLES_OFFSET, true);
 	registersLive = true;
 }
 
@@ -116,6 +121,7 @@ function storeRegisters(view: DataView) {
 	view.setUint8(REG_SP_OFFSET, regSP);
 	view.setUint8(REG_STATUS_OFFSET, regP);
 	view.setUint16(REG_PC_OFFSET, regPC, true);
+	view.setFloat64(REG_CYCLES_OFFSET, cycleCount, true);
 }
 
 /** The registers for the devices (CpuRegisters): the CPU's own while it executes, the view's otherwise. */
@@ -756,6 +762,13 @@ function execute(): number {
 
 	// Executed from here on (a breakpoint above stops before it): record it with the registers before it.
 	if (instructionTraceOn) recordInstruction(((bus.getBank?.(pc) ?? 0) << 16) | pc, regA, regX, regY, regP, regSP);
+	// The profiler: where it runs and the BASIC line it runs for, before the instruction changes them
+	let profileAddress = 0;
+	let profileLine = 0;
+	if (profilerOn) {
+		profileAddress = ((bus.getBank?.(pc) ?? 0) << 16) | pc;
+		profileLine = readProfileLine(bus);
+	}
 
 	// What stops the machine during this instruction (an error, a BRK / hypercall stop) also holds off an
 	// interrupt: the PC stays where the stop left it.
@@ -2995,7 +3008,17 @@ function execute(): number {
 	)
 		cycles += serviceInterrupt();
 
+	cycleCount += cycles;
+	if (profilerOn) recordCycles(profileAddress, profileLine, cycles);
 	return cycles;
+}
+
+/** The profiler's line word, as the CPU reads memory now (no side effect). */
+function readProfileLine(b: IBus) {
+	const address = getProfileLine();
+	if (address < 0) return 0;
+	const read = (a: number) => (b.readAsCpu ? b.readAsCpu(a) : b.read(a)) & 0xff;
+	return read(address) | (read((address + 1) & 0xffff) << 8);
 }
 
 /**

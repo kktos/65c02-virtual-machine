@@ -32,6 +32,8 @@ are (Node runs `.ts` files). The others go through vite (`scripts/bench-cpu.mjs`
   mini-assembler, syntax in [CLAUDE.md](../CLAUDE.md)), `SEARCH`, breakpoints and hooks, routines, logs, `KEY`,
   `SLOTS` (the slots and their cards). In expressions: `SLOT("videocard")` (a card's slot, 0: none), `CARD(1)` (a
   slot's card id, "": empty), `HOOK("pc", $FE93)` (0: no hook there, 1: on, 2: off), with `HEX`, `PEEK`, `LEN`...
+- **The profiler** ([PROFILER.md](PROFILER.md)): `PROFILE ON`, run, `PROFILE`: the cycles by region, BASIC line,
+  routine, address (the MCP's `profile`). `CYCLES` in expressions, `elapsed_cycles` from `run_until` / `step`.
 - **Dropping a file** on the app (or the MCP's `open_file`): a `.asm` listing assembled (its first line
   `asm <address>`), a `.bas` typed at the prompt, a disk image put in the drive.
 - **The MCP server** (`../vm6502-mcp`, the tools defined in `src/lib/mcp/tools.ts`): an agent drives the emulator

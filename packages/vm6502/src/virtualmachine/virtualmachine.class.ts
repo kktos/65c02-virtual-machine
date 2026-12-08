@@ -1,4 +1,5 @@
 import { INSTRUCTION_TRACE_DEFAULT_SIZE, type TraceSnapshot } from "./cpu/instructionTrace";
+import type { ProfileSnapshot } from "./cpu/profiler";
 import type { SaveStateInfo, SaveStateMeta } from "./cpu/saveStates";
 import type { Dict } from "@/types/dict.type";
 import type {
@@ -18,6 +19,7 @@ import {
 	INPUT_DIGITAL_OFFSET,
 	MAX_ANALOG_INPUTS,
 	MEMORY_OFFSET,
+	REG_CYCLES_OFFSET,
 	REG_SPEED_OFFSET,
 	REG_STATUS_OFFSET,
 	readRegisters,
@@ -283,6 +285,7 @@ export class VirtualMachine {
 			machine: {
 				name: this.machineConfig.name,
 				hypercalls: !!this.machineConfig.hypercalls,
+				profileLine: this.machineConfig.profileLine,
 				bus: {
 					path: this.machineConfig.bus.path,
 					class: this.machineConfig.bus.class,
@@ -440,6 +443,15 @@ export class VirtualMachine {
 	public getSpeed() {
 		return this.sharedRegisters.getFloat64(REG_SPEED_OFFSET, true);
 	}
+	/** Cycles run since power-on (the CPU writes them back as it does its registers: at a slice's end, a stop). */
+	public getCycles() {
+		return this.sharedRegisters.getFloat64(REG_CYCLES_OFFSET, true);
+	}
+	/** Paused only, as `updateRegister`. */
+	public setCycles(value: number) {
+		this.assertPaused("setCycles");
+		this.sharedRegisters.setFloat64(REG_CYCLES_OFFSET, value, true);
+	}
 	public setBreakOnBrk(enabled: boolean) {
 		this.client.post({ command: "setBreakOnBrk", enabled });
 	}
@@ -574,6 +586,17 @@ export class VirtualMachine {
 	public async panelAction(target: PanelTarget, name: string, value?: unknown) {
 		const plain = "slot" in target ? { slot: target.slot } : { device: target.device };
 		return (await this.request<{ done: boolean }>("panelAction", { target: plain, name, value })).done;
+	}
+	/** The profiler (cycles by address and BASIC line): on (cleared unless `clear` is false) or off (kept). */
+	public setProfiler(enabled: boolean, clear = true) {
+		return this.request<{ enabled: boolean }>("setProfiler", { enabled, clear });
+	}
+	public clearProfile() {
+		return this.request("clearProfile");
+	}
+	/** What the profiler recorded since it was enabled or cleared. */
+	public getProfile() {
+		return this.request<ProfileSnapshot>("getProfile");
 	}
 	/** The last `count` instructions recorded (all if omitted), oldest first. */
 	public getInstructionTrace(count?: number) {

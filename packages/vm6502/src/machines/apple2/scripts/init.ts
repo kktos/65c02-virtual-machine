@@ -1,3 +1,4 @@
+import { labels_applesoft } from "./labels.applesoft";
 import { labels_graphics } from "./labels.graphics";
 import { labels_system } from "./labels.system";
 
@@ -15,6 +16,7 @@ export const initRoutine = `
 	routine define_labels
 		${labels_system}
 		${labels_graphics}
+		${labels_applesoft}
 	end
 
 	&define_labels

@@ -107,7 +107,7 @@ export class ExpressionParser {
 	private vm: VirtualMachine;
 	public resolveSymbol: (label: string, namespace?: string) => number | undefined;
 	/**
-	 * A, X, Y, SP, PC, P, FLAGS and the VR command's registers read the machine. false: they're names like the
+	 * A, X, Y, SP, PC, P, FLAGS, CYCLES and the VR command's registers read the machine. false: they're names like the
 	 * others (the mini-assembler's: an operand is a value or a symbol, not the CPU's state)
 	 */
 	public readsRegisters = true;
@@ -475,6 +475,8 @@ export class ExpressionParser {
 					return this.vm.getRegisters()[up];
 				case "FLAGS":
 					return this.vm.getRegisters().P;
+				case "CYCLES":
+					return this.vm.getCycles();
 			}
 
 			// The VR command's registers: they take the place of a label of the same name
