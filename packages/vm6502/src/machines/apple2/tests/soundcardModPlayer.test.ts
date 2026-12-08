@@ -137,6 +137,10 @@ describe("examples/soundcard-mod.asm", () => {
 		prefix?: string;
 		slots?: Record<number, string>;
 		files?: Record<string, Uint8Array>;
+		/** LOAD's progress hook: its address, after the pathname */
+		hook?: number;
+		/** Bytes written before it runs, by address */
+		poke?: Record<number, number[]>;
 	};
 
 	/**
@@ -162,6 +166,8 @@ describe("examples/soundcard-mod.asm", () => {
 		setIrqLine(false);
 		bus.setInterruptLines({ irq: setIrqLine, nmi: triggerNmi });
 		for (const [at, byte] of program) bus.write(at, byte);
+		for (const [at, bytes] of Object.entries(options.poke ?? {}))
+			bytes.forEach((byte, i) => bus.write(Number(at) + i, byte));
 		const card = bus.slots[SLOT] as SoundCard;
 
 		// The fake MLI: what it was called for, the file open
@@ -246,9 +252,14 @@ describe("examples/soundcard-mod.asm", () => {
 			regs.setUint8(REG_STATUS_OFFSET, (regs.getUint8(REG_STATUS_OFFSET) & ~0x03) | (error ? 0x01 : 0x02));
 		};
 
-		[path.length + 1, path.length, ...[...path].map((c) => c.charCodeAt(0))].forEach((byte, i) =>
-			bus.write(LOAD_PARAMS + i, byte),
-		);
+		const { hook } = options;
+		const hookBytes = hook === undefined ? [] : [hook & 0xff, hook >> 8];
+		[
+			path.length + 1 + hookBytes.length,
+			path.length,
+			...[...path].map((c) => c.charCodeAt(0)),
+			...hookBytes,
+		].forEach((byte, i) => bus.write(LOAD_PARAMS + i, byte));
 		bus.write(NO_PARAMS, 0);
 		// JSR INSTALL / LDA BERR / BNE + / LOAD / BCS + / START / BCS + / LDA #0 / + STA RESULT / JMP *
 		// oxfmt-ignore
@@ -595,6 +606,25 @@ describe("examples/soundcard-mod.asm", () => {
 
 		const tooLong = boot(mod, { prefix: `/${"A".repeat(60)}/` });
 		expect(tooLong.err).toBe(0x40);
+	});
+
+	it("calls LOAD's progress hook after each 512 bytes: the part loaded, 0-255", () => {
+		const mod = buildMod([{ data: square, loopLength: 32 }], [pattern({ 0: [{ sample: 1, period: 428 }] })], [0]);
+		// 8K: 16 parts, the file 32 * 256 bytes
+		const file = new Uint8Array(0x2000);
+		file.set(mod);
+		// The hook, at $0340: LDX $02F0 / STA $0200,X / INC $02F0 / RTS
+		const HOOK = 0x0340;
+		const { main, err } = boot(mod, {
+			hook: HOOK,
+			files: { "/HD/SONG.MOD": file },
+			poke: { [HOOK]: [0xae, 0xf0, 0x02, 0x9d, 0x00, 0x02, 0xee, 0xf0, 0x02, 0x60], 0x02f0: [0] },
+		});
+		expect(err).toBe(0);
+		const count = main(0x02f0);
+		expect(count).toBe(16);
+		const values = Array.from({ length: count }, (_, i) => main(0x0200 + i));
+		expect(values).toEqual([16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 255]);
 	});
 
 	it("START without a song loaded: $FC", () => {

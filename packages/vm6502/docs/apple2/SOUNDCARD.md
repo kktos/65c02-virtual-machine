@@ -275,7 +275,7 @@ parms   .DB 1            ; the count: the parameters' bytes after it (checked: $
 
 | Cmd | Name    | Count | Parameters                                                                                                              |
 | --- | ------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
-| $01 | LOAD    | any   | the pathname: its length, then its characters (64 at most)                                                              |
+| $01 | LOAD    | any   | the pathname: its length, then its characters (64 at most); then, optional, a progress hook's address                   |
 | $02 | START   | 0     | the song from its start (nothing if playing)                                                                            |
 | $03 | STOP    | 0     | the VIA's interrupt off, the voices stopped                                                                             |
 | $04 | PAUSE   | 0     | the ticks off, the voices stopped, the song where it was                                                                |
@@ -293,6 +293,12 @@ its name (15), its file type, its EOF (3, low byte first). The deleted entries a
 as ProDOS keeps them. Its main part (MDIR) opens the directory, reads a block at a time (its 512 bytes, with FULL,
 copied to the aux's $9500-$97FF), closes it; the aux code picks the entries.
 
+LOAD's progress hook (version 5): its address after the pathname (the count the pathname's length + 3), in the main
+memory; JSR'd after each 512 bytes UPLOADed, in the main memory, A the part of the file loaded (0-255: the bytes
+loaded / 256 * 256 / the file's / 256, 255 all of it), X and Y free; it returns by RTS and calls neither the MLI nor
+the library. The loading screen of the [intro](DEMOS.md#the-intro) draws its bar with it. Its code (MHOOK, MPROG)
+in the bridge: the main stub is full.
+
 LOAD refuses a file that isn't a 4-channel MOD: M.K., M!K!, 4CHN or FLT4 at 1080 ($F8, nothing loaded).
 
 The errors: a ProDOS one (LOAD's: $46 file not found...), $01 an unknown command, $04 the count, $F8 not a MOD, $FB SETPOS past
@@ -302,7 +308,7 @@ sound card.
 **From BASIC**: the bridge's call block, at $9806 (38918): `JSR DISPATCH`, the command at $9809 (38921), PBUF's
 address, then the error to BERR ($9810, 38928), `RTS`. The parameters POKEd at PBUF ($9820, 38944: the count, then
 them), the command POKEd, `CALL 38918`, `PEEK(38928)`. LOAD: `POKE 38944, LEN(F$) + 1: POKE 38945, LEN(F$)`, the
-characters after; STATUS: `POKE 38944, 40`, then its bytes from 38945.
+characters after (its progress hook: `POKE 38944, LEN(F$) + 3`, the address's two bytes after the characters); STATUS: `POKE 38944, 40`, then its bytes from 38945.
 
 | Address | What                                            |
 | ------- | ----------------------------------------------- |
@@ -310,7 +316,7 @@ characters after; STATUS: `POKE 38944, 40`, then its bytes from 38945.
 | $9803   | the interrupt handler (ProDOS's)                |
 | $9806   | BASIC's call block; its command at $9809        |
 | $9810   | BERR: the installer's or the call block's error |
-| $9811   | the API's version: 4 (CATALOG)                  |
+| $9811   | the API's version: 5 (LOAD's progress hook)     |
 | $9812   | `"MP"`: installed                               |
 | $9814   | ProDOS's number of the interrupt handler        |
 | $9820   | PBUF: the parameters (80 bytes)                 |

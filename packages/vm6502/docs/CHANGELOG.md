@@ -4,6 +4,18 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** The demo's intro (`examples/demo-intro.asm`, INTRO.FX): the song's title (its first 20 bytes, read from
+  the sound card's RAM) under the subtitle; a loading screen in 320x200x8, at once (before MODPLAYER's install): the
+  bar alone, 64 cells lit by LOAD's progress, in the rainbows' cycled colours. No video card: no intro (back to the
+  menu). INTRO.FX's entry points: $4000 the intro, $4003
+  the loading screen, $4006 the hook; `demo-intro.bas` BLOADs it and passes the hook to LOAD.
+- **CHANGED** The demo's menu (`examples/demo.bas`, DEMO) at the volume's root: back to it by `RUN /VOL/DEMO`
+  (after a binary, INTRO); a BASIC example run with the prefix at the root (`RUN EXAMPLES/...`), `RUN DEMO` at its
+  prompt. INTRO from any prefix (INTRO.FX and DEMO by full pathnames).
+- **ADDED** MODPLAYER (`examples/soundcard-mod.asm`, the API's version 5): LOAD takes an optional progress hook (an
+  address after the pathname), JSR'd after each 512 bytes, A the part loaded (0-255). Its code in the bridge (the
+  main stub had 13 bytes left). Tested (`soundcardModPlayer.test.ts`).
+
 - **FIXED** The disk editor's styles (the New disk button, the tree's rows, the panels): its `.disk-editor` class
   went through `FloatingWindow`'s `windowClass` prop, gone; on the editor's own root now. Icon and name on one line
   again.
