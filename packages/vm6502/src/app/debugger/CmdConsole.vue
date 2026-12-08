@@ -12,7 +12,8 @@
 			resizable: true,
 			snappable: true,
 			snappableResize: true,
-			closable: false,
+			closable: true,
+			collapsible: true,
 			contentScrollable: false,
 		}"
 		@close="onWindowClose"

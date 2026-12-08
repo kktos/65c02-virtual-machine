@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** `FloatingWindow`'s `collapsible` option: the window folds to its title bar (a double-click on it, or its
+  chevron), remembered with its position. Docked to the bottom, it stays docked: folded, its bar at the edge;
+  unfolded, it grows upwards. The console is collapsible, and has a close button (Ctrl+Shift+D opens it again).
+
 - **CHANGED** the toolbar's opacity (Panels · Theme) applies to every window, the console, the disk editor, the
   routine editor, the log and card windows (`FloatingWindow`), not only the debugger's panels and menu. Only a
   window's or a panel's content fades: its title bar stays opaque.

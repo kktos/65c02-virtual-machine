@@ -11,18 +11,33 @@
 		<div
 			ref="dragHandle"
 			@mousedown="startDrag"
-			class="flex items-center justify-between px-3 py-1 cursor-move select-none shrink-0 transition-colors"
+			@dblclick="config.collapsible && toggleCollapsed()"
+			class="flex h-6 items-center justify-between pl-2 pr-1 cursor-move select-none shrink-0 transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5"
 			:style="headerStyle"
 			:class="isFocused ? 'bg-cyan-900/30 border-b-cyan-700' : 'bg-gray-900/70 border-b-gray-700'"
+			:title="config.collapsible ? `Drag to move · double-click: ${isCollapsed ? 'unfold' : 'fold'}` : undefined"
+			:aria-expanded="config.collapsible ? !isCollapsed : undefined"
 		>
 			<div class="flex items-center gap-2 text-gray-300">
+				<button
+					v-if="config.collapsible"
+					class="-ml-1 rounded p-0.5 text-gray-400 hover:bg-gray-700 hover:text-cyan-300"
+					:title="isCollapsed ? 'Unfold' : 'Fold to the title bar'"
+					@mousedown.stop
+					@dblclick.stop
+					@click="toggleCollapsed"
+				>
+					<ChevronRight class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-90': !isCollapsed }" />
+				</button>
 				<slot name="icon" />
-				<span class="text-xs font-bold text-gray-200 uppercase tracking-wider">{{ title }}</span>
+				<span class="text-[11px] font-bold text-gray-200 uppercase tracking-wider">{{ title }}</span>
 			</div>
 			<div class="flex items-center gap-1">
 				<slot name="header-buttons" />
 				<button
 					v-if="config.closable"
+					@mousedown.stop
+					@dblclick.stop
 					@click="close"
 					class="text-gray-400 hover:text-cyan-300 hover:bg-gray-700 rounded p-1 transition-colors"
 					title="Close"
@@ -34,6 +49,7 @@
 
 		<!-- Content Slot: faded by the opacity setting, its background and blur with it; the title bar stays opaque -->
 		<div
+			v-show="!isCollapsed"
 			class="relative flex flex-col min-h-0 backdrop-blur-sm"
 			:class="{ 'overflow-auto': config.contentScrollable }"
 			:style="contentStyle"
@@ -43,29 +59,29 @@
 
 		<!-- Edge Resize Handles (when snappableResize is enabled and snapped) -->
 		<div
-			v-if="config.snappableResize && isSnappedBottom"
+			v-if="!isCollapsed && config.snappableResize && isSnappedBottom"
 			class="absolute -top-1 left-0 right-0 h-2 cursor-row-resize hover:bg-cyan-500/50 transition-colors z-20"
 			@mousedown.prevent="startResize('n', $event)"
 		></div>
 		<div
-			v-if="config.snappableResize && isSnappedTop"
+			v-if="!isCollapsed && config.snappableResize && isSnappedTop"
 			class="absolute -bottom-1 left-0 right-0 h-2 cursor-row-resize hover:bg-cyan-500/50 transition-colors z-20"
 			@mousedown.prevent="startResize('s', $event)"
 		></div>
 		<div
-			v-if="config.snappableResize && isSnappedRight"
+			v-if="!isCollapsed && config.snappableResize && isSnappedRight"
 			class="absolute top-0 -left-1 bottom-0 w-2 cursor-col-resize hover:bg-cyan-500/50 transition-colors z-20"
 			@mousedown.prevent="startResize('w', $event)"
 		></div>
 		<div
-			v-if="config.snappableResize && isSnappedLeft"
+			v-if="!isCollapsed && config.snappableResize && isSnappedLeft"
 			class="absolute top-0 -right-1 bottom-0 w-2 cursor-col-resize hover:bg-cyan-500/50 transition-colors z-20"
 			@mousedown.prevent="startResize('e', $event)"
 		></div>
 
 		<!-- Resize Handle -->
 		<div
-			v-if="config.resizable && (!config.snappableResize || !isAnySnapped)"
+			v-if="!isCollapsed && config.resizable && (!config.snappableResize || !isAnySnapped)"
 			class="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize flex items-end justify-end z-10 text-gray-500 hover:text-cyan-300 transition-colors"
 			@mousedown.prevent="startResize('se', $event)"
 		>
@@ -75,7 +91,8 @@
 </template>
 
 <script lang="ts" setup>
-import { X, MoveDiagonal } from "lucide-vue-next";
+import { ChevronRight, X, MoveDiagonal } from "lucide-vue-next";
+import { useElementSize } from "@vueuse/core";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAppLayout } from "@/composables/useAppLayout";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
@@ -94,6 +111,8 @@ export interface FloatingWindowOptions {
 	snappable?: boolean;
 	snappableResize?: boolean;
 	closable?: boolean;
+	/** Folds to its title bar (a double-click on it, or its chevron); remembered with the rest of its state */
+	collapsible?: boolean;
 }
 
 const props = defineProps<{
@@ -115,6 +134,7 @@ const defaultOptions: Required<FloatingWindowOptions> = {
 	snappable: true,
 	snappableResize: false,
 	closable: true,
+	collapsible: false,
 };
 
 const config = computed(() => ({ ...defaultOptions, ...props.options }));
@@ -126,7 +146,13 @@ const emit = defineEmits<{
 
 const { register, unregister, nextZIndex, activeWindowId, setActiveWindow } = useFloatingWindows();
 const isOpen = ref(false);
+/** Folded to the title bar (only with the collapsible option) */
+const isCollapsed = ref(false);
 const floatingWindow = ref<HTMLElement | null>(null);
+const dragHandle = ref<HTMLElement | null>(null);
+const { height: headerHeight } = useElementSize(dragHandle, undefined, { box: "border-box" });
+/** The height on screen: the title bar's alone when folded (size keeps the unfolded one) */
+const shownHeight = computed(() => (isCollapsed.value ? headerHeight.value + 2 : size.value.height));
 
 // State for position and size
 const position = ref({ x: config.value.defaultX, y: config.value.defaultY });
@@ -142,7 +168,7 @@ const isSnappedRight = computed(
 	() => Math.abs(position.value.x + size.value.width - winSize.value.width) <= SNAP_THRESHOLD,
 );
 const isSnappedBottom = computed(
-	() => Math.abs(position.value.y + size.value.height - winSize.value.height) <= SNAP_THRESHOLD,
+	() => Math.abs(position.value.y + shownHeight.value - winSize.value.height) <= SNAP_THRESHOLD,
 );
 const isAnySnapped = computed(
 	() => isSnappedLeft.value || isSnappedTop.value || isSnappedRight.value || isSnappedBottom.value,
@@ -157,7 +183,7 @@ const floatingWindowStyle = computed(() => ({
 	left: `${position.value.x}px`,
 	top: `${position.value.y}px`,
 	width: `${size.value.width}px`,
-	height: `${size.value.height}px`,
+	height: isCollapsed.value ? "auto" : `${size.value.height}px`,
 	zIndex: zIndex.value,
 }));
 
@@ -187,6 +213,7 @@ const clampToViewport = (options?: { ignoreRight?: boolean; ignoreBottom?: boole
 const saveState = () => {
 	const state = {
 		isOpen: isOpen.value,
+		isCollapsed: isCollapsed.value,
 		position: position.value,
 		size: size.value,
 	};
@@ -206,6 +233,7 @@ const loadState = () => {
 					height: Math.max(config.value.minHeight, state.size.height),
 				};
 			if (typeof state.isOpen === "boolean") isOpen.value = state.isOpen;
+			isCollapsed.value = config.value.collapsible && state.isCollapsed === true;
 		} catch (e) {
 			console.error("Failed to load floating window state", e);
 		}
@@ -255,6 +283,22 @@ const close = () => {
 	emit("close");
 };
 
+/**
+ * Fold / unfold. The title bar stays where it is, but a window docked to the bottom stays docked: folded, its bar
+ * goes down to the edge; unfolded, it grows upwards. Unfolded anywhere else, it's moved up if it would go off screen.
+ */
+const toggleCollapsed = () => {
+	if (!config.value.collapsible) return;
+	const dockedBottom = isSnappedBottom.value;
+	isCollapsed.value = !isCollapsed.value;
+	nextTick(() => {
+		const H = winSize.value.height;
+		if (dockedBottom) position.value.y = Math.max(0, H - shownHeight.value);
+		else if (position.value.y + shownHeight.value > H) position.value.y = Math.max(0, H - shownHeight.value);
+		saveState();
+	});
+};
+
 const toggle = () => {
 	if (isOpen.value) close();
 	else open();
@@ -291,8 +335,8 @@ const startDrag = (event: MouseEvent) => {
 			// Snap to top/bottom
 			if (Math.abs(nextY) < SNAP_THRESHOLD) {
 				nextY = 0;
-			} else if (Math.abs(nextY + size.value.height - viewportHeight) < SNAP_THRESHOLD) {
-				nextY = viewportHeight - size.value.height;
+			} else if (Math.abs(nextY + shownHeight.value - viewportHeight) < SNAP_THRESHOLD) {
+				nextY = viewportHeight - shownHeight.value;
 			}
 		}
 
@@ -382,7 +426,7 @@ const updateWinSize = () => {
 	}
 	if (wasSnappedBottom) {
 		if (size.value.height > winSize.value.height) size.value.height = winSize.value.height;
-		position.value.y = winSize.value.height - size.value.height;
+		position.value.y = winSize.value.height - shownHeight.value;
 	}
 
 	clampToViewport({
@@ -413,7 +457,9 @@ defineExpose({
 	close,
 	toggle,
 	resize,
+	toggleCollapsed,
 	isOpen,
+	isCollapsed,
 	size,
 });
 </script>
