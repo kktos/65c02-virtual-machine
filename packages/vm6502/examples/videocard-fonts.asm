@@ -22,7 +22,7 @@ asm $4000
 ; (FONT, from the next VBL: the VRAM keeps the glyphs); Esc returns, the font shown kept: BASIC's
 ; prompt and listings in it. RESET puts the ROM's back.
 ; Drop this file on the emulator or paste it in the debugger console (it assembles at $4000
-; with the mini-assembler, $4000-$4C71), then 4000G in the console, CALL 16384 from BASIC or
+; with the mini-assembler, $4000-$4C78), then 4000G in the console, CALL 16384 from BASIC or
 ; 4000G from the Monitor. It finds the card's slot (its ROM's ID bytes); without one, it beeps and returns.
 ;
 ; Mini-assembler: labels local (":") so none is saved as a symbol.
@@ -275,6 +275,12 @@ asm $4000
         BNE :NOTIT
         DEY
         BPL :CHECK
+        ; The $C800 space the card's again: the scan's $C3xx read gave it to the //e's 80 columns
+        ; (INTC8ROM), $CFFF frees it, a read of the card's $Cn00 takes it (a G from the console may
+        ; have stopped the //e in the card's firmware, at $C800-$CFFF)
+        LDA $CFFF
+        LDY #0
+        LDA (:SRC),Y
         CLC
         RTS
 :NOTIT  DEX

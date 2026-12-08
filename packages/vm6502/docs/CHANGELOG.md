@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **FIXED** the video card's examples (`videocard-*.asm`, 11 of them) started by `nG` from the console at the BASIC
+  prompt: back into the wrong ROM (a BRK). FINDCARD's scan reads $C3xx, which gives the $C800 space to the //e's
+  80 columns (INTC8ROM), and the G had stopped the //e in the video card's firmware ($C800-$CFFF, its line input).
+  FINDCARD now touches $CFFF, then the card's $Cn00, as `demo-intro.asm`'s does. FONT, FONT.PIXELON and FONTS end 7
+  bytes further ($456F, $4557, $4C78).
 - **ADDED** `examples/demo-intro.asm` (INTRO.FX) and its launcher `examples/demo-intro.bas` (INTRO): a demoscene
   intro, both cards together. A logo, rainbow lines and the letters' gradient cycled by the palette (CYCLE), a sine
   scroller of 22 sprites (Return of the Boss' glyphs doubled to 16x16), a starfield of 32 sprites behind the bitmap,
