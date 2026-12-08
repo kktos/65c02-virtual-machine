@@ -9,7 +9,7 @@ import {
 	SAVE_STATES_MAX,
 	saveMachineState,
 } from "../saveStates";
-import { REG_PC_OFFSET } from "../shared-memory";
+import { REG_CYCLES_OFFSET, REG_PC_OFFSET } from "../shared-memory";
 
 const buffer = new ArrayBuffer(512 + 0x100);
 const registers = new DataView(buffer, 0, 512);
@@ -33,6 +33,7 @@ describe("save state store", () => {
 	it("saves and restores the CPU registers, stack metadata, memory and bus", () => {
 		registers.setUint16(REG_PC_OFFSET, 0x0300, true);
 		registers.setUint8(0, 0x42);
+		registers.setFloat64(REG_CYCLES_OFFSET, 5_000_000, true);
 		memory[0x10] = 7;
 		stackMetadata[3] = 9;
 		busState.switch = true;
@@ -40,12 +41,13 @@ describe("save state store", () => {
 			name: "s",
 			pc: 0x300,
 			cycles: 1234,
-			bytes: REG_PC_OFFSET + 2 + 256 + 0x100,
+			bytes: REG_CYCLES_OFFSET + 8 + 256 + 0x100,
 			meta: { disk: "x" },
 		});
 
 		registers.setUint16(REG_PC_OFFSET, 0x1234, true);
 		registers.setUint8(0, 0);
+		registers.setFloat64(REG_CYCLES_OFFSET, 9, true);
 		registers.setUint8(40, 0x77); // not a CPU register (inputs): left alone
 		memory.fill(0xff);
 		stackMetadata.fill(1);
@@ -54,6 +56,7 @@ describe("save state store", () => {
 		expect(restoreMachineState("s", views)?.name).toBe("s");
 		expect(registers.getUint16(REG_PC_OFFSET, true)).toBe(0x300);
 		expect(registers.getUint8(0)).toBe(0x42);
+		expect(registers.getFloat64(REG_CYCLES_OFFSET, true)).toBe(5_000_000); // CYCLES
 		expect(registers.getUint8(40)).toBe(0x77);
 		expect(memory[0x10]).toBe(7);
 		expect(memory[0x11]).toBe(0);

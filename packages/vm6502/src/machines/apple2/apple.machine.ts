@@ -13,6 +13,18 @@ import { appleCommands } from "./commands/video.commands";
 export const apple2e: MachineConfig = {
 	name: "Apple //e",
 	hypercalls: true,
+	// Applesoft's CURLIN: the line being run ($FFxx in direct mode)
+	profileLine: 0x75,
+	clockMhz: 1.023,
+	profileRegions: [
+		{ name: "zero page (Applesoft's CHRGET), stack", start: 0x0000, end: 0x01ff },
+		{ name: "RAM (the program, under HIMEM)", start: 0x0200, end: 0x95ff },
+		{ name: "BASIC.SYSTEM (ProDOS), above HIMEM", start: 0x9600, end: 0xbfff },
+		{ name: "I/O", start: 0xc000, end: 0xc0ff },
+		{ name: "slots' and 80-column firmware", start: 0xc100, end: 0xcfff },
+		{ name: "Applesoft ROM (or language card)", start: 0xd000, end: 0xf7ff },
+		{ name: "Monitor ROM (or language card)", start: 0xf800, end: 0xffff },
+	],
 	memory: memoryConfig,
 	css: ["apple2/fonts/fonts.css"],
 	bus: { class: "AppleBus", path: "apple2/apple.bus" },

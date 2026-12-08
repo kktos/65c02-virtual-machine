@@ -4,11 +4,11 @@
 // Saved / restored between two time slices of the run loop, so a running machine is caught between instructions.
 
 import type { IBus } from "@/types/bus.interface";
-import { REG_PC_OFFSET } from "./shared-memory";
+import { REG_CYCLES_OFFSET, REG_PC_OFFSET } from "./shared-memory";
 
 export const SAVE_STATES_MAX = 32;
-/** A, X, Y, SP, P, (unused), PC: the CPU registers at the start of the shared registers. */
-const CPU_REGISTERS_SIZE = REG_PC_OFFSET + 2;
+/** A, X, Y, SP, P, (unused), PC, the cycles run (CYCLES): the CPU's at the start of the shared registers. */
+const CPU_REGISTERS_SIZE = REG_CYCLES_OFFSET + 8;
 
 /** What the main thread passes along when saving (e.g. the disk in the drive), given back as is. */
 export type SaveStateMeta = Record<string, unknown>;

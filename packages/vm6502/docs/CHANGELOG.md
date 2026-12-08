@@ -4,6 +4,22 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** the profiler (`docs/PROFILER.md`): where the cycles go. `PROFILE ON` / `OFF` / `CLEAR` / `PROFILE
+  [count]` in the console, the MCP's `profile`. The worker adds each instruction's cycles to its address and to the
+  BASIC line it runs for (`MachineConfig.profileLine`: Applesoft's CURLIN, $75), off by default
+  (`cpu/profiler.ts`); the report (`lib/profile.lib.ts`) sums them by region (`MachineConfig.profileRegions`: the
+  interpreter, the firmware, BASIC.SYSTEM, the program), by line, by routine (the nearest label at or before an
+  address) and by address, the time at the real clock (`MachineConfig.clockMhz`, 1.023 on the //e).
+- **ADDED** `CYCLES`, the cycles run since power-on: in the console's expressions (`PRINT CYCLES`), set paused
+  (`CYCLES = 0`), in the shared registers (`REG_CYCLES_OFFSET`, a Float64 the CPU keeps as it does its registers)
+  and in save states. The MCP's registers give it (`cycles`), `run_until` and `step` the cycles they ran
+  (`elapsed_cycles`): a timing between two points in two calls.
+- **ADDED** Applesoft's ROM labels (`scripts/labels.applesoft.ts`, namespace APPLESOFT): its statements and
+  functions (`ST_PRINT`, `FN_MID`… from the ROM's own dispatch tables), operators, and the internal routines the
+  time goes to (PTRGET, FRMEVL, the float routines, the string ones, CHRGET in the zero page), checked on the ROM.
+- **CHANGED** `examples/videocard-colours-80.bas`, profiled (`docs/PROFILER.md`): 32.8M cycles from RUN to END
+  (32 s at 1.023 MHz), 74% in Applesoft's interpreting, line 170 22.1M (a float modulo per cell), line 150 6.6M.
+  The rows made once, slices of one string, the hex digits in an array: 13.8M. `videocard-colours-40.bas` the same.
 - **ADDED** `examples/demo-menu.asm` (MENU.FX, $2800): demo.bas' & commands. `&`: strings drawn straight into
   the text page in the card's console colours (its pen set through the CHAR port), padded, several segments a
   call; `&M sel, old`: the menu's rows and description read from the program's arrays (F$, T$, L$, in Applesoft's

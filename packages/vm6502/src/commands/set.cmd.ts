@@ -21,7 +21,8 @@ async function writeRegisterPaused(vm: VirtualMachine, reg: keyof EmulatorRegist
 export const setCmd = defineCommand({
 	description:
 		"Set register `name` value to `byte` or `word`.\n" +
-		"`name`: A, X, Y, P, SP, PC, or a virtual register (VR) that can be written.",
+		"`name`: A, X, Y, P, SP, PC, CYCLES (the cycles run: `CYCLES = 0` before a measure), or a virtual register (VR)\n" +
+		"that can be written.",
 	paramDef: ["name", "byte|word"],
 	group: "Monitor",
 	fn: async ({ vm, params }: CommandContext) => {
@@ -49,6 +50,15 @@ export const setCmd = defineCommand({
 			if (val > 0xffff || val < 0) throw new Error(`Value out of range [0-65535]`);
 			await writeRegisterPaused(vm, reg, val);
 			return `Register ${reg} set to $${toHex(val, 4)}`;
+		}
+
+		if (reg === "CYCLES") {
+			if (val < 0) throw new Error("Value out of range [0-...]");
+			const wasRunning = vm.isRunningOrStarting;
+			if (wasRunning) await vm.pauseAndWait();
+			vm.setCycles(val);
+			if (wasRunning) vm.play();
+			return `CYCLES set to ${val}`;
 		}
 
 		const vr = useVirtualRegisters().findVirtualRegister(reg);

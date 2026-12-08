@@ -26,6 +26,9 @@ export const FLAG_C_MASK = 0b0000_0001; // Carry
 
 export const REG_PC_OFFSET = 6; // 16-bit Program Counter (using 2 bytes)
 
+// --- Cycles run since power-on (Float64): the console's CYCLES. The CPU's while it runs, as the registers. ---
+export const REG_CYCLES_OFFSET = 8;
+
 // --- Machine Speed - Uses 8 bytes (Float64). ---
 export const REG_SPEED_OFFSET = 24; // Offset in shared memory to store the computed speed.
 

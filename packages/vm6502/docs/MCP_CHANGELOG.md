@@ -115,6 +115,11 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
    Monitor: 0 the motherboard's, n the video card's in slot n; saved as the user's setting. `get_slots` gives,
    with a video card in the slots, `monitor` (the output it is on) and `monitors` (the outputs). Checked live:
    `set_slots {"1": "videocard"}` → `monitor: 1`, the debug bar `S1 TEXT 40…`; `set_monitor 0` → the motherboard's.
+8. **`profile({ action?, count? })`** (2026-12-08): the profiler (`docs/PROFILER.md`). `start` (cleared), `stop`
+   (kept), `clear`, `report`: `cycles`, `seconds` at the real clock, `regions`, `lines` (Applesoft's), `routines`
+   (self time under the nearest label), `addresses`, each with its `share`. The cycles run since power-on are now in
+   the registers (`cycles`, every tool returning them), and `run_until` / `step` return `elapsed_cycles`.
+   Checked live on `videocard-colours-80.bas` (run_until ST_RUN, start, run_until ST_GET, report).
 
 ## Follow-ups fixed
 

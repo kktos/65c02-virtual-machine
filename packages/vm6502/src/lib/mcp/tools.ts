@@ -35,6 +35,7 @@ import {
 	type TraceSnapshot,
 } from "@/virtualmachine/cpu/instructionTrace";
 import { describeTraceEntries } from "@/lib/instructionTrace.lib";
+import { buildProfileReport, machineReportOptions, profileLabels } from "@/lib/profile.lib";
 import { availableMachines } from "@/machines";
 import type { MachineConfig, SlotLayout } from "@/types/machine.interface";
 import { applySlotChanges, resolveSlotLayout, sameSlotLayout, slotContents } from "@/lib/slots.lib";
@@ -175,10 +176,16 @@ const describeRegisters = (vm: VirtualMachine) => {
 		SP: hex(r.SP, 2),
 		P: hex(r.P, 2),
 		flags: (["N", "V", "B", "D", "I", "Z", "C"] as const).map((f) => (r[f] ? f : f.toLowerCase())).join(""),
+		cycles: vm.getCycles(),
 	};
 };
 
+/** The cycles run since `before` (vm.getCycles()), for a run's or a step's result. */
+const elapsed = (vm: VirtualMachine, before: number) => ({ elapsed_cycles: vm.getCycles() - before });
+
 const hexAddr = (a: number) => hex(a, a > 0xffff ? 6 : 4);
+/** A share (0-1) to 3 decimals. */
+const round = (share: number) => Math.round(share * 1000) / 1000;
 
 /** Why the machine stopped, for the agent. `target`: run_until's address, reported as `reached_address`. */
 const describeStop = (stop: StopInfo | undefined, target?: number): Record<string, unknown> => {
@@ -954,7 +961,8 @@ export const MCP_TOOLS: McpTool[] = [
 			"stays armed (`pending_target` in the result), so the next run / run_until goes on to it. `through` " +
 			"doesn't stop on them (their hooks still run) until the machine stops for something else. " +
 			"A hook (a breakpoint whose command resumes the machine) never ends the wait. " +
-			"On timeout the machine is paused (unless pause_on_timeout is false). Returns the registers and `stopped`: " +
+			"On timeout the machine is paused (unless pause_on_timeout is false). Returns the registers (`cycles`: run since power-on), `elapsed_cycles` (run by this call: a timing " +
+			"between two points, one run_until to the first then one to the second) and `stopped`: " +
 			"`reached_address`, `breakpoint` (with its type and address; for read/write breakpoints the address is the " +
 			"memory accessed, PC is the instruction), `brk` (when break on BRK is on; resuming then executes it), `step` (step over/out done), `error` (unimplemented opcode), " +
 			"`pause` (paused by someone else), `reset`, `hypercall` (a `BRK $8x` hypercall asked to stop: `command` " +
@@ -987,6 +995,7 @@ export const MCP_TOOLS: McpTool[] = [
 			// Only the stops after this call: one the main thread is still busy with (a hook) is not ours.
 			// The worker answers by message: no stop can come before the wait below is set.
 			const stopBefore = vm.lastStop;
+			const cyclesBefore = vm.getCycles();
 			if (address !== undefined) startRunUntil(vm, address, { through: mode === "through" });
 			else if (!vm.isRunningOrStarting) vm.play();
 			const stopped = waitForSettledStop(timeoutMs, signal, (stop) => stop !== stopBefore);
@@ -994,7 +1003,13 @@ export const MCP_TOOLS: McpTool[] = [
 			const goal = address ?? getRunUntilTarget()?.address;
 
 			const stop = await stopped;
-			if (stop) return json({ ...describeStop(stop, goal), ...pending(), ...describeRegisters(vm) });
+			if (stop)
+				return json({
+					...describeStop(stop, goal),
+					...pending(),
+					...describeRegisters(vm),
+					...elapsed(vm, cyclesBefore),
+				});
 
 			const why = signal?.aborted ? "cancelled" : "timeout";
 			if (pauseOnTimeout) {
@@ -1006,6 +1021,7 @@ export const MCP_TOOLS: McpTool[] = [
 				stopped: `${why} (${pauseOnTimeout ? "paused" : "still running"})`,
 				...pending(),
 				...describeRegisters(vm),
+				...elapsed(vm, cyclesBefore),
 			});
 		},
 	},
@@ -1026,7 +1042,7 @@ export const MCP_TOOLS: McpTool[] = [
 			"Execute `count` instructions (default 1) on the paused machine, like the debugger's Step Into: BRKs and " +
 			"hypercalls execute, read/write breakpoints don't fire. Stops early after an error (unimplemented opcode), " +
 			"a hypercall with the stop bit (`BRK $8x`), or when the next instruction has a PC breakpoint. Returns " +
-			"`executed`, the registers and, if it stopped early, `stopped` (same values as run_until). " +
+			"`executed`, the registers, `elapsed_cycles` (the cycles the step took) and, if it stopped early, `stopped` (same values as run_until). " +
 			"The machine must be paused (call pause first). " +
 			"`mode`: `into` (the default; the above), `over` (a JSR runs to the instruction after it, anything else " +
 			"is one step), `out` (runs until the current routine returns). Over a JSR and out run the machine and " +
@@ -1057,10 +1073,16 @@ export const MCP_TOOLS: McpTool[] = [
 				throw new Error("breakpoints: only with mode over / out");
 			if (useMachine().isRunning.value) throw new Error("The machine is running: pause it first");
 
+			const cyclesBefore = vm.getCycles();
 			if (mode === "into") {
 				const count = toInt(input.count, "count", 1, 1, 100_000);
 				const { executed, stop } = await vm.step(count);
-				return json({ executed, ...(stop && describeStop(stop)), ...describeRegisters(vm) });
+				return json({
+					executed,
+					...(stop && describeStop(stop)),
+					...describeRegisters(vm),
+					...elapsed(vm, cyclesBefore),
+				});
 			}
 
 			const timeoutMs = toInt(input.timeout_ms, "timeout_ms", 5000, 10, 120_000);
@@ -1080,11 +1102,12 @@ export const MCP_TOOLS: McpTool[] = [
 					executed: step.executed,
 					...(step.stop && describeStop(step.stop)),
 					...describeRegisters(vm),
+					...elapsed(vm, cyclesBefore),
 				});
 			}
 
 			const stop = await stopped;
-			if (stop) return json({ ...describeStop(stop), ...describeRegisters(vm) });
+			if (stop) return json({ ...describeStop(stop), ...describeRegisters(vm), ...elapsed(vm, cyclesBefore) });
 
 			const why = signal?.aborted ? "cancelled" : "timeout";
 			if (pauseOnTimeout) {
@@ -1095,6 +1118,7 @@ export const MCP_TOOLS: McpTool[] = [
 			return json({
 				stopped: `${why} (${pauseOnTimeout ? "paused" : "still running"})`,
 				...describeRegisters(vm),
+				...elapsed(vm, cyclesBefore),
 			});
 		},
 	},
@@ -1612,6 +1636,76 @@ export const MCP_TOOLS: McpTool[] = [
 					snapshot.total === 0 && { note: "Nothing recorded: call get_trace with enable: true, then run" }),
 			};
 			return jsonWithList(head, "entries", await describeTrace(vm, snapshot));
+		},
+	},
+	{
+		name: "profile",
+		description:
+			"The profiler: where the cycles go, to find what makes a program slow. Off by default (it costs a little " +
+			"speed). `action`: `start` (recording, cleared), `stop` (kept), `clear`, `report` (the default; also " +
+			"returned by stop). Start it, run (run_until, type_keys…), then report: `cycles` recorded and `seconds` at " +
+			"the real machine's clock; `regions`, by region of memory (the interpreter, the firmware, a DOS, the " +
+			"program: who the time goes to); `lines`, by line of the machine's BASIC (Applesoft's CURLIN: `direct` is direct " +
+			"mode, the prompt included); `routines`, an address's cycles under the nearest label at or before it " +
+			"(Applesoft's ROM is labelled: ST_PRINT, PTRGET, CAT, GARBAG…; `$C3xx` a page without one); `addresses`, " +
+			"the busiest instructions. Each with its `share` of the total, the most first, `count` of each (default " +
+			"15). Self time: a routine's cycles are its own instructions', not those of what it calls. " +
+			"For a measure between two points, the registers' `cycles` and run_until's `elapsed_cycles`.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				action: { type: "string", enum: ["start", "stop", "clear", "report"], default: "report" },
+				count: { type: "integer", minimum: 1, maximum: 200, default: 15, description: "Entries of each list" },
+			},
+		},
+		async execute(input) {
+			const vm = await getVm();
+			const action = input.action ?? "report";
+			const count = toInt(input.count, "count", 15, 1, 200);
+			switch (action) {
+				case "start":
+					await vm.setProfiler(true);
+					return json({ recording: true, note: "Recording: run the machine, then call profile" });
+				case "clear":
+					await vm.clearProfile();
+					return json({ cleared: true });
+				case "stop":
+					await vm.setProfiler(false);
+					break;
+				case "report":
+					break;
+				default:
+					throw new Error("action: must be start, stop, clear or report");
+			}
+			const snapshot = await vm.getProfile();
+			const options = machineReportOptions(vm);
+			const mhz = options.mhz;
+			const report = buildProfileReport(snapshot, profileLabels(vm), { ...options, limit: count });
+			return json({
+				recording: report.recording,
+				cycles: report.cycles,
+				seconds: Number(report.seconds.toFixed(4)),
+				mhz,
+				...(!report.cycles && {
+					note: report.recording
+						? "Nothing yet: run the machine"
+						: "Nothing recorded: action start, then run",
+				}),
+				regions: report.regions.map((r) => ({ region: r.name, cycles: r.cycles, share: round(r.share) })),
+				lines: report.lines.map((l) => ({ line: l.line, cycles: l.cycles, share: round(l.share) })),
+				routines: report.routines.map((r) => ({
+					routine: r.name,
+					address: hexAddr(r.address),
+					cycles: r.cycles,
+					share: round(r.share),
+				})),
+				addresses: report.addresses.map((a) => ({
+					address: hexAddr(a.address),
+					...(a.label && { label: a.label }),
+					cycles: a.cycles,
+					share: round(a.share),
+				})),
+			});
 		},
 	},
 	{

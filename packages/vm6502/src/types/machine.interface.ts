@@ -223,6 +223,18 @@ export interface MachineConfig {
 	 * Off by default: real software can have those bytes after a BRK.
 	 */
 	hypercalls?: boolean;
+	/**
+	 * The profiler's BASIC line: the address of the word holding the line being run (Applesoft's CURLIN, $75), the
+	 * cycles grouped by it too. None: by address only.
+	 */
+	profileLine?: number;
+	/**
+	 * The profiler's regions: its report sums the cycles of each (`start`-`end`, a 16-bit range, bank 0; the other
+	 * banks are `aux`): who the time goes to (the BASIC's interpreter, the firmware, a DOS, the program).
+	 */
+	profileRegions?: { name: string; start: number; end: number }[];
+	/** The real machine's clock in MHz (1 by default), for times computed from cycles (the profiler's). */
+	clockMhz?: number;
 	memory: MemoryConfig;
 	regions?: MemoryRegion[];
 	bus: {

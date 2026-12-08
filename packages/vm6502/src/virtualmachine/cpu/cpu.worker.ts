@@ -33,6 +33,7 @@ import {
 import { loadBus } from "./loaders/bus.loader";
 import { installDevices } from "./loaders/device.loader";
 import { clearInstructionTrace, readInstructionTrace, setInstructionTrace } from "./instructionTrace";
+import { clearProfile, readProfile, setProfileLine, setProfiler } from "./profiler";
 import { loadVideo } from "./loaders/video.loader";
 import {
 	deleteMachineStates,
@@ -99,6 +100,7 @@ async function init(machine: MachineConfig): Promise<boolean> {
 	setIrqLine(false);
 	bus.setInterruptLines?.({ irq: setIrqLine, nmi: triggerNmi });
 	setHypercalls(!!machine.hypercalls);
+	setProfileLine(machine.profileLine);
 
 	bus.syncState?.();
 	console.log(`%cWorker:%c Initialized with "${machine.name}".`, COLORED_LOG, COLORDEFAULT_LOG);
@@ -314,6 +316,25 @@ async function handleMessage(event: MessageEvent) {
 			const snapshot = readInstructionTrace(event.data.count);
 			if (event.data.id !== undefined)
 				self.postMessage({ type: "reply", id: event.data.id, ...snapshot }, [snapshot.words.buffer]);
+			break;
+		}
+		case "setProfiler":
+			setProfiler(!!event.data.enabled, event.data.clear !== false);
+			reply(event, { enabled: !!event.data.enabled });
+			break;
+		case "clearProfile":
+			clearProfile();
+			reply(event);
+			break;
+		case "getProfile": {
+			const p = readProfile();
+			if (event.data.id !== undefined)
+				self.postMessage({ type: "reply", id: event.data.id, ...p }, [
+					p.addresses.buffer,
+					p.addressCycles.buffer,
+					p.lines.buffer,
+					p.lineCycles.buffer,
+				]);
 			break;
 		}
 		case "saveState":
