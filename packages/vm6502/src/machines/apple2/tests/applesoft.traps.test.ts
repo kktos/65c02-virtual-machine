@@ -15,7 +15,8 @@ import {
 } from "@/virtualmachine/cpu/shared-memory";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
-import { APPLESOFT_MATH_ENTRIES, applesoftMathTraps } from "../native/applesoft.math";
+import { loadNativeTraps } from "@/virtualmachine/cpu/loaders/nativeTraps.loader";
+import { APPLESOFT_MATH_ENTRIES } from "../native/applesoft.traps";
 
 const RETURN = 0x1000; // where the routine returns to (its RTS)
 const ERROR = 0xd412;
@@ -134,7 +135,7 @@ const XY_POINTER = new Set(["MOVMF"]);
 const FORPNT = new Set(["MOVVF"]);
 
 describe("Applesoft's float routines, native", () => {
-	beforeAll(() => {
+	beforeAll(async () => {
 		vi.stubGlobal("self", { postMessage: () => {} });
 		vi.stubGlobal("performance", { now: () => 0 });
 		const size = apple2e.memory.size;
@@ -147,7 +148,10 @@ describe("Applesoft's float routines, native", () => {
 			bus.load(c.addr, typeof c.data === "string" ? parseHexData(c.data) : (c.data as Uint8Array), c.bank, c.tag);
 		initCPU(bus, regs, null, mem, new Uint8Array(buffer, STACK_METADATA_OFFSET, 256));
 		setRunning(false);
-		setNativeTrapSets([{ name: "applesoft", traps: applesoftMathTraps(() => !bus.lcReadRam) }]);
+		// As the worker: the //e's config, its scope ("rom") through the bus
+		const sets = await loadNativeTraps(apple2e.nativeTraps, bus);
+		expect(sets.map((s) => s.name)).toEqual(["applesoft"]);
+		setNativeTrapSets(sets);
 	});
 
 	for (const [name, [entry]] of Object.entries(APPLESOFT_MATH_ENTRIES)) {
@@ -196,7 +200,7 @@ describe("Applesoft's float routines, native", () => {
 		});
 	}
 
-	it("declines when the language card is read (the code there runs)", () => {
+	it("declines when the language card is read (its scope not the ROM: the code there runs)", () => {
 		const state = randomState();
 		load(state, APPLESOFT_MATH_ENTRIES.FADDT![0], [0, 0, 0, 0, 0]);
 		bus.lcReadRam = true;

@@ -60,7 +60,7 @@ What's left, in line 170, is the output: each character through BASIC.SYSTEM's h
 ## Fast math
 
 `FASTMATH ON` (off by default): Applesoft's float routines run in JS (native traps, `cpu/nativeTraps.ts`,
-`machines/apple2/native/applesoft.math.ts`): the arithmetic (FADD, FSUB, FMULT, FDIV, MUL10, DIV10), the moves between
+`machines/apple2/native/applesoft.traps.ts`): the arithmetic (FADD, FSUB, FMULT, FDIV, MUL10, DIV10), the moves between
 FAC, ARG and memory (MOVFM, MOVMF, MOVAF, MOVFA, CONUPK), FLOAT, QINT, INT, SGN, FCOMP, ROUND, NORMALIZE, and FIN's
 digit (ADDACC). 6 cycles a call (its RTS) instead of a few dozen (a move) to thousands (a divide). The same results
 bit for bit: a port of the ROM's code, checked against it on random states. The timing is no longer the //e's;

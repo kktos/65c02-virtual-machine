@@ -9,6 +9,7 @@ import { slotsConfig } from "./conf/slots.conf";
 import { initRoutine } from "./scripts/init";
 import { diskCommands } from "./commands/disk.commands";
 import { appleCommands } from "./commands/video.commands";
+import { applesoftCommands } from "./commands/applesoft.commands";
 
 export const apple2e: MachineConfig = {
 	name: "Apple //e",
@@ -30,6 +31,10 @@ export const apple2e: MachineConfig = {
 	bus: { class: "AppleBus", path: "apple2/apple.bus" },
 	slots: slotsConfig,
 	devices: devicesConfig,
+	// Applesoft's float routines in JS (FASTMATH), while the ROM is what $D000-$F7FF reads
+	nativeTraps: [
+		{ name: "applesoft", path: "apple2/native/applesoft.traps", export: "applesoftMathTraps", scope: "rom" },
+	],
 	video: {
 		width: 640,
 		height: 480,
@@ -81,5 +86,5 @@ export const apple2e: MachineConfig = {
 	routines: {
 		init: initRoutine,
 	},
-	commands: { ...appleCommands, ...diskCommands },
+	commands: { ...appleCommands, ...diskCommands, ...applesoftCommands },
 };

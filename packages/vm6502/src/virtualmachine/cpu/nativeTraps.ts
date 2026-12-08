@@ -4,7 +4,8 @@
  * goes on (`pc`), usually where the routine returns to; or it declines (the bank holds something else, a case it
  * doesn't cover) and the CPU runs the code there as usual.
  *
- * They are given by the bus (`IBus.nativeTraps`), off until turned on (`setNativeTraps`). Breakpoints in the
+ * A machine declares its sets (MachineConfig.nativeTraps: a module, its export, the scope its traps need), loaded by
+ * the worker (loaders/nativeTraps.loader.ts), off until turned on (`setNativeTraps`). Breakpoints in the
  * routine and the instruction trace don't see what a trap does; read / write breakpoints don't fire on its
  * accesses. The cycles it charges are its own estimate.
  */

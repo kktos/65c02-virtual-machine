@@ -7,7 +7,7 @@
  * A port of the ROM's code, not a float library: the same 5-byte floats, the same algorithms (its rounding byte
  * FACEXT, its truncations, its quirks), each instruction's effect on the registers, the flags and the stack
  * (the return addresses its JSRs push) kept. What it leaves is what the ROM leaves: the zero page, A, X, Y, P, SP
- * (checked against the ROM by tests/applesoft.math.test.ts). An error (?OVERFLOW, ?DIVISION BY ZERO) goes on to
+ * (checked against the ROM by tests/applesoft.traps.test.ts). An error (?OVERFLOW, ?DIVISION BY ZERO) goes on to
  * the ROM's ERROR ($D412) as the ROM does.
  *
  * FAC $9D-$A2 (exponent, mantissa $9E-$A1, sign), ARG $A5-$AA, SGNCPR $AB (the signs compared), FACEXT $AC.
@@ -814,9 +814,9 @@ function addAcc() {
 
 /** The routine `fn` with the registers of the CPU, then its RTS (or a jump to ERROR). */
 const trap =
-	(fn: () => void, isRom: () => boolean): NativeTrap =>
+	(fn: () => void): NativeTrap =>
 	(ctx: NativeTrapContext) => {
-		if (ctx.p & FLAG_D || !isRom()) return false;
+		if (ctx.p & FLAG_D) return false;
 		A = ctx.a;
 		X = ctx.x;
 		Y = ctx.y;
@@ -880,9 +880,9 @@ export const APPLESOFT_MATH_ENTRIES: Record<string, [number, () => void]> = {
 };
 
 /**
- * The traps. `isRom`: the ROM is what the CPU reads at $D000-$FFFF (not the language card), else the code there
- * runs as it is.
+ * The traps (MachineConfig.nativeTraps' `export`). The ROM's code: the config's `scope` ("rom") has them decline
+ * while the language card is read at $D000-$FFFF.
  */
-export function applesoftMathTraps(isRom: () => boolean): Map<number, NativeTrap> {
-	return new Map(Object.values(APPLESOFT_MATH_ENTRIES).map(([address, fn]) => [address, trap(fn, isRom)]));
+export function applesoftMathTraps(): Map<number, NativeTrap> {
+	return new Map(Object.values(APPLESOFT_MATH_ENTRIES).map(([address, fn]) => [address, trap(fn)]));
 }

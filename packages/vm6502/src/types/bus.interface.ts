@@ -3,7 +3,6 @@ import type { InterruptsState } from "@/types/interrupts.interface";
 import type { LoadedDevice } from "@/types/machine.interface";
 import type { PanelTarget } from "@/types/panel.interface";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
-import type { NativeTrapSet } from "@/virtualmachine/cpu/nativeTraps";
 
 /**
  * The disk in a drive, live (with the writes made to it): its file, and where its image is in it and its sector
@@ -156,9 +155,6 @@ export interface IBus {
 	 * runs, the CPU keeps them out of the registers view.
 	 */
 	setCpuRegisters?(registers: CpuRegisters): void;
-
-	/** Routines of its ROMs that can run in JS (native traps, off until turned on): see cpu/nativeTraps.ts. */
-	nativeTraps?(): NativeTrapSet[];
 	syncState?(): void;
 	syncStateFromBuffer?(view: DataView): Dict;
 	prepareWorkerPayloads?(): Promise<{ video?: unknown; bus?: unknown }>;

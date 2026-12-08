@@ -26,7 +26,6 @@ import { setMemView, setMemViewFn } from "./setMemView.cmd";
 import { slotsCmd } from "./slots.cmd";
 import { speed } from "./speed.cmd";
 import { profileCmd } from "./profile.cmd";
-import { fastmathCmd } from "./fastmath.cmd";
 import { keyCmd } from "./key.cmd";
 import { undefLabel } from "./undefLabel.cmd";
 import { routineCmd } from "./routine.cmd";
@@ -107,7 +106,6 @@ export const COMMANDDEF_LIST = {
 	REBOOT: reboot,
 	SPEED: speed,
 	PROFILE: profileCmd,
-	FASTMATH: fastmathCmd,
 	SLOTS: slotsCmd,
 	KEY: keyCmd,
 

@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** native traps from the machine's config (`MachineConfig.nativeTraps`: name, the module's `path` and
+  `export`, a `scope`), loaded by the worker (`loaders/nativeTraps.loader.ts`) like the devices: the bus no longer
+  knows of them (`IBus.nativeTraps` gone). A set's `scope` ("rom") is checked through `IBus.getScope` at the trap's
+  address: the language card over the ROM, the code runs. `applesoft.math.ts` is `native/applesoft.traps.ts`.
+  `FASTMATH` is the //e's own command (`commands/applesoft.commands.ts`), there only on that machine; without a
+  parameter it says whether it is on.
+
 - **CHANGED** `FASTMATH`: the rest of Applesoft's float routines trapped: MUL10, DIV10, the moves (MOVFM, MOVMF and
   its MOV1F / MOV2F / MOVVF entries, MOVAF, MOVFA, CONUPK), FLOAT, QINT, INT, SGN, SIGN, FCOMP, ROUND_FAC,
   NORMALIZE_FAC, ZERO_FAC, FIN's ADDACC; 30 entry points (`APPLESOFT_MATH_ENTRIES`), each checked against the ROM

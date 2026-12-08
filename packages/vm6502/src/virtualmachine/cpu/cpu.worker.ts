@@ -31,6 +31,7 @@ import {
 	stepOverInstruction,
 } from "./cpu.65c02";
 import { loadBus } from "./loaders/bus.loader";
+import { loadNativeTraps } from "./loaders/nativeTraps.loader";
 import { installDevices } from "./loaders/device.loader";
 import { clearInstructionTrace, readInstructionTrace, setInstructionTrace } from "./instructionTrace";
 import { clearProfile, readProfile, setProfileLine, setProfiler } from "./profiler";
@@ -102,7 +103,7 @@ async function init(machine: MachineConfig): Promise<boolean> {
 	bus.setInterruptLines?.({ irq: setIrqLine, nmi: triggerNmi });
 	setHypercalls(!!machine.hypercalls);
 	setProfileLine(machine.profileLine);
-	setNativeTrapSets(bus.nativeTraps?.() ?? []);
+	setNativeTrapSets(await loadNativeTraps(machine.nativeTraps, bus));
 
 	bus.syncState?.();
 	console.log(`%cWorker:%c Initialized with "${machine.name}".`, COLORED_LOG, COLORDEFAULT_LOG);

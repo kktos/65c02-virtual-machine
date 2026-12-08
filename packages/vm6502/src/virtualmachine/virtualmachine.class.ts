@@ -294,6 +294,7 @@ export class VirtualMachine {
 				},
 				// Plain values (the config is reactive): the worker loads their classes itself
 				devices: JSON.parse(JSON.stringify(this.machineConfig.devices ?? [])),
+				nativeTraps: JSON.parse(JSON.stringify(this.machineConfig.nativeTraps ?? [])),
 				video: {
 					width: this.video?.width,
 					height: this.video?.height,
