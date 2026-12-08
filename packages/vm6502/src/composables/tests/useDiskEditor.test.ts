@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const windows = { open: vi.fn(), close: vi.fn() };
 let release: (() => void) | undefined;
@@ -14,6 +14,11 @@ const updateDiskData = vi.fn(async (key: string, data: ArrayBuffer) => {
 
 vi.mock("@/composables/useFloatingWindows", () => ({ useFloatingWindows: () => windows }));
 vi.mock("@/composables/useDiskStorage", () => ({ useDiskStorage: () => ({ loadDisk, updateDiskData }) }));
+/** The machine and the disk in its drive: none, unless a test puts them there */
+const machine: { vm: { value: unknown } } = { vm: { value: null } };
+const drive: { inserted: { value: { key: string } | null } } = { inserted: { value: null } };
+vi.mock("@/composables/useMachine", () => ({ useMachine: () => machine }));
+vi.mock("@/composables/useDiskDrive", () => ({ useDiskDrive: () => drive }));
 
 const { DISK_EDITOR_ID, useDiskEditor } = await import("@/composables/useDiskEditor");
 const { formatVolume } = await import("@/lib/disk/formats/apple2/prodos.write");
@@ -124,7 +129,6 @@ describe("useDiskEditor: renaming", () => {
 		expect(editor.view.value).toEqual({ kind: "file", id: "/HD/TUNE" });
 		expect([...editor.selected]).toEqual(["/HD/TUNE"]);
 		expect(editor.analysis.value?.readFile("/HD/TUNE")).not.toBeNull();
-		expect(editor.renamedDisk.value).toBe("hd.po");
 	});
 
 	it("the volume: every id moves", async () => {
@@ -282,5 +286,84 @@ describe("useDiskEditor: moving files", () => {
 		expect(editor.expanded.has("/HD/SUB")).toBe(true);
 		expect(editor.analysis.value?.readDir("/HD/SUB").entries.map((e) => e.name)).toEqual(["SONG"]);
 		expect(editor.analysis.value?.readDir("/HD").entries.map((e) => e.name)).toEqual(["SUB", "KEPT"]);
+	});
+});
+
+describe("useDiskEditor: the disk in the drive", () => {
+	const editor = useDiskEditor();
+	/** The drive's bytes: the library's, with a write of the machine's not saved yet */
+	let driveBytes: Uint8Array;
+	const vm = {
+		isRunningOrStarting: true,
+		pauseAndWait: vi.fn(async () => {}),
+		play: vi.fn(),
+		getDisk: vi.fn(async () => ({
+			data: driveBytes.slice(),
+			start: 0,
+			length: driveBytes.length,
+			order: "prodos",
+		})),
+		setDisk: vi.fn(async (_data: Uint8Array) => true),
+		insertDisk: vi.fn(),
+	};
+
+	beforeEach(() => {
+		editor.setMachine(apple);
+		editor.closeDisk();
+		vi.clearAllMocks();
+		const disk = formatVolume(280, "HD");
+		const file = (name: string) => ({ name, data: new Uint8Array(10), fileType: 6, auxType: 0, locked: false });
+		apple2Format.open(disk, "hd.po", null)!.target!.addFiles("/HD", [file("SONG")]);
+		stored.set("hd.po", disk.buffer.slice(0));
+		driveBytes = disk.slice();
+		apple2Format.open(driveBytes, "hd.po", null)!.target!.addFiles("/HD", [file("SAVED")]);
+		machine.vm.value = vm;
+		drive.inserted.value = { key: "hd.po" };
+	});
+
+	afterEach(() => {
+		machine.vm.value = null;
+		drive.inserted.value = null;
+	});
+
+	it("is changed on the drive's bytes, the machine paused meanwhile, and goes to the drive and the library", async () => {
+		await editor.openDisk("hd.po");
+		expect(await editor.renameEntry("/HD/SONG", "tune")).toBe("/HD/TUNE");
+		expect(vm.pauseAndWait).toHaveBeenCalledOnce();
+		expect(vm.play).toHaveBeenCalledOnce();
+		const sent = vm.setDisk.mock.calls[0][0];
+		const files = apple2Format.open(sent, "hd.po", null)!;
+		expect(files.readFile("/HD/TUNE")).not.toBeNull();
+		expect(files.readFile("/HD/SAVED")).not.toBeNull();
+		expect(new Uint8Array(stored.get("hd.po")!)).toEqual(sent);
+		expect(editor.analysis.value?.readFile("/HD/SAVED")).not.toBeNull();
+		expect(vm.insertDisk).not.toHaveBeenCalled();
+	});
+
+	it("nothing changed: nothing sent, the machine running again", async () => {
+		await editor.openDisk("hd.po");
+		await editor.renameEntry("/HD/SONG", "song");
+		expect(vm.setDisk).not.toHaveBeenCalled();
+		expect(updateDiskData).not.toHaveBeenCalled();
+		expect(vm.play).toHaveBeenCalledOnce();
+	});
+
+	it("a drive that doesn't hand out its disk gets it inserted again", async () => {
+		vm.getDisk.mockResolvedValueOnce(null as never);
+		await editor.openDisk("hd.po");
+		await editor.renameEntry("/HD/SONG", "tune");
+		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "hd.po", key: "hd.po" });
+		expect(apple2Format.open(vm.insertDisk.mock.calls[0][0], "hd.po", null)!.readFile("/HD/TUNE")).not.toBeNull();
+	});
+
+	it("another disk in the drive: the library's bytes, the machine left alone", async () => {
+		drive.inserted.value = { key: "other.po" };
+		await editor.openDisk("hd.po");
+		await editor.renameEntry("/HD/SONG", "tune");
+		expect(vm.pauseAndWait).not.toHaveBeenCalled();
+		expect(vm.getDisk).not.toHaveBeenCalled();
+		expect(
+			apple2Format.open(new Uint8Array(stored.get("hd.po")!), "hd.po", null)!.readFile("/HD/SAVED"),
+		).toBeNull();
 	});
 });

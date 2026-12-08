@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** the disk editor writing to the disk in the drive (a rename, a delete, a move, files copied or added):
+  the machine sees the change at once, no longer once the disk is inserted again (the "Insert it again" banners
+  gone). `useDiskEditor.writeLibraryDisk`: the machine paused, the change made on the drive's bytes (its writes not
+  saved yet in: no longer lost, nor overwriting the change when the drive saved them), sent to the drive
+  (`vm.setDisk`) and to the library; a drive that doesn't hand out its disk (the PET's) gets it inserted again. A
+  program with a file open on that disk may still write over it, as with a floppy swapped.
 - **FIXED** the mini-assembler taking a label defined twice, the second one's value silently winning: a global, a
   local in its scope, an EQU (case doesn't matter) now an error in pass 1, `Duplicate label: NAME` with its line.
   The same local under two globals is still two labels.

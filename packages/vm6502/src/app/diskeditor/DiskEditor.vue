@@ -60,16 +60,6 @@
 				</button>
 			</div>
 
-			<div
-				v-if="renamedInDrive"
-				class="flex items-center gap-2 px-3 py-1 border-b border-gray-700 text-xs text-amber-300"
-			>
-				Changed: the disk is in the drive, the machine sees the change once it's inserted again.
-				<button class="new-btn" @click="reinsert">Insert it again</button>
-				<button class="ml-auto text-gray-400 hover:text-gray-100" title="Dismiss" @click="renamedDisk = null">
-					<X class="h-3.5 w-3.5" />
-				</button>
-			</div>
 			<div v-if="error || formatError" class="flex items-center gap-1.5 px-3 py-2 text-xs text-red-400">
 				<CircleAlert class="h-4 w-4" /> {{ error ?? formatError }}
 			</div>
@@ -160,7 +150,7 @@
 </template>
 
 <script lang="ts" setup>
-import { Boxes, CircleAlert, Disc3, FilePlus2, FolderOpen, Grid3x3, Loader2, Map as MapIcon, X } from "lucide-vue-next";
+import { Boxes, CircleAlert, Disc3, FilePlus2, FolderOpen, Grid3x3, Loader2, Map as MapIcon } from "lucide-vue-next";
 import { computed, ref, shallowRef, watch } from "vue";
 import FloatingWindow from "@/components/FloatingWindow.vue";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
@@ -179,21 +169,9 @@ import DiskRawView from "./DiskRawView.vue";
 import DiskTree from "./DiskTree.vue";
 import DiskVolumeView from "./DiskVolumeView.vue";
 
-const {
-	source,
-	analysis,
-	formatError,
-	view,
-	loading,
-	error,
-	reading,
-	panel,
-	renamedDisk,
-	openDisk,
-	setReading,
-	machineFormats,
-} = useDiskEditor();
-const { inserted, listDisks, insertFromLibrary } = useDiskDrive();
+const { source, analysis, formatError, view, loading, error, reading, panel, openDisk, setReading, machineFormats } =
+	useDiskEditor();
+const { inserted, listDisks } = useDiskDrive();
 /** The volume's directory takes entries dragged from a subdirectory */
 const { onDragOver, onDragLeave, onDrop, dropTarget } = useDiskMoveDrop();
 const { vm } = useMachine();
@@ -203,15 +181,6 @@ const library = shallowRef<StoredDisk[]>([]);
 
 /** The machine's disk formats make blank disks */
 const canCreate = computed(() => machineFormats().some((f) => f.newDisks?.length && f.create));
-
-/** A rename wrote to the disk in the drive: the machine still has the old bytes */
-const renamedInDrive = computed(
-	() => renamedDisk.value !== null && renamedDisk.value === source.value?.key && isInserted(renamedDisk.value),
-);
-const reinsert = async () => {
-	if (vm.value && source.value) await insertFromLibrary(vm.value, source.value.key);
-	renamedDisk.value = null;
-};
 
 const isInserted = (key: IDBValidKey) => inserted.value?.key === key;
 

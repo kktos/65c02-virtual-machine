@@ -74,10 +74,6 @@
 				{{ r.from }} → {{ r.error ?? r.to }}
 			</li>
 		</ul>
-		<p v-if="results.some((r) => r.to) && inDrive" class="flex items-center gap-2 text-amber-300">
-			The disk is in the drive: the machine sees the new files once it's inserted again.
-			<button class="panel-btn" @click="reinsert">Insert it again</button>
-		</p>
 
 		<footer class="flex items-center gap-2 pt-1">
 			<button class="panel-btn" @click="picker?.click()">Pick files…</button>
@@ -97,20 +93,14 @@
 
 import { FileUp, X } from "lucide-vue-next";
 import { computed, reactive, ref } from "vue";
-import { useDiskDrive } from "@/composables/useDiskDrive";
 import { useDiskEditor } from "@/composables/useDiskEditor";
-import { useDiskStorage } from "@/composables/useDiskStorage";
-import { useMachine } from "@/composables/useMachine";
 import type { DiskCopyResult } from "@/lib/disk/diskFormat.type";
 
 const TXT = 0x04;
 
 type ImportFile = { file: File; name: string; fileType: number; auxType: number };
 
-const { analysis, panel, source, fetchDiskData, openWithFormats, refreshDisk } = useDiskEditor();
-const { inserted, insertFromLibrary } = useDiskDrive();
-const { updateDiskData } = useDiskStorage();
-const { vm } = useMachine();
+const { analysis, panel, source, openWithFormats, writeLibraryDisk } = useDiskEditor();
 
 const target = computed(() => analysis.value?.target ?? null);
 const dirId = computed(() => (panel.value?.kind === "import" ? panel.value.dirId : ""));
@@ -119,7 +109,6 @@ const picker = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const results = ref<DiskCopyResult[]>([]);
-const inDrive = computed(() => !!source.value && inserted.value?.key === source.value.key);
 
 const hex4 = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 const parseHex = (text: string, fallback: number) => {
@@ -140,34 +129,26 @@ const onPicked = (e: Event) => {
 	input.value = "";
 };
 
-/** Written on the disk's bytes as the library has them (read again: what the editor shows may be older), saved */
+/** Written on the disk's latest bytes, saved; in the drive, the machine sees the new files at once (`writeLibraryDisk`) */
 const add = async () => {
 	const src = source.value;
 	if (!src || !files.length) return;
 	busy.value = true;
 	error.value = null;
 	try {
-		const { disk, data } = await fetchDiskData(src.key);
-		if (disk.type === "url") throw new Error("A URL disk is fetched each time it's used: nothing to write to.");
-		const opened = openWithFormats(data, disk).disk?.target;
-		if (!opened) throw new Error("Files can't be written to this disk");
-		const copies = await Promise.all(
-			files.map(async (f) => ({
+		const contents = await Promise.all(files.map(async (f) => new Uint8Array(await f.file.arrayBuffer())));
+		await writeLibraryDisk(src.key, (data, disk) => {
+			const opened = openWithFormats(data, disk).disk?.target;
+			if (!opened) throw new Error("Files can't be written to this disk");
+			const copies = files.map((f, i) => ({
 				name: f.name,
-				data: opened.importData(new Uint8Array(await f.file.arrayBuffer()), f.fileType),
+				data: opened.importData(contents[i], f.fileType),
 				fileType: f.fileType,
 				auxType: f.auxType,
 				locked: false,
-			})),
-		);
-		results.value = opened.addFiles(dirId.value, copies);
-		if (results.value.some((r) => r.to)) {
-			await updateDiskData(
-				src.key,
-				data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
-			);
-			await refreshDisk(src.key);
-		}
+			}));
+			results.value = opened.addFiles(dirId.value, copies);
+		});
 		// The ones written are done; the others stay, to rename and add again
 		const failed = new Set(results.value.filter((r) => r.error).map((r) => r.from));
 		files.splice(0, files.length, ...files.filter((f) => failed.has(f.name)));
@@ -176,10 +157,6 @@ const add = async () => {
 	} finally {
 		busy.value = false;
 	}
-};
-
-const reinsert = async () => {
-	if (vm.value && source.value) await insertFromLibrary(vm.value, source.value.key);
 };
 
 if (panel.value?.kind === "import") addPicked(panel.value.files);

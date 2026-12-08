@@ -17,12 +17,10 @@
 
 ### 2026-11-15
 
-- disk editor, later: write to DOS 3.3 disks; copy a whole directory, make one, delete / rename a file; the
-  MCP tools for it (`create_disk`, `copy_files`)
-- disk editor, a disk in the drive copied to: the machine sees it once inserted again (the panel offers it)
+- disk editor, later: copy files to DOS 3.3 disks (rename / delete / type / lock are there); copy a whole
+  directory, make one; the MCP tools for it (`create_disk`, `copy_files`)
 
-- disk editor, viewers to add: PETSCII text, CBM BASIC listing, Applesoft listing; a default viewer by file type
-  (a PRG at $0401, an `A` file)
+- disk editor, viewers to add: PETSCII text, CBM BASIC listing (a PRG at $0401 opens in the disassembler for now)
 - disk editor, disassembler viewer: always a 65C02 (`DiskDisasmView.vue`, "65C02 disassembly"), where the PET has an
   NMOS 6502. The CPU should come from the machine: a `cpu` in `MachineConfig` (there's none today), or a parameter
   of the viewer in the machine's `disk.viewers`
