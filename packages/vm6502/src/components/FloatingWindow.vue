@@ -2,7 +2,7 @@
 	<div
 		v-if="isOpen"
 		:style="floatingWindowStyle"
-		class="fixed grid grid-rows-[auto_1fr] border border-gray-700 shadow-2xl z-50 overflow-hidden"
+		class="fixed grid grid-rows-[auto_1fr] border border-gray-700 shadow-2xl z-50"
 		@pointerdown.capture="bringToFront"
 	>
 		<!-- Title bar: drags the window; a double-click folds it (collapsible). Its buttons do neither. -->
@@ -44,44 +44,26 @@
 		<div
 			v-show="!isCollapsed"
 			class="relative flex flex-col min-h-0 backdrop-blur-sm"
-			:class="{ 'overflow-auto': config.contentScrollable }"
+			:class="config.contentScrollable ? 'overflow-auto' : 'overflow-hidden'"
 			:style="contentStyle"
 		>
 			<slot />
 		</div>
 
-		<!-- Edge Resize Handles (when snappableResize is enabled and snapped) -->
-		<template v-if="!isCollapsed && config.snappableResize">
-			<div
-				v-if="isSnappedBottom"
-				class="absolute -top-1 left-0 right-0 h-2 cursor-row-resize hover:bg-cyan-500/50 transition-colors z-20"
-				@pointerdown="startResize('n', $event)"
-			></div>
-			<div
-				v-if="isSnappedTop"
-				class="absolute -bottom-1 left-0 right-0 h-2 cursor-row-resize hover:bg-cyan-500/50 transition-colors z-20"
-				@pointerdown="startResize('s', $event)"
-			></div>
-			<div
-				v-if="isSnappedRight"
-				class="absolute top-0 -left-1 bottom-0 w-2 cursor-col-resize hover:bg-cyan-500/50 transition-colors z-20"
-				@pointerdown="startResize('w', $event)"
-			></div>
-			<div
-				v-if="isSnappedLeft"
-				class="absolute top-0 -right-1 bottom-0 w-2 cursor-col-resize hover:bg-cyan-500/50 transition-colors z-20"
-				@pointerdown="startResize('e', $event)"
-			></div>
-		</template>
+		<!-- The bottom right corner's grip: a hint only, the handles below do the resizing -->
+		<MoveDiagonal
+			v-if="config.resizable && !isCollapsed"
+			class="pointer-events-none absolute bottom-0 right-0 h-4 w-4 scale-x-[-1] text-gray-500"
+		/>
 
-		<!-- Resize Handle -->
+		<!-- Resize handles on every edge and corner (folded: the sides only) -->
 		<div
-			v-if="!isCollapsed && config.resizable && (!config.snappableResize || !isAnySnapped)"
-			class="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize flex items-end justify-end z-10 text-gray-500 hover:text-cyan-300 transition-colors"
-			@pointerdown="startResize('se', $event)"
-		>
-			<MoveDiagonal class="scale-x-[-1]" />
-		</div>
+			v-for="edge in edges"
+			:key="edge"
+			class="absolute z-20"
+			:class="EDGE_CLASS[edge]"
+			@pointerdown="startResize(edge, $event)"
+		></div>
 	</div>
 </template>
 
@@ -110,7 +92,6 @@ export interface FloatingWindowOptions {
 	defaultX?: number;
 	defaultY?: number;
 	snappable?: boolean;
-	snappableResize?: boolean;
 	closable?: boolean;
 	/** Folds to its title bar (a double-click on it, or its chevron); remembered with the rest of its state */
 	collapsible?: boolean;
@@ -132,7 +113,6 @@ const defaultOptions: Required<FloatingWindowOptions> = {
 	defaultX: 100,
 	defaultY: 100,
 	snappable: true,
-	snappableResize: false,
 	closable: true,
 	collapsible: false,
 };
@@ -163,13 +143,8 @@ const shownHeight = computed(() => (isCollapsed.value ? barHeight.value + 2 : si
 
 const isFocused = computed(() => activeWindowId.value === props.id);
 
-const isSnappedLeft = computed(() => position.value.x <= SNAP);
-const isSnappedTop = computed(() => position.value.y <= SNAP);
 const isSnappedRight = computed(() => Math.abs(position.value.x + size.value.width - winSize.value.width) <= SNAP);
 const isSnappedBottom = computed(() => Math.abs(position.value.y + shownHeight.value - winSize.value.height) <= SNAP);
-const isAnySnapped = computed(
-	() => isSnappedLeft.value || isSnappedTop.value || isSnappedRight.value || isSnappedBottom.value,
-);
 
 const STORAGE_KEY = computed(() => `floating-window-${props.id}`);
 
@@ -340,29 +315,45 @@ const onBarPointerDown = (event: PointerEvent) => {
 	);
 };
 
-type Edge = "se" | "n" | "s" | "e" | "w";
+type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+const EDGES: Edge[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+// Grab areas straddling the border, as the debugger's panels': half outside, off the content's scrollbars
+const EDGE_CLASS: Record<Edge, string> = {
+	n: "-top-1 inset-x-2 h-2 cursor-ns-resize",
+	s: "-bottom-1 inset-x-2 h-2 cursor-ns-resize",
+	e: "-right-1 inset-y-2 w-2 cursor-ew-resize",
+	w: "-left-1 inset-y-2 w-2 cursor-ew-resize",
+	ne: "-top-1 -right-1 h-3 w-3 cursor-nesw-resize",
+	sw: "-bottom-1 -left-1 h-3 w-3 cursor-nesw-resize",
+	nw: "-top-1 -left-1 h-3 w-3 cursor-nwse-resize",
+	se: "-bottom-1 -right-1 h-3 w-3 cursor-nwse-resize",
+};
+const edges = computed<Edge[]>(() => (!config.value.resizable ? [] : isCollapsed.value ? ["e", "w"] : EDGES));
 
-/** Resize by an edge or the corner: never below the minimum size, never past the screen's edges */
+/**
+ * Resize by an edge or a corner: never below the minimum size, never past the screen's edges; the moved edge
+ * sticks to the screen's (snappable).
+ */
 const startResize = (edge: Edge, event: PointerEvent) => {
 	event.stopPropagation();
-	const { minWidth, minHeight } = config.value;
+	const { minWidth, minHeight, snappable } = config.value;
 	const start = { ...position.value, ...size.value };
 	const right = start.x + start.width;
 	const bottom = start.y + start.height;
+	const stick = (value: number, max: number) => (snappable ? snapToEdge(value, max) : value);
 	trackPointer(
 		event,
 		(dx, dy) => {
 			const { width: W, height: H } = winSize.value;
 			let { x, y, width, height } = start;
-			if (edge === "n") {
-				y = clamp(start.y + dy, 0, bottom - minHeight);
-				height = bottom - y;
-			} else if (edge === "w") {
-				x = clamp(start.x + dx, 0, right - minWidth);
+			if (edge.includes("w")) {
+				x = clamp(stick(start.x + dx, W), 0, right - minWidth);
 				width = right - x;
-			}
-			if (edge === "se" || edge === "e") width = clamp(start.width + dx, minWidth, W - x);
-			if (edge === "se" || edge === "s") height = clamp(start.height + dy, minHeight, H - y);
+			} else if (edge.includes("e")) width = clamp(stick(right + dx, W), x + minWidth, W) - x;
+			if (edge.includes("n")) {
+				y = clamp(stick(start.y + dy, H), 0, bottom - minHeight);
+				height = bottom - y;
+			} else if (edge.includes("s")) height = clamp(stick(bottom + dy, H), y + minHeight, H) - y;
 			size.value = { width, height };
 			position.value = { x, y };
 			emit("resize", size.value);

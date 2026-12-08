@@ -10,7 +10,6 @@
 			defaultY: defaultY,
 			resizable: true,
 			snappable: true,
-			snappableResize: true,
 			closable: true,
 			collapsible: true,
 			contentScrollable: false,

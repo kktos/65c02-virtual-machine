@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** `FloatingWindow` resizes from every edge and corner, as the debugger's panels (grab areas straddling
+  its border; folded, the sides only), the moved edge sticking to the screen's. The `snappableResize` option (edges
+  only while docked, the corner otherwise) gone; the bottom right grip a hint only.
+
 - **FIXED** `FloatingWindow` (a review of it):
     - a double-click on a button in the title bar (the console's) no longer folds the window, nor does pressing
       it start a drag: the bar's own controls are left out of both.
