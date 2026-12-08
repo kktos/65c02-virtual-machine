@@ -4,7 +4,7 @@ asm $2000
 ; did. ProTracker's 4-channel MODs (M.K.), 31 samples, read from a ProDOS disk into the card's RAM.
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $2000-$373F; then BSAVE MODPLAYER,A$2000,L5952 (the length the assembler reports), from BASIC.SYSTEM.
+; $2000-$37B3; then BSAVE MODPLAYER,A$2000,L6068 (the length the assembler reports), from BASIC.SYSTEM.
 ; examples/soundcard-modplay.bas is its menu.
 ;
 ; Installing it, from BASIC: HIMEM: 35840 ($8C00) first, no file open (BASIC.SYSTEM's 1K general buffer at
@@ -17,7 +17,8 @@ asm $2000
 ;
 ; Its API, one entry point, the MLI's way, from the main memory or the aux (the bridge, $9800-$99FF, is in both):
 ;   JSR $9800 / .DB the command / .DW its parameters (a count, then that many bytes): C set, A the error
-;   $01 LOAD (the pathname: its length, then its characters), $02 START, $03 STOP, $04 PAUSE, $05 RESUME,
+;   $01 LOAD (the pathname: its length, then its characters; then, optional, a progress hook's address in the
+;   main memory, JSR'd after each 512 bytes, A the part loaded 0-255), $02 START, $03 STOP, $04 PAUSE, $05 RESUME,
 ;   $06 SETPOS (the position), $07 MUTE (the channels muted, bits 0-3), $08 STATUS (40 bytes, filled),
 ;   $09 XCALL (an address in the aux memory: JSR there, RAMRD / RAMWRT aux), $0A STEP (paused, the next row played,
 ;   paused again at its end), $0B CATALOG (a directory listed in the aux memory: the pathname, then the list's
@@ -401,8 +402,9 @@ asm $2000
 ; ---- The main stub, at $9400: LOAD's file part ----
 :MAINIMG
  .PHASE :MAINCODE
-; The file at PATH read into the card's RAM at 0: A 0, or the error
-:MLOAD JSR :MOPEN
+; The file at PATH read into the card's RAM at 0: A 0, or the error; its progress hook (the bridge's MHOOK, MPROG)
+:MLOAD JSR :MHOOK
+ JSR :MOPEN
  BCC :ML5
  RTS
 :ML5 JSR :MLI
@@ -493,8 +495,9 @@ asm $2000
  LDA :CADR+1
  ADC :P_READ+7
  STA :CADR+1
- BCC :ML7
+ BCC :ML9
  INC :CADR+2
+:ML9 JSR :MPROG
  BRA :ML7
 ; The file closed, A the error (0: none)
 :MLCL PHA
@@ -621,7 +624,7 @@ asm $2000
  STA $9810
  RTS
 ; $9810: BERR; $9811: the API's version; "MP"; $9814: ProDOS's number of the interrupt handler
- .DB 0,4
+ .DB 0,5
  .DB "MP"
  .DB 0
  .DB 0,0,0,0,0,0,0,0,0,0,0
@@ -743,6 +746,56 @@ asm $2000
  STA :RAMWRA
  STA :RAMRDA
  RTS
+; LOAD's progress hook (in the bridge: the main stub is full), from MLOAD: after the pathname (the count 3 more than
+; its length), its address; none, its high byte 0
+:MHOOK STZ :HOOK+1
+ LDA :PATH
+ CLC
+ ADC #3
+ CMP :PBUF
+ BEQ :MH1
+ BCS :MH9
+:MH1 LDX :PATH
+ LDA :PATH+1,X
+ STA :HOOK
+ LDA :PATH+2,X
+ STA :HOOK+1
+:MH9 RTS
+; The hook (its high byte 0: none) called, A the part of the file in the card's RAM: 0-255, 255 all of it. In 256
+; bytes, the part read L (CADR / 256), the file T (its EOF / 256, 4096 at most): L * 256 / T, a bit at a time
+:MPROG LDA :HOOK+1
+ BEQ :MP9
+ LDA :CADR+1
+ STA :PR
+ CMP :P_EOF+3
+ LDA :CADR+2
+ STA :PR+1
+ SBC :P_EOF+4
+ BCS :MPALL
+ LDX #8
+:MP1 ASL :PR
+ ROL :PR+1
+ LDA :PR
+ SEC
+ SBC :P_EOF+3
+ TAY
+ LDA :PR+1
+ SBC :P_EOF+4
+ BCC :MP2
+ STA :PR+1
+ STY :PR
+:MP2 ROL :PQ
+ DEX
+ BNE :MP1
+ LDA :PQ
+ JMP (:HOOK)
+:MPALL LDA #255
+ JMP (:HOOK)
+:MP9 RTS
+; The hook; the division's remainder, its quotient
+:HOOK .DW 0
+:PR .DW 0
+:PQ .DB 0
  .DEPHASE
 :BRIDGEEND
 ;

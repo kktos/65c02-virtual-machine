@@ -46,16 +46,21 @@ The order: 1 (the showpiece), 3 (quick, very visual), 6 (sound played), 2 (a gam
 
 ## The intro
 
-`examples/demo-intro.asm` (BSAVEd as INTRO.FX, $4000-$4E67) and its launcher `examples/demo-intro.bas` (INTRO), in
-the disk's EXAMPLES folder; the first of `demo.bas`' menu. INTRO: HIMEM: 35840, BRUN MODPLAYER (the volume's root),
-LOAD SONGS/AXEL.F.MOD, START, BRUN INTRO.FX, STOP at its return, RUN DEMO. Without MODPLAYER ("MP" at $9812) or the
-song, the intro runs silent.
+`examples/demo-intro.asm` (BSAVEd as INTRO.FX, $4000-$4FBF) and its launcher `examples/demo-intro.bas` (INTRO), in
+the disk's EXAMPLES folder; the first of `demo.bas`' menu (DEMO at the volume's root). INTRO, from any prefix:
+HIMEM: 35840, BLOAD EXAMPLES/INTRO.FX, the loading screen at once (`CALL 16387`; no video card, LDOK 0 at $7B16:
+no intro, back to DEMO), BRUN MODPLAYER (the volume's root), LOAD SONGS/AXEL.F.MOD with INTRO.FX's progress hook ($4006),
+START, the intro (`CALL 16384`), STOP at its return, RUN DEMO. Without MODPLAYER ("MP" at $9812) or the song, the
+intro runs silent.
+
+INTRO.FX's entry points, a JMP each: $4000 the intro, $4003 the loading screen, $4006 LOAD's progress hook.
 
 ```
  y 3-4     ════════════ rainbow ════════════     range 2 (96-127), right
  y 12-54   V M 6 5 0 2   5x5 dots, a shadow      range 0 (16-47), the glint down and right
  y 62-69   VIDEO CARD + SOUND CARD               TEXT, the ROM's font
  y 76-77   ════════════ rainbow ════════════     range 2, left
+ y 84-91          AXEL F                         the song's title: TEXT, centred, in 165
  y 95-127        ▌  ▌  ▌  ▌                      a bar a channel: TILE of a 1x32 gradient
  y 132-188  H E L L O   F R O M ...              22 sprites on a sine, range 1 (64-79)
  y 194-195 ════════════ rainbow ════════════     range 2, right
@@ -69,6 +74,15 @@ song, the intro runs silent.
 - **A frame** (VBL polled): STATUS from MODPLAYER (its bridge, `JSR $9800`); the scroller's 22 entries (x, y on
   SINY, the letter's image in the sheet); the stars moved; the bars (a list of 4 FILLs and 4 TILEs patched); the
   table sent (SPRITES, 54 entries). Nothing else is redrawn: the palette's 3 ranges step on their own.
+- **The loading screen**, the first thing INTRO does (the old trick: something on screen while the player installs,
+  the song loads and the intro builds): 320x200x8, the bar alone, centred, empty at first: a frame of 64 dim cells
+  (3x10 every 4 dots, x 32-287, y 95); MODPLAYER calls the hook after each 512 bytes, A the part loaded (0-255):
+  the cells up to (A + 1) / 4 lit, cell c in 96 + c / 2, the rainbows' range, cycled while the 6502 is in the MLI:
+  the bar shimmers. At 1 MHz (AXEL.F.MOD): the empty bar 0.75 s (MODPLAYER's install, the file opened), the load
+  3.3 s, then 0.2 s of black (the intro's set up: its logo's FILLs) before its first frame.
+- **The song's title**: the MOD's first 20 bytes, read from the sound card's RAM at 0 (its slot from STATUS, the
+  interrupts off: the player's tick moves ADDR), up to a 0, upper case, the other characters spaces, the trailing
+  ones left out; a TEXT centred under the subtitle. No music, or a title of spaces: nothing.
 - **The music**: a channel's HITS moved, its bar up to the note's volume, falling 2 a frame; ROWSEQ moved on a row
   multiple of 4, the background (entry 0) flashes dark blue, fading in 8 frames.
 - **The cost**: at 1 MHz it keeps 60 frames a second, the MOD's ticks included.
@@ -76,8 +90,8 @@ song, the intro runs silent.
   (INTC8ROM); a G may have stopped the //e in the video card's firmware ($C800-$CFFF, its line input), so
   FINDCARD touches $CFFF, then the card's $Cn00, before returning (the other examples' too, since).
 
-Ideas for later: the song's title (its first 20 bytes, in the sound card's RAM) in the subtitle; a second part
-(the scroller's text with pauses, a zoom of the logo by its sprites); a choice of songs.
+Ideas for later: a second part (the scroller's text with pauses, a zoom of the logo by its sprites); a choice of
+songs.
 
 ## The cycling scene
 

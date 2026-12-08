@@ -7,7 +7,10 @@ asm $4000
 ;   - a sine scroller: 22 hardware sprites, a 16x16 letter each, their table computed at each VBL
 ;   - a starfield: 32 sprites, 3 layers at 1, 2 and 3 dots a frame, BEHIND the bitmap
 ;   - the music: a MOD played by MODPLAYER (examples/soundcard-mod.asm); a level bar a channel,
-;     its notes' volumes (STATUS' HITS and volumes), the background flashing every 4 rows
+;     its notes' volumes (STATUS' HITS and volumes), the background flashing every 4 rows; the song's
+;     title (its first 20 bytes, read from the sound card's RAM) under the subtitle
+;   - before it, while MODPLAYER loads the song: a loading screen, the bar of 64 cells alone, lit
+;     by LOAD's progress hook
 ; Once set up, nothing is redrawn but the bars: the 6502 computes the sprites' table, the card
 ; does the rest.
 ;
@@ -18,8 +21,12 @@ asm $4000
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it
 ; assembles at $4000; then BSAVE INTRO.FX,A$4000,L<the length the assembler reports> in the
-; disk's EXAMPLES folder. examples/demo-intro.bas (INTRO) installs MODPLAYER, loads a song,
-; starts it, BRUNs INTRO.FX, stops the song.
+; disk's EXAMPLES folder. examples/demo-intro.bas (INTRO) BLOADs it, installs MODPLAYER, shows
+; the loading screen, loads a song (its progress to the hook), starts it, runs the intro, stops the
+; song.
+; Its entry points: $4000 the intro (CALL 16384); $4003 the loading screen (CALL 16387); $4006
+; the progress hook, LOAD's (A the part loaded, 0-255), drawing nothing without the loading screen.
+; After $4003, LDOK ($7B16, 31510): 1 the video card found, 0 none (INTRO runs no intro then).
 ; Without MODPLAYER ("MP" at $9812) it runs without the music: 4000G in the console works too.
 ; Esc returns: the sprites hidden, the cycling stopped, the //e's modes back.
 ; It finds the card's slot (its ROM's ID bytes); without one, it beeps and returns.
@@ -83,6 +90,9 @@ asm $4000
 ; u: the letter's x + 16 (0-352)
 :UL       EQU $7B14
 :UH       EQU $7B15
+; The loading screen: 1 shown (the card found); the bar's cells lit (0-64)
+:LDOK     EQU $7B16
+:BARCOL   EQU $7B17
 ; Each channel's last HITS, its bar's level (0-64)
 :LASTHIT  EQU $7B18
 :LEVEL    EQU $7B1C
@@ -92,9 +102,21 @@ asm $4000
 :ST       EQU $7B41
 ; The stars' speeds
 :SPEED    EQU $7B80
+; The song's title: its first 20 bytes, from the sound card's RAM
+:SNAME    EQU $7BA0
 ; Zero page: two pointers (Applesoft's free bytes: BASIC goes on after it)
 :PTR      EQU $06
 :PTR2     EQU $08
+; The sound card's registers (X its slot * $10): the RAM's address, its data
+:SADRLO   EQU $C081
+:SADRMID  EQU $C082
+:SADRHI   EQU $C083
+:SDATA    EQU $C084
+;
+; The entry points: the intro, the loading screen, LOAD's progress hook
+        JMP :MAIN
+        JMP :LOADSCR
+        JMP :PROGRESS
 ;
 :MAIN   JSR :FINDCARD
         BCC :FOUND
@@ -131,6 +153,7 @@ asm $4000
         JSR :EXSHEET
         JSR :DRAWLOGO
         JSR :RAINBOWS
+        JSR :SONGNAME
         JSR :INITSPR
         ; The cycling started: it goes on by itself
         LDA #<:STARTLIST
@@ -169,6 +192,139 @@ asm $4000
         JSR :WPALDT
         JSR :WMODE
         RTS
+;
+; The loading screen, as soon as possible (something on screen while the song loads and the intro
+; builds): 320x200x8, the palette, a frame of 64 dim cells and nothing else; the lit cells' colours
+; (96 + their column / 2) cycled. LDOK 1; no card, 0 (BASIC runs no intro; PROGRESS draws nothing)
+:LOADSCR
+        STZ :LDOK
+        JSR :FINDCARD
+        BCS :LS9
+        JSR :PATCHIO
+        INC :LDOK
+        STZ :BARCOL
+        JSR :CLRTAB
+        LDA #1
+        JSR :WMODE
+        JSR :SETPAL
+        LDA #<:LOADLIST
+        LDY #>:LOADLIST
+        JSR :RUN
+        LDX #0
+:LS1    LDA #161
+        JSR :BCELL
+        INX
+        CPX #64
+        BNE :LS1
+:LS9    RTS
+;
+; LOAD's progress hook (MODPLAYER calls it after each 512 bytes, in the main memory): A the part
+; loaded (0-255), (A + 1) / 4 the cells lit (0-64); those not lit yet drawn
+:PROGRESS
+        LDX :LDOK
+        BEQ :PG9
+        CLC
+        ADC #1
+        ROR
+        LSR
+        STA :TMP
+:PG1    LDX :BARCOL
+        CPX :TMP
+        BCS :PG9
+        TXA
+        LSR
+        CLC
+        ADC #96
+        JSR :BCELL
+        INC :BARCOL
+        BRA :PG1
+:PG9    RTS
+;
+; Cell X (0-63) of the bar in colour A: 3x10 at x 32 + X * 4, y 95
+:BCELL  STA :BC
+        TXA
+        ASL
+        ASL
+        CLC
+        ADC #32
+        STA :BX
+        LDA #0
+        ADC #0
+        STA :BX+1
+        LDA #<:BCMD
+        LDY #>:BCMD
+        JMP :RUN
+:BCMD   .DB 1
+:BX     .DW 0
+        .DW 95, 3, 10
+:BC     .DB 0
+        .DB 0
+;
+; The song's title under the subtitle: its first 20 bytes (the MOD's), read from the sound card's
+; RAM at 0 (its slot from STATUS; between two ticks: the player's tick moves ADDR), up to a 0,
+; upper case, the other characters spaces, the spaces after the last letter left out; centred,
+; y 84, in 165. No music or no title: nothing
+:SONGNAME
+        LDA :MUSIC
+        BEQ :SN9
+        JSR :DISPATCH
+        .DB 8
+        .DW :STP
+        BCS :SN9
+        LDX :ST+11
+        PHP
+        SEI
+        LDA #0
+        STA :SADRLO,X
+        STA :SADRMID,X
+        STA :SADRHI,X
+        LDY #0
+:SN1    LDA :SDATA,X
+        STA :SNAME,Y
+        INY
+        CPY #20
+        BNE :SN1
+        PLP
+        ; CNT: the length, past the last letter
+        LDX #0
+        STX :CNT
+:SN2    LDA :SNAME,X
+        BEQ :SN6
+        AND #$7F
+        CMP #$61
+        BCC :SN3
+        CMP #$7B
+        BCS :SN3
+        AND #$DF
+:SN3    CMP #$21
+        BCC :SN4
+        CMP #$7F
+        BCC :SN5
+:SN4    LDA #$20
+        STA :SNAME,X
+        BRA :SN7
+:SN5    STA :SNAME,X
+        INX
+        STX :CNT
+        BRA :SN8
+:SN7    INX
+:SN8    CPX #20
+        BNE :SN2
+:SN6    LDA :CNT
+        BEQ :SN9
+        STA :TTLEN
+        ; x: 160 - the length * 4
+        ASL
+        ASL
+        STA :TMP
+        LDA #160
+        SEC
+        SBC :TMP
+        STA :TTX
+        LDA #<:TTLIST
+        LDY #>:TTLIST
+        JSR :RUN
+:SN9    RTS
 ;
 ; Runs the list at YA
 :RUN    JSR :WCMDLO
@@ -1016,6 +1172,34 @@ asm $4000
         .DW 68, 62, :SUBTITLE
         .DB 0, $FF, 8, 160, 0, $80
         .DB 0
+; The loading screen's: the display at 0, 0; the cycling stopped; the sprites hidden; the screen
+; black; the frame, centred (264x18 in 162, black inside); the bar's colours cycled
+:LOADLIST
+        .DB 7
+        .DW 0, 0
+        .DB 8, 0, 0, 1, 0, 0
+        .DB 8, 1, 0, 1, 0, 0
+        .DB 8, 2, 0, 1, 0, 0
+        .DB 8, 3, 0, 1, 0, 0
+        .DB 9, 0, 64
+        .DW :TABLE
+        .DB 1
+        .DW 0, 0, 320, 200
+        .DB 0
+        .DB 1
+        .DW 28, 91, 264, 18
+        .DB 162
+        .DB 1
+        .DW 30, 93, 260, 14
+        .DB 0
+        .DB 8, 2, 96, 127, 2, 0
+        .DB 0
+; The song's title (its x and length patched)
+:TTLIST .DB 12
+:TTX    .DW 0
+        .DW 84, :SNAME
+:TTLEN  .DB 0, $FF, 8, 165, 0, 0
+        .DB 0
 ; The cycling: range 0 the logo (16-47, up every 2 frames), 1 the letters (64-79, down every
 ; 3), 2 the rainbows (96-127, up every 2)
 :STARTLIST
@@ -1228,13 +1412,15 @@ asm $4000
         .DB $51, $FF, $39
         .DB $44, $FF, $3B
         .DB $37, $FF, $3C
-; 160 the subtitle, 161 the logo's shadow, 162-164 the stars: dim, middle, bright
-        .DB 160, 5
+; 160 the subtitle, 161 the logo's shadow, 162-164 the stars: dim, middle, bright; 165 the song's
+; title
+        .DB 160, 6
         .DB $F0, $F0, $FF
         .DB $19, $14, $3C
         .DB $46, $46, $6E
         .DB $8C, $8C, $BE
         .DB $FF, $FF, $FF
+        .DB $FF, $D2, $6E
         .DB 0, 0
 :GLYPHS
 ; $20 space
