@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** `examples/demo.bas`, a menu of the examples BSAVEd in a ProDOS disk's EXAMPLES folder (the asm ones,
+  COLOURS.40 / .80, IMU.TIMER, the volume's PLAY.MOD): the arrows choose, a description of the one chosen below,
+  Return runs it; a binary run, the menu runs again (its choice kept at $3CF), EXPAND's 320x200x8 left on a key.
+- **FIXED** `videocard-colours-80.bas` under ProDOS showing 40 columns: `PR#3` then `PR#n` with nothing printed
+  between, the 80-column firmware never started; a `PRINT` between them, as without a DOS.
 - **CHANGED** the disk editor writing to the disk in the drive (a rename, a delete, a move, files copied or added):
   the machine sees the change at once, no longer once the disk is inserted again (the "Insert it again" banners
   gone). `useDiskEditor.writeLibraryDisk`: the machine paused, the change made on the drive's bytes (its writes not
