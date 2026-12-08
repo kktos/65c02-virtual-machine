@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** `examples/demo-menu.asm` (MENU.FX, $300): demo.bas' & command, strings drawn straight into the
+  text page in the card's console colours (its pen set through the CHAR port), padded, several segments a call;
+  without the colours, a background is inverse. `demo.bas` draws with it: a move of the selection 59,000
+  instructions at 1.02 MHz (0.17 s), from 134,000 with the colours printed (93,000 before them). Applesoft's
+  interpreting was the cost, not the printing (`docs/apple2/DEMOS.md`, The menu's &).
 - **CHANGED** `examples/demo.bas`' menu: its titles and descriptions in lower case, and in the video card's console
   colours (version 4 on, PR#n): the title and the keys on blue bars, the names in yellow, the titles in grey, the one
   chosen white on blue, the description on dark grey; the cursor a steady `>` on the chosen row (Ctrl-C), the //e's
