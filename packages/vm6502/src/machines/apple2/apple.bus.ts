@@ -24,6 +24,8 @@ import { generateApple2Assets } from "./bus/apple.assets";
 import type { InterruptsState } from "@/types/interrupts.interface";
 import type { PanelTarget } from "@/types/panel.interface";
 import type { CpuRegisters } from "@/virtualmachine/cpu/cpuRegisters";
+import type { NativeTrapSet } from "@/virtualmachine/cpu/nativeTraps";
+import { applesoftMathTraps } from "./native/applesoft.math";
 import { IMU, IMU_IDS } from "../chips/imu";
 import { loadMemoryChunks } from "./bus/apple.loader";
 import { appleSearchRegions } from "./bus/apple.search";
@@ -649,6 +651,11 @@ export class AppleBus implements IBus {
 		this.flushTicks(); // the cycles so far at the old ratio
 		this.busRatio = ratio;
 		this.scheduleTicks();
+	}
+
+	/** Applesoft's float arithmetic in JS (FASTMATH), while the ROM is what $D000-$FFFF reads. */
+	public nativeTraps(): NativeTrapSet[] {
+		return [{ name: "applesoft", traps: applesoftMathTraps(() => !this.lcReadRam) }];
 	}
 
 	public setCpuRegisters(registers: CpuRegisters) {

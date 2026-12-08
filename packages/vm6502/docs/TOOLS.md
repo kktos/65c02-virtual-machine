@@ -34,6 +34,7 @@ are (Node runs `.ts` files). The others go through vite (`scripts/bench-cpu.mjs`
   slot's card id, "": empty), `HOOK("pc", $FE93)` (0: no hook there, 1: on, 2: off), with `HEX`, `PEEK`, `LEN`...
 - **The profiler** ([PROFILER.md](PROFILER.md)): `PROFILE ON`, run, `PROFILE`: the cycles by region, BASIC line,
   routine, address (the MCP's `profile`). `CYCLES` in expressions, `elapsed_cycles` from `run_until` / `step`.
+- **Fast math**: `FASTMATH ON`, Applesoft's float arithmetic in JS (native traps, `cpu/nativeTraps.ts`).
 - **Dropping a file** on the app (or the MCP's `open_file`): a `.asm` listing assembled (its first line
   `asm <address>`), a `.bas` typed at the prompt, a disk image put in the drive.
 - **The MCP server** (`../vm6502-mcp`, the tools defined in `src/lib/mcp/tools.ts`): an agent drives the emulator

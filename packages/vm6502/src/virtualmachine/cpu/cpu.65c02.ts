@@ -35,6 +35,7 @@ import {
 import { decodeHypercall } from "@/lib/hypercalls.lib";
 import { instructionTraceOn, recordInstruction } from "./instructionTrace";
 import { getProfileLine, profilerOn, recordCycles } from "./profiler";
+import { type NativeTrapContext, nativeTrapMap, nativeTraps, nativeTrapsOn } from "./nativeTraps";
 import type { CpuRegisters } from "./cpuRegisters";
 
 const STACK_PAGE_HI = 0x0100;
@@ -168,6 +169,9 @@ const cpuRegisters: CpuRegisters = {
 let memoryView: Uint8Array | null = null;
 let stackMetadataView: Uint8Array;
 let bus: IBus | null = null;
+// The bus's own read / write, without the breakpoint checks: for the native traps
+let rawRead: (address: number) => number = () => 0;
+let rawWrite: (address: number, value: number) => void = () => {};
 let video: Video | null = null;
 
 // Status Flag Masks (complementing those from shared-memory)
@@ -230,6 +234,7 @@ export function initCPU(
 
 	// Wrap bus methods to check for breakpoints
 	const originalRead = bus.read.bind(bus);
+	rawRead = (address) => originalRead(address);
 	bus.read = (address: number, isOpcodeFetch = false): number => {
 		// Fast check
 		// biome-ignore lint/style/noNonNullAssertion: <expected>
@@ -248,6 +253,7 @@ export function initCPU(
 	};
 
 	const originalWrite = bus.write.bind(bus);
+	rawWrite = originalWrite;
 	bus.write = (address: number, value: number): void => {
 		// biome-ignore lint/style/noNonNullAssertion: <expected>
 		if (isRunning && breakpointMap[address]! & BP_WRITE) {
@@ -768,6 +774,16 @@ function execute(): number {
 	if (profilerOn) {
 		profileAddress = ((bus.getBank?.(pc) ?? 0) << 16) | pc;
 		profileLine = readProfileLine(bus);
+	}
+
+	// A native trap: the routine here run in JS (see nativeTraps.ts), unless it declines
+	if (nativeTrapsOn && nativeTrapMap[pc]) {
+		const cycles = runNativeTrap(pc);
+		if (cycles !== false) {
+			cycleCount += cycles;
+			if (profilerOn) recordCycles(profileAddress, profileLine, cycles);
+			return cycles;
+		}
 	}
 
 	// What stops the machine during this instruction (an error, a BRK / hypercall stop) also holds off an
@@ -3010,6 +3026,39 @@ function execute(): number {
 
 	cycleCount += cycles;
 	if (profilerOn) recordCycles(profileAddress, profileLine, cycles);
+	return cycles;
+}
+
+const trapContext: NativeTrapContext = {
+	a: 0,
+	x: 0,
+	y: 0,
+	p: 0,
+	sp: 0,
+	pc: 0,
+	read: (address) => rawRead(address & 0xffff),
+	write: (address, value) => rawWrite(address & 0xffff, value & 0xff),
+};
+
+/** The trap at `pc` on the live registers: its cycles, or false when it declines (nothing changed). */
+function runNativeTrap(pc: number): number | false {
+	const trap = nativeTraps[pc];
+	if (!trap) return false;
+	const ctx = trapContext;
+	ctx.a = regA;
+	ctx.x = regX;
+	ctx.y = regY;
+	ctx.p = regP;
+	ctx.sp = regSP;
+	ctx.pc = pc;
+	const cycles = trap(ctx);
+	if (cycles === false) return false;
+	regA = ctx.a & 0xff;
+	regX = ctx.x & 0xff;
+	regY = ctx.y & 0xff;
+	regP = ctx.p & 0xff;
+	regSP = ctx.sp & 0xff;
+	regPC = ctx.pc & 0xffff;
 	return cycles;
 }
 

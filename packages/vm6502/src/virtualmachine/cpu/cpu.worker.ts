@@ -34,6 +34,7 @@ import { loadBus } from "./loaders/bus.loader";
 import { installDevices } from "./loaders/device.loader";
 import { clearInstructionTrace, readInstructionTrace, setInstructionTrace } from "./instructionTrace";
 import { clearProfile, readProfile, setProfileLine, setProfiler } from "./profiler";
+import { nativeTrapSets, setNativeTrapSets, setNativeTraps } from "./nativeTraps";
 import { loadVideo } from "./loaders/video.loader";
 import {
 	deleteMachineStates,
@@ -101,6 +102,7 @@ async function init(machine: MachineConfig): Promise<boolean> {
 	bus.setInterruptLines?.({ irq: setIrqLine, nmi: triggerNmi });
 	setHypercalls(!!machine.hypercalls);
 	setProfileLine(machine.profileLine);
+	setNativeTrapSets(bus.nativeTraps?.() ?? []);
 
 	bus.syncState?.();
 	console.log(`%cWorker:%c Initialized with "${machine.name}".`, COLORED_LOG, COLORDEFAULT_LOG);
@@ -318,6 +320,14 @@ async function handleMessage(event: MessageEvent) {
 				self.postMessage({ type: "reply", id: event.data.id, ...snapshot }, [snapshot.words.buffer]);
 			break;
 		}
+		case "setNativeTraps":
+			try {
+				if (event.data.name !== undefined) setNativeTraps(event.data.name, !!event.data.on);
+				reply(event, { sets: nativeTrapSets() });
+			} catch (e) {
+				reply(event, { error: e instanceof Error ? e.message : String(e) });
+			}
+			break;
 		case "setProfiler":
 			setProfiler(!!event.data.enabled, event.data.clear !== false);
 			reply(event, { enabled: !!event.data.enabled });

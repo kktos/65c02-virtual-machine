@@ -4,6 +4,16 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **ADDED** native traps (`cpu/nativeTraps.ts`): a ROM's routines run in JS. On a trapped address the CPU calls the
+  trap before the instruction there; it does the routine's work and its RTS, or declines and the code runs. Given
+  by the bus (`IBus.nativeTraps`), off until turned on; one array lookup an instruction while on, nothing off.
+- **ADDED** `FASTMATH ON|OFF`: Applesoft's FADD, FSUB, FMULT, FDIV (and their T entries) in JS
+  (`machines/apple2/native/applesoft.math.ts`), while the ROM is what $D000-$FFFF reads. A port of the ROM's code,
+  its quirks kept: the zero page, A, X, Y, P, SP and the stack's bytes as the ROM leaves them, its errors
+  (?OVERFLOW, ?DIVISION BY ZERO) through its ERROR. Checked against the ROM on random states
+  (`tests/applesoft.math.test.ts`; 50,000 a routine once, 3,000 in the suite). 60 cycles a call. A loop of `+ * / -`,
+  SQR and SIN: 48.9M cycles, 10.3M with it (`docs/PROFILER.md`, Fast math).
+
 - **ADDED** the profiler (`docs/PROFILER.md`): where the cycles go. `PROFILE ON` / `OFF` / `CLEAR` / `PROFILE
   [count]` in the console, the MCP's `profile`. The worker adds each instruction's cycles to its address and to the
   BASIC line it runs for (`MachineConfig.profileLine`: Applesoft's CURLIN, $75), off by default
