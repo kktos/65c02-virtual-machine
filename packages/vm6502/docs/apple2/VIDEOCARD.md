@@ -928,7 +928,8 @@ key     LDA KBD
         RTS
 ```
 
-CURSOR_ON's value is the character under the cursor. The card's output draws the cell with it, the cursor's glyph
+CURSOR_ON's value is the character under the cursor. Its read of the cell (`LDA (BASL),Y`) is forgotten by the text watcher ([The text
+page watched](#the-text-page-watched)): the next character printed takes the pen's colours, not the cursor cell's. The card's output draws the cell with it, the cursor's glyph
 in its place or XORed over it, in the cell's colours, through the font shown: at power on the checkerboard 16
 frames, the character 16 ([CURSOR](#cursor-0d) and Ctrl-C change them; insert mode, the underscore over it). Moved
 (a key typed), the cursor is shown at once, its blink from there. The motherboard's output shows no cursor: the

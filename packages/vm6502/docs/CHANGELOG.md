@@ -4,6 +4,17 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** `examples/demo.bas`' menu: its titles and descriptions in lower case, and in the video card's console
+  colours (version 4 on, PR#n): the title and the keys on blue bars, the names in yellow, the titles in grey, the one
+  chosen white on blue, the description on dark grey; the cursor a steady `>` on the chosen row (Ctrl-C), the //e's
+  checkerboard back on leaving. Without the card, as before (INVERSE).
+- **FIXED** the video card's console: the first character printed after a key took the colours of the cell under
+  the cursor when it was the same character (a space, often), not the pen's. The firmware's read of that cell, for
+  CURSOR_ON, was taken for a character copied (a scroll's); CURSOR_ON now forgets it (`TextWatcher.forget`).
+- **ADDED** `examples/demo-cycling.asm` (CYCLING): a night scene animated by palette cycling alone, the 6502
+  waiting for a key once it is drawn. A waterfall, a lake, a volcano's lava (and its glow on the lake), twinkling
+  stars: the card's 4 CYCLE ranges. The third of `docs/apple2/DEMOS.md`'s ideas; second in `demo.bas`' menu (17
+  examples, the separator above the description gone: no row left).
 - **FIXED** the video card's examples (`videocard-*.asm`, 11 of them) started by `nG` from the console at the BASIC
   prompt: back into the wrong ROM (a BRK). FINDCARD's scan reads $C3xx, which gives the $C800 space to the //e's
   80 columns (INTC8ROM), and the G had stopped the //e in the video card's firmware ($C800-$CFFF, its line input).

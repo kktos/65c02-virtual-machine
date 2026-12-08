@@ -27,7 +27,7 @@ the ping-pong loops, MIXER, the ENDED IRQ, the AYs and the voices together.
 ### The video card
 
 3. **A scene by palette cycling alone**: a waterfall, lava, a fire, 3-4 CYCLE ranges; the 6502 does nothing once it
-   is set up.
+   is set up. Built: [The cycling scene](#the-cycling-scene).
 4. **A small paint program**: PAT8's fill patterns, a rubber band (a rectangle, a line) by COPY XOR (drawn twice,
    gone), FILL.
 5. **A slideshow**: img2vc's pictures, their transitions by COPY (wipes), DISPLAY (a slide), the palette (a fade),
@@ -78,3 +78,26 @@ song, the intro runs silent.
 
 Ideas for later: the song's title (its first 20 bytes, in the sound card's RAM) in the subtitle; a second part
 (the scroller's text with pauses, a zoom of the logo by its sprites); a choice of songs.
+
+## The cycling scene
+
+`examples/demo-cycling.asm` (BSAVEd as CYCLING, $4000-$47A1), in the disk's EXAMPLES folder; the second of
+`demo.bas`' menu. A night: drawn once (about half a second, the screen shown when done), then the 6502 waits for a
+key. The card steps 4 ranges at each VBL:
+
+| Range | Entries | Frames a step | What                                                                         |
+| ----- | ------- | ------------- | ---------------------------------------------------------------------------- |
+| 0     | 16-31   | 1             | the waterfall: a column a gradient, its own offset, half of them stretched   |
+| 1     | 32-47   | 6             | the lake: dashes of 4 dots, a row's index going right, the next's left       |
+| 2     | 128-143 | 4             | the lava: two streams, row dy in 128 + dy mod 16; the crater; its glow below |
+| 3     | 192-207 | 5             | the stars: star n in 192 + n mod 16, one flash in the range: they twinkle    |
+
+- **Moving down**: CYCLE up gives entry e + 1 the colour e had, so a pixel's index growing with y makes it flow
+  down (the waterfall, the lava); a column at y / 2 flows twice as fast.
+- **Drawn by**: FILLs (the sky's 13 bands, the moon's 25 rows, the hills and the volcano as trapezoids a row a
+  FILL, the lava's streams), PAT8 (the cliffs' rock), the VRAM port (the waterfall a column at STEP 320, the lake
+  and the foam rows at STEP 1, the stars a dot each). The entries 0-15, the console's pens, left alone.
+- A key: the cycling stopped, the //e's modes back.
+
+Ideas for later: a fire in the foreground (a fifth effect needs a range shared, or a second scene); the sky's
+stars moving across (a range wider than 16).

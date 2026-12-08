@@ -388,6 +388,9 @@ export class VideoCard implements ISlotCard, CommandTarget {
 		else if (offset === VIDEOCARD_CURSOR_ON_OFFSET) {
 			this.console.cursor = this.cursorAddress();
 			this.console.cursorChar = value;
+			// The firmware's read of the cell (its character, for CURSOR_ON) copies nothing: the next character
+			// printed, a key later, takes the pen's colours, not the cursor cell's
+			this.watcher.forget();
 		} else if (offset === VIDEOCARD_CURSOR_OFF_OFFSET) this.console.cursor = -1;
 		else if (offset === VIDEOCARD_INSERT_OFFSET) this.console.insert = (value & 0x80) !== 0;
 	}
