@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-08
 
+- **CHANGED** `FASTMATH`: the rest of Applesoft's float routines trapped: MUL10, DIV10, the moves (MOVFM, MOVMF and
+  its MOV1F / MOV2F / MOVVF entries, MOVAF, MOVFA, CONUPK), FLOAT, QINT, INT, SGN, SIGN, FCOMP, ROUND_FAC,
+  NORMALIZE_FAC, ZERO_FAC, FIN's ADDACC; 30 entry points (`APPLESOFT_MATH_ENTRIES`), each checked against the ROM
+  (50,000 random states once, 3,000 in the suite). A call charged 6 cycles (its RTS), not 60: never more than the
+  ROM's. The loop of `+ * / -`, SQR, SIN: 48.9M cycles, 5.0M (10.3M before); a modulo by INT, SGN, ABS: 31.0M, 11.2M.
+
 - **ADDED** native traps (`cpu/nativeTraps.ts`): a ROM's routines run in JS. On a trapped address the CPU calls the
   trap before the instruction there; it does the routine's work and its RTS, or declines and the code runs. Given
   by the bus (`IBus.nativeTraps`), off until turned on; one array lookup an instruction while on, nothing off.

@@ -59,17 +59,27 @@ What's left, in line 170, is the output: each character through BASIC.SYSTEM's h
 
 ## Fast math
 
-`FASTMATH ON` (off by default): Applesoft's FADD, FSUB, FMULT and FDIV run in JS (native traps,
-`cpu/nativeTraps.ts`, `machines/apple2/native/applesoft.math.ts`), 60 cycles a call instead of hundreds (an add)
-to thousands (a divide). The same results bit for bit: a port of the ROM's code, checked against it on random states.
-The timing is no longer the //e's; breakpoints and the trace inside those routines don't see them. In the report,
-a trapped call's cycles go to its entry (`FMULT`, `FADDT`...).
+`FASTMATH ON` (off by default): Applesoft's float routines run in JS (native traps, `cpu/nativeTraps.ts`,
+`machines/apple2/native/applesoft.math.ts`): the arithmetic (FADD, FSUB, FMULT, FDIV, MUL10, DIV10), the moves between
+FAC, ARG and memory (MOVFM, MOVMF, MOVAF, MOVFA, CONUPK), FLOAT, QINT, INT, SGN, FCOMP, ROUND, NORMALIZE, and FIN's
+digit (ADDACC). 6 cycles a call (its RTS) instead of a few dozen (a move) to thousands (a divide). The same results
+bit for bit: a port of the ROM's code, checked against it on random states. The timing is no longer the //e's;
+breakpoints and the trace inside those routines don't see them. In the report, a trapped call's cycles go to its
+entry (`FMULT`, `MOVFM`...).
+
+FIN itself stays on the 6502 (it reads the program through CHRGET, which programs patch); its calls a digit (MUL10,
+ADDACC) are trapped.
 
 ```basic
 10 X = 0: FOR I = 1 TO 500: X = X + I * 1.5 / 3.7 - I / 2: Y = SQR(I) * SIN(I): NEXT
 20 PRINT X, Y
 ```
 
-48.9M cycles from RUN to END, 10.3M with it, the same `-11847.973 -10.4596966`. What's left: FRMEVL, the moves
-between FAC and memory (MOVAF, MOVMF, MOVFM), FIN (the constants), the series of EXP / SIN, PTRGET, and the
-normalizing of the routines not trapped (FLOAT, QINT, MUL10).
+48.9M cycles from RUN to END, 5.0M with it, the same `-11847.973 -10.4596966`.
+
+```basic
+10 S = 0: FOR I = 1 TO 1000: M = I - INT(I / 16) * 16: S = S + M * 0.1 + SGN(M - 7) + ABS(-I) / 1E3: NEXT
+```
+
+31.0M, 11.2M with it. What's left is the interpreter's: FRMEVL, CHRGET, PTRGET (the variables), FIN, the series of
+EXP / SIN.

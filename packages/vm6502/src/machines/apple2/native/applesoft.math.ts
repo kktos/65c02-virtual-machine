@@ -1,6 +1,8 @@
 /*
- * Applesoft's float arithmetic in JS (FADD, FSUB, FMULT, FDIV and their T entries): native traps on the ROM's
- * entry points (see virtualmachine/cpu/nativeTraps.ts).
+ * Applesoft's float routines in JS: native traps on the ROM's entry points (see virtualmachine/cpu/nativeTraps.ts).
+ * The arithmetic (FADD, FSUB, FMULT, FDIV, their T entries, MUL10, DIV10), the moves between FAC, ARG and memory
+ * (MOVFM, MOVMF, MOVAF, MOVFA, CONUPK), FLOAT, QINT, INT, SGN, FCOMP, ROUND, NORMALIZE, and FIN's digit (ADDACC):
+ * the list at the end, APPLESOFT_MATH_ENTRIES.
  *
  * A port of the ROM's code, not a float library: the same 5-byte floats, the same algorithms (its rounding byte
  * FACEXT, its truncations, its quirks), each instruction's effect on the registers, the flags and the stack
@@ -22,8 +24,8 @@ const ERROR = 0xd412;
 const ERR_OVERFLOW = 0x45;
 const ERR_ZERODIV = 0x85;
 
-/** The ROM's routines, in the cycles of a typical call: what a trapped call is charged. */
-const CYCLES = 60;
+/** What a trapped call is charged: its RTS's. Never more than the ROM's code (ZERO_FAC, the shortest: 14). */
+const CYCLES = 6;
 
 // The CPU's state while a routine runs (one at a time: the worker is single-threaded)
 let A = 0;
@@ -204,7 +206,13 @@ function normalizeFac() {
 
 /** E89E COMPLEMENT_FAC */
 function complementFac() {
-	for (const a of [0xa2, 0x9e, 0x9f, 0xa0, 0xa1, 0xac]) setZp(a, (A = nz(zp(a) ^ 0xff)));
+	setZp(0xa2, (A = nz(zp(0xa2) ^ 0xff)));
+	complementMantissa();
+}
+
+/** E8A4: the mantissa and FACEXT complemented (two's complement), not the sign. */
+function complementMantissa() {
+	for (const a of [0x9e, 0x9f, 0xa0, 0xa1, 0xac]) setZp(a, (A = nz(zp(a) ^ 0xff)));
 	inc(0xac);
 	if (!Z) return;
 	incrementMantissa();
@@ -258,7 +266,15 @@ function shiftRightBits() {
 	C = 0;
 }
 
-/** E907: bytes 2-4 and A right by one bit. */
+/** E907: from the second step of SHIFT_RIGHT's bit loop (its top byte already shifted). */
+function shiftRightFrom907() {
+	shiftRightBitsLow();
+	Y = nz((Y + 1) & 0xff);
+	if (Z) C = 0;
+	else shiftRightBits();
+}
+
+/** Bytes 2-4 and A right by one bit. */
 function shiftRightBitsLow() {
 	ror(X + 2);
 	ror(X + 3);
@@ -283,6 +299,11 @@ function faddt() {
 	setZp(0x92, ldx(0xac));
 	X = nz(0xa5);
 	lda(0xa5);
+	faddtFrom(); // E7CE
+}
+
+/** E7CE: FADDT with A the ARG's exponent, X the float to shift if it is ARG (MUL10 comes in here). */
+function faddtFrom() {
 	Y = nz(A);
 	if (Z) return; // E79F: ARG is 0
 	C = 1;
@@ -309,12 +330,7 @@ function faddt() {
 			Y = nz(A);
 			lda(0xac);
 			lsr(X + 1);
-			jsr(0xe7f7, () => {
-				shiftRightBitsLow();
-				Y = nz((Y + 1) & 0xff);
-				if (Z) C = 0;
-				else shiftRightBits();
-			});
+			jsr(0xe7f7, shiftRightFrom907);
 		}
 	}
 	// E7FA
@@ -527,9 +543,278 @@ function fdivt() {
 	}
 }
 
-/** The routine at `fn` with the registers of the CPU, then its RTS (or a jump to ERROR). */
+const rolA = () => {
+	const out = A >> 7;
+	A = nz(((A << 1) | C) & 0xff);
+	C = out;
+};
+
+/** ($zp),Y: the pointer read from the zero page at each access, as the CPU does (a store may change it). */
+const indirect = (zpAddr: number) => ((zp(zpAddr) | (zp(zpAddr + 1) << 8)) + Y) & 0xffff;
+
+/** E829: C clear, the mantissa complemented first (a negative value), then normalized. */
+function normalizeFrom829() {
+	if (!C) jsr(0xe82b, complementFac);
+	normalizeFac();
+}
+
+/** EB66: ARG = FAC, unrounded. */
+function movafNoRound() {
+	for (X = 6; X !== 0; X--) setZp(0xa4 + X, (A = zp(0x9c + X)));
+	nz(0);
+	setZp(0xac, 0);
+}
+
+/** EB63 MOVAF: ARG = FAC, rounded. */
+function movaf() {
+	jsr(0xeb63, roundFac);
+	movafNoRound();
+}
+
+/** EAF9 MOVFM: FAC = the packed float at (Y,A). */
+function movfm() {
+	setZp(0x5e, A);
+	setZp(0x5f, Y);
+	Y = 4;
+	setZp(0xa1, (A = rd(indirect(0x5e))));
+	Y = 3;
+	setZp(0xa0, (A = rd(indirect(0x5e))));
+	Y = 2;
+	setZp(0x9f, (A = rd(indirect(0x5e))));
+	Y = 1;
+	setZp(0xa2, (A = rd(indirect(0x5e))));
+	setZp(0x9e, A | 0x80);
+	Y = 0;
+	setZp(0x9d, (A = nz(rd(indirect(0x5e)))));
+	setZp(0xac, Y);
+}
+
+/** EB2B MOVMF: the FAC, rounded, packed at (Y,X). */
+function movmf() {
+	jsr(0xeb2b, roundFac);
+	setZp(0x5e, X);
+	setZp(0x5f, Y);
+	Y = 4;
+	wr(indirect(0x5e), lda(0xa1));
+	Y = 3;
+	wr(indirect(0x5e), lda(0xa0));
+	Y = 2;
+	wr(indirect(0x5e), lda(0x9f));
+	Y = 1;
+	A = nz((zp(0xa2) | 0x7f) & zp(0x9e));
+	wr(indirect(0x5e), A);
+	Y = 0;
+	wr(indirect(0x5e), lda(0x9d));
+	setZp(0xac, Y);
+}
+
+/** EB1E: MOVMF to TEMP3 ($98), through a BIT $93A2 skipping EB21's LDX. */
+function movmfTemp3() {
+	X = nz(0x98);
+	const m = rd(0x93a2);
+	N = m > 0x7f;
+	V = (m & 0x40) !== 0;
+	Z = (A & m) === 0;
+	Y = nz(0);
+	movmf();
+}
+
+/** EB21: MOVMF to TEMP2 ($93). */
+function movmfTemp2() {
+	X = nz(0x93);
+	Y = nz(0);
+	movmf();
+}
+
+/** EB27: MOVMF to the variable at FORPNT ($85). */
+function movmfForpnt() {
+	ldx(0x85);
+	ldy(0x86);
+	movmf();
+}
+
+/** EB82 SIGN: A = 0, 1 or $FF. */
+function sign() {
+	lda(0x9d);
+	if (Z) return;
+	signFrom86();
+}
+
+/** EB86 */
+function signFrom86() {
+	lda(0xa2);
+	signFrom88();
+}
+
+/** EB88: A's top bit (and C) to 1 or $FF. */
+function signFrom88() {
+	rolA();
+	A = nz(C ? 0xff : 0x01);
+}
+
+/** EB90 SGN */
+function sgn() {
+	jsr(0xeb90, sign);
+	float();
+}
+
+/** EB93 FLOAT: FAC = A, a signed byte. */
+function float() {
+	setZp(0x9e, A);
+	A = nz(0);
+	setZp(0x9f, 0);
+	X = nz(0x88);
+	A = nz(zp(0x9e) ^ 0xff);
+	rolA();
+	A = nz(0);
+	setZp(0xa1, 0);
+	setZp(0xa0, 0);
+	setZp(0x9d, X);
+	setZp(0xac, 0);
+	setZp(0xa2, 0);
+	normalizeFrom829();
+}
+
+/** EBB2 FCOMP: the packed float at (Y,A) compared with the FAC: A = 0 (equal), 1 (FAC above) or $FF. */
+function fcomp() {
+	setZp(0x60, A);
+	setZp(0x61, Y);
+	Y = 0;
+	A = nz(rd(indirect(0x60)));
+	Y = nz(1);
+	X = nz(A);
+	if (Z) return sign();
+	A = nz(rd(indirect(0x60)) ^ zp(0xa2));
+	if (N) return signFrom86();
+	cmp(X, zp(0x9d));
+	if (!Z) return fcompDiffer();
+	A = nz(rd(indirect(0x60)) | 0x80);
+	cmp(A, zp(0x9e));
+	if (!Z) return fcompDiffer();
+	Y = nz(2);
+	A = nz(rd(indirect(0x60)));
+	cmp(A, zp(0x9f));
+	if (!Z) return fcompDiffer();
+	Y = nz(3);
+	A = nz(rd(indirect(0x60)));
+	cmp(A, zp(0xa0));
+	if (!Z) return fcompDiffer();
+	Y = nz(4);
+	A = nz(0x7f);
+	cmp(A, zp(0xac));
+	A = nz(rd(indirect(0x60)));
+	sbc(zp(0xa1));
+	if (Z) return;
+	fcompDiffer();
+}
+
+/** EBE9: they differ, C set when the FAC is the smaller. */
+function fcompDiffer() {
+	lda(0xa2);
+	if (C) A = nz(A ^ 0xff);
+	signFrom88();
+}
+
+/** EBF2 QINT: the FAC to a 32-bit integer in its mantissa ($9E-$A1, two's complement). */
+function qint() {
+	lda(0x9d);
+	if (Z) {
+		// EC40
+		for (const a of [0x9e, 0x9f, 0xa0, 0xa1]) setZp(a, A);
+		Y = nz(A);
+		return;
+	}
+	C = 1;
+	sbc(0xa0);
+	const m = zp(0xa2);
+	N = m > 0x7f;
+	V = (m & 0x40) !== 0;
+	Z = (m & A) === 0;
+	if (N) {
+		X = nz(A);
+		A = nz(0xff);
+		setZp(0xa4, A);
+		jsr(0xec02, complementMantissa);
+		A = nz(X);
+	}
+	X = nz(0x9d);
+	cmp(A, 0xf9);
+	if (N) {
+		jsr(0xec0c, shiftRight);
+		setZp(0xa4, Y);
+		return;
+	}
+	// EC12: one bit to go, the sign kept
+	Y = nz(A);
+	lda(0xa2);
+	A = nz(A & 0x80);
+	lsr(0x9e);
+	A = nz(A | zp(0x9e));
+	setZp(0x9e, A);
+	jsr(0xec1d, shiftRightFrom907);
+	setZp(0xa4, Y);
+}
+
+/** EC23 INT */
+function fnInt() {
+	lda(0x9d);
+	cmp(A, 0xa0);
+	if (C) return;
+	jsr(0xec29, qint);
+	setZp(0xac, Y);
+	lda(0xa2);
+	setZp(0xa2, Y);
+	A = nz(A ^ 0x80);
+	rolA();
+	A = nz(0xa0);
+	setZp(0x9d, A);
+	lda(0xa1);
+	setZp(0x0d, A);
+	normalizeFrom829();
+}
+
+/** EA39 MUL10: FAC * 10, as FAC * 4 + FAC, then * 2. */
+function mul10() {
+	jsr(0xea39, movaf);
+	X = nz(A);
+	if (Z) return;
+	C = 0;
+	adc(0x02);
+	if (C) overflow();
+	X = nz(0);
+	setZp(0xab, 0);
+	jsr(0xea48, faddtFrom);
+	inc(0x9d);
+	if (Z) overflow();
+}
+
+/** EA55 DIV10: FAC / 10 (the 10 at $EA50). */
+function div10() {
+	jsr(0xea55, movaf);
+	A = nz(0x50);
+	Y = nz(0xea);
+	X = nz(0);
+	setZp(0xab, 0);
+	jsr(0xea60, movfm);
+	fdivt();
+}
+
+/** ECD5 ADDACC: FAC = FAC + A, FIN's digit. */
+function addAcc() {
+	push(A);
+	jsr(0xecd6, movaf);
+	A = nz(pull());
+	jsr(0xecda, float);
+	lda(0xaa);
+	A = nz(A ^ zp(0xa2));
+	setZp(0xab, A);
+	ldx(0x9d);
+	faddt();
+}
+
+/** The routine `fn` with the registers of the CPU, then its RTS (or a jump to ERROR). */
 const trap =
-	(fn: () => void, entry: (() => void) | null, isRom: () => boolean): NativeTrap =>
+	(fn: () => void, isRom: () => boolean): NativeTrap =>
 	(ctx: NativeTrapContext) => {
 		if (ctx.p & FLAG_D || !isRom()) return false;
 		A = ctx.a;
@@ -544,7 +829,6 @@ const trap =
 		rd = ctx.read;
 		wr = ctx.write;
 		try {
-			if (entry) entry();
 			fn();
 			const lo = pull();
 			ctx.pc = ((pull() << 8) | lo) + 1;
@@ -560,21 +844,45 @@ const trap =
 		return CYCLES;
 	};
 
+/** The routines trapped, by entry point (a routine to its RTS, however the code gets there). */
+export const APPLESOFT_MATH_ENTRIES: Record<string, [number, () => void]> = {
+	// The xxx entries (not T) load ARG from (Y,A) first: JSR CONUPK, its return address pushed
+	FSUB: [0xe7a7, () => (jsr(0xe7a7, conupk), fsubt())],
+	FSUBT: [0xe7aa, fsubt],
+	FADD: [0xe7be, () => (jsr(0xe7be, conupk), faddt())],
+	FADDT: [0xe7c1, faddt],
+	NORMALIZE_FAC2: [0xe829, normalizeFrom829],
+	NORMALIZE_FAC: [0xe82e, normalizeFac],
+	ZERO_FAC: [0xe84e, zeroFac],
+	FMULT: [0xe97f, () => (jsr(0xe97f, conupk), fmultt())],
+	FMULTT: [0xe982, fmultt],
+	CONUPK: [0xe9e3, conupk],
+	MUL10: [0xea39, mul10],
+	DIV10: [0xea55, div10],
+	FDIV: [0xea66, () => (jsr(0xea66, conupk), fdivt())],
+	FDIVT: [0xea69, fdivt],
+	MOVFM: [0xeaf9, movfm],
+	MOV2F: [0xeb1e, movmfTemp3],
+	MOV1F: [0xeb21, movmfTemp2],
+	MOVVF: [0xeb27, movmfForpnt],
+	MOVMF: [0xeb2b, movmf],
+	MOVFA: [0xeb53, movfa],
+	MOVAF: [0xeb63, movaf],
+	MOVAF2: [0xeb66, movafNoRound],
+	ROUND_FAC: [0xeb72, roundFac],
+	SIGN: [0xeb82, sign],
+	FN_SGN: [0xeb90, sgn],
+	FLOAT: [0xeb93, float],
+	FCOMP: [0xebb2, fcomp],
+	QINT: [0xebf2, qint],
+	FN_INT: [0xec23, fnInt],
+	ADDACC: [0xecd5, addAcc],
+};
+
 /**
- * The traps, by entry point. `isRom`: the ROM is what the CPU reads at $D000-$FFFF (not the language card),
- * else the code there runs as it is.
+ * The traps. `isRom`: the ROM is what the CPU reads at $D000-$FFFF (not the language card), else the code there
+ * runs as it is.
  */
 export function applesoftMathTraps(isRom: () => boolean): Map<number, NativeTrap> {
-	// The xxx entries (not T) load ARG from (Y,A) first: JSR CONUPK, its return address pushed
-	const withConupk = (at: number) => () => jsr(at, conupk);
-	return new Map([
-		[0xe7a7, trap(fsubt, withConupk(0xe7a7), isRom)], // FSUB
-		[0xe7aa, trap(fsubt, null, isRom)], // FSUBT
-		[0xe7be, trap(faddt, withConupk(0xe7be), isRom)], // FADD
-		[0xe7c1, trap(faddt, null, isRom)], // FADDT
-		[0xe97f, trap(fmultt, withConupk(0xe97f), isRom)], // FMULT
-		[0xe982, trap(fmultt, null, isRom)], // FMULTT
-		[0xea66, trap(fdivt, withConupk(0xea66), isRom)], // FDIV
-		[0xea69, trap(fdivt, null, isRom)], // FDIVT
-	]);
+	return new Map(Object.values(APPLESOFT_MATH_ENTRIES).map(([address, fn]) => [address, trap(fn, isRom)]));
 }

@@ -3,8 +3,8 @@ import type { CommandContext, ParamListItemIdentifier } from "@/types/command";
 
 export const fastmathCmd = defineCommand({
 	description:
-		"Applesoft's float arithmetic (FADD, FSUB, FMULT, FDIV) in JS instead of on the 6502: the same results, bit\n" +
-		"for bit, in a few cycles instead of hundreds or thousands. Off by default: the timing is no longer the //e's,\n" +
+		"Applesoft's float routines (the arithmetic, the moves, FLOAT, INT, FCOMP...) in JS instead of on the 6502: the same\n" +
+		"results, bit for bit, in 6 cycles a call instead of dozens to thousands. Off by default: the timing is no longer the //e's,\n" +
 		"and breakpoints or the trace inside those routines don't see them. Only while the ROM is mapped (not the language card).",
 	paramDef: ["name?"],
 	paramHelp: "[ON|OFF]",

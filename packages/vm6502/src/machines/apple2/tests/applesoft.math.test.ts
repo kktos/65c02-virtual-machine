@@ -15,7 +15,7 @@ import {
 } from "@/virtualmachine/cpu/shared-memory";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
-import { applesoftMathTraps } from "../native/applesoft.math";
+import { APPLESOFT_MATH_ENTRIES, applesoftMathTraps } from "../native/applesoft.math";
 
 const RETURN = 0x1000; // where the routine returns to (its RTS)
 const ERROR = 0xd412;
@@ -100,6 +100,7 @@ function run(native: boolean) {
 	return {
 		steps,
 		zp: Array.from({ length: 0x200 }, (_, i) => bus.read(i)),
+		operand: Array.from({ length: 5 }, (_, i) => bus.read(OPERAND + i)),
 		pc: regs.getUint16(REG_PC_OFFSET, true),
 		a: regs.getUint8(REG_A_OFFSET),
 		x: regs.getUint8(REG_X_OFFSET),
@@ -116,25 +117,21 @@ function diff(rom: ReturnType<typeof run>, js: ReturnType<typeof run>) {
 	const out: string[] = [];
 	for (const r of ["pc", "a", "x", "y", "p", "sp"] as const)
 		if (rom[r] !== js[r]) out.push(`${r}: rom ${hex(rom[r])} js ${hex(js[r])}`);
+	rom.operand.forEach((b, i) => {
+		if (b !== js.operand[i]) out.push(`operand+${i}: rom ${hex(b)} js ${hex(js.operand[i]!)}`);
+	});
 	rom.zp.forEach((b, i) => {
 		if (b !== js.zp[i]) out.push(`${hex(i)}: rom ${hex(b)} js ${hex(js.zp[i]!)}`);
 	});
 	return out;
 }
 
-const ENTRIES = {
-	FSUB: 0xe7a7,
-	FSUBT: 0xe7aa,
-	FADD: 0xe7be,
-	FADDT: 0xe7c1,
-	FMULT: 0xe97f,
-	FMULTT: 0xe982,
-	FDIV: 0xea66,
-	FDIVT: 0xea69,
-};
-
-// FAC and ARG already loaded (the others load ARG from (Y,A))
+// FAC and ARG already loaded, A and Z the FAC's exponent
 const T_ENTRIES = new Set(["FSUBT", "FADDT", "FMULTT", "FDIVT"]);
+// A packed float at (Y,A), (Y,X), FORPNT ($85)
+const AY_POINTER = new Set(["FSUB", "FADD", "FMULT", "FDIV", "CONUPK", "MOVFM", "FCOMP"]);
+const XY_POINTER = new Set(["MOVMF"]);
+const FORPNT = new Set(["MOVVF"]);
 
 describe("Applesoft's float routines, native", () => {
 	beforeAll(() => {
@@ -153,7 +150,7 @@ describe("Applesoft's float routines, native", () => {
 		setNativeTrapSets([{ name: "applesoft", traps: applesoftMathTraps(() => !bus.lcReadRam) }]);
 	});
 
-	for (const [name, entry] of Object.entries(ENTRIES)) {
+	for (const [name, [entry]] of Object.entries(APPLESOFT_MATH_ENTRIES)) {
 		it(`${name} leaves what the ROM leaves`, () => {
 			seed = entry;
 			for (let n = 0; n < 3000; n++) {
@@ -164,11 +161,25 @@ describe("Applesoft's float routines, native", () => {
 					state.a = state.mem[0x9d]!;
 					state.p = (state.p & ~0x82) | (state.a === 0 ? 0x02 : 0) | (state.a & 0x80);
 				}
-				const operand = [exponent(state.mem[0x9d] || 0x80), ...mantissa()];
+				let operand = [exponent(state.mem[0x9d] || 0x80), ...mantissa()];
 				operand[1] = (operand[1]! & 0x7f) | (random() < 0.5 ? 0x80 : 0); // packed: the sign in the top bit
-				if (!tEntry) {
+				// The FAC itself, packed (FCOMP's equal), its last byte off by one at times
+				if (random() < 0.3) {
+					const m = state.mem;
+					operand = [m[0x9d]!, (m[0x9e]! & 0x7f) | (m[0xa2]! & 0x80), m[0x9f]!, m[0xa0]!, m[0xa1]!];
+					if (random() < 0.3) operand[4] = (operand[4]! + pick([1, 0xff])) & 0xff;
+				}
+				if (AY_POINTER.has(name)) {
 					state.a = OPERAND & 0xff;
 					state.y = OPERAND >> 8;
+				}
+				if (XY_POINTER.has(name)) {
+					state.x = OPERAND & 0xff;
+					state.y = OPERAND >> 8;
+				}
+				if (FORPNT.has(name)) {
+					state.mem[0x85] = OPERAND & 0xff;
+					state.mem[0x86] = OPERAND >> 8;
 				}
 				load(state, entry, operand);
 				const rom = run(false);
@@ -187,7 +198,7 @@ describe("Applesoft's float routines, native", () => {
 
 	it("declines when the language card is read (the code there runs)", () => {
 		const state = randomState();
-		load(state, ENTRIES.FADDT, [0, 0, 0, 0, 0]);
+		load(state, APPLESOFT_MATH_ENTRIES.FADDT![0], [0, 0, 0, 0, 0]);
 		bus.lcReadRam = true;
 		try {
 			setNativeTraps("applesoft", true);
