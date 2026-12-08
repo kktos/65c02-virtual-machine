@@ -104,25 +104,30 @@ stars moving across (a range wider than 16).
 
 ## The menu's &
 
-`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $300-$3B8, the & vector at $3F5):
-`& row, col, colour, width, string [, colour, width, string]...`, strings written straight into the text page,
-each padded to its width, the colour fg + 16 * bg. The card, watching the text page, colours each cell with the
-pen, which MENU.FX sets through the card's CHAR port; nothing goes through COUT, so nothing scrolls (row 23's
-40th cell is written like any other). Without the card's colours, a background is inverse.
+`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $2800-$2A67, the & vector at $3F5; the
+program's LOMEM at $2C00, its text below $2800):
+
+- `& row, col, colour, width, string [, colour, width, string]...`: strings written straight into the text page,
+  each padded to its width, the colour fg + 16 * bg (the title and the keys' bars).
+- `&M sel, old`: the menu itself, read from the program's arrays where Applesoft keeps them (F$ the files, T$ the
+  titles, L$ the descriptions; ARYTAB to STREND, a string array's name its letter and $80, its elements' 3-byte
+  descriptors, the first subscript the fastest): row old as not chosen, row sel as chosen (old 0: all of them),
+  sel's description, the cursor on row sel. A move is that one statement.
+
+The card, watching the text page, colours each cell written with the pen, which MENU.FX sets through the card's
+CHAR port; nothing goes through COUT, so nothing scrolls (row 23's 40th cell is written like any other). Without
+the card's colours, a background is inverse.
 
 A move of the selection at 1.02 MHz, from the key to the cursor back (instructions, the trace's count):
 
-| Menu                              | Instructions | Time   |
-| --------------------------------- | ------------ | ------ |
-| before the colours (PRINT)        | 93,000       | 0.27 s |
-| the colours by PRINT (Ctrl-F / B) | 134,000      | 0.4 s  |
-| MENU.FX's &                       | 59,000       | 0.17 s |
+| Menu                               | Instructions | Time    |
+| ---------------------------------- | ------------ | ------- |
+| before the colours (PRINT)         | 93,000       | 0.27 s  |
+| the colours by PRINT (Ctrl-F / B)  | 134,000      | 0.4 s   |
+| MENU.FX's &, a segment's arguments | 59,000       | 0.17 s  |
+| MENU.FX's &M, the arrays read      | 18,800       | 0.055 s |
 
 Printing wasn't the cost: about 90 instructions a character (BASIC.SYSTEM's hook, the card, the //e's COUT1),
 a fifth of the total. Applesoft is: each variable looked up by scanning them all in the order made, each number
-in the program parsed from its digits each time (some 600 instructions an argument). So the busy variables are
-made first, the colours precomputed (R0, R1, DW...), one colour argument a segment, the description's first
-column drawn once.
-
-Next, if needed: MENU.FX reading demo.bas' arrays itself (F$, T$, L$ in Applesoft's array space), a move one &
-call.
+in the program parsed from its digits each time (some 600 instructions an argument). What's left is mostly the
+keys' IFs (lines 210-260).
