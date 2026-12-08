@@ -296,6 +296,12 @@ asm $6000
         BNE :NOTIT
         DEY
         BPL :CHECK
+        ; The $C800 space the card's again: the scan's $C3xx read gave it to the //e's 80 columns
+        ; (INTC8ROM), $CFFF frees it, a read of the card's $Cn00 takes it (a G from the console may
+        ; have stopped the //e in the card's firmware, at $C800-$CFFF)
+        LDA $CFFF
+        LDY #0
+        LDA (:PTR),Y
         CLC
         RTS
 :NOTIT  DEX

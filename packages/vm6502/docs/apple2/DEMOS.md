@@ -74,8 +74,7 @@ song, the intro runs silent.
 - **The cost**: at 1 MHz it keeps 60 frames a second, the MOD's ticks included.
 - `nG` from the console: FINDCARD's scan reads $C3xx, which gives the $C800 space to the //e's 80 columns
   (INTC8ROM); a G may have stopped the //e in the video card's firmware ($C800-$CFFF, its line input), so
-  FINDCARD touches $CFFF, then the card's $Cn00, before returning. The other examples' FINDCARD don't: their G from
-  the console, at the prompt, comes back into the wrong ROM (a BRK).
+  FINDCARD touches $CFFF, then the card's $Cn00, before returning (the other examples' too, since).
 
 Ideas for later: the song's title (its first 20 bytes, in the sound card's RAM) in the subtitle; a second part
 (the scroller's text with pauses, a zoom of the logo by its sprites); a choice of songs.
