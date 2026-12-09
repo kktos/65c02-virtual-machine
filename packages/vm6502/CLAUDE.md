@@ -22,6 +22,8 @@ the MCP server. Look there before writing a one-off script; add a tool there whe
 - //e softswitches, $C0xx, banks, aux, LC, 80STORE → `src/machines/apple2/bus/` (`apple.switches.ts`, `softswitches.consts.ts`), `apple.bus.ts`; design: `docs/MMU.md`
 - //e text, GR, HGR, DHGR, charset → `src/machines/apple2/video/`
 - //e keyboard, timer, devices → `src/machines/apple2/devices/`, `conf/devices.conf.ts`; `docs/DEVICES.md`
+- the //e's video card, sound card (the emulator's own, not real hardware) → `src/machines/apple2/slots/videocard/`,
+  `slots/soundcard/`; overview in `src/machines/apple2/CLAUDE.md`
 - slots, $Cn00, $C800, a card → `src/machines/apple2/slots/` (SmartPort, mouse, Thunderclock, Mockingboard, video, sound), `conf/slots.conf.ts`, `src/lib/slots.lib.ts`
 - Applesoft, FASTMATH, native traps → `src/machines/apple2/native/`, `cpu/nativeTraps.ts`
 - //e ROM symbols, labels → `src/machines/apple2/scripts/labels.*.ts`, `bus/symbols.consts.ts`
@@ -62,16 +64,6 @@ Tests sit next to their code in `tests/` folders (`src/machines/apple2/tests/`, 
 `pnpm dev`, the app opened with `?mcp` in its URL: the `vm6502` MCP tools drive it (`status` first; `screenshot`,
 `screen_text`, `read_memory`, `type_keys`, `run_until`, `exec_command` for console commands). Raise the speed for
 long runs.
-
-## The //e's own cards
-
-Not real hardware: the emulator's own slot cards. Their details are in a `CLAUDE.md` in each card's folder, loaded
-when working there; the examples and demos in `examples/CLAUDE.md`.
-
-- **Video card** (`src/machines/apple2/slots/videocard/`, spec `docs/apple2/VIDEOCARD.md`): an MSX2 / V9938-style
-  coprocessor, 320x200x8, 256K VRAM, command lists by DMA, 64 sprites, RAM fonts, the 40-column console's firmware.
-- **Sound card** (`src/machines/apple2/slots/soundcard/`, spec `docs/apple2/SOUNDCARD.md`): a Mockingboard plus
-  1M of sample RAM and 32 voices; a MOD player on the 6502 (`examples/soundcard-mod.asm`) and its viewer TRACKER.
 
 ## The mini-assembler
 
