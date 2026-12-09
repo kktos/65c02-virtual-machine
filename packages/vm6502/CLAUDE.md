@@ -10,50 +10,68 @@ the MCP server. Look there before writing a one-off script; add a tool there whe
 ## Before a commit
 
 - `pnpm oxfmt` and `pnpm oxlint` in this package
+- Type check: `pnpm exec vue-tsc -p tsconfig.app.json --noEmit` (`-p .` checks nothing: the root tsconfig only
+  holds references)
 - Tests: `npx vitest run <path>`; changes go in `docs/CHANGELOG.md` (and `docs/MCP_CHANGELOG.md` for MCP tools)
 
-## The Apple //e's video card
+## Where things live
 
-Not real hardware: this emulator's own //e slot card (`src/machines/apple2/slots/videocard/`, the spec in
-`docs/apple2/VIDEOCARD.md`), an MSX2 / V9938-style coprocessor. "VC" at $CnF0, found by scanning the slots' ROMs.
+- CPU, opcodes, cycles, IRQ/NMI, breakpoints, save states → `src/virtualmachine/cpu/` (runs in a worker: `cpu.worker.ts`), `src/lib/opcodes.ts`
+- the worker ↔ UI, shared memory → `src/virtualmachine/` (`virtualmachine.class.ts`, `workerClient.class.ts`), `cpu/shared-memory.ts`
+- a machine's config (bus, devices, video, commands, slots) → `src/machines/<machine>/<machine>.machine.ts`, `MachineConfig` in `src/types/machine.interface.ts`, loaded by `cpu/loaders/`
+- //e softswitches, $C0xx, banks, aux, LC, 80STORE → `src/machines/apple2/bus/` (`apple.switches.ts`, `softswitches.consts.ts`), `apple.bus.ts`; design: `docs/MMU.md`
+- //e text, GR, HGR, DHGR, charset → `src/machines/apple2/video/`
+- //e keyboard, timer, devices → `src/machines/apple2/devices/`, `conf/devices.conf.ts`; `docs/DEVICES.md`
+- slots, $Cn00, $C800, a card → `src/machines/apple2/slots/` (SmartPort, mouse, Thunderclock, Mockingboard, video, sound), `conf/slots.conf.ts`, `src/lib/slots.lib.ts`
+- Applesoft, FASTMATH, native traps → `src/machines/apple2/native/`, `cpu/nativeTraps.ts`
+- //e ROM symbols, labels → `src/machines/apple2/scripts/labels.*.ts`, `bus/symbols.consts.ts`
+- PET, CBM drive, IEEE-488 → `src/machines/pet/`, `src/machines/chips/cbm/`
+- VIA 6522, PIA 6821, IMU (interrupts) → `src/machines/chips/`; `docs/IMU.md`
+- CPU conformance (Klaus Dormann's suite) → `src/machines/klaus-test-suite/`
+- console command (generic) → `src/commands/*.cmd.ts`, registered in `src/commands/index.ts`
+- console command (one machine's) → its `commands/` (the //e: `src/machines/apple2/commands/`)
+- expressions (`PEEK`, `SLOT()`...), param parsing → `src/lib/expressionParser/`, `src/lib/param-compiler.lib.ts`, `cli-params.lib.ts`
+- disassembly, symbols, comments, formats (metadata) → `src/lib/disassembler.ts`, `src/lib/metadataStore.ts`, `src/app/debugger/`
+- debugger UI (memory view, disasm, regs, trace, BPs) → `src/app/debugger/`, state in `src/composables/use*.ts`
+- disk images (DOS 3.3, ProDOS, D64), disk editor → `src/lib/disk/`, `src/app/diskeditor/`, `src/composables/useDisk*.ts`
+- toolbar, layout, machine/slot/speed/sound pickers → `src/app/layout/`, `src/app/machine/`
+- profiler → `src/virtualmachine/cpu/profiler.ts`, `src/lib/profile.lib.ts`; `docs/PROFILER.md`
+- MCP tools → `src/lib/mcp/tools.ts` (server: `../vm6502-mcp`); `docs/MCP_TODO.md`
+- speed, perf → `docs/PERF.md`, `pnpm bench:cpu`
+- plans, ideas → `docs/TODO.md`
 
-- **Modes**: the //e's own (its text redrawn by the card: a RAM font, a colour per cell, the PR#n console) or
-  320x200x8 through a 256-colour palette. 256K of VRAM: a 320-wide surface of 819 rows, the bitmap its first 200,
-  the rest off screen (images, tiles, font, colour plane).
-- **Registers** at `$C080 + slot * $10`: MODE, ADDR/STEP/DATA (a VRAM port), VBL (flag + IRQ), the palette's port,
-  CMD/GO (a command list), the collision masks.
-- **Command lists** in the //e's memory, read by DMA on GO: FILL, TILE, PAT8, COPY (raster ops, transparent colour),
-  EXPAND (1bpp), UPLOAD (8bpp from the //e's memory), DISPLAY (hardware scroll / page flip), CYCLE (palette
-  cycling), SPRITES (64 hardware sprites, 12-byte entries, flips, behind the bitmap, scrolling with it,
-  collision masks), FONT (8 numbered RAM fonts at the VRAM's end, or the ROM's), COLOURS, TEXT (a string in
-  one of the card's fonts), CURSOR (the console's 40-column cursor: glyph, overlay, blink).
-- **Firmware**: its $C800-$CFFF ROM (`video.card.firmware.ts`, a 65C02 listing assembled at load): the console's
-  40-column line input, under the //e's GETLN (insert mode on Open-Apple-E, DELETE / Backspace left, Ctrl-D /
-  Delete under the cursor, Return anywhere).
-- **Pictures**: `pnpm img2vc <picture>` (`scripts/img2vc.mjs`): a sprite sheet, a screen, a photo to the card's
-  bytes and palette, as a listing or raw bytes.
-- **Examples**: `examples/videocard-*.asm` (sprites: `walk`, `collisions`, `invaders`; scrolling: `scroll-text`,
-  `scroll-log`, `scroll-log-text`, `platformer`, horizontal; fonts: `font`, `font-pixelon`, `fonts`, four of
-  them switched); a program's frame waits for the VBL flag, updates its sprite table, runs one list.
-- **Demos**: `docs/apple2/DEMOS.md`, ideas for examples showing both cards; the first, `examples/demo-intro.asm`
-  (a demoscene intro: CYCLE, a sprite sine scroller, stars, a MOD and its bars) and its launcher `demo-intro.bas`;
-  `examples/demo-cycling.asm`, a scene by palette cycling alone; the menu `demo.bas`, drawn by MENU.FX's &
-  (`examples/demo-menu.asm`).
+Tests sit next to their code in `tests/` folders (`src/machines/apple2/tests/`, `src/virtualmachine/cpu/tests/`,
+`src/lib/tests/`, `src/composables/tests/`...).
 
-## The Apple //e's sound card
+## Rules and gotchas
 
-Not real hardware either (`src/machines/apple2/slots/soundcard/`, the spec in `docs/apple2/SOUNDCARD.md`): a
-Mockingboard (its VIAs and AYs at `$Cn00`/`$Cn80`, `MockingboardCard` inside) and, at `$C080 + slot * $10`, its
-own registers: `"SC"` at `$E-$F`, 1M of sample RAM (ADDR/DATA), command lists (CMD/GO, UPLOAD by DMA), its IRQ;
-32 voices (SAMPLE, PLAY, SET, STOP, ENDED); MIXER, the levels and each AY channel's pan (`MockingboardCard.pans`).
-Its AYs left and right (the audio is stereo). The MOD player runs on the
-6502 (the Amiga's way): `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM in the aux memory (MODPLAYER,
-BRUN at $2000: a stub at main $9000-$99FF, its code at aux $0800, one entry point `JSR $9800` in both banks,
-STATUS for a viewer) reading the song from a ProDOS disk through the MLI; its menu `examples/soundcard-modplay.bas`;
-its viewer, TRACKER (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): aux $4000, run by XCALL, the
-patterns scrolling on the video card's 320x200x8 (a VRAM ring of rows, one COPY a frame); its browser (the
-library's CATALOG) opens a song from the disk. Its panel (`soundcard.panel.vue`): voices (mute, solo),
-samples' waveforms, the sample RAM's map.
+- **Machine-specific stays in its machine**: a feature or console command only one machine has exists only when
+  that machine is selected. Declare it in its `MachineConfig` (a class + path loaded at run time, like `bus` /
+  `devices` / `video`; its commands in its own command set). The generic bus, CPU and worker don't grow
+  feature-specific methods.
+- **No Disk II card**, on purpose: the //e boots from SmartPort only. Don't propose one; for a DOS 3.3 disk, work
+  on the disk side (copy to ProDOS, rehost the loader).
+- **A src edit reloads the VM**: under `pnpm dev`, any change in `src/` (an edit, `pnpm oxfmt`) cold-boots the
+  emulated machine: memory cleared, whatever was loaded gone. Finish the edits before testing in the emulator, or
+  redo the setup after.
+- **Aligned listings** (bytes in tests, tables): a bare `// oxfmt-ignore` on the line before. Not
+  `// biome-ignore`, not `// oxfmt-ignore: reason` (both ignored).
+
+## Checking a change in the emulator
+
+`pnpm dev`, the app opened with `?mcp` in its URL: the `vm6502` MCP tools drive it (`status` first; `screenshot`,
+`screen_text`, `read_memory`, `type_keys`, `run_until`, `exec_command` for console commands). Raise the speed for
+long runs.
+
+## The //e's own cards
+
+Not real hardware: the emulator's own slot cards. Their details are in a `CLAUDE.md` in each card's folder, loaded
+when working there; the examples and demos in `examples/CLAUDE.md`.
+
+- **Video card** (`src/machines/apple2/slots/videocard/`, spec `docs/apple2/VIDEOCARD.md`): an MSX2 / V9938-style
+  coprocessor, 320x200x8, 256K VRAM, command lists by DMA, 64 sprites, RAM fonts, the 40-column console's firmware.
+- **Sound card** (`src/machines/apple2/slots/soundcard/`, spec `docs/apple2/SOUNDCARD.md`): a Mockingboard plus
+  1M of sample RAM and 32 voices; a MOD player on the 6502 (`examples/soundcard-mod.asm`) and its viewer TRACKER.
 
 ## The mini-assembler
 

@@ -1,0 +1,19 @@
+# Examples
+
+Listings (`*.asm`, the mini-assembler's syntax in `../CLAUDE.md`) and BASIC programs (`*.bas`), dropped on the app
+or sent by the MCP's `open_file`.
+
+## Video card
+
+- **Examples**: `examples/videocard-*.asm` (sprites: `walk`, `collisions`, `invaders`; scrolling: `scroll-text`,
+  `scroll-log`, `scroll-log-text`, `platformer`, horizontal; fonts: `font`, `font-pixelon`, `fonts`, four of
+  them switched); a program's frame waits for the VBL flag, updates its sprite table, runs one list.
+- **Demos**: `docs/apple2/DEMOS.md`, ideas for examples showing both cards; the first, `examples/demo-intro.asm`
+  (a demoscene intro: CYCLE, a sprite sine scroller, stars, a MOD and its bars) and its launcher `demo-intro.bas`;
+  `examples/demo-cycling.asm`, a scene by palette cycling alone; the menu `demo.bas`, drawn by MENU.FX's &
+  (`examples/demo-menu.asm`).
+
+## Sound card
+
+- **MOD player**: `soundcard-mod.asm` (MODPLAYER, aux memory, `JSR $9800`), its menu `soundcard-modplay.bas`, its
+  viewer `videocard-tracker.asm` (TRACKER, `docs/apple2/TRACKER.md`). Details: `src/machines/apple2/slots/soundcard/CLAUDE.md`.
