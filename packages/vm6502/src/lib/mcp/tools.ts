@@ -11,7 +11,7 @@ import { useLogWindows } from "@/composables/useLogWindows";
 import { diskExtensions, type InsertedDisk, isDiskFor, useDiskDrive } from "@/composables/useDiskDrive";
 import type { StoredDisk } from "@/composables/useDiskStorage";
 import { parseAddress } from "@/lib/parse.utils";
-import { unescapeText } from "@/lib/escapes";
+import { unescapeKeys } from "@/lib/escapes";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import type { StopInfo } from "@/types/stopinfo.interface";
 import type { Breakpoint } from "@/types/breakpoint.interface";
@@ -920,7 +920,7 @@ export const MCP_TOOLS: McpTool[] = [
 		description:
 			"Type text on the emulated keyboard: the keys are queued and the program gets them as it reads the " +
 			"keyboard ($C000), one at a time; paused, they wait (type, then boot or run). Escapes, as the console's " +
-			"KEY: \\n Return, \\e Esc, \\t Tab, \\xNN any key code (\\x03 Ctrl-C, \\x08 ←, \\x15 →), \\\\ a " +
+			"KEY: \\n Return, \\e Esc, \\t Tab, \\xNN any key code (\\x03 Ctrl-C, \\x08 ←, \\x15 →, \\x0a ↓), \\\\ a " +
 			"backslash. Returns how many were " +
 			"queued and the keyboard state (`queued`: still waiting). If a program eats keys (it flushes the keyboard " +
 			"after reading one), lengthen the delay between keys: exec_command `key delay <cycles>`; `key clear` " +
@@ -932,7 +932,7 @@ export const MCP_TOOLS: McpTool[] = [
 		},
 		async execute(input) {
 			const vm = await getVm();
-			const text = unescapeText(toStr(input.text, "text"));
+			const text = unescapeKeys(toStr(input.text, "text"));
 			const { queued, skipped, state } = await vm.typeText(text);
 			return json({
 				queued,
@@ -957,7 +957,7 @@ export const MCP_TOOLS: McpTool[] = [
 			const vm = await getVm();
 			let key: string | number | null = null;
 			if (typeof input.key === "string") {
-				key = unescapeText(input.key);
+				key = unescapeKeys(input.key);
 				if (key.length === 0) throw new Error("key: a character expected");
 			} else if (input.key !== undefined && input.key !== null) key = toInt(input.key, "key", 0, 0, 127);
 			const { state } = await vm.holdKey(key);

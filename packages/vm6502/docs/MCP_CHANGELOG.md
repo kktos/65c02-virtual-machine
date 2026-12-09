@@ -202,6 +202,11 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
   Fixed: `type_keys` and `hold_key` decode the console's `KEY` escapes, `\e` Esc, `\n` Return, `\t`, `\xNN`
   any code, `\\` a backslash (`src/lib/escapes.ts`, the console's strings too); a raw control character still
   works. Only the MCP: the keyboard and a paste type a backslash as is
+- `\x0a` typed Return, not the //e's Down arrow (2026-12-09, DEMO's menu: Down ran the demo chosen). The escape
+  made a line feed, which the keyboard reads as Return (a file's or a paste's new line). Fixed: `type_keys` and
+  `hold_key` decode `\xNN` to an exact key code (`unescapeKeys`: a private use character, U+E000 + NN), which the
+  //e's keyboard queues as it is (`textToKeyCodes`), the PET's as its character (`keyCodesAsChars`). The console's
+  `KEY "\x0a"` still types Return: its strings are decoded before the command sees them
 
 ## Hypercalls: run them without a stop
 

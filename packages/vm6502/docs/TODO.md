@@ -1,5 +1,22 @@
 # TODO
 
+### 2026-12-09
+
+- console's `KEY "\x0a"` types Return, not the //e's Down arrow: the MCP's `type_keys` no longer does
+  (`unescapeKeys` in `src/lib/escapes.ts`: a `\xNN` a marked key code, U+E000 + NN, which `textToKeyCodes` queues
+  as it is), but KEY's string is decoded by the expression parser's tokenizer (`expressionParser.ts`, `readEscape`
+  on a string literal) before the command sees it: `\x0a` and `\n` both arrive as a line feed, which the keyboard
+  reads as Return. `\x0d`, `\r` alike, harmless (both Return). The fix: KEY gets its key codes, not a decoded
+  string:
+    - the tokenizer keeps a string literal's source too (its text between the quotes, escapes undecoded: a token
+      field, `raw`), and the param compiler passes it on for a command that asks (a `paramDef` type, `keys?`, or
+      KEY reading its raw param); KEY then decodes it with `unescapeKeys`, as `type_keys` does
+    - or KEY's string decoded by the parser with a flag (the tokenizer told the string is keys: `\xNN` to the marked
+      character); less general, the parser knowing about keys
+    - not: a marked character for every `\xNN` in every string, since the console's strings also go to memory
+      (SEARCH's, WRITE's) where `\x0a` must stay $0A
+    - then a test in `key.cmd.test.ts` (`KEY "\x0a\n"`: $0A, $0D) and KEY's help listing `\x0a ↓`
+
 ### 2026-12-08
 
 Noticed while looking for repeated data in the //e examples (`examples/*.asm`):

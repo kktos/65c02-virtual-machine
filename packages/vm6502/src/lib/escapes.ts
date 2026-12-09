@@ -29,6 +29,33 @@ export function readEscape(input: string, at: number): { text: string; next: num
 
 /** The text with its escapes decoded; a backslash ending it stays a backslash. */
 export function unescapeText(input: string): string {
+	return decodeEscapes(input, false);
+}
+
+/**
+ * Keys typed (the MCP's type_keys, hold_key): `\xNN` an exact key code, not a character the keyboard reads again:
+ * `\x0a` is the //e's Down arrow, not a line feed taken for Return. Its character is `KEY_CODE_CHAR + NN` (a private
+ * use one), turned back into NN by `keyCodeOf`; the other escapes as `unescapeText`.
+ */
+export function unescapeKeys(input: string): string {
+	return decodeEscapes(input, true);
+}
+
+/** Where `unescapeKeys` puts a `\xNN` key code: U+E000 + NN, in the Unicode private use area. */
+export const KEY_CODE_CHAR = 0xe000;
+
+/** A key code from `unescapeKeys` (`\xNN`): NN; undefined for any other character. */
+export function keyCodeOf(char: string): number | undefined {
+	const code = char.codePointAt(0) as number;
+	return code >= KEY_CODE_CHAR && code <= KEY_CODE_CHAR + 0xff ? code - KEY_CODE_CHAR : undefined;
+}
+
+/** The key codes from `unescapeKeys` back to their characters: for a keyboard reading characters (the PET's). */
+export function keyCodesAsChars(text: string): string {
+	return text.replace(/[\ue000-\ue0ff]/g, (char) => String.fromCharCode(char.charCodeAt(0) - KEY_CODE_CHAR));
+}
+
+function decodeEscapes(input: string, keys: boolean): string {
 	let out = "";
 	let i = 0;
 	while (i < input.length) {
@@ -39,7 +66,7 @@ export function unescapeText(input: string): string {
 			continue;
 		}
 		const { text, next } = readEscape(input, i + 1);
-		out += text;
+		out += keys && input[i + 1] === "x" ? String.fromCharCode(KEY_CODE_CHAR + text.charCodeAt(0)) : text;
 		i = next;
 	}
 	return out;

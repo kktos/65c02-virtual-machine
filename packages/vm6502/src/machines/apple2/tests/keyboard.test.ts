@@ -7,6 +7,7 @@ import { deleteMachineStates, restoreMachineState, saveMachineState } from "@/vi
 import { MEMORY_OFFSET, REG_PC_OFFSET, STACK_METADATA_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
+import { unescapeKeys } from "@/lib/escapes";
 import { AppleKeyboard, textToKeyCodes } from "../devices/keyboard.device";
 import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
 import type { LoadedDevice } from "@/types/machine.interface";
@@ -139,6 +140,13 @@ describe("AppleKeyboard", () => {
 		expect(textToKeyCodes("Ab\n1\r\n2\r\x1bé")).toEqual({
 			codes: [0x41, 0x62, 0x0d, 0x31, 0x0d, 0x32, 0x0d, 0x1b],
 			skipped: 1,
+		});
+	});
+
+	it("types a \\xNN key code as it is: \\x0a the Down arrow, not Return", () => {
+		expect(textToKeyCodes(unescapeKeys("\\x0a\\n\\x15\\e"))).toEqual({
+			codes: [0x0a, 0x0d, 0x15, 0x1b],
+			skipped: 0,
 		});
 	});
 });

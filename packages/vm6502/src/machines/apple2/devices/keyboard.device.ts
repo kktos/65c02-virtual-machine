@@ -1,3 +1,4 @@
+import { keyCodeOf } from "@/lib/escapes";
 import type { KeyboardState } from "@/types/bus.interface";
 import type { AppleBus } from "../apple.bus";
 import type { AppleKeyboardDevice } from "./device.interface";
@@ -277,7 +278,6 @@ export class AppleKeyboard implements AppleKeyboardDevice {
 	}
 }
 
-/** Text to //e key codes: Return for a new line (\n, \r or \r\n), ASCII kept, anything else skipped. */
 /** A letter's or a digit's key (KeyboardEvent `code`: KeyA, Digit1) to its character, a letter in its case */
 function codeChar(code: string | undefined, shift?: boolean) {
 	const match = code?.match(/^(?:Key([A-Z])|Digit([0-9]))$/);
@@ -286,13 +286,19 @@ function codeChar(code: string | undefined, shift?: boolean) {
 	return shift ? match[1] : match[1]!.toLowerCase();
 }
 
+/**
+ * Text to //e key codes: Return for a new line (\n, \r or \r\n), ASCII kept, a key code from `unescapeKeys`
+ * (`\x0a`: Down, not Return) as it is, anything else skipped.
+ */
 export function textToKeyCodes(text: string): { codes: number[]; skipped: number } {
 	const codes: number[] = [];
 	let skipped = 0;
 	const normalized = text.replace(/\r\n?/g, "\n");
 	for (const char of normalized) {
 		const code = char.codePointAt(0) as number;
-		if (char === "\n") codes.push(0x0d);
+		const keyCode = keyCodeOf(char);
+		if (keyCode !== undefined) codes.push(keyCode & 0x7f);
+		else if (char === "\n") codes.push(0x0d);
 		else if (code < 0x80) codes.push(code);
 		else skipped++;
 	}
