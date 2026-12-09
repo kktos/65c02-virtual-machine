@@ -7,6 +7,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 - **FIXED** MCP `type_keys` / `hold_key`: `\x0a` typed Return instead of the //e's Down arrow (its line feed read as a
   new line). A `\xNN` is now an exact key code (`unescapeKeys`, `keyCodeOf` in `escapes.ts`). Tested in
   `keyboard.test.ts`, `mcpKeyboard.test.ts`.
+- **ADDED** The demo's breakout in stereo (`examples/demo-breakout.asm`, BREAKOUT), DEMOS.md's 2nd idea: 8 rows of
+  16 bricks in the bitmap, each row textured by PAT8; the ball and the paddle sprites, their hits the card's
+  collision masks (the ball put back where they saw it: their 2 frames' lag); each sound panned to the ball's x, a
+  brick's pitch by its row (a pentatonic scale), the walls a tick (PLAY's offset), the ball lost a falling tone (SET
+  its rate and volume a frame), a chord across the stereo for a wall cleared. Its 2 samples built by the 6502. The
+  arrows or the AppleMouse; 3 balls, the score, the high score. Fourth in DEMO's menu, FONT out of it (FONTS shows
+  its font; the file stays on the disk).
 
 - **ADDED** MCP `screenshot`'s `border: false`: the picture alone, at its mode's own resolution (//e 560x192, the
   video card's bitmap 320x200, its text 640x200), not the buffer's (a pixel there a 1x2 or 2x2 block). A picture

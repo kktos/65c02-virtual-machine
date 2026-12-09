@@ -11,8 +11,9 @@ discussion of 2026-12-08.
   console's colours (`colours-40.bas`, `colours-80.bas`).
 - Sound card: the MOD player (`soundcard-mod.asm`), its menu (`soundcard-modplay.bas`), its viewer (`tracker`);
   PLAY, SET (the volume, the rate), the pan, MIXER, ENDED read: the keyboard (`demo-keys.asm`).
+- Both: PAT8, the collision masks, PLAY's offset, samples built by the 6502: the breakout (`demo-breakout.asm`).
 
-Not shown yet: PAT8, COPY's raster ops (XOR); on the sound card, the ping-pong loops, the ENDED IRQ, the AYs and the
+Not shown yet: COPY's raster ops (XOR); on the sound card, the ping-pong loops, the ENDED IRQ, the AYs and the
 voices together.
 
 ## The ideas
@@ -23,7 +24,8 @@ voices together.
    64, the table computed at each VBL), a MOD playing through MODPLAYER, the logo flashing on the beat (its STATUS).
    The most for the least 6502. The first one built: [The intro](#the-intro).
 2. **A breakout in stereo**: the hardware collision masks for the hits, each sound panned to the ball's x, its
-   pitch by the brick's row (SET), the bricks textured by PAT8. The invaders' companion.
+   pitch by the brick's row (SET), the bricks textured by PAT8. The invaders' companion. Built:
+   [The breakout](#the-breakout).
 
 ### The video card
 
@@ -172,6 +174,56 @@ return. Without MODPLAYER or the song, the built-in sounds alone (`4000G` from t
 
 Ideas for later: more than one key held (the //e can't tell: the IIgs's ADB or a MIDI card could); the mouse's y on
 a key as the bend instead of the volume; a sustain pedal (Open Apple).
+
+## The breakout
+
+`examples/demo-breakout.asm` (BSAVEd as BREAKOUT, $4000-$4D90), in the disk's EXAMPLES folder; the fourth of
+`demo.bas`' menu (FONT out of it: FONTS shows its font). Self-contained: no MODPLAYER, its two samples built by the
+6502 at its start; without the sound card, silent; without a mouse, the keys only.
+
+```
+ y 8       SCORE 000000   BALLS 3   HI 000000     TEXT, the ROM's font
+ y 24-191  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓      the walls: PAT8, x 24-31 and 288-295, y 24-31
+ y 40-103  ▤▤▤▤▤▤▤▤▤▤▤▤▤▤▤▤ x 8 rows              16x8 bricks (15x7 drawn), PAT8: a pattern, 2 colours a row
+ y 150       SPACE OR A CLICK SERVES             TEXT, 26 characters (blanks to clear it)
+           ●                                     the ball, sprite 0 (6x6)
+ y 184         ▬▬▬▬                              the paddle, sprite 1 (32x6)
+ y 192     <- -> OR THE MOUSE  SPACE: SERVE ...  TEXT, advance 7
+```
+
+- **The field**: 256 wide at x 32, so a ball's x is a byte, and its pan as it is (0 at the left wall, 250 at the
+  right). The bricks at x and y multiples of 16 and 8: a brick's column is x / 16, its row (y - 40) / 8, and PAT8's
+  anchor (the VRAM's 0, 0) puts each its pattern's rows 0-6, the same on every brick of a row. A brick hit: a FILL
+  of colour 0, added to the frame's list.
+- **The hits**: the walls by the ball's position (it never touches them); a brick and the paddle by the card's
+  masks, read at each VBL: the ball with the bitmap (byte 4, bit 0), with a sprite (byte 0, bit 0). The masks say
+  when, the ball's corners say which bricks (any alive under them, 1 to 4). The bounce off the bricks' union: from
+  above or below if the ball's x the frame before overlapped the union's, from a side if not, away from its middle
+  (the sign set, not flipped: a second hit on the same side doesn't turn it back). The paddle: 5 zones, dx -3, -2,
+  its own way at 1, +2, +3.
+- **The lag**: the table sent at a frame shows from the next VBL, its collisions found at the one after, so the
+  masks read are those of the ball sent two frames before. The ball keeps its history (H0 the last frame's, H1 the
+  one before, the velocity too): a hit puts it back at H1 (at most 6 dots, unseen), bounces it, and the next
+  frame's masks (the ball sent in between, past the hit) are ignored. Without it the ball goes 2 frames into a
+  brick and takes the one behind.
+- **The sounds** (voices 0-5 in turn, 6 the walls, 7 the lost ball): a brick, a decaying square (2048 frames, a
+  32-frame cycle at 127 down to 0) at its row's note, a pentatonic scale from C6 (the top row) to G4 (PLAY's rate:
+  32 x the note); the paddle, C4; a wall, a tick, the same sample from frame 1536 (PLAY's offset: its quiet end),
+  panned to the wall's side. Each panned to the ball's x. The ball lost: a square cycle looped (32 frames), from
+  660 Hz, its rate less a 16th and its volume less 2 a frame (SET, 40 frames), then STOP. The wall cleared: C5, E5,
+  G5 left, centre, right. The samples at the sound card's $F0000 and $F0800, SAMPLE 50-51; MIXER's voices at 200.
+- **The speed**: dy 2, then 3 after 12 bricks or one of the 4 top rows (roughly the arcade's rule); dx up to 3.
+- **The game**: 3 balls; 7, 5, 3, 1 points a brick from the top rows down (BCD); the high score kept while it
+  runs; the wall cleared, a new one, the ball served again. Space or a click (its press, not held) serves, and plays
+  again after GAME OVER.
+- **The mouse**: clamped to x 48-272, the paddle's middle under the pointer (in the toolbar's hover mode, the
+  host's); it moves the paddle when it moves, so the arrows work too with a mouse in.
+- **A frame** (VBL polled): the masks; the keys, the mouse; the ball (served, playing, lost); its history; the
+  table; one list to the sound card (the frame's PLAYs, the lost ball's SET); one to the video card (SPRITES, the
+  HUD's 3 TEXTs, the message's, the bricks' FILLs).
+
+Ideas for later: the paddle's English (its speed into dx); bricks of 2 hits (a colour changed, PAL_DATA); a
+second wall's layout; a sound when the speed goes up.
 
 ## The menu's &
 
