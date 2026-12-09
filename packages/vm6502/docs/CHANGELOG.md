@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **ADDED** The hover mouse. The toolbar's mouse button opens a menu, the mode: Off, Hover (kept), Capture (the
+  pointer lock, until Esc; its icon green, cyan in hover, grey off). In hover, while the machine runs, the pointer
+  over the screen is the machine's mouse, no capture needed: sent as an absolute position on the picture (the
+  mouse's "absolute" input, digital 6), which the AppleMouse card maps onto its clamping window, so its cursor
+  stays under the host's (hidden there). Buttons on the screen; leaving it releases them. Paused, the screen is the
+  debugger's (Ctrl-click). The video sends the picture's place with its view (`setViewRect`'s `picture`),
+  `VirtualMachine.clientToPicture`. Tested in `mouse.test.ts`.
+
 - **ADDED** The screen's position: a 3x3 anchor grid in the layout popover (the toolbar's last button, now
   "Layout · Theme") puts the machine's screen in a corner, on an edge or centered when there is room around it.
   Fit mode by `object-position`, integer / native by the viewport; the screen picker and the mouse card follow it

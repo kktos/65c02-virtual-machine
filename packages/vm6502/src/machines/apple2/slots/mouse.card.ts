@@ -19,6 +19,8 @@ const INITMOUSE = 0x19;
  * The host sends the mouse as a position that wraps around: analog inputs 2 & 3 hold (units mod HOST_RANGE) / HOST_RANGE
  * (see MouseControl.vue). The card only uses the movement between two ticks, like the real mouse, which counts
  * motion: its own position lives in the clamping window, and what goes past an edge is lost, not banked.
+ * With digital input 6 on (the hover mode: the host pointer over the screen), the axes are instead an absolute
+ * position, 0..1 across the picture, mapped onto the clamping window: the machine's cursor under the host's.
  */
 export const MOUSE_HOST_RANGE = 1024;
 
@@ -166,7 +168,8 @@ export class MouseCard implements ISlotCard {
 		const digital1 = this.registers.getUint8(INPUT_DIGITAL_OFFSET);
 		const mb0 = (digital1 & 0b0001_0000) !== 0;
 		const mb1 = (digital1 & 0b0010_0000) !== 0;
-		this.setHostMouse(mx * MOUSE_HOST_RANGE, my * MOUSE_HOST_RANGE, mb0, mb1);
+		if (digital1 & 0b0100_0000) this.setHostPointer(mx, my, mb0, mb1);
+		else this.setHostMouse(mx * MOUSE_HOST_RANGE, my * MOUSE_HOST_RANGE, mb0, mb1);
 	}
 
 	readRom(offset: number): number {
@@ -357,6 +360,18 @@ export class MouseCard implements ISlotCard {
 			this.hostX = hostX;
 			this.hostY = hostY;
 		}
+		this.button0 = button0;
+	}
+
+	/** The host pointer at (u, v), 0..1 across the picture: the mouse at that point of the clamping window. */
+	public setHostPointer(u: number, v: number, button0: boolean, _button1: boolean) {
+		if (Number.isFinite(u) && Number.isFinite(v)) {
+			this.x = this.minX + Math.round(clamp(u, 0, 1) * (this.maxX - this.minX));
+			this.y = this.minY + Math.round(clamp(v, 0, 1) * (this.maxY - this.minY));
+		}
+		// Back to relative motion: the next reading is the new reference
+		this.hostX = null;
+		this.hostY = null;
 		this.button0 = button0;
 	}
 }

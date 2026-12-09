@@ -100,6 +100,8 @@ export class VirtualMachine {
 	// They can arrive before the canvas is attached (applied in initVideo); screenshot uses them too.
 	private palette: Uint8Array | null = null;
 	private viewRect: VideoViewRect | null = null;
+	/** The picture inside the view (the screen without its border), when the machine's video says where it is */
+	private pictureRect: VideoViewRect | null = null;
 	// The video options can arrive before the canvas is attached; kept here and applied in initVideo
 	private videoScaling: VideoScaling = "fit";
 	private videoAlign: VideoAlign | null = null;
@@ -232,8 +234,9 @@ export class VirtualMachine {
 				this.videoOutput?.setPalette(event.data.colors);
 				break;
 			case "setViewRect": {
-				const { rect } = event.data;
+				const { rect, picture } = event.data;
 				this.viewRect = rect;
+				this.pictureRect = picture ?? null;
 				this.videoOutput?.setViewRect(rect);
 				if (rect.width > 0 && rect.height > 0) this.setVideoAspect(rect.width / rect.height);
 				break;
@@ -664,6 +667,23 @@ export class VirtualMachine {
 		if (!point) return undefined;
 		const { location } = await this.request<{ location?: ScreenLocation }>("screenToAddress", point);
 		return location;
+	}
+
+	/**
+	 * Where a point of the screen (a mouse event's clientX / clientY) falls on the picture, 0..1 on each axis,
+	 * clamped: over the border, the nearest edge. Undefined outside the view (the canvas' empty margins) or
+	 * without video.
+	 */
+	public clientToPicture(clientX: number, clientY: number): { u: number; v: number } | undefined {
+		const point = this.videoOutput?.clientToBuffer(clientX, clientY);
+		const picture = this.pictureRect ?? this.viewRect;
+		if (!point || !picture || picture.width <= 0 || picture.height <= 0) return undefined;
+		const unit = (value: number) => Math.min(1, Math.max(0, value));
+		// The pixel's centre: the last pixel reaches 1 (minus half a pixel), the window's maximum once rounded
+		return {
+			u: unit((point.x - picture.x + 0.5) / picture.width),
+			v: unit((point.y - picture.y + 0.5) / picture.height),
+		};
 	}
 
 	/**
