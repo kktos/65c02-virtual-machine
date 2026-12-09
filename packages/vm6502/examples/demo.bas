@@ -48,10 +48,12 @@
 1115 PRINT D$"BLOAD MENU.FX": POKE 10240,(192 + SL) * CO: POKE 1013,76: POKE 1014,1: POKE 1015,40: IF CO = 0 THEN RETURN
 1120 PRINT D$"PR#"SL: CU$ = CHR$(3) + "2>": CR$ = CHR$(3) + "0" + CHR$(127): RETURN
 2000 REM EACH DEMO: ITS FILE, ITS KIND (SEE 500), ITS TITLE, 4 LINES OF DESCRIPTION (38 COLUMNS)
-2005 DATA "INTRO",1,"Demoscene intro","A logo, rainbows and letters coloured"
-2007 DATA "by palette cycling, a sine scroller of","sprites, stars, a MOD and its bars.","Esc quits"
-2008 DATA "CYCLING",0,"Palette cycling","A waterfall, a lake, lava and stars:"
-2009 DATA "only the palette moves, 4 ranges cycled","by the card; the 6502 waits for a key.","A key quits"
+2001 DATA "INTRO",1,"Demoscene intro","A logo, rainbows and letters coloured"
+2002 DATA "by palette cycling, a sine scroller of","sprites, stars, a MOD and its bars.","Esc quits"
+2003 DATA "CYCLING",0,"Palette cycling","A waterfall, a lake, lava and stars:"
+2004 DATA "only the palette moves, 4 ranges cycled","by the card; the 6502 waits for a key.","A key quits"
+2005 DATA "KEYS",1,"Sampled keyboard","A song's samples played by the keys or"
+2006 DATA "the mouse: 8 voices, glowing keys, the","pitch bent by <- ->, panned by the key.","Tab: another sound  Esc quits"
 2010 DATA "INVADERS",0,"Space invaders","A formation of 24 aliens marching down,"
 2015 DATA "all hardware sprites; the hits are the","card's collision masks.","<- -> move  Space fires  Esc quits"
 2020 DATA "PLATFORMER",0,"Platformer","A level 8 screens wide scrolled by the"
@@ -64,8 +66,6 @@
 2055 DATA "memory to 8bpp in VRAM, a text in the","card's ROM font, in 320x200x8.","A key comes back"
 2060 DATA "FONT",0,"A RAM font","The //e's text in a font of its own:"
 2065 DATA "Return of the Boss, by GameDevDan.","A key: ROM / RAM font  Esc quits","(the font kept; Reset: the ROM's)"
-2070 DATA "FONT.PIXELON",0,"Another RAM font","The //e's text in a font of its own:"
-2075 DATA "Pixelon, by StudioAktype.","A key: ROM / RAM font  Esc quits","(the font kept; Reset: the ROM's)"
 2080 DATA "FONTS",0,"Four fonts","Four fonts switched by a key: 0 the"
 2085 DATA "ROM's, 1-3 Boss, Pixelon, the debug","bar's. Esc quits (the font kept;","Reset: the ROM's)"
 2090 DATA "SCROLL.TEXT",0,"Scrolling text","The text screen scrolled by the card,"

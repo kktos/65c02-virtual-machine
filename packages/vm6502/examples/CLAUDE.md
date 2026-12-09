@@ -10,8 +10,9 @@ or sent by the MCP's `open_file`.
   them switched); a program's frame waits for the VBL flag, updates its sprite table, runs one list.
 - **Demos**: `docs/apple2/DEMOS.md`, ideas for examples showing both cards; the first, `examples/demo-intro.asm`
   (a demoscene intro: CYCLE, a sprite sine scroller, stars, a MOD and its bars) and its launcher `demo-intro.bas`;
-  `examples/demo-cycling.asm`, a scene by palette cycling alone; the menu `demo.bas`, drawn by MENU.FX's &
-  (`examples/demo-menu.asm`).
+  `examples/demo-cycling.asm`, a scene by palette cycling alone; `examples/demo-keys.asm` (KEYS.FX), a sampled
+  instrument's keyboard (both cards, the mouse) and its launcher `demo-keys.bas`; the menu `demo.bas`, drawn by
+  MENU.FX's & (`examples/demo-menu.asm`).
 
 ## Sound card
 

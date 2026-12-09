@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **ADDED** The demo's sampled keyboard (`examples/demo-keys.asm`, KEYS.FX; its launcher `demo-keys.bas`, KEYS),
+  DEMOS.md's 6th idea: the //e's keys play a sound at their notes' Amiga periods on 8 voices, a note held while its
+  key is down (AKD), then fading; <- -> bend the pitch, the pan by the key's place. The sounds: the song's samples
+  (MODPLAYER's LOAD, not played; their names from the MOD's header in the card's RAM), 3 built-in looped waves.
+  The AppleMouse too (its firmware, the pointer a sprite): a click on a key plays it (louder lower down), a drag a
+  glissando, a click on the sound's name the previous / next. On screen a key a palette entry, glowing with its
+  voice's volume; a level bar and the note a voice. Third in DEMO's menu, FONT.PIXELON out of it (FONTS shows
+  Pixelon; the file stays on the disk).
+
 - **ADDED** The hover mouse. The toolbar's mouse button opens a menu, the mode: Off, Hover (kept), Capture (the
   pointer lock, until Esc; its icon green, cyan in hover, grey off). In hover, while the machine runs, the pointer
   over the screen is the machine's mouse, no capture needed: sent as an absolute position on the picture (the
