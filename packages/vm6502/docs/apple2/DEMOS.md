@@ -9,10 +9,11 @@ discussion of 2026-12-08.
 - Video card: sprites and their collisions (`walk`, `collisions`, `invaders`), hardware scrolling (`platformer`,
   `scroll-log`, `scroll-log-text`, `scroll-text`), fonts (`font`, `font-pixelon`, `fonts`), EXPAND (`expand`), the
   console's colours (`colours-40.bas`, `colours-80.bas`).
-- Sound card: the MOD player (`soundcard-mod.asm`), its menu (`soundcard-modplay.bas`), its viewer (`tracker`).
+- Sound card: the MOD player (`soundcard-mod.asm`), its menu (`soundcard-modplay.bas`), its viewer (`tracker`);
+  PLAY, SET (the volume, the rate), the pan, MIXER, ENDED read: the keyboard (`demo-keys.asm`).
 
-Not shown yet: CYCLE, PAT8, COPY's raster ops (XOR); on the sound card, all but the MOD player: PLAY, SET, the pan,
-the ping-pong loops, MIXER, the ENDED IRQ, the AYs and the voices together.
+Not shown yet: PAT8, COPY's raster ops (XOR); on the sound card, the ping-pong loops, the ENDED IRQ, the AYs and the
+voices together.
 
 ## The ideas
 
@@ -36,7 +37,8 @@ the ping-pong loops, MIXER, the ENDED IRQ, the AYs and the voices together.
 ### The sound card
 
 6. **A sampled instrument's keyboard**: the //e's keys play a sample at their notes' rates (8 voices and more), the
-   arrows bend it (SET), the pan by the key's place; on screen a keyboard lit by FILL, a level a voice.
+   arrows bend it (SET), the pan by the key's place; on screen a keyboard lit by FILL, a level a voice. The mouse
+   plays it too. Built: [The keyboard](#the-keyboard).
 7. **A drum machine**: 16 steps x 8 tracks, an XOR cursor, one-shot samples, the tempo by the ENDED IRQ or the
    IMU's timer.
 8. **The AYs and the voices together**: a Mockingboard tune, sampled drums on the card's voices, MIXER's balance
@@ -115,6 +117,61 @@ key. The card steps 4 ranges at each VBL:
 
 Ideas for later: a fire in the foreground (a fifth effect needs a range shared, or a second scene); the sky's
 stars moving across (a range wider than 16).
+
+## The keyboard
+
+`examples/demo-keys.asm` (BSAVEd as KEYS.FX, $4000-$51AB) and its launcher `examples/demo-keys.bas` (KEYS), in the
+disk's EXAMPLES folder; the third of `demo.bas`' menu. KEYS: HIMEM: 35840, BRUN MODPLAYER, LOAD SONGS/AXEL.F.MOD
+(its samples defined on the card, SAMPLE 1-31; the song not played), BLOAD KEYS.FX, `CALL 16384`, RUN DEMO at its
+return. Without MODPLAYER or the song, the built-in sounds alone (`4000G` from the console too).
+
+```
+ y 6       THE SAMPLED KEYBOARD                  TEXT, 165
+ y 24      <   HALLBRA            >              the sound: a click on its left half the previous, right the next
+ y 36      TAB OR A CLICK: ...                   TEXT, advance 7
+ y 48-95   ▌  ▌  ▌  ▌  ▌  ▌  ▌  ▌                a bar a voice: FILL + TILE of a 1x48 gradient (112-127)
+ y 99      C-2 C#2 --- ...                       the voices' notes, bright while sounding
+ y 110-181 ┃█┃█┃┃█┃█┃█┃ x 3                      36 keys, C-1 to B-3: a FILL each, in entry 64 + its semitone
+ y 184     ══════════════                        the keys the //e's keyboard plays (Up / Down: an octave)
+ y 190     Z-/ Q-P OR THE MOUSE ...              TEXT, advance 7
+           ↖                                     the pointer, sprite 0 (8x11)
+```
+
+- **The keys**: Z S X D C V G B H N J M , L . ; / from the octave's C (Z), Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P the next
+  (a tracker's layout); OCT 0 puts Z on C-1, 1 on C-2. A note: the next of the 8 voices (in turn, a note there cut),
+  PLAY at its key's Amiga period (ProTracker's, finetune 0: PERIOD, so a MOD's sample is at its own pitch on C-2;
+  a built-in wave's 32 frames make C-2 259 Hz), volume 64, its pan 8 + 7 a semitone, left to right.
+- **Held, let go**: the //e has no key up, only AKD ($C010's bit 7, a key down) and the latch's last key. A note is
+  held while AKD is set; AKD clear, or another note, and it fades: SET its volume, 4 down a frame (16 frames). The
+  key repeating (the same key, its note held) plays nothing new. A sample without a loop ends on its own: ENDED,
+  read at each frame's start (before the frame's PLAYs: a voice taken again isn't the one that ended), turns its
+  voice off. Space: every held note fades.
+- **The bend**: AKD set and the latch's last key <- (or ->), the bend moves a 16th of a semitone a frame, to 2
+  semitones; let go, back to 0 by 2 a frame. Changed, each voice sounding gets SET its rate (a period: SET's bits 0
+  and 3), its period times 2^(-bend/192), a table of 65 factors in 1/32768ths and a 16x16 multiply (about 700
+  cycles a voice). A new note starts bent.
+- **The sounds**: MODPLAYER there ("MP" at $9812) and a song loaded (STATUS' flags bit 0): the MOD's header, its
+  samples' part (bytes 20-949), read from the card's RAM through ADDR / DATA; each sample not empty a sound, its
+  name after its last `:` or `/` (an Amiga's path: `HD:Audio/instr/hallbra`), upper case, 16 characters, a name
+  once (AXEL.F.MOD's 15 samples give 11). Then 3 built in, uploaded to the card's RAM at $F0000 (far above the
+  song) and SAMPLE 40-42, a cycle of 32 frames looped: an organ, a sawtooth (its first 12 harmonics), a flute.
+  MIXER: the voices at 144 (8 at full volume don't clip); back to 255 at the end, the voices stopped.
+- **The mouse**: an AppleMouse found by its ROM's ID bytes ($Cn05 $38, $Cn07 $18, $Cn0B $01, $Cn0C $20), its
+  firmware called as Apple's notes say (X $Cn, Y $n0, the entry points' low bytes at $Cn12-$Cn19): INITMOUSE,
+  CLAMPMOUSE to 0-319 and 0-199 (in the toolbar's hover mode, the host's pointer is the machine's: the clamping
+  window is the picture), SETMOUSE 1 (on, no interrupts), READMOUSE a frame, its screen holes read. The button
+  down on a key: its note, louder lower down on it (28 at the top to 63 at the bottom); moved to another key, a
+  new note, the last one fading (a glissando); off the keys, let go; up, let go. A press on the sound's line: the
+  previous or the next. No mouse: no pointer, the keys only.
+- **The glow**: a key is a palette entry, so lighting it is 3 bytes to PAL_DATA, nothing drawn. At each frame each
+  key's level, its loudest voice's volume / 4 (0-16), its entry written when the level changed: white (or black)
+  to orange, in 17 steps; a note fading fades its key.
+- **A frame** (VBL polled): ENDED, the keys, the bend, the mouse, the voices (fades, bends); one list to the sound
+  card (PLAYs and SETs, built in the frame), the keys' entries, the bars patched (up at once, down 2 rows a frame),
+  one list to the video card (the pointer's SPRITES, 8 bars' FILL + TILE, 8 TEXTs of the notes).
+
+Ideas for later: more than one key held (the //e can't tell: the IIgs's ADB or a MIDI card could); the mouse's y on
+a key as the bend instead of the volume; a sustain pedal (Open Apple).
 
 ## The menu's &
 
