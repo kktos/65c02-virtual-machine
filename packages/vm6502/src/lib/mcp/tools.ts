@@ -965,6 +965,83 @@ export const MCP_TOOLS: McpTool[] = [
 		},
 	},
 	{
+		name: "mouse",
+		description:
+			"The machine's mouse (the //e: an AppleMouse in a slot, see get_slots / set_slots), as the toolbar's hover " +
+			"mode drives it. `x`, `y` (both, 0..1): the pointer at that point of the picture, mapped onto the mouse's " +
+			"clamping window (0,0 its top-left, 1,1 its bottom-right); it stays there until moved again. In a " +
+			"`screenshot` with `border: false` (W x H), the pixel (px, py) is x = (px + 0.5) / W, y = (py + 0.5) / H. " +
+			"`button`: `down`, `up` or `click` (down, `hold_ms` of run, up: the machine must be running), after the " +
+			"move; `which`: 0 (default, the AppleMouse's only one) or 1. A drag: down, a move or several, up.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				x: { type: "number", minimum: 0, maximum: 1 },
+				y: { type: "number", minimum: 0, maximum: 1 },
+				button: { type: "string", enum: ["down", "up", "click"] },
+				which: { type: "integer", enum: [0, 1], default: 0 },
+				hold_ms: { type: "integer", minimum: 10, maximum: 5000, default: 100 },
+			},
+		},
+		async execute(input, { signal }) {
+			const vm = await getVm();
+			const device = vm.inputs.find((d) => d.type === "mouse");
+			if (!device) throw new Error(`${vm.machineConfig.name} has no mouse (the //e: an AppleMouse in a slot)`);
+			const control = (id: string) => device.controls.find((c) => c.id === id)?.index;
+
+			const toUnit = (v: unknown, field: string) => {
+				const n = typeof v === "string" ? Number(v) : v;
+				if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 1)
+					throw new Error(`${field}: a number between 0 and 1 expected`);
+				return n;
+			};
+			const hasX = input.x !== undefined && input.x !== null;
+			const hasY = input.y !== undefined && input.y !== null;
+			if (hasX !== hasY) throw new Error("x, y: both or neither");
+			const button = input.button;
+			if (button !== undefined && button !== "down" && button !== "up" && button !== "click")
+				throw new Error("button: must be down, up or click");
+			if (!hasX && button === undefined) throw new Error("x, y or button expected");
+			const which = toInt(input.which, "which", 0, 0, 1);
+			const holdMs = toInt(input.hold_ms, "hold_ms", 100, 10, 5000);
+			const running = useMachine().isRunning.value;
+			if (button === "click" && !running)
+				throw new Error("button: a click needs the machine running (paused: down, run, up)");
+
+			const at = hasX ? { x: toUnit(input.x, "x"), y: toUnit(input.y, "y") } : undefined;
+			if (at) {
+				const { x, y } = at;
+				const axisX = control("axis_x");
+				const axisY = control("axis_y");
+				const absolute = control("absolute");
+				if (axisX === undefined || axisY === undefined || absolute === undefined)
+					throw new Error("This mouse doesn't take a position");
+				vm.setAnalogInput(axisX, x);
+				vm.setAnalogInput(axisY, y);
+				vm.setInputButton(absolute, true);
+			}
+
+			if (button !== undefined) {
+				const index = control(`btn_${which}`);
+				if (index === undefined) throw new Error(`which: this mouse has no button ${which}`);
+				if (button === "click") {
+					vm.setInputButton(index, true);
+					await new Promise<void>((resolve) => {
+						const timer = setTimeout(resolve, holdMs);
+						signal?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+					});
+					vm.setInputButton(index, false);
+				} else vm.setInputButton(index, button === "down");
+			}
+
+			return json({
+				...at,
+				...(button !== undefined && { button, which }),
+				...(!running && { note: "The machine is paused: the mouse is read when it runs" }),
+			});
+		},
+	},
+	{
 		name: "run_until",
 		description:
 			"Resume the machine and block until it stops (breakpoint, BRK, pause) or the timeout expires. " +

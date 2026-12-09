@@ -122,6 +122,11 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
    (self time under the nearest label), `addresses`, each with its `share`. The cycles run since power-on are now in
    the registers (`cycles`, every tool returning them), and `run_until` / `step` return `elapsed_cycles`.
    Checked live on `videocard-colours-80.bas` (run_until ST_RUN, start, run_until ST_GET, report).
+9. **`mouse({ x?, y?, button?, which?, hold_ms? })`** (2026-12-09): the machine's mouse (its `mouse` input device:
+   the //e's AppleMouse in a slot), as the toolbar's hover mode drives it. `x`, `y` (0..1 across the picture): the
+   axes and the `absolute` input on, the card maps them onto its clamping window; `button` `down` / `up` / `click`
+   (down, `hold_ms` of run, up; running only) after the move. Tested in `mcpMouse.test.ts`; checked live with a
+   READMOUSE loop in slot 7: (1, 0.5) + down → X 1023, Y 512, status $C0; (0.25, 0) + up → X 256, Y 0, $00.
 
 ## Follow-ups fixed
 

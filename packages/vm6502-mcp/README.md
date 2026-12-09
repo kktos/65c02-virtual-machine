@@ -54,6 +54,7 @@ Then run `pnpm dev` and open `http://localhost:5173/?mcp`.
 | `read_log` | Lines of a log window (`hyper` = hypercall logs), with a cursor to get only new lines |
 | `type_keys` | Type on the emulated keyboard (escapes as the console's KEY: `\n` Return, `\e` Esc, `\xNN`, `\\`): queued, the program gets the keys as it reads them; works paused |
 | `hold_key` | Hold a key down (AKD in `$C010`, auto-repeat) until called without a key; works paused |
+| `mouse` | The machine's mouse (//e: an AppleMouse in a slot): the pointer at `x`, `y` (0..1 across the picture), a button `down` / `up` / `click` |
 | `run_until` | Resume and **block** until a stop (BP, BRK, pause) or timeout; optional temp PC breakpoint |
 | `pause` | Pause and return registers |
 | `step` | Execute `count` instructions on the paused machine; stops early on a PC breakpoint, a stopping hypercall or an error |
