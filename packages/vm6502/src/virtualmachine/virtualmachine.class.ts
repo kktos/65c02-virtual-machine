@@ -30,6 +30,7 @@ import {
 	cropVideoBuffer,
 	grayscalePalette,
 	VideoOutput,
+	type VideoAlign,
 	type VideoScaling,
 	type VideoViewRect,
 } from "@/virtualmachine/video/video.output";
@@ -101,6 +102,7 @@ export class VirtualMachine {
 	private viewRect: VideoViewRect | null = null;
 	// The video options can arrive before the canvas is attached; kept here and applied in initVideo
 	private videoScaling: VideoScaling = "fit";
+	private videoAlign: VideoAlign | null = null;
 	public busState: Dict = {};
 	private isRendering = false;
 	private _isRunning = false;
@@ -373,6 +375,7 @@ export class VirtualMachine {
 		if (this.palette) this.videoOutput.setPalette(this.palette);
 		if (this.viewRect) this.videoOutput.setViewRect(this.viewRect);
 		this.videoOutput.setScaling(this.videoScaling);
+		if (this.videoAlign) this.videoOutput.setAlign(this.videoAlign);
 
 		// Called again (another canvas): the frame loop already runs, on the new output
 		if (this.isRendering) return;
@@ -778,6 +781,12 @@ export class VirtualMachine {
 	/** Running, or about to (`play()` sent): the registers can't be written. */
 	private assertPaused(what: string) {
 		if (this.isRunningOrStarting) throw new Error(`${what}: the machine is running, pause it first`);
+	}
+
+	/** Where the screen sits in its area when there is room around it (the layout's screen anchor) */
+	public setVideoAlign(align: VideoAlign) {
+		this.videoAlign = align;
+		this.videoOutput?.setAlign(align);
 	}
 
 	public setDebugOverrides(category: string, overrides: Dict) {
