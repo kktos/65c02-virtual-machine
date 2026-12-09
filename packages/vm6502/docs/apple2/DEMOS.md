@@ -177,7 +177,7 @@ a key as the bend instead of the volume; a sustain pedal (Open Apple).
 
 ## The breakout
 
-`examples/demo-breakout.asm` (BSAVEd as BREAKOUT, $4000-$4D90), in the disk's EXAMPLES folder; the fourth of
+`examples/demo-breakout.asm` (BSAVEd as BREAKOUT, $4000-$4DD3), in the disk's EXAMPLES folder; the fourth of
 `demo.bas`' menu (FONT out of it: FONTS shows its font). Self-contained: no MODPLAYER, its two samples built by the
 6502 at its start; without the sound card, silent; without a mouse, the keys only.
 

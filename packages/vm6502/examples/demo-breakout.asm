@@ -439,8 +439,9 @@ asm $4000
         JSR :BHIT
         LDA :GSTATE
         CMP #1
-        BNE :MV9
-        LDA :HIT
+        BEQ :PL0
+        RTS
+:PL0    LDA :HIT
         BNE :MOVE
 :PL2    LDA :C0
         AND #1
@@ -475,7 +476,13 @@ asm $4000
         CLC
         ADC :BY
         STA :BY
-        CMP #:LOSTY
+        CMP #:PADY-5
+        BCC :MV6
+        CMP #:PADY+6
+        BCS :MV6
+        JSR :SOFTPAD
+        LDA :BY
+:MV6    CMP #:LOSTY
         BCC :MV9
         JMP :LOSE
 :MV4    CLC
@@ -742,11 +749,36 @@ asm $4000
         STZ :SNDOFM
         JMP :SPLAY
 ;
+; The ball just moved down to the paddle's rows: over it (x within -5..31 of the paddle's), it
+; bounces now, as the masks would, but two frames late: it would be seen sunk in the paddle
+:SOFTPAD LDA :BX
+        SEC
+        SBC :PX
+        BCS :SO1
+        CMP #$FB
+        BCC :SO9
+        BRA :SO2
+:SO1    CMP #32
+        BCS :SO9
+:SO2    LDA :BX
+        STA :HX1
+        LDA :BY
+        STA :HY1
+        LDA :DX
+        STA :HDX1
+        LDA :DY
+        STA :HDY1
+        JMP :PADHIT
+:SO9    RTS
+;
 ; The ball with a sprite, going down: the paddle. Back where the masks saw it, up, its dx by
-; where it hit the paddle (5 zones: -3, -2, its way at 1, +2, +3)
+; where it hit the paddle, set on its top (5 zones: -3, -2, its way at 1, +2, +3)
 :PADHIT LDA :HDY1
         BMI :PH9
         JSR :BACK
+        ; the masks saw the ball already sunk in the paddle: set it on top (its bottom at PADY)
+        LDA #:PADY-6
+        STA :BY
         ; HX1 + 7 - PX, 0-39: the ball's middle less the paddle's, + 20
         LDA :HX1
         SEC
