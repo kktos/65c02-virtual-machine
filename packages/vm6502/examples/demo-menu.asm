@@ -11,7 +11,10 @@ asm $2800
 ;
 ; The menu itself, from demo.bas' arrays F$ (the files), T$ (the titles), L$ (the descriptions, 4
 ; lines a demo), read where Applesoft keeps them: row old drawn as not chosen, row sel as chosen
-; (old 0: all the rows, F$'s size), sel's description (rows 18-21), the cursor on row sel, column 0.
+; (old 0: all the rows), sel's description (rows 18-21), the cursor on sel's row, column 0.
+; The list is a window of 17 rows (1-17) on the entries, scrolled as the selection leaves it (all
+; its rows drawn again, sel the first or the last); ^ and v in column 39 of its first and last rows
+; tell of entries above and below. Old 0 starts the window at entry 1, sel shown.
 ; A move is one statement: Applesoft's evaluation, some 600 instructions an argument, was the cost.
 ;
 ; Without the card's colours, a background (bg not 0) is inverse, lower case shown in capitals.
@@ -65,6 +68,9 @@ asm $2800
 :CSEL     EQU $6F
 :CDESC    EQU $5F
 :CKEYS    EQU $5D
+; The list's window: WH rows (screen rows 1-17) on the entries; WH1 = WH - 1
+:WH       EQU 17
+:WH1      EQU 16
 ;
 :SLOTHI .DB 0
 :AMPER  JSR :CHRGOT
@@ -183,21 +189,65 @@ asm $2800
         JSR :FINDARR
         LDX #4
         JSR :KEEP
-        ; Old 0: all the rows, 1 to F$'s last
+        ; The window: old 0 starts it at entry 1; sel above it or below it moves it (sel the first or
+        ; the last row shown) and all its rows are drawn; else only rows old and sel
         LDA :OLD
-        BEQ :ALL
+        BNE :HAVE
+        LDA #1
+        STA :TOP
+:HAVE   LDA :SEL
+        CMP :TOP
+        BCS :BELOW
+        STA :TOP
+        BRA :FULL
+:BELOW  SEC
+        SBC :TOP
+        CMP #:WH
+        BCC :INWIN
+        LDA :SEL
+        SEC
+        SBC #:WH1
+        STA :TOP
+        BRA :FULL
+:INWIN  LDA :OLD
+        BEQ :FULL
         JSR :ROW
         LDA :SEL
         JSR :ROW
         BRA :DESC
-:ALL    LDA #1
+        ; All the rows of the window: TOP to the smaller of TOP + WH - 1 and F$'s last
+:FULL   LDA :TOP
+        CLC
+        ADC #:WH1
+        CMP :NROWS
+        BCC :FU1
+        LDA :NROWS
+:FU1    STA :LAST
+        LDA :TOP
 :AL1    STA :J
         JSR :ROW
         LDA :J
-        CMP :NROWS
-        BCS :DESC
+        CMP :LAST
+        BCS :ARROWS
         INC
         BRA :AL1
+        ; Column 39 of the window's first and last rows: ^ entries above, v entries below
+:ARROWS LDX #2
+        LDA :TOP
+        CMP #2
+        BCC :AR1
+        LDX #0
+:AR1    LDA #1
+        JSR :ARROW
+        LDX #2
+        LDA :TOP
+        CLC
+        ADC #:WH1
+        CMP :NROWS
+        BCS :AR2
+        LDX #1
+:AR2    LDA #:WH
+        JSR :ARROW
         ; The description: L$(sel, 1-4) on rows 18-21, a space in column 0 (L$'s first size in D1)
 :DESC   LDA #1
         STA :J
@@ -231,15 +281,22 @@ asm $2800
         LDA :J
         CMP #5
         BNE :DE1
-        ; The cursor: row sel, column 0
+        ; The cursor: the row of sel in the window, column 0
         LDA :SEL
+        SEC
+        SBC :TOP
+        INC
         STA :CV
         STZ :CH
         JSR :VTAB
         JMP :DONE
 ;
-; Row A: 2 spaces, F$(A) in 16 columns, T$(A) in 22; chosen (sel), all white on blue
+; Entry A, on the screen row A - TOP + 1: 2 spaces, F$(A) in 16 columns, T$(A) in 21; chosen
+; (sel), all white on blue
 :ROW    STA :RI
+        SEC
+        SBC :TOP
+        INC
         JSR :BASCALC
         STZ :COL
         LDX #:CNAME
@@ -263,13 +320,35 @@ asm $2800
         JSR :ELEM
         LDA :CA
         JSR :DRAW
-        LDA #22
+        LDA #21
         STA :WID
         LDA :RI
         LDX #2
         JSR :ELEM
         LDA :CB
         JMP :DRAW
+;
+; Column 39 of screen row A: the character X of ARR, yellow on dark grey (a space: white on black)
+:ARROW  PHX
+        JSR :BASCALC
+        PLX
+        LDA #39
+        STA :COL
+        LDA #1
+        STA :WID
+        STA :LEN
+        TXA
+        CLC
+        ADC #<:ARR
+        STA :INDEX
+        LDA #>:ARR
+        ADC #0
+        STA :INDEX+1
+        LDA #15
+        CPX #2
+        BEQ :AW1
+        LDA #:CKEYS
+:AW1    JMP :DRAW
 ;
 ; Element A of the array at PTRS+X (0 F$, 2 T$, 4 L$): its length in LEN, its address at INDEX
 :ELEM   STA :TMP
@@ -360,8 +439,10 @@ asm $2800
 :FO1    RTS
 ;
 :HEX    .STR "0123456789ABCDEF"
+:ARR    .STR "^v "
 ; The variables: the chosen row, the old one, the colours, the row drawn, a counter, L$'s first
-; size, F$'s last row, the name looked for, a product, the arrays' elements (F$, T$, L$)
+; size, F$'s last row, the name looked for, a product, the arrays' elements (F$, T$, L$), the
+; window's first entry, its last
 :SEL    .DB 0
 :OLD    .DB 0
 :CA     .DB 0
@@ -373,4 +454,6 @@ asm $2800
 :NM     .DB 0
 :TMP    .DB 0, 0
 :PTRS   .DB 0, 0, 0, 0, 0, 0
+:TOP    .DB 1
+:LAST   .DB 0
 .
