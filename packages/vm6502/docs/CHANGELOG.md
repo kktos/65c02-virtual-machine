@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **ADDED** `examples/demo-paint.asm` (PAINT, in DEMO's menu): a paint program for the video card and the AppleMouse.
+  A 320x176 canvas, a toolbar under it (16 colours in complementary pairs, 8 PAT8 patterns, 4 tools: DRAW, ERASE,
+  BOX, PAT8). The pen is FILLs between the mouse's last position and its new one (an L of two, no gaps); BOX and
+  PAT8 drag a rubber band made of COPY XOR from solid lines in the VRAM (rows 200-377), the old band XORed away and
+  the new one on in one list, then the shape drawn for good at the release. The cursor a hardware sprite. Keys: 1-4,
+  B (paper = pen), C (clear), Esc (the keys but Esc ignored in a drag: a band on screen would stay). The palette is
+  read at the start (PAL_DATA) and put back at the quit. BSAVE it as PAINT (2774 bytes at $4000). Checked in the
+  emulator: a stroke, the band, a brick-patterned rect, clear, quit, the palette back (entry 1 set to 1, 2, 3 before,
+  the same after).
 - **ADDED** DEMO's menu scrolls (`examples/demo-menu.asm`, MENU.FX's `&M`): the list is a window of 17 rows on the
   entries, not one row an entry. The selection leaving it moves it (sel the first or the last row shown) and its
   rows are drawn again; inside it, only rows old and sel as before. MouseText arrows ($4B up, $4A down: the alternate charset, which `&M`
