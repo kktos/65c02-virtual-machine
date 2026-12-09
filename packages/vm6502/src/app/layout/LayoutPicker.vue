@@ -1,7 +1,7 @@
 <template>
 	<Popover>
 		<PopoverTrigger as-child>
-			<button class="toolbar-btn" title="Panels · Theme">
+			<button class="toolbar-btn" title="Layout · Theme">
 				<PictureInPicture2 class="h-4 w-4" />
 			</button>
 		</PopoverTrigger>
@@ -22,6 +22,29 @@
 						>
 							<component :is="side.icon" class="h-4 w-4" />
 						</button>
+					</div>
+				</div>
+				<div class="flex items-center gap-2 text-xs text-gray-300">
+					<span class="shrink-0">Screen</span>
+					<!-- A 3x3 anchor grid: where the screen sits when there is room around it -->
+					<div class="ml-auto grid grid-cols-3 gap-0.5" role="radiogroup" aria-label="Screen position">
+						<template v-for="y in SCREEN_ALIGN_STEPS" :key="y">
+							<button
+								v-for="x in SCREEN_ALIGN_STEPS"
+								:key="x"
+								class="flex h-4 w-5 items-center justify-center rounded hover:bg-gray-700"
+								:class="isScreenAlign(x, y) ? 'bg-gray-700' : ''"
+								role="radio"
+								:aria-checked="isScreenAlign(x, y)"
+								:title="`Screen ${alignName(x, y)}`"
+								@click="setScreenAlign({ x, y })"
+							>
+								<span
+									class="h-1.5 w-1.5 rounded-full"
+									:class="isScreenAlign(x, y) ? 'bg-cyan-300' : 'bg-gray-500'"
+								></span>
+							</button>
+						</template>
 					</div>
 				</div>
 				<label class="flex items-center gap-2 text-xs text-gray-300">
@@ -58,9 +81,17 @@
 import { PanelBottom, PanelLeft, PanelRight, PanelTop, PictureInPicture2, RotateCcw } from "lucide-vue-next";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import ThemeOptions from "./ThemeOptions.vue";
-import { MIN_PANEL_OPACITY, type ToolbarSide, useAppLayout } from "@/composables/useAppLayout";
+import { MIN_PANEL_OPACITY, SCREEN_ALIGN_STEPS, type ToolbarSide, useAppLayout } from "@/composables/useAppLayout";
 
-const { opacity, setOpacity, resetPanels, toolbarSide, setToolbarSide } = useAppLayout();
+const { opacity, setOpacity, resetPanels, toolbarSide, setToolbarSide, screenAlign, setScreenAlign } = useAppLayout();
+
+const isScreenAlign = (x: number, y: number) => screenAlign.value.x === x && screenAlign.value.y === y;
+const alignName = (x: number, y: number) => {
+	if (x === 0.5 && y === 0.5) return "centered";
+	const v = y === 0 ? "top" : y === 1 ? "bottom" : "";
+	const h = x === 0 ? "left" : x === 1 ? "right" : "";
+	return [v, h].filter(Boolean).join(" ");
+};
 
 const SIDES: { id: ToolbarSide; icon: typeof PanelTop }[] = [
 	{ id: "top", icon: PanelTop },

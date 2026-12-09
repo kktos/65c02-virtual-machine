@@ -31,6 +31,16 @@ export function cropVideoBuffer(buffer: Uint8Array, bufferWidth: number, rect: V
  */
 export type VideoScaling = "fit" | "integer" | "native";
 
+/**
+ * Where the picture sits in the canvas when there is room around it, per axis: 0 left / top, 0.5 centered, 1 right /
+ * bottom (the layout's 3x3 screen anchor)
+ */
+export interface VideoAlign {
+	x: number;
+	y: number;
+}
+export const VIDEO_ALIGN_CENTER: VideoAlign = { x: 0.5, y: 0.5 };
+
 /** Device pixels per buffer pixel at the original size: the device pixel ratio, rounded to keep pixels even */
 export function nativeScale(devicePixelRatio: number) {
 	return Math.max(1, Math.round(devicePixelRatio));
@@ -38,26 +48,33 @@ export function nativeScale(devicePixelRatio: number) {
 
 /**
  * Where the picture is drawn in a canvas of `bufW` x `bufH` (backing store) pixels, in integer or native scaling:
- * the largest whole multiple of the view that fits, at most `maxScale`
+ * the largest whole multiple of the view that fits, at most `maxScale`, placed by `align`
  */
-function integerViewport(bufW: number, bufH: number, view: VideoViewRect, maxScale = Number.POSITIVE_INFINITY) {
+function integerViewport(
+	bufW: number,
+	bufH: number,
+	view: VideoViewRect,
+	maxScale = Number.POSITIVE_INFINITY,
+	align: VideoAlign = VIDEO_ALIGN_CENTER,
+) {
 	// Whole multiple when it fits; a box smaller than the buffer can't be scaled by an
 	// integer, so fall back to the fractional fit there.
 	const fit = Math.min(bufW / view.width, bufH / view.height);
 	const scale = Math.min(maxScale, fit >= 1 ? Math.floor(fit) : fit);
 	const width = Math.round(view.width * scale);
 	const height = Math.round(view.height * scale);
-	// Centered; gl.viewport counts y from the bottom
-	const x = Math.floor((bufW - width) / 2);
-	const bottom = Math.floor((bufH - height) / 2);
+	// gl.viewport counts y from the bottom
+	const x = Math.floor((bufW - width) * align.x);
+	const bottom = Math.floor((bufH - height) * (1 - align.y));
 	return { x, top: bufH - height - bottom, bottom, width, height };
 }
 
 /**
  * The video buffer pixel under the point (`px`, `py`) of a canvas, in CSS pixels from its top-left corner, or
  * null outside the picture. `box`: the canvas' CSS size; `store`: its backing store size; `view`: the part of the
- * buffer shown. Fit mode: the store is the view, laid out by `object-fit: contain`. Integer and native scaling: the
- * store is the box in device pixels, the picture centered in it (see `integerViewport`).
+ * buffer shown. Fit mode: the store is the view, laid out by `object-fit: contain` (and `object-position`). Integer
+ * and native scaling: the store is the box in device pixels, the picture placed in it (see `integerViewport`).
+ * `align`: where the picture sits in the room around it.
  */
 export function canvasPointToBuffer(
 	px: number,
@@ -67,6 +84,7 @@ export function canvasPointToBuffer(
 	view: VideoViewRect,
 	scaling: VideoScaling,
 	devicePixelRatio = 1,
+	align: VideoAlign = VIDEO_ALIGN_CENTER,
 ): { x: number; y: number } | null {
 	if (box.width <= 0 || box.height <= 0) return null;
 	let left: number;
@@ -78,14 +96,14 @@ export function canvasPointToBuffer(
 		px *= toStore;
 		py *= toStore;
 		const maxScale = scaling === "native" ? nativeScale(devicePixelRatio) : undefined;
-		const viewport = integerViewport(store.width, store.height, view, maxScale);
+		const viewport = integerViewport(store.width, store.height, view, maxScale, align);
 		left = viewport.x;
 		top = viewport.top;
 		scale = viewport.width / view.width;
 	} else {
 		scale = Math.min(box.width / view.width, box.height / view.height);
-		left = (box.width - view.width * scale) / 2;
-		top = (box.height - view.height * scale) / 2;
+		left = (box.width - view.width * scale) * align.x;
+		top = (box.height - view.height * scale) * align.y;
 	}
 	const x = Math.floor((px - left) / scale);
 	const y = Math.floor((py - top) / scale);
@@ -110,6 +128,7 @@ export class VideoOutput {
 	// and the frame is drawn into a centered viewport that is a whole multiple of the buffer size,
 	// so every source pixel becomes an identical k x k block of screen pixels.
 	private scaling: VideoScaling = "fit";
+	private align: VideoAlign = VIDEO_ALIGN_CENTER;
 	private resizeObserver: ResizeObserver | null = null;
 
 	constructor(canvas: HTMLCanvasElement, videoBuffer: Uint8Array, width: number, height: number) {
@@ -262,6 +281,12 @@ export class VideoOutput {
 		this.canvas.height = this.viewRect.height;
 	}
 
+	/** Where the picture sits when there is room around it: object-position in fit mode, the viewport otherwise */
+	public setAlign(align: VideoAlign) {
+		this.align = { x: Math.min(1, Math.max(0, align.x)), y: Math.min(1, Math.max(0, align.y)) };
+		this.canvas.style.objectPosition = `${this.align.x * 100}% ${this.align.y * 100}%`;
+	}
+
 	public setViewRect(rect: VideoViewRect) {
 		// Keep it inside the buffer, at least one pixel
 		const x = Math.min(Math.max(0, Math.round(rect.x)), this.width - 1);
@@ -314,7 +339,7 @@ export class VideoOutput {
 		}
 
 		const maxScale = this.scaling === "native" ? nativeScale(window.devicePixelRatio || 1) : undefined;
-		const { x, bottom, width, height } = integerViewport(bufW, bufH, this.viewRect, maxScale);
+		const { x, bottom, width, height } = integerViewport(bufW, bufH, this.viewRect, maxScale, this.align);
 		gl.viewport(0, 0, bufW, bufH);
 		gl.clearColor(0, 0, 0, 0);
 		gl.clear(gl.COLOR_BUFFER_BIT);
@@ -332,6 +357,7 @@ export class VideoOutput {
 			this.viewRect,
 			this.scaling,
 			window.devicePixelRatio || 1,
+			this.align,
 		);
 	}
 

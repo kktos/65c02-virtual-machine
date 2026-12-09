@@ -2,6 +2,13 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-09
+
+- **ADDED** The screen's position: a 3x3 anchor grid in the layout popover (the toolbar's last button, now
+  "Layout · Theme") puts the machine's screen in a corner, on an edge or centered when there is room around it.
+  Fit mode by `object-position`, integer / native by the viewport; the screen picker and the mouse card follow it
+  (`canvasPointToBuffer`, tested). Saved with the layout.
+
 ### 2026-12-08
 
 - **ADDED** The demo's intro (`examples/demo-intro.asm`, INTRO.FX): the song's title (its first 20 bytes, read from

@@ -35,6 +35,17 @@ export interface MenuPosition {
 export type ToolbarSide = "top" | "bottom" | "left" | "right";
 export const TOOLBAR_SIDES: ToolbarSide[] = ["top", "bottom", "left", "right"];
 
+/**
+ * Where the machine's screen sits in its area when there is room around it, per axis: 0 left / top, 0.5 centered,
+ * 1 right / bottom (a 3x3 anchor grid)
+ */
+export interface ScreenAlign {
+	x: number;
+	y: number;
+}
+export const SCREEN_ALIGN_STEPS = [0, 0.5, 1];
+const loadAlignStep = (value: unknown) => (SCREEN_ALIGN_STEPS.includes(value as number) ? (value as number) : 0.5);
+
 /** The side the main toolbar's menus open on (provided by MainToolbar, read by PopoverContent) */
 export const TOOLBAR_POPOVER_SIDE: InjectionKey<ComputedRef<"top" | "bottom" | "left" | "right">> =
 	Symbol("toolbarPopoverSide");
@@ -114,6 +125,7 @@ const load = () => {
 	return {
 		toolbarSide: TOOLBAR_SIDES.includes(saved.toolbarSide) ? (saved.toolbarSide as ToolbarSide) : "top",
 		opacity: clampNumber(saved.opacity, MIN_PANEL_OPACITY, 1, DEFAULT_OPACITY),
+		screenAlign: { x: loadAlignStep(saved.screenAlign?.x), y: loadAlignStep(saved.screenAlign?.y) },
 		menu: {
 			x: clampNumber(saved.menu?.x, 0, 1, MENU_DEFAULT.x),
 			y: clampNumber(saved.menu?.y, 0, 1, MENU_DEFAULT.y),
@@ -127,12 +139,21 @@ const saved = load();
 const opacity = ref(saved.opacity);
 const menu = reactive<MenuPosition>(saved.menu);
 const toolbarSide = ref<ToolbarSide>(saved.toolbarSide);
+const screenAlign = ref<ScreenAlign>(saved.screenAlign);
 /** The toolbar stands along the left or right edge: its controls stacked */
 const toolbarVertical = computed(() => toolbarSide.value === "left" || toolbarSide.value === "right");
 
 const save = () => {
 	try {
-		localStorage.setItem(LS_KEY, JSON.stringify({ opacity: opacity.value, menu, toolbarSide: toolbarSide.value }));
+		localStorage.setItem(
+			LS_KEY,
+			JSON.stringify({
+				opacity: opacity.value,
+				menu,
+				toolbarSide: toolbarSide.value,
+				screenAlign: screenAlign.value,
+			}),
+		);
 	} catch {
 		// Storage unavailable (private mode, quota): the layout just won't be remembered
 	}
@@ -148,6 +169,11 @@ export function useAppLayout() {
 
 	const setToolbarSide = (side: ToolbarSide) => {
 		toolbarSide.value = side;
+		save();
+	};
+
+	const setScreenAlign = (align: ScreenAlign) => {
+		screenAlign.value = { x: loadAlignStep(align.x), y: loadAlignStep(align.y) };
 		save();
 	};
 
@@ -172,6 +198,8 @@ export function useAppLayout() {
 		toolbarSide,
 		toolbarVertical,
 		setToolbarSide,
+		screenAlign,
+		setScreenAlign,
 		setOpacity,
 		resetPanels,
 		isPanelOpen,

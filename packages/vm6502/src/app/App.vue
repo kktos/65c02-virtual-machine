@@ -117,7 +117,7 @@ import { useAppLayout } from "@/composables/useAppLayout";
 const { vm, registers, selectedMachine, isRunning, videoCanvas, loadMachine, virtualRegisters, videoAspect } =
 	useMachine();
 const { showConsole } = useCmdConsole();
-const { toolbarVertical } = useAppLayout();
+const { toolbarVertical, screenAlign } = useAppLayout();
 // Wrapped (below 26rem), a horizontal bar hides its dividers: one never ends a row. A vertical bar never wraps
 const toolbarSep = computed(() => (toolbarVertical.value ? "toolbar-sep" : "hidden @[26rem]:block toolbar-sep"));
 const { logWindows } = useLogWindows();
@@ -163,6 +163,9 @@ watch(
 	},
 	{ once: true },
 );
+
+// The layout's screen anchor, on every new VM (a machine or slot change builds one) and when it changes
+watch([vm, screenAlign], ([currentVm, align]) => currentVm?.setVideoAlign(align), { immediate: true });
 
 onUnmounted(() => {
 	vm.value?.terminate();
