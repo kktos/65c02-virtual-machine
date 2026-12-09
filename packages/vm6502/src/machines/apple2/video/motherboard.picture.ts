@@ -15,6 +15,8 @@ export type TextRendererKind = "BITMAP" | "FONT";
 export class MotherboardPicture implements ApplePicture {
 	public readonly width = NATIVE_VIEW_WIDTH;
 	public readonly height = NATIVE_VIEW_HEIGHT;
+	/** A line is 2 buffer rows: 560x192 (40 columns, GR, HGR are 280 wide, their pixels doubled) */
+	public readonly resolution = { width: NATIVE_VIEW_WIDTH, height: NATIVE_VIEW_HEIGHT / 2 };
 
 	private textRenderer: TextRenderer;
 	private lowGrRenderer: LowGrRenderer;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bytesToBase64, crc32, decodePng, encodeIndexedPng } from "@/lib/png.lib";
-import { cropVideoBuffer, grayscalePalette } from "@/virtualmachine/video/video.output";
+import { cropVideoBuffer, grayscalePalette, shrinkPixels } from "@/virtualmachine/video/video.output";
 
 type Chunk = { type: string; data: Uint8Array; crcOk: boolean };
 
@@ -144,6 +144,25 @@ describe("cropVideoBuffer", () => {
 		const buffer = Uint8Array.from({ length: 12 }, (_, i) => i);
 		expect([...cropVideoBuffer(buffer, 4, { x: 1, y: 1, width: 2, height: 2 })]).toEqual([5, 6, 9, 10]);
 		expect([...cropVideoBuffer(buffer, 4, { x: 0, y: 0, width: 4, height: 3 })]).toEqual([...buffer]);
+	});
+});
+
+describe("shrinkPixels", () => {
+	it("keeps a pixel of each block: 4x4 in 2x2 blocks, 4x2 rows doubled", () => {
+		// oxfmt-ignore
+		const pixels = Uint8Array.from([
+			1, 1, 2, 2,
+			1, 1, 2, 2,
+			3, 3, 4, 4,
+			3, 3, 4, 4,
+		]);
+		expect([...shrinkPixels(pixels, 4, 4, 2, 2)]).toEqual([1, 2, 3, 4]);
+		expect([...shrinkPixels(pixels, 4, 4, 4, 2)]).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+	});
+
+	it("the same array at the same size", () => {
+		const pixels = new Uint8Array(6);
+		expect(shrinkPixels(pixels, 3, 2, 3, 2)).toBe(pixels);
 	});
 });
 

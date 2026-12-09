@@ -29,9 +29,11 @@ import {
 import {
 	cropVideoBuffer,
 	grayscalePalette,
+	shrinkPixels,
 	VideoOutput,
 	type VideoAlign,
 	type VideoScaling,
+	type VideoPictureRect,
 	type VideoViewRect,
 } from "@/virtualmachine/video/video.output";
 import { parseHexData } from "../lib/array.utils";
@@ -101,7 +103,7 @@ export class VirtualMachine {
 	private palette: Uint8Array | null = null;
 	private viewRect: VideoViewRect | null = null;
 	/** The picture inside the view (the screen without its border), when the machine's video says where it is */
-	private pictureRect: VideoViewRect | null = null;
+	private pictureRect: VideoPictureRect | null = null;
 	// The video options can arrive before the canvas is attached; kept here and applied in initVideo
 	private videoScaling: VideoScaling = "fit";
 	private videoAlign: VideoAlign | null = null;
@@ -690,16 +692,22 @@ export class VirtualMachine {
 	 * The screen as a PNG, as displayed: the visible part of the video buffer (border included), at its
 	 * resolution, built from the buffer and the palette (not the canvas: exact pixels, whatever the canvas
 	 * size or scaling). When paused, the frame is redrawn from memory first.
+	 * `border: false`: the picture alone, at its mode's own resolution (//e: 560x192, the video card's bitmap
+	 * 320x200), when the machine's video says where it is and what it is; else the view as above.
 	 * Used by the toolbar's Save Screenshot and the MCP `screenshot` tool. Undefined if the machine has no video.
 	 */
-	public async screenshot(): Promise<Screenshot | undefined> {
+	public async screenshot({ border = true }: { border?: boolean } = {}): Promise<Screenshot | undefined> {
 		const video = this.video;
 		if (!video || !this.videoMemory) return undefined;
 		if (!this._isRunning) await this.refreshVideo();
-		const { width, height, ...rect } = this.viewRect ?? { x: 0, y: 0, width: video.width, height: video.height };
-		const pixels = cropVideoBuffer(this.videoMemory, video.width, { ...rect, width, height });
-		const png = await encodeIndexedPng(width, height, pixels, this.palette ?? grayscalePalette());
-		return { width, height, png };
+		const fullView = { x: 0, y: 0, width: video.width, height: video.height };
+		const view: VideoPictureRect = (!border && this.pictureRect) || this.viewRect || fullView;
+		const { x, y, width, height } = view;
+		const size = view.resolution ?? { width, height };
+		const cropped = cropVideoBuffer(this.videoMemory, video.width, { x, y, width, height });
+		const pixels = shrinkPixels(cropped, width, height, size.width, size.height);
+		const png = await encodeIndexedPng(size.width, size.height, pixels, this.palette ?? grayscalePalette());
+		return { width: size.width, height: size.height, png };
 	}
 	public mute(enabled: boolean) {
 		this.client.post({ command: "mute", enabled });

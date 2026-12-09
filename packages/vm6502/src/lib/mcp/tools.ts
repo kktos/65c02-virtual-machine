@@ -733,13 +733,25 @@ export const MCP_TOOLS: McpTool[] = [
 		description:
 			"The screen as a PNG image, as displayed: any video mode (text, GR, HGR, double hi-res…) with the " +
 			"border, at the video buffer's resolution (Apple //e: 640x480, the 560x384 picture in its border, " +
-			"so a hi-res pixel is 2x2). When paused, the frame is redrawn from memory first. For text, " +
+			"so a hi-res pixel is 2x2). `border: false`: the picture alone at its mode's own resolution, a pixel " +
+			"per pixel (Apple //e: 560x192 for text, GR, HGR, DHGR — 280-wide modes doubled; the video card's " +
+			"bitmap 320x200, its text 640x200). When paused, the frame is redrawn from memory first. For text, " +
 			"screen_text is exact and much cheaper.",
-		inputSchema: { type: "object", properties: {} },
+		inputSchema: {
+			type: "object",
+			properties: {
+				border: {
+					type: "boolean",
+					default: true,
+					description:
+						"Default true: the screen with its border, at the buffer's resolution. false: the picture alone, at its own",
+				},
+			},
+		},
 		annotations: { readOnlyHint: true },
-		async execute() {
+		async execute(input) {
 			const vm = await getVm();
-			const shot = await vm.screenshot();
+			const shot = await vm.screenshot({ border: input.border !== false && input.border !== "false" });
 			if (!shot) throw new Error(`No video output for ${vm.machineConfig.name}`);
 			return {
 				content: [

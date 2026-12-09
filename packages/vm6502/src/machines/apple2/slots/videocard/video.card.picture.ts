@@ -32,6 +32,8 @@ interface VideoCardOverrides {
 const SCALE = 2;
 const BITMAP_VIEW_WIDTH = BITMAP_WIDTH * SCALE;
 const BITMAP_VIEW_HEIGHT = BITMAP_HEIGHT * SCALE;
+const BITMAP_RESOLUTION = { width: BITMAP_WIDTH, height: BITMAP_HEIGHT };
+const TEXT_RESOLUTION = { width: TEXT_WIDTH, height: TEXT_HEIGHT };
 
 /**
  * The video card's output. The //e's modes: its full-screen text drawn by the card, in its 8x8 font, the ROM's or a
@@ -95,6 +97,13 @@ export class VideoCardPicture implements ApplePicture {
 
 	get height() {
 		return this.isOwnMode ? BITMAP_VIEW_HEIGHT : this.motherboard.height;
+	}
+
+	/** Its bitmap 320x200, its text 640x200 (a row 2 buffer rows), the //e's modes the motherboard's */
+	get resolution() {
+		if (this.isBitmap) return BITMAP_RESOLUTION;
+		if (this.isText) return TEXT_RESOLUTION;
+		return this.motherboard.resolution;
 	}
 
 	/** In its own modes, its 256 colours are the monitor's */

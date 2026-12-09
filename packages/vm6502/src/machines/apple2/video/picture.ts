@@ -27,6 +27,11 @@ export interface ApplePicture {
 	readonly width: number;
 	readonly height: number;
 	/**
+	 * The mode's own resolution, its pixels (`width` x `height` divides by it: a pixel is a block of buffer pixels).
+	 * Read every frame, like the size. Unset: its size.
+	 */
+	readonly resolution?: { width: number; height: number };
+	/**
 	 * The //e's state for the coming frame, given before its size and palette are read: for a picture whose size
 	 * follows the //e's mode (the video card draws the //e's text itself, the rest with the motherboard's picture).
 	 */
