@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **FIXED** BREAKOUT: the ball seemed to rebound on the paddle's bottom. The masks see the ball two frames late (it
+  was drawn sunk in the paddle, then put back). Now the paddle is also tested in software as the ball moves down
+  (`SOFTPAD`: x within -5..31 of the paddle's, y in its rows): the ball is set on top of it before it is drawn.
+  The masks stay for the paddle's sides.
 - **ADDED** MCP `mouse`: the machine's mouse (the //e's AppleMouse in a slot) for an agent: the pointer at a point of
   the picture (`x`, `y`, 0..1, onto the clamping window, as the hover mode), a button down / up / click. Tested in
   `mcpMouse.test.ts`, checked live with a READMOUSE loop.
