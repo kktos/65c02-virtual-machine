@@ -6,6 +6,11 @@ export interface VideoViewRect {
 	height: number;
 }
 
+/** The picture in the view (the screen without its border), and its mode's own resolution if the video says it */
+export interface VideoPictureRect extends VideoViewRect {
+	resolution?: { width: number; height: number };
+}
+
 /** The palette used until the machine sends its own: index i is gray level i (RGBA, 256 entries). */
 export function grayscalePalette() {
 	const palette = new Uint8Array(256 * 4);
@@ -22,6 +27,27 @@ export function cropVideoBuffer(buffer: Uint8Array, bufferWidth: number, rect: V
 		pixels.set(buffer.subarray(from, from + width), row * width);
 	}
 	return pixels;
+}
+
+/**
+ * `pixels` (`width` x `height`) brought down to `toWidth` x `toHeight`, a mode's own pixels: each the top-left one of
+ * its block (a pixel is drawn as a block of the same index). The same array if the size doesn't change.
+ */
+export function shrinkPixels(
+	pixels: Uint8Array<ArrayBuffer>,
+	width: number,
+	height: number,
+	toWidth: number,
+	toHeight: number,
+) {
+	if (toWidth === width && toHeight === height) return pixels;
+	const out = new Uint8Array(toWidth * toHeight);
+	for (let row = 0; row < toHeight; row++) {
+		const from = Math.floor((row * height) / toHeight) * width;
+		for (let col = 0; col < toWidth; col++)
+			out[row * toWidth + col] = pixels[from + Math.floor((col * width) / toWidth)]!;
+	}
+	return out;
 }
 
 /**

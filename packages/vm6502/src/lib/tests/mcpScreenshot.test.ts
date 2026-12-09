@@ -19,7 +19,7 @@ vi.mock("@/composables/useCommands", () => ({ useCommands: () => ({}) }));
 vi.mock("@/composables/useSymbols", () => ({ useSymbols: () => ({ getAddressForLabel: () => undefined }) }));
 
 const { findTool } = await import("@/lib/mcp/tools");
-const screenshot = () => findTool("screenshot")!.execute({}, {});
+const screenshot = (input: Record<string, unknown> = {}) => findTool("screenshot")!.execute(input, {});
 
 describe("screenshot", () => {
 	beforeEach(() => vm.screenshot.mockClear());
@@ -35,7 +35,14 @@ describe("screenshot", () => {
 
 		expect(info?.type).toBe("text");
 		expect(JSON.parse((info as { text: string }).text)).toEqual({ width: 640, height: 480, running: false });
-		expect(vm.screenshot).toHaveBeenCalledOnce();
+		expect(vm.screenshot).toHaveBeenCalledExactlyOnceWith({ border: true });
+	});
+
+	it("border: false asks for the picture alone", async () => {
+		await screenshot({ border: false });
+		expect(vm.screenshot).toHaveBeenCalledWith({ border: false });
+		await screenshot({ border: "false" });
+		expect(vm.screenshot).toHaveBeenLastCalledWith({ border: false });
 	});
 
 	it("fails on a machine without video", async () => {

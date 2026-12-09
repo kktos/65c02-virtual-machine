@@ -88,6 +88,8 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
    of the page as drawn: scaled, with the integer-scaling bands).
    Encoded as an 8-bit indexed PNG by `src/lib/png.lib.ts` (no dependency, `CompressionStream`). Tools can now
    answer MCP content blocks (`{ content: [...] }`) besides text; the WS bridge and the Node relay pass them on.
+   `border: false` (2026-12-09): the picture alone, without its border, at its mode's own resolution, a pixel per
+   pixel: //e 560x192 (text, GR, HGR, DHGR), the video card's bitmap 320x200, its text 640x200.
 5. **Full save states**: `save_state({ name? })` / `restore_state({ name? })` / `list_states` / `delete_state`
    (default name `default`). A state (`src/virtualmachine/cpu/saveStates.ts`, kept in the worker, at most 32,
    ~150 KB each on the //e) is the CPU registers, the debugger's stack metadata, the whole memory section of the

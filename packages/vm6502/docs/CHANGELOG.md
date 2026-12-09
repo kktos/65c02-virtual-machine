@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **ADDED** MCP `screenshot`'s `border: false`: the picture alone, at its mode's own resolution (//e 560x192, the
+  video card's bitmap 320x200, its text 640x200), not the buffer's (a pixel there a 1x2 or 2x2 block). A picture
+  says its resolution (`ApplePicture.resolution`), the video sends it with its place (`setViewRect`'s `picture`,
+  again when only it changes), `vm.screenshot({ border })` shrinks the crop to it (`shrinkPixels`). Tested in
+  `videoCard.test.ts`, `png.lib.test.ts`, `mcpScreenshot.test.ts`.
+
 - **ADDED** The demo's sampled keyboard (`examples/demo-keys.asm`, KEYS.FX; its launcher `demo-keys.bas`, KEYS),
   DEMOS.md's 6th idea: the //e's keys play a sound at their notes' Amiga periods on 8 voices, a note held while its
   key is down (AKD), then fading; <- -> bend the pitch, the pan by the key's place. The sounds: the song's samples

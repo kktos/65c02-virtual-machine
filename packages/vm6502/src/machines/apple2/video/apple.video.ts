@@ -88,6 +88,11 @@ export interface ViewRect {
 	height: number;
 }
 
+/** The picture's place in the buffer, and its mode's own resolution (ApplePicture.resolution) */
+export interface PictureRect extends ViewRect {
+	resolution: { width: number; height: number };
+}
+
 /**
  * Loads a font in the worker's own font set (the page's @font-face rules don't reach a worker).
  * Same root-absolute `/fonts/` path as `fonts.css`, resolved against the worker's own location so
@@ -159,7 +164,7 @@ export class AppleVideo implements Video {
 	// can only shrink the border, so this is the picture plus the chosen border on each side.
 	private viewRect: ViewRect = { x: 0, y: 0, width: 0, height: 0 };
 	/** The picture's place in the buffer, as last sent with the view */
-	private sentPicture: ViewRect | undefined;
+	private sentPicture: PictureRect | undefined;
 
 	private get debugBarHeight() {
 		return this.debugText.charSize + DEBUG_BAR_PADDING * 2;
@@ -431,11 +436,13 @@ export class AppleVideo implements Video {
 			height: this.targetHeight - (maxBorderY - borderY) * 2,
 		};
 		// The picture in the buffer (the view without its border): where the hover mouse maps its window
-		const picture: ViewRect = {
+		const resolution = this.picture.resolution ?? { width: this.pictureWidth, height: this.pictureHeight };
+		const picture: PictureRect = {
 			x: this.pictureLeft,
 			y: this.pictureTop,
 			width: this.pictureWidth,
 			height: this.pictureHeight,
+			resolution: { width: resolution.width, height: resolution.height },
 		};
 		const prev = this.viewRect;
 		const sameRect =
@@ -446,7 +453,9 @@ export class AppleVideo implements Video {
 			picture.x === prevPicture.x &&
 			picture.y === prevPicture.y &&
 			picture.width === prevPicture.width &&
-			picture.height === prevPicture.height;
+			picture.height === prevPicture.height &&
+			picture.resolution.width === prevPicture.resolution.width &&
+			picture.resolution.height === prevPicture.resolution.height;
 		if (sameRect && samePicture) return;
 
 		this.viewRect = rect;
@@ -534,6 +543,12 @@ export class AppleVideo implements Video {
 			this.pictureHeight = pictureHeight;
 			this.borderOverrideColorLatch = true;
 			this.updateViewRect();
+		} else {
+			// Same size, another resolution (the card's text and bitmap are both 640x400): the screenshot's size
+			const resolution = this.picture.resolution;
+			const sent = this.sentPicture?.resolution;
+			if (resolution && sent && (resolution.width !== sent.width || resolution.height !== sent.height))
+				this.updateViewRect();
 		}
 
 		let newBorderColor = -1;

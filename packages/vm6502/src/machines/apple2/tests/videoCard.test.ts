@@ -92,6 +92,8 @@ beforeAll(() => {
 /** A card with a 640x400 mode of its own; off, it shows the //e's modes (560x384) */
 class FakeCardPicture implements ApplePicture {
 	public ownMode = true;
+	/** Its own mode's: 320x200 (a pixel 2x2), or 640x200 (a row 2 buffer rows) */
+	public ownResolution = { width: 320, height: 200 };
 	public frames: AppleFrame[] = [];
 	public overrides: Dict | undefined;
 
@@ -105,6 +107,9 @@ class FakeCardPicture implements ApplePicture {
 	}
 	get height() {
 		return this.ownMode ? 400 : this.motherboard.height;
+	}
+	get resolution() {
+		return this.ownMode ? this.ownResolution : this.motherboard.resolution;
 	}
 
 	draw(frame: AppleFrame) {
@@ -158,6 +163,7 @@ function setup(withCard: boolean, monitor = 3) {
 	);
 	if (withCard) video.setMonitor(monitor);
 	const viewRects = () => postMessage.mock.calls.filter(([m]) => m.type === "setViewRect").map(([m]) => m.rect);
+	const pictures = () => postMessage.mock.calls.filter(([m]) => m.type === "setViewRect").map(([m]) => m.picture);
 	const palettes = () => postMessage.mock.calls.filter(([m]) => m.type === "setPalette").length;
 	return {
 		video,
@@ -165,6 +171,7 @@ function setup(withCard: boolean, monitor = 3) {
 		registers,
 		postMessage,
 		viewRects,
+		pictures,
 		palettes,
 		picture: () => picture!,
 		context: () => context!,
@@ -249,6 +256,37 @@ describe("AppleVideo with a video card", () => {
 		expect(pixel(screen, 0, 100)).toBe(BORDER);
 		expect(pixel(screen, 0, 44)).toBe(BORDER);
 		expect(video.screenToAddress(40, 48)?.address).toBe(0x400);
+	});
+
+	it("sends the picture's resolution with its place, again when only the resolution changes", () => {
+		const { video, picture, pictures } = setup(true);
+		video.tick();
+		expect(pictures().at(-1)).toEqual({
+			x: 0,
+			y: 40,
+			width: 640,
+			height: 400,
+			resolution: { width: 320, height: 200 },
+		});
+
+		// Same size (the card's text): sent again
+		picture().ownResolution = { width: 640, height: 200 };
+		video.tick();
+		expect(pictures().at(-1)?.resolution).toEqual({ width: 640, height: 200 });
+		const sent = pictures().length;
+		video.tick();
+		expect(pictures().length).toBe(sent);
+
+		// The //e's modes: 560x192
+		picture().ownMode = false;
+		video.tick();
+		expect(pictures().at(-1)).toEqual({
+			x: 40,
+			y: 48,
+			width: 560,
+			height: 384,
+			resolution: { width: 560, height: 192 },
+		});
 	});
 
 	it("sends the palette the card changed", () => {
