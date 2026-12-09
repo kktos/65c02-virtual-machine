@@ -530,6 +530,15 @@ const toStateName = (v: unknown) => {
 
 // ─── Tools ────────────────────────────────────────────────────────────────────
 
+const parseRegion = (value: unknown): { x: number; y: number; width: number; height: number } | undefined => {
+	if (value === undefined || value === null) return undefined;
+	const r = value as Record<string, unknown>;
+	const [x, y, width, height] = [r.x, r.y, r.width, r.height].map(Number) as [number, number, number, number];
+	if (![x, y, width, height].every(Number.isFinite) || width < 1 || height < 1)
+		throw new Error("region: { x, y, width, height } numbers, width and height at least 1");
+	return { x, y, width, height };
+};
+
 export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "exec_command",
@@ -735,7 +744,10 @@ export const MCP_TOOLS: McpTool[] = [
 			"border, at the video buffer's resolution (Apple //e: 640x480, the 560x384 picture in its border, " +
 			"so a hi-res pixel is 2x2). `border: false`: the picture alone at its mode's own resolution, a pixel " +
 			"per pixel (Apple //e: 560x192 for text, GR, HGR, DHGR — 280-wide modes doubled; the video card's " +
-			"bitmap 320x200, its text 640x200). When paused, the frame is redrawn from memory first. For text, " +
+			"bitmap 320x200, its text 640x200). `region` (x, y, width, height, in those picture pixels, clamped to the " +
+			"picture; implies `border: false`) crops to a rectangle, `scale` (1-8) enlarges it by whole pixels: a small " +
+			"area costs far fewer tokens and a zoomed one shows a sprite's detail; the picture pixel (px, py) of a " +
+			"crop is (region.x + px / scale, region.y + py / scale), as `mouse` wants it. When paused, the frame is redrawn from memory first. For text, " +
 			"screen_text is exact and much cheaper.",
 		inputSchema: {
 			type: "object",
@@ -746,17 +758,52 @@ export const MCP_TOOLS: McpTool[] = [
 					description:
 						"Default true: the screen with its border, at the buffer's resolution. false: the picture alone, at its own",
 				},
+				region: {
+					type: "object",
+					properties: {
+						x: { type: "number" },
+						y: { type: "number" },
+						width: { type: "number" },
+						height: { type: "number" },
+					},
+					required: ["x", "y", "width", "height"],
+					description: "Only this rectangle of the picture (border: false pixels); implies border: false",
+				},
+				scale: {
+					type: "number",
+					minimum: 1,
+					maximum: 8,
+					default: 1,
+					description: "Enlarge the result by this whole factor (nearest-neighbour), e.g. a small region",
+				},
 			},
 		},
 		annotations: { readOnlyHint: true },
 		async execute(input) {
 			const vm = await getVm();
-			const shot = await vm.screenshot({ border: input.border !== false && input.border !== "false" });
+			const region = parseRegion(input.region);
+			const scale = Number(input.scale ?? 1);
+			if (!Number.isFinite(scale) || scale < 1 || scale > 8) throw new Error("scale: a number from 1 to 8");
+			const wantsBorder = input.border !== false && input.border !== "false";
+			const shot = await vm.screenshot(
+				region || scale > 1
+					? { border: false, ...(region && { region }), ...(scale > 1 && { scale }) }
+					: { border: wantsBorder },
+			);
 			if (!shot) throw new Error(`No video output for ${vm.machineConfig.name}`);
 			return {
 				content: [
 					{ type: "image", data: bytesToBase64(shot.png), mimeType: "image/png" },
-					{ type: "text", text: json({ width: shot.width, height: shot.height, running: vm.isRunning }) },
+					{
+						type: "text",
+						text: json({
+							width: shot.width,
+							height: shot.height,
+							...(shot.region && { region: shot.region }),
+							...(shot.scale && shot.scale > 1 && { scale: shot.scale }),
+							running: vm.isRunning,
+						}),
+					},
 				],
 			};
 		},

@@ -76,7 +76,48 @@ async function chunkData(chunk: MemoryChunk): Promise<Uint8Array> {
 }
 
 /** The screen as a PNG image of `width` x `height` pixels. */
-export type Screenshot = { width: number; height: number; png: Uint8Array };
+/** A rectangle of the picture (`border: false` pixels). */
+export type ScreenshotRegion = { x: number; y: number; width: number; height: number };
+/** `width` x `height`: the PNG's size (after `region` and `scale`); `region`: the area really cut, clamped. */
+export type Screenshot = {
+	width: number;
+	height: number;
+	png: Uint8Array;
+	region?: ScreenshotRegion;
+	scale?: number;
+};
+
+/** `region` clamped to a `width` x `height` picture (at least 1x1, inside it). */
+export function clampRegion(r: ScreenshotRegion, width: number, height: number): ScreenshotRegion {
+	const x = Math.max(0, Math.min(width - 1, Math.floor(r.x)));
+	const y = Math.max(0, Math.min(height - 1, Math.floor(r.y)));
+	return {
+		x,
+		y,
+		width: Math.max(1, Math.min(width - x, Math.floor(r.width))),
+		height: Math.max(1, Math.min(height - y, Math.floor(r.height))),
+	};
+}
+
+function cropPixels(pixels: Uint8Array, stride: number, r: ScreenshotRegion): Uint8Array {
+	const out = new Uint8Array(r.width * r.height);
+	for (let row = 0; row < r.height; row++) {
+		const start = (r.y + row) * stride + r.x;
+		out.set(pixels.subarray(start, start + r.width), row * r.width);
+	}
+	return out;
+}
+
+/** Nearest-neighbour: each pixel becomes `factor` x `factor`. */
+function scalePixels(pixels: Uint8Array, width: number, height: number, factor: number): Uint8Array {
+	const w = width * factor;
+	const out = new Uint8Array(w * height * factor);
+	for (let y = 0; y < height * factor; y++) {
+		const src = Math.floor(y / factor) * width;
+		for (let x = 0; x < w; x++) out[y * w + x] = pixels[src + Math.floor(x / factor)] as number;
+	}
+	return out;
+}
 
 /**
  * The machine, main-thread side: a façade over the CPU worker (`WorkerClient`), the sound (`AudioSink`) and the
@@ -696,7 +737,15 @@ export class VirtualMachine {
 	 * 320x200), when the machine's video says where it is and what it is; else the view as above.
 	 * Used by the toolbar's Save Screenshot and the MCP `screenshot` tool. Undefined if the machine has no video.
 	 */
-	public async screenshot({ border = true }: { border?: boolean } = {}): Promise<Screenshot | undefined> {
+	public async screenshot({
+		border = true,
+		region,
+		scale = 1,
+	}: {
+		border?: boolean;
+		region?: ScreenshotRegion;
+		scale?: number;
+	} = {}): Promise<Screenshot | undefined> {
 		const video = this.video;
 		if (!video || !this.videoMemory) return undefined;
 		if (!this._isRunning) await this.refreshVideo();
@@ -705,9 +754,23 @@ export class VirtualMachine {
 		const { x, y, width, height } = view;
 		const size = view.resolution ?? { width, height };
 		const cropped = cropVideoBuffer(this.videoMemory, video.width, { x, y, width, height });
-		const pixels = shrinkPixels(cropped, width, height, size.width, size.height);
-		const png = await encodeIndexedPng(size.width, size.height, pixels, this.palette ?? grayscalePalette());
-		return { width: size.width, height: size.height, png };
+		let pixels: Uint8Array = shrinkPixels(cropped, width, height, size.width, size.height);
+		let out: { width: number; height: number; region?: ScreenshotRegion } = {
+			width: size.width,
+			height: size.height,
+		};
+		if (region) {
+			const area = clampRegion(region, size.width, size.height);
+			pixels = cropPixels(pixels, size.width, area);
+			out = { width: area.width, height: area.height, region: area };
+		}
+		const factor = Math.max(1, Math.min(8, Math.floor(scale)));
+		if (factor > 1) {
+			pixels = scalePixels(pixels, out.width, out.height, factor);
+			out = { ...out, width: out.width * factor, height: out.height * factor };
+		}
+		const png = await encodeIndexedPng(out.width, out.height, pixels, this.palette ?? grayscalePalette());
+		return { width: out.width, height: out.height, png, region: out.region, scale: factor };
 	}
 	public mute(enabled: boolean) {
 		this.client.post({ command: "mute", enabled });

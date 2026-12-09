@@ -127,6 +127,10 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
    axes and the `absolute` input on, the card maps them onto its clamping window; `button` `down` / `up` / `click`
    (down, `hold_ms` of run, up; running only) after the move. Tested in `mcpMouse.test.ts`; checked live with a
    READMOUSE loop in slot 7: (1, 0.5) + down → X 1023, Y 512, status $C0; (0.25, 0) + up → X 256, Y 0, $00.
+10. **`screenshot({ region?, scale? })`** (2026-12-09): `region` `{ x, y, width, height }` in the picture's pixels
+    (`border: false`, which it implies; clamped to the picture) crops before the PNG is encoded: far fewer tokens for a
+    small area. `scale` (1-8) enlarges by whole pixels (nearest-neighbour) to read a sprite's detail. The answer
+    gives the `region` really cut and the `scale`. Tested in `mcpScreenshot.test.ts`, `screenshotRegion.test.ts`.
 
 ## Follow-ups fixed
 

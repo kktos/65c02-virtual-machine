@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **ADDED** MCP `screenshot`: `region` (x, y, width, height of the picture, clamped) crops to a rectangle, `scale`
+  (1-8) enlarges it by whole pixels: fewer tokens, or a zoom on a detail (`VirtualMachine.screenshot`). Tested in
+  `mcpScreenshot.test.ts`, `screenshotRegion.test.ts`.
 - **FIXED** BREAKOUT: the ball seemed to rebound on the paddle's bottom. The masks see the ball two frames late (it
   was drawn sunk in the paddle, then put back). Now the paddle is also tested in software as the ball moves down
   (`SOFTPAD`: x within -5..31 of the paddle's, y in its rows): the ball is set on top of it before it is drawn.
