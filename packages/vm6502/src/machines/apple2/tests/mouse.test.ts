@@ -62,7 +62,14 @@ const setup = () => {
 		mem[0x5f8] = (max >> 8) & 0xff;
 		call(CLAMP, axis);
 	};
-	return { mem, card, host, call, read, clampTo };
+	/** The hover mode: the host pointer at (u, v), 0..1 across the picture (digital input 6 on). */
+	const pointer = (u: number, v: number, buttons = 0) => {
+		registers.setFloat32(INPUT_ANALOG_0_OFFSET + 8, u, true);
+		registers.setFloat32(INPUT_ANALOG_0_OFFSET + 12, v, true);
+		registers.setUint8(INPUT_DIGITAL_OFFSET, buttons | 0b0100_0000);
+		card.tick?.(1);
+	};
+	return { mem, card, host, pointer, call, read, clampTo };
 };
 
 describe("AppleMouse card", () => {
@@ -189,5 +196,30 @@ describe("AppleMouse card", () => {
 		expect(read()).toMatchObject({ x: 40, y: 40 });
 		host(705, 900);
 		expect(read()).toMatchObject({ x: 45, y: 40 });
+	});
+
+	it("hover mode: the pointer's place on the picture is the same place in the clamping window", () => {
+		const { pointer, call, read, clampTo } = setup();
+		call(INIT);
+		clampTo(0, 0, 279);
+		clampTo(1, 0, 191);
+		pointer(0.5, 0.25);
+		expect(read()).toMatchObject({ x: 140, y: 48 });
+		pointer(1, 1);
+		expect(read()).toMatchObject({ x: 279, y: 191 });
+		clampTo(0, 10, 69); // a MouseText window, offset
+		pointer(0, 0.5);
+		expect(read().x).toBe(10);
+	});
+
+	it("hover mode: the buttons, and back to relative motion without a jump", () => {
+		const { host, pointer, call, read } = setup();
+		call(INIT);
+		pointer(0.5, 0.5, 0b0001_0000);
+		expect(read()).toMatchObject({ x: 512, y: 512, status: 0x80 | 0x20 });
+		host(900, 100); // relative again: the first reading only a reference
+		expect(read()).toMatchObject({ x: 512, y: 512 });
+		host(905, 98);
+		expect(read()).toMatchObject({ x: 517, y: 510 });
 	});
 });

@@ -24,6 +24,8 @@ const cards = [
 					// must not share them, or a click reads as Open Apple / Shift (see MouseCard.tick)
 					{ id: "btn_0", label: "Left Button", type: "button", index: 4 },
 					{ id: "btn_1", label: "Right Button", type: "button", index: 5 },
+					// On: the axes are a position on the picture (the hover mode), not a motion (see MouseCard)
+					{ id: "absolute", label: "Absolute position", type: "button", index: 6 },
 				],
 			},
 		],

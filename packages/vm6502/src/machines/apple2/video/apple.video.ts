@@ -158,6 +158,8 @@ export class AppleVideo implements Video {
 	// Visible part of the buffer. The picture is centered in the buffer, and the border options
 	// can only shrink the border, so this is the picture plus the chosen border on each side.
 	private viewRect: ViewRect = { x: 0, y: 0, width: 0, height: 0 };
+	/** The picture's place in the buffer, as last sent with the view */
+	private sentPicture: ViewRect | undefined;
 
 	private get debugBarHeight() {
 		return this.debugText.charSize + DEBUG_BAR_PADDING * 2;
@@ -428,13 +430,30 @@ export class AppleVideo implements Video {
 			width: this.targetWidth - (maxBorderX - borderX) * 2,
 			height: this.targetHeight - (maxBorderY - borderY) * 2,
 		};
+		// The picture in the buffer (the view without its border): where the hover mouse maps its window
+		const picture: ViewRect = {
+			x: this.pictureLeft,
+			y: this.pictureTop,
+			width: this.pictureWidth,
+			height: this.pictureHeight,
+		};
 		const prev = this.viewRect;
-		if (rect.x === prev.x && rect.y === prev.y && rect.width === prev.width && rect.height === prev.height) return;
+		const sameRect =
+			rect.x === prev.x && rect.y === prev.y && rect.width === prev.width && rect.height === prev.height;
+		const prevPicture = this.sentPicture;
+		const samePicture =
+			prevPicture !== undefined &&
+			picture.x === prevPicture.x &&
+			picture.y === prevPicture.y &&
+			picture.width === prevPicture.width &&
+			picture.height === prevPicture.height;
+		if (sameRect && samePicture) return;
 
 		this.viewRect = rect;
+		this.sentPicture = picture;
 		// The debug bar follows the top of the view: repaint the border over where it used to be
-		this.borderOverrideColorLatch = true;
-		this.parent.postMessage({ type: "setViewRect", rect });
+		if (!sameRect) this.borderOverrideColorLatch = true;
+		this.parent.postMessage({ type: "setViewRect", rect, picture });
 	}
 
 	public screenToAddress(x: number, y: number): ScreenLocation | undefined {
