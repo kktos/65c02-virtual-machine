@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **FIXED** MCP `type_keys` / `hold_key`: `\x0a` typed Return instead of the //e's Down arrow (its line feed read as a
+  new line). A `\xNN` is now an exact key code (`unescapeKeys`, `keyCodeOf` in `escapes.ts`). Tested in
+  `keyboard.test.ts`, `mcpKeyboard.test.ts`.
+
 - **ADDED** MCP `screenshot`'s `border: false`: the picture alone, at its mode's own resolution (//e 560x192, the
   video card's bitmap 320x200, its text 640x200), not the buffer's (a pixel there a 1x2 or 2x2 block). A picture
   says its resolution (`ApplePicture.resolution`), the video sends it with its place (`setViewRect`'s `picture`,

@@ -1,3 +1,4 @@
+import { keyCodesAsChars } from "@/lib/escapes";
 import { CbmDrive, type CbmDriveSnapshot } from "@/machines/chips/cbm/cbm.drive";
 import { ATN, DAV, EOI, Ieee488Bus, NDAC, NRFD } from "@/machines/chips/cbm/ieee488";
 import { PIA6821, type PIASnapshot } from "@/machines/chips/pia6821";
@@ -310,7 +311,7 @@ export class PetBus implements IBus {
 	typeText(text: string) {
 		const keys: PetKey[] = [];
 		let skipped = 0;
-		const chars = text.replace(/\r\n/g, "\n");
+		const chars = keyCodesAsChars(text).replace(/\r\n/g, "\n");
 		for (const char of chars) {
 			const key = keyForChar(char);
 			if (key) keys.push(key);
@@ -323,6 +324,7 @@ export class PetBus implements IBus {
 	/** A character, or a PETSCII code (bit 7: shifted). */
 	holdKey(key: string | number | null) {
 		if (key === null) return this.keyboard.hold(null);
+		if (typeof key === "string") key = keyCodesAsChars(key);
 		const petKey = typeof key === "number" ? keyForPetscii(key) : keyForChar(key);
 		if (!petKey) throw new Error(`No PET key for ${JSON.stringify(key)}`);
 		this.keyboard.hold(petKey, typeof key === "number" ? key : key.charCodeAt(0));

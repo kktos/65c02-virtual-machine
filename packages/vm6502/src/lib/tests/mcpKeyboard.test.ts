@@ -41,9 +41,9 @@ describe("type_keys tool", () => {
 		expect(vm.typeText).toHaveBeenCalledWith("RUN\n");
 	});
 
-	it("decodes the console's escapes: \\e Esc, \\xNN a code, \\\\ a backslash", async () => {
-		await call("type_keys", { text: "\\e\\x03A\\\\B\\n" });
-		expect(vm.typeText).toHaveBeenCalledWith("\x1b\x03A\\B\n");
+	it("decodes the console's escapes: \\e Esc, \\xNN a key code (marked), \\\\ a backslash", async () => {
+		await call("type_keys", { text: "\\e\\x03A\\\\B\\n\\x0a" });
+		expect(vm.typeText).toHaveBeenCalledWith("\x1b\ue003A\\B\n\ue00a");
 		await expect(call("type_keys", { text: "\\xZZ" })).rejects.toThrow(/two hex digits/);
 	});
 
