@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-09
 
+- **ADDED** MCP `mouse`: the machine's mouse (the //e's AppleMouse in a slot) for an agent: the pointer at a point of
+  the picture (`x`, `y`, 0..1, onto the clamping window, as the hover mode), a button down / up / click. Tested in
+  `mcpMouse.test.ts`, checked live with a READMOUSE loop.
 - **FIXED** MCP `type_keys` / `hold_key`: `\x0a` typed Return instead of the //e's Down arrow (its line feed read as a
   new line). A `\xNN` is now an exact key code (`unescapeKeys`, `keyCodeOf` in `escapes.ts`). Tested in
   `keyboard.test.ts`, `mcpKeyboard.test.ts`.
