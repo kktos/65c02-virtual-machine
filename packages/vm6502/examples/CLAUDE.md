@@ -12,7 +12,8 @@ or sent by the MCP's `open_file`.
   (a demoscene intro: CYCLE, a sprite sine scroller, stars, a MOD and its bars) and its launcher `demo-intro.bas`;
   `examples/demo-cycling.asm`, a scene by palette cycling alone; `examples/demo-keys.asm` (KEYS.FX), a sampled
   instrument's keyboard (both cards, the mouse) and its launcher `demo-keys.bas`; `examples/demo-breakout.asm`
-  (BREAKOUT), a breakout in stereo (the collision masks, PAT8, panned sounds); the menu `demo.bas`, drawn by
+  (BREAKOUT), a breakout in stereo (the collision masks, PAT8, panned sounds); `examples/demo-paint.asm`
+  (PAINT), a paint program (the mouse, FILL, PAT8, COPY XOR rubber bands, a sprite cursor); the menu `demo.bas`, drawn by
   MENU.FX's & (`examples/demo-menu.asm`).
 
 ## Sound card

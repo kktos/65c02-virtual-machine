@@ -5,7 +5,7 @@
 34 LOMEM: 11264
 35 REM THE BUSY VARIABLES FIRST (APPLESOFT LOOKS ONE UP BY SCANNING THEM IN THE ORDER MADE); TB, KB THE BARS' COLOURS (FG + 16 * BG)
 40 K$ = "": K = 0: O = 0: S = 0: I = 0: TB = 47: KB = 45
-45 D$ = CHR$(4): N = 17: DIM F$(N),K(N),T$(N),L$(N,4)
+45 D$ = CHR$(4): N = 18: DIM F$(N),K(N),T$(N),L$(N,4)
 50 FOR I = 1 TO N: READ F$(I),K(I),T$(I): FOR J = 1 TO 4: READ L$(I,J): NEXT J,I
 60 IF PEEK(49183) > 127 THEN PRINT CHR$(21): REM 80 COLUMNS: CTRL-U, BACK TO 40
 70 REM THE PREFIX: THE EXAMPLES FOLDER (FROM THE VOLUME'S ROOT, EXAMPLES); V$ THE VOLUME, FOR PLAY.MOD
@@ -58,6 +58,8 @@
 2008 DATA "the card's collision masks, each sound","panned to the ball, pitched by the row","<- ->/mouse  Space serves  Esc quits"
 2010 DATA "INVADERS",0,"Space invaders","A formation of 24 aliens marching down,"
 2015 DATA "all hardware sprites; the hits are the","card's collision masks.","<- -> move  Space fires  Esc quits"
+2016 DATA "PAINT",0,"Paint","A paint program with the mouse: PAT8's"
+2017 DATA "fill patterns, COPY XOR rubber bands,","FILLed strokes. 1-4 tools  C clears","B paper=pen  Esc quits"
 2020 DATA "PLATFORMER",0,"Platformer","A level 8 screens wide scrolled by the"
 2025 DATA "card (DISPLAY): a hero, blobs to stomp,","? blocks to bump.","<- -> run  Space jumps  Esc quits"
 2030 DATA "WALK",0,"Walking sprite","A character walking: a sprite animated,"

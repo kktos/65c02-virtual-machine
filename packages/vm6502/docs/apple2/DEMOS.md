@@ -32,7 +32,7 @@ voices together.
 3. **A scene by palette cycling alone**: a waterfall, lava, a fire, 3-4 CYCLE ranges; the 6502 does nothing once it
    is set up. Built: [The cycling scene](#the-cycling-scene).
 4. **A small paint program**: PAT8's fill patterns, a rubber band (a rectangle, a line) by COPY XOR (drawn twice,
-   gone), FILL.
+   gone), FILL. Built: [The paint program](#the-paint-program).
 5. **A slideshow**: img2vc's pictures, their transitions by COPY (wipes), DISPLAY (a slide), the palette (a fade),
    a MOD under it.
 
@@ -224,6 +224,28 @@ a key as the bend instead of the volume; a sustain pedal (Open Apple).
 
 Ideas for later: the paddle's English (its speed into dx); bricks of 2 hits (a colour changed, PAL_DATA); a
 second wall's layout; a sound when the speed goes up.
+
+## The paint program
+
+`examples/demo-paint.asm` (BSAVEd as PAINT, $4000-$4AD5), in the disk's EXAMPLES folder; in `demo.bas`' menu after
+INVADERS. The mouse and the video card are both needed (a beep without); the palette is kept at its start and put
+back at the quit.
+
+- **The screen**: the canvas, 320x176; under it the toolbar (y 176-199): the 16 colours (11x9 from x 4), the 8
+  patterns (13x9 from x 200), the 4 tools (46x10 cells from x 4), the pen, the paper and the pattern as they will
+  draw. A click picks (a colour the pen's, a pattern, a tool); keys 1-4 the tool, B the paper = the pen, C clears
+  to the paper, Esc quits (none of them in a drag).
+- **DRAW and ERASE**: 3x3 in the pen's colour, 8x8 in the paper's. At each frame two FILLs from the last position
+  to the new one, a horizontal at the old y and a vertical at the new x: a fast mouse leaves no gap.
+- **BOX and PAT8**: the rect from the press to the pointer. The band is COPY with the XOR op from lines of colour 15
+  in the VRAM (a horizontal one at row 200, a vertical one at rows 202-377), four edges that never overlap (they
+  would cancel). A move: the old band XORed away and the new one on, in the same list; the release: the band XORed
+  away, the shape drawn for good (the outline by FILLs, the rect by PAT8, the pen on the paper).
+- **The palette**: 0-15 in pairs, a colour and 15 minus it, so the band (XOR 15) shows on any; 16 the toolbar,
+  17-18 a tool's cell (chosen), 19 the cursor's key colour.
+- **The cursor**: sprite 0, 8x8, its image uploaded at VRAM (0, 380).
+- **A frame**: the list is made in a buffer (BUF) by the code, one GO: the keys, the mouse, the pen or band, the
+  toolbar when it changed, SPRITES.
 
 ## The menu's &
 
