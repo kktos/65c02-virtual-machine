@@ -13,8 +13,9 @@ asm $2800
 ; lines a demo), read where Applesoft keeps them: row old drawn as not chosen, row sel as chosen
 ; (old 0: all the rows), sel's description (rows 18-21), the cursor on sel's row, column 0.
 ; The list is a window of 17 rows (1-17) on the entries, scrolled as the selection leaves it (all
-; its rows drawn again, sel the first or the last); ^ and v in column 39 of its first and last rows
-; tell of entries above and below. Old 0 starts the window at entry 1, sel shown.
+; its rows drawn again, sel the first or the last); the MouseText arrows ($4B, $4A: the alternate
+; charset, which &M switches on: demo.bas switches it off) in column 39 of its first and last rows
+; tell of entries above and below. The cursor too: a MouseText open apple ($41). Old 0 starts the window at entry 1, sel shown.
 ; A move is one statement: Applesoft's evaluation, some 600 instructions an argument, was the cost.
 ;
 ; Without the card's colours, a background (bg not 0) is inverse, lower case shown in capitals.
@@ -69,6 +70,7 @@ asm $2800
 :CDESC    EQU $5F
 :CKEYS    EQU $5D
 ; The list's window: WH rows (screen rows 1-17) on the entries; WH1 = WH - 1
+:SETALT   EQU $C00F
 :WH       EQU 17
 :WH1      EQU 16
 ;
@@ -169,7 +171,9 @@ asm $2800
 :NC1    RTS
 ;
 ; &M sel, old: the arrays found, the rows, the description, the cursor
-:MENU   JSR :CHRGET
+:MENU   STA :SETALT
+        JSR :CURSOR
+        JSR :CHRGET
         JSR :GETBYT
         STX :SEL
         JSR :COMBYTE
@@ -231,7 +235,7 @@ asm $2800
         BCS :ARROWS
         INC
         BRA :AL1
-        ; Column 39 of the window's first and last rows: ^ entries above, v entries below
+        ; Column 39 of the window's first and last rows: MouseText ($4B up: entries above, $4A down: below)
 :ARROWS LDX #2
         LDA :TOP
         CMP #2
@@ -291,6 +295,20 @@ asm $2800
         JSR :VTAB
         JMP :DONE
 ;
+; The console's cursor: steady, in the cell's place, the MouseText open apple ($41, a screen code: the
+; port takes it as it is, where PRINT would set its bit 7). Ctrl-C, the flags 2, the glyph. Not
+; without the card
+:CURSOR LDY :SLOTHI
+        BEQ :CU1
+        STY :CHAR+2
+        LDA #$83
+        JSR :CHAR
+        LDA #$32
+        JSR :CHAR
+        LDA #$41
+        JSR :CHAR
+:CU1    RTS
+;
 ; Entry A, on the screen row A - TOP + 1: 2 spaces, F$(A) in 16 columns, T$(A) in 21; chosen
 ; (sel), all white on blue
 :ROW    STA :RI
@@ -328,27 +346,19 @@ asm $2800
         LDA :CB
         JMP :DRAW
 ;
-; Column 39 of screen row A: the character X of ARR, yellow on dark grey (a space: white on black)
+; Column 39 of screen row A: the screen code X of ARR, yellow on dark grey (a space: white on black)
 :ARROW  PHX
         JSR :BASCALC
         PLX
-        LDA #39
-        STA :COL
-        LDA #1
-        STA :WID
-        STA :LEN
-        TXA
-        CLC
-        ADC #<:ARR
-        STA :INDEX
-        LDA #>:ARR
-        ADC #0
-        STA :INDEX+1
         LDA #15
         CPX #2
         BEQ :AW1
         LDA #:CKEYS
-:AW1    JMP :DRAW
+:AW1    JSR :COLOUR
+        LDY #39
+        LDA :ARR,X
+        STA (:BASL),Y
+        RTS
 ;
 ; Element A of the array at PTRS+X (0 F$, 2 T$, 4 L$): its length in LEN, its address at INDEX
 :ELEM   STA :TMP
@@ -439,7 +449,7 @@ asm $2800
 :FO1    RTS
 ;
 :HEX    .STR "0123456789ABCDEF"
-:ARR    .STR "^v "
+:ARR    .DB $4B, $4A, $A0
 ; The variables: the chosen row, the old one, the colours, the row drawn, a counter, L$'s first
 ; size, F$'s last row, the name looked for, a product, the arrays' elements (F$, T$, L$), the
 ; window's first entry, its last

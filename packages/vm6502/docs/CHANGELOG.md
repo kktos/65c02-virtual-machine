@@ -6,9 +6,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 - **ADDED** DEMO's menu scrolls (`examples/demo-menu.asm`, MENU.FX's `&M`): the list is a window of 17 rows on the
   entries, not one row an entry. The selection leaving it moves it (sel the first or the last row shown) and its
-  rows are drawn again; inside it, only rows old and sel as before. `^` / `v` in column 39 of its first and last
-  rows tell of entries above and below; titles are 21 columns now. The window's first entry kept in MENU.FX (`TOP`),
-  restarted at 1 by old 0. MENU.FX now $2800-$2AFC (765 bytes): **BSAVE it again** in the disk's EXAMPLES folder.
+  rows are drawn again; inside it, only rows old and sel as before. MouseText arrows ($4B up, $4A down: the alternate charset, which `&M`
+  switches on and `demo.bas` off) in column 39 of its first and last rows tell of entries above and below; titles are 21 columns now. The cursor a steady MouseText open apple ($41), set by `&M` through the console's port
+  (`PRINT CHR$(3)` can't: it sets bit 7). The window's first entry kept in MENU.FX (`TOP`),
+  restarted at 1 by old 0. MENU.FX now $2800-$2B0C (781 bytes): **BSAVE it again** in the disk's EXAMPLES folder.
   Checked in the emulator with 25 entries (jump down, in the window, jump up, to the last).
 - **ADDED** MCP `screenshot`: `region` (x, y, width, height of the picture, clamped) crops to a rectangle, `scale`
   (1-8) enlarges it by whole pixels: fewer tokens, or a zoom on a detail (`VirtualMachine.screenshot`). Tested in

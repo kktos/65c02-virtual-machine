@@ -227,7 +227,7 @@ second wall's layout; a sound when the speed goes up.
 
 ## The menu's &
 
-`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $2800-$2AFC, the & vector at $3F5; the
+`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $2800-$2B0C, the & vector at $3F5; the
 program's LOMEM at $2C00, its text below $2800):
 
 - `& row, col, colour, width, string [, colour, width, string]...`: strings written straight into the text page,
@@ -237,8 +237,10 @@ program's LOMEM at $2C00, its text below $2800):
   descriptors, the first subscript the fastest): row old as not chosen, row sel as chosen (old 0: all of them),
   sel's description, the cursor on sel's row. A move is that one statement. The list is a window of 17 rows
   (screen rows 1-17) on the entries: a selection outside it moves it (sel the first or last row shown) and draws all
-  its rows; `^` / `v` in column 39 of its first and last rows tell of entries above and below. 17 entries fit it
-  now; more scroll it.
+  its rows; MouseText arrows ($4B above, $4A below: the alternate charset, on by `&M`, off by `demo.bas`) in column 39 of its first and
+  last rows tell of entries above and below. 17 entries fit it
+  now; more scroll it. The cursor is a steady MouseText open apple ($41, in the cell's place), set by `&M` through
+  the card's console port (a PRINT would set its bit 7).
 
 The card, watching the text page, colours each cell written with the pen, which MENU.FX sets through the card's
 CHAR port; nothing goes through COUT, so nothing scrolls (row 23's 40th cell is written like any other). Without
