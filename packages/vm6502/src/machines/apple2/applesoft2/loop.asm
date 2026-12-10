@@ -1,0 +1,78 @@
+; The statement loop: START, a line, a statement (dispatch on its first byte), the end of a line.
+
+START:
+    sta HDR
+    stx HDR+1
+    sta LP
+    stx LP+1
+    ldy #2              ; header: the first line's address
+    lda (LP),y
+    tax
+    iny
+    lda (LP),y
+    sta LP+1
+    stx LP
+    jsr INITVARS
+
+LINE:
+    ldy #2
+    lda (LP),y
+    sta CURLIN
+    iny
+    lda (LP),y
+    sta CURLIN+1
+    clc
+    lda LP
+    adc #4
+    sta TP
+    lda LP+1
+    adc #0
+    sta TP+1
+
+STMT:
+    ldy #0
+    lda (TP),y
+    beq EOL
+    cmp #':'
+    beq :colon
+    cmp #$80
+    bcc :bad            ; below $80: not written yet
+    cmp #$EB
+    bcc :token
+    cmp #$EE            ; $EB-$ED: a constant starts no statement
+    bcc :bad
+    cmp #$F1
+    bcc :let
+:bad
+    jmp E_SYNTAX
+:let
+    jmp LETVAR          ; a variable: LET without its keyword
+:token
+    tax
+    jsr INCTP           ; past the token
+    lda JLO-$80,x
+    sta VEC
+    lda JHI-$80,x
+    sta VEC+1
+    jmp (VEC)
+:colon
+    jsr INCTP
+    bra STMT
+
+EOL:                    ; the next line, or the end of the program
+    ldy #0
+    lda (LP),y
+    tax
+    iny
+    lda (LP),y
+    beq S_END
+    sta LP+1
+    stx LP
+    jmp LINE
+
+INCTP:
+    inc TP
+    bne :done
+    inc TP+1
+:done
+    rts
