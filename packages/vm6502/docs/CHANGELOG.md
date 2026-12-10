@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime, step 4: the float library `float.asm` (moves, `FADD/FSUB/FMULT/FDIV`, `MUL10`, `DIV10`,
+  `FLOAT`, `GIVAYF`, `QINT`, `INT`, `SGN`, `FCOMP`, `FIN`, `FOUT`), the ROM's 5-byte floats and algorithms, same zero
+  page. `applesoft2Float.test.ts` runs each routine and the ROM's on the same inputs and compares the zero page, A and
+  the text; the shared setup moved to `applesoft2.helpers.ts`.
 - **ADDED** Applesoft2 runtime, step 3: integer expressions (`+ - * /`, unary minus, `AND OR NOT`, comparisons, the ROM's
   priorities, parentheses; `ops.asm`, `expr.asm`), `IF..THEN/GOTO`, `FOR`/`NEXT` (integer variables, `STEP`,
   `NEXT I,J`), `GOSUB`/`RETURN`, `ON..GOTO/GOSUB` (`stmt-ctl.asm`, the control stack), signed `PRINT`, the errors

@@ -1,68 +1,23 @@
 // The Applesoft2 runtime (applesoft2/runtime.asm, tsAsm) run on the headless //e: a program compiled by the host
 // compiler, the screen read back. Needs `tsasm` on the PATH to build the runtime (skipped without it).
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { parseHexData } from "@/lib/array.utils";
-import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
-import { MEMORY_OFFSET, REG_PC_OFFSET, STACK_METADATA_OFFSET } from "@/virtualmachine/cpu/shared-memory";
-import { AppleBus } from "../apple.bus";
-import { apple2e } from "../apple.machine";
+import { beforeAll, describe, expect, it } from "vitest";
+import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft } from "../tools/applesoft-compiler";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
-
-// Node's modules, whose types the app's tsconfig leaves out (as in the benches)
-declare const process: {
-	getBuiltinModule(id: "node:fs"): { readFileSync(path: string): Uint8Array };
-	getBuiltinModule(id: "node:child_process"): {
-		execFileSync(file: string, args: string[], options: { cwd?: string; stdio: "ignore" }): unknown;
-	};
-};
-const { readFileSync } = process.getBuiltinModule("node:fs");
-const { execFileSync } = process.getBuiltinModule("node:child_process");
-const project = new URL("../applesoft2/", import.meta.url).pathname;
-const RUNTIME = 0x6000;
-const PROGRAM = 0x7000;
-const DRIVER = 0x300;
-const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned
-const KEYIN_LOOP = 0xc28b;
-
-const hasTsasm = (() => {
-	try {
-		execFileSync("tsasm", ["--help"], { stdio: "ignore" });
-		return true;
-	} catch {
-		return false;
-	}
-})();
+import {
+	boot,
+	buildRuntime,
+	DRIVER,
+	hasTsasm,
+	KEYIN_LOOP,
+	pc,
+	PROGRAM,
+	RUNTIME,
+	runUntil,
+	SPIN,
+} from "./applesoft2.helpers";
 
 let runtime: Uint8Array;
-
-type Machine = { bus: AppleBus; regs: DataView };
-const pc = (m: Machine) => m.regs.getUint16(REG_PC_OFFSET, true);
-
-const boot = (): Machine => {
-	vi.stubGlobal("self", { postMessage: () => {} });
-	vi.stubGlobal("performance", { now: () => 0 });
-	const size = apple2e.memory.size;
-	const buffer = new SharedArrayBuffer(MEMORY_OFFSET + size);
-	const regs = new DataView(buffer, 0, MEMORY_OFFSET);
-	const mem = new Uint8Array(buffer, MEMORY_OFFSET, size);
-	const bus = new AppleBus(mem);
-	bus.setRegistersView(regs);
-	for (const c of apple2e.memory.chunks ?? [])
-		bus.load(c.addr, typeof c.data === "string" ? parseHexData(c.data) : (c.data as Uint8Array), c.bank, c.tag);
-	initCPU(bus, regs, null, mem, new Uint8Array(buffer, STACK_METADATA_OFFSET, 256));
-	setRunning(false);
-	return { bus, regs };
-};
-
-const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000) => {
-	for (let i = 0; i < maxSteps; i++) {
-		if (until()) return;
-		if (m.bus.readPhysical(pc(m)) === 0x00) throw new Error(`BRK at $${pc(m).toString(16)}`);
-		stepInstruction();
-	}
-	throw new Error(`not reached (PC=$${pc(m).toString(16)})`);
-};
 
 /** The screen after the program ran on the runtime */
 const run = (source: string): string => {
@@ -87,8 +42,7 @@ const run = (source: string): string => {
 
 describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	beforeAll(() => {
-		execFileSync("tsasm", ["applesoft2.yaml"], { cwd: project, stdio: "ignore" });
-		runtime = new Uint8Array(readFileSync(`${project}build/runtime.bin`));
+		runtime = buildRuntime();
 	});
 
 	it("PRINTs string literals, a `;` ending the item list holding the carriage return", () => {
