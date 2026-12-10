@@ -1,0 +1,225 @@
+# Applesoft2
+
+A new Applesoft BASIC runtime for the //e, in 65C02 code, replacing the ROM's interpreter: a compiler turns the
+standard tokenized program into a "fast form" (numbers in binary, variables in fixed slots, `GOTO` targets resolved),
+a runtime executes it. Draft of 2026-12-10: the plan and the formats, to be argued and amended before any code.
+
+Items marked **(verify)** are from memory: check them in the real binaries (ROM, DOS 3.3, BASIC.SYSTEM; see the
+`apple2-rev-eng` skill) before relying on them.
+
+## Goals and non-goals
+
+- **Source compatibility**: any Applesoft source, tokenized by the standard tokenizer, runs unchanged and gives the
+  same output, the same errors (message, `ERRNUM`, `ERRLIN`), the same numbers to the last digit.
+- **Speed**: no number parsing at run time, no line search, no variable-table search.
+- **DOS coexists**: DOS 3.3 and ProDOS BASIC.SYSTEM keep working (`LOAD`, `SAVE`, `RUN`, `CHAIN`, `PRINT CHR$(4)`).
+- Non-goals (for now): our own editor (later: until then the ROM's line entry or a host tool makes the standard
+  form), a different file format on disk, bit-compatibility of the in-memory program and variable tables.
+
+### Compatibility levels
+
+| Level | What                                                                                                                                                                                                                                              | Applesoft2     |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| 1     | Source: the language, the tokenizer's quirks, the number formats, the error messages                                                                                                                                                              | Always         |
+| 2     | What programs commonly read or call: `ERRNUM` $DE, `ERRLIN` $DA/$DB, `CURLIN` $75/$76, `ONERR` flag $D8, `FAC` for `USR`, the `&` vector $3F5, `CALL` into popular ROM routines (clear hires...), `TXTTAB`/`VARTAB`/... for DOS **(verify each)** | Yes, by design |
+| 3     | `PEEK` of the tokenized program's bytes or of the variable table's layout (renumberers, cross-referencers, variable dumpers)                                                                                                                      | No             |
+
+## The pipeline
+
+```text
+ source.bas --tokenizer--> standard tokenized program   (TXTTAB..PRGEND, what DOS loads, saves, what LIST shows)
+                                   |
+                              compiler (RUN)
+                                   v
+                              fast form  +  variable banks   (from VARTAB up: ours alone)
+                                   |
+                              runtime (executes)
+```
+
+- The **standard form stays the master**: DOS loads and saves it, `LIST` shows it. The fast form is rebuilt from it
+  at each `RUN` (and when DOS loads a program), and is never saved.
+- The compiler exists twice: in TS on the host (`bas2tok --fast`: first, for tests and the reference output) and in
+  65C02 on the machine (needed as soon as DOS loads a standard program).
+- Our own editor, later, replaces the ROM's line entry: it can then keep the fast form up to date line by line.
+
+## Memory
+
+### Where the runtime lives
+
+A language card maps all of $D000-$FFFF, the monitor included. So: the **monitor ROM is copied into the card's RAM**
+($F800-$FFFF, as the 16K RAM cards always did), the runtime takes the rest of the card in place of the Applesoft ROM.
+
+| Area               | Content                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
+| $F800-$FFFF        | Monitor, copied from ROM (vectors included)                                    |
+| $E000-$F7FF        | Runtime, 6K                                                                    |
+| $D000-$DFFF bank 1 | Runtime, 4K                                                                    |
+| $D000-$DFFF bank 2 | The compiler, 4K, switched in only while compiling (it calls into $E000+ only) |
+
+**Budget risk**: 14K for runtime and compiler (the ROM's Applesoft is 10K, with no compiler). If it does not fit:
+the compiler goes to the aux card (the //e's 64K), or the less used statements (`DRAW`, `XDRAW`, `SHLOAD`, the lo-res
+ones) move to a bank that is switched in on use. **To measure with the first assembled code.**
+
+### The program's memory
+
+The standard map is kept so that DOS finds what it expects:
+
+```text
+ TXTTAB  ->  standard tokenized program        (DOS reads and writes it)
+ PRGEND  ->  end of it
+ VARTAB  ->  fast form                         (ours)
+             variable banks: REAL, INT, STR    (fixed slots)
+ ARYTAB  ->  arrays (descriptors, then data)
+ STREND  ->  free
+ FRETOP  ->  strings, downwards                 (from HIMEM)
+ HIMEM
+```
+
+After a DOS `LOAD` the pointers say "program only"; the runtime sees it and recompiles at the next `RUN`. What lies
+from VARTAB up is ours to lay out (DOS only cares about TXTTAB..PRGEND). Main RAM only in this version; the fast form
+and the variables in the aux RAM (more room) is a later step.
+
+Zero page: the Level 2 locations keep their meaning; the rest of the ROM's is ours (to map).
+
+## The fast form
+
+Built from the standard form's token stream, so the tokenizer's quirks (spaces dropped, keywords found inside names,
+`?` for `PRINT`) live in one place: the tokenizer. **The compiler never re-reads source text.**
+
+### Program header
+
+| Offset | Size |                                                                         |
+| ------ | ---- | ----------------------------------------------------------------------- |
+| 0      | 2    | Magic/version                                                           |
+| 2      | 2    | Address of the first line                                               |
+| 4      | 2    | Address of the DATA table (see DATA)                                    |
+| 6      | 2    | Address of the variable declaration table                               |
+| 8      | 2    | Address of the DEF FN table                                             |
+| 10     | 1    | Counts: REAL, INT, STR slots (3 bytes in all), arrays by type (3 bytes) |
+
+### The variable declaration table (the "stub")
+
+Not code: **data**. Everything the program names, fixed at compile time. Applesoft has no `EVAL` or indirect name, so
+every variable is known. The table also is what `RUN` and `CLEAR` reset from.
+
+- One entry per name: class (REAL, INT, STR, array of each), the 2 significant characters, the slot.
+- Names: only the first 2 characters count (`AB` = `ABC`); `A`, `A%`, `A$` and the array `A(` are 4 things.
+- Slots are assigned by decreasing use count, so the hot ones come first (they make no speed difference, but the
+  indexes of the first 256 fit one byte).
+- Storage: REAL 5 bytes (the ROM's float), INT 2 bytes (signed, -32767..32767), STR 3 bytes (length, address).
+  Initial value: 0 or the empty string.
+- Arrays: a descriptor per name (dimension count, sizes, address of the data), made at run time by `DIM`; used
+  without `DIM`, the array is dimensioned 10 (11 elements) as the ROM does. `?REDIM'D ARRAY`, `?BAD SUBSCRIPT` stay
+  run time errors.
+- `DEF FN`: the table holds, per function, its parameter slot and the address of its body (in the code). A call
+  saves the parameter's slot, sets it, evaluates the body, restores it.
+
+### A line
+
+| Size |                                                     |
+| ---- | --------------------------------------------------- |
+| 2    | Address of the next line (absolute; 0 for the last) |
+| 2    | Line number                                         |
+| n    | Statements, separated by `:` ($3A), ended by $00    |
+
+The next-line address is **the** way to the next line: no scan for the $00, which can appear inside a number's bytes.
+So the false `IF` is "go to the next line" with no search. A `REM` line keeps its header (it may be a target) and no
+statement.
+
+### Tokens
+
+The standard tokens $80-$EA are kept as they are (operators and functions included): the runtime dispatches on them
+with one table. $EB-$FF, free in the standard form, are the markers:
+
+| Token           | Followed by      | Meaning                                                                   |
+| --------------- | ---------------- | ------------------------------------------------------------------------- |
+| $EB             | 1 byte           | Integer constant 0-255                                                    |
+| $EC             | 2 bytes (lo, hi) | Integer constant 256-65535                                                |
+| $ED             | 5 bytes          | Real constant, the ROM's float                                            |
+| $EE / $EF / $F0 | 1 byte           | Simple REAL / INT / STR variable, by slot                                 |
+| $F1 / $F2 / $F3 | 1 byte           | Array (REAL / INT / STR) by slot; `(` and the subscripts follow as tokens |
+| $F4             | class, 2 bytes   | A variable or array whose slot is above 255                               |
+| $F5             | length, bytes    | String literal, with its length (the quotes dropped)                      |
+| $F6             | 1 byte           | `FN` call: index in the DEF FN table                                      |
+
+A negative number is the unary minus token and the constant (no folding: results stay the ROM's). Numbers keep
+no source text: `LIST` is made from the standard form.
+
+### Line numbers: `GOTO`, `GOSUB`, `THEN n`, `ON..GOTO/GOSUB`, `ONERR GOTO`, `RUN n`
+
+The token is followed by **address (2) + line number (2)**: the address to jump to, the number for the
+errors (`?UNDEF'D STATEMENT IN`, `ONERR` with `ERRLIN`, `RESUME`). `ON x GOTO a,b,c`: the commas stay, each target
+is 4 bytes. A line that does not exist keeps address $0000: `?UNDEF'D STATEMENT` is raised **when the statement
+runs**, not when compiling (it is what the ROM does).
+
+### DATA
+
+Stays text, length-prefixed: `READ` parses the items at run time (unquoted strings, the `?SYNTAX ERROR IN n` on a bad
+number are the ROM's behaviours). The DATA table lists the address of each `DATA` in program order: `READ`'s pointer is
+(entry, offset); `RESTORE` (no argument in Applesoft) sets it back to the first entry.
+
+## The runtime
+
+- **Statement loop**: fetch a token, jump through a 107-entry table (page-aligned, two byte tables lo/hi). `:` and line ends
+  fall out of the loop. `CURLIN` ($75/$76) is set at each line, as programs read it.
+- **Expressions**: the ROM's algorithm (precedence by operator priority, floats in FAC/ARG, temporaries on a stack),
+  fed by the markers above: a constant or variable is _loaded_, not parsed or searched.
+- **Floating point**: the ROM's 5-byte format and **its algorithms** (the rounding byte, the truncations), ported
+  from `native/applesoft.traps.ts`, which is already checked against the ROM. `PRINT 1/3`, `2^.5`, `STR$`, `VAL`
+  give the same digits.
+- **Control stack**: `FOR` and `GOSUB` frames on a separate software stack (not page 1, which the ROM overloads and
+  DOS shares). Its depth is at least the ROM's, never less: a program that ran on the ROM runs here; the
+  `?OUT OF MEMORY` of an infinite recursion comes later, not sooner.
+- **Strings**: our own heap from HIMEM down; the garbage collector is ours (`FRE(0)` collects and returns the free
+  bytes). No program can see the difference except by the speed.
+- **Errors**: the ROM's messages and codes, `ONERR GOTO`, `RESUME`, `ERRNUM`/`ERRLIN`, `Ctrl-C` break (`BREAK IN n`),
+  `CONT`.
+- **`CALL`, `USR`, `&`**: `USR(x)` passes x in FAC ($9D, the ROM's layout) and takes the result from it. `&` jumps to
+  $3F5 with the text pointer at the `&`'s argument: **(verify)** what machine code expects there (CHRGET at $B1,
+  TXTPTR $B8, the ROM's FRMNUM, CHKCOM, GETADR entries): a shim table at those addresses.
+
+## DOS and BASIC.SYSTEM
+
+The //e of this emulator has **no Disk II card** and boots from SmartPort only: the DOS that runs here is ProDOS
+with BASIC.SYSTEM; a DOS 3.3 program reaches it by the rehost route (disk side), not by a DOS 3.3 in the
+runtime's way. So BASIC.SYSTEM is the one to verify first; the DOS 3.3 hooks below matter only for a real
+machine, later.
+
+- **Output** goes through the CSW vector ($36/$37) and input through KSW ($38/$39) as always: `PR#`, `IN#` and the
+  `CHR$(4)` DOS commands in a `PRINT` work because DOS hooks CSW. We never write to the screen directly from the
+  language statements (`HTAB`, `VTAB`, `HOME`, `INVERSE` use the monitor's routines and zero-page state).
+- **`LOAD`, `SAVE`, `RUN "file"`, `CHAIN`, `STORE`, `RECALL`, `-`file**: DOS does the file work and leaves the program
+  at TXTTAB..PRGEND, then re-enters Applesoft. **(verify)** from the DOS 3.3 and BASIC.SYSTEM sources which ROM entry
+  points they call and which flags they test ($D6 "running" flag, the warm start $3D0, `DOSWRM`): we provide those,
+  and the runtime treats "DOS returned" as "the standard program may have changed": recompile before the next `RUN`.
+- **`PRINT CHR$(4);"RUN X"` inside a running program** replaces the program: the runtime must drop its fast form and
+  start the new one (`CHAIN` semantics: variables kept or not as DOS's command asks).
+
+## Tests
+
+The ROM's Applesoft stays in the emulator **as the oracle only** (the machine can run either, by a switch).
+
+- A corpus (`examples/*.bas`, classic benchmarks, a hand-written suite of quirks: the tokenizer's, the number
+  printing, `ONERR`, string heaviness, `DEF FN`, nested `FOR`, `ON..GOTO`) runs on both; compared: the text
+  screen, the errors (`ERRNUM`, `ERRLIN`), the DOS output, the values printed.
+- The host compiler in TS gets its own unit tests (tokens in, bytes out); the runtime is tested by the corpus.
+- Speed: the profiler (`docs/PROFILER.md`) on the same programs, ROM vs Applesoft2.
+
+## Stages
+
+1. This spec, amended.
+2. The host compiler (`bas2tok --fast`) and its tests.
+3. The runtime, in tsAsm (sources in `examples/`-style `.asm`, the emulator's `src/machines/apple2` side: nothing
+   of it in the generic bus or CPU), loaded into a language card of the emulator: the float library first, then expressions,
+   variables, the statements, strings and their heap, the I/O, `CALL`/`USR`/`&`. Run by the host-compiled programs.
+4. The on-machine compiler, the DOS and BASIC.SYSTEM integration (the (verify) items).
+5. The editor.
+
+## Open questions
+
+- Does the runtime and compiler fit 14K? (measure at stage 3)
+- Where exactly DOS 3.3 and BASIC.SYSTEM hook into the ROM's Applesoft (the (verify) items), and whether our
+  shims are enough or a small piece of the ROM's own code has to be kept.
+- A variable above 255 per class: kept (the $F4 escape) or an error `?OUT OF MEMORY`? (Real programs rarely
+  have 256 reals.)
+- Aux RAM for the fast form and the variables, to leave the main RAM to the program: when.
