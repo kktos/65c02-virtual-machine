@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** `pnpm bas2tok <file.bas> --fast`: the Applesoft2 fast form (docs/apple2/APPLESOFT2.md) of the tokenized
+  program, into `<name>.fast` (`tools/applesoft-compiler.ts`): constants in binary (floats through the ROM's FIN
+  algorithm on the traps' MUL10/DIV10/ADDACC, `tools/applesoft-float.ts`), variables in slots, GOTO/GOSUB/THEN/ON
+  targets as address + number, DATA length-prefixed with its table, REM dropped. Tested (`applesoftCompiler.test.ts`).
 - **ADDED** `pnpm bas2tok <file.bas>` (`src/machines/apple2/tools/`): an Applesoft listing to the tokenized program the //e
   holds ($0801: links, tokens, `$00 $00`), as the ROM's tokenizer makes it (spaces dropped, `?`, `GO TO`, the AT/ATN/TO
   quirks, REM and DATA as typed), written as `NAME#fc0801` for a disk or `load_binary`. It prints the pointers to set
