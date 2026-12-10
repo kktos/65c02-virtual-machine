@@ -6,6 +6,7 @@
 // source text. What is not in the spec's text and is decided here:
 //   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare $B2 stays.
 //   - DATA: `$83, length, text` (the text up to the ':' outside quotes), its address in the DATA table.
+//   - THEN n: THEN, GOTO, the target (the runtime cannot tell an address from a statement)
 //   - '&': the rest of the statement is left as the tokenizer made it (the machine code parses it with CHRGET).
 //   - a class holds 256 slots at most (the open question's "error" side): more is a CompileError.
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
@@ -175,9 +176,15 @@ function scanLine(
 				items.push(b);
 				i++;
 				break;
+			case THEN:
+				// THEN n is GOTO n: the runtime cannot tell an address from a statement by its first byte
+				items.push(b);
+				i++;
+				if (isDigit(body[i])) items.push(GOTO);
+				target();
+				break;
 			case GOTO:
 			case GOSUB:
-			case THEN:
 			case RUN:
 				items.push(b);
 				i++;

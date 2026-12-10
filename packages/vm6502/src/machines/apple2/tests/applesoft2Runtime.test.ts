@@ -127,6 +127,57 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("a statement not written yet: ?SYNTAX ERROR", () => {
-		expect(run("10 FOR I=1 TO 2")).toContain("?SYNTAX ERROR");
+		expect(run("10 INPUT A")).toContain("?SYNTAX ERROR");
+	});
+
+	it("+ - * / with the priorities, parentheses and the unary minus", () => {
+		const screen = run(
+			"10 PRINT 1+2*3\n20 PRINT (1+2)*3\n30 PRINT 10-4-3\n40 PRINT -5+2\n50 PRINT 100/5/2\n60 PRINT -3*-4\n70 PRINT 2*(3+(4-1))*2",
+		);
+		expect(screen).toContain("7\n9\n3\n-3\n10\n12\n24");
+	});
+
+	it("variables in expressions, signed values stored and printed", () => {
+		const screen = run('10 A%=7: B%=-3\n20 C%=A%*B%+1\n30 PRINT C%;" ";A%-B%;" ";-A%\n40 PRINT 255*128');
+		expect(screen).toContain("-20 10 -7\n32640");
+	});
+
+	it("comparisons, AND, OR, NOT give 1 or 0", () => {
+		const screen = run("10 PRINT 1<2;2<1;3=3;3<>3;2>=2;5<=4\n20 PRINT 1 AND 0;1 OR 0;NOT 0;NOT 5;1+1=2 AND 2<3");
+		expect(screen).toContain("101010\n01101");
+	});
+
+	it("IF..THEN a statement or a line, IF..GOTO; a false IF skips the line", () => {
+		const screen = run(
+			'10 A%=5\n20 IF A%>3 THEN PRINT "BIG": PRINT "TWO"\n30 IF A%<3 THEN PRINT "NO": PRINT "NO2"\n40 IF A%=5 THEN 60\n50 PRINT "SKIPPED"\n60 IF A% GOTO 80\n70 PRINT "NEVER"\n80 PRINT "END"',
+		);
+		expect(screen).toContain("BIG\nTWO\nEND");
+		expect(screen).not.toMatch(/NO|SKIPPED|NEVER/);
+	});
+
+	it("FOR/NEXT on an integer variable: up, down with a STEP, nested, NEXT I,J", () => {
+		const screen = run(
+			'10 FOR I%=1 TO 3: PRINT I%;: NEXT\n20 PRINT\n30 FOR I%=10 TO 1 STEP -4: PRINT I%;" ";: NEXT I%\n40 PRINT\n50 FOR I%=1 TO 2: FOR J%=1 TO 2: PRINT I%*10+J%;" ";: NEXT J%,I%\n60 PRINT\n70 FOR K%=5 TO 1: PRINT "ONCE": NEXT',
+		);
+		expect(screen).toContain("123\n10 6 2\n11 12 21 22\nONCE");
+	});
+
+	it("GOSUB/RETURN, nested, with a FOR left open inside; ON..GOTO and ON..GOSUB", () => {
+		const screen = run(
+			'10 GOSUB 100: PRINT "B"\n20 ON 2 GOSUB 200,210,220: PRINT "C"\n30 FOR I%=1 TO 3: ON I% GOTO 40,50,60\n40 PRINT "ONE": NEXT\n50 PRINT "TWO": GOTO 70\n60 PRINT "NEVER"\n70 ON 0 GOTO 10: ON 9 GOTO 10: PRINT "FALL": END\n100 PRINT "A": GOSUB 110: RETURN\n110 PRINT "A2": RETURN\n200 PRINT "S1": RETURN\n210 PRINT "S2": RETURN\n220 RETURN',
+		);
+		expect(screen).toContain("A\nA2\nB\nS2\nC\nONE\nTWO\nFALL");
+	});
+
+	it("the errors: division by zero, overflow, a fraction, NEXT/RETURN without their opener, parentheses nested too deep", () => {
+		expect(run("10 PRINT 1/0")).toContain("?DIVISION BY ZERO ERROR");
+		expect(run("10 PRINT 20000+20000")).toContain("?OVERFLOW ERROR");
+		expect(run("10 PRINT 300*300")).toContain("?OVERFLOW ERROR");
+		expect(run("10 PRINT 7/2")).toContain("?SYNTAX ERROR");
+		expect(run("10 NEXT")).toContain("?NEXT WITHOUT FOR ERROR");
+		expect(run("10 RETURN")).toContain("?RETURN WITHOUT GOSUB ERROR");
+		expect(run('10 PRINT "A"+1')).toContain("?TYPE MISMATCH ERROR");
+		expect(run("10 PRINT (1+2")).toContain("?SYNTAX ERROR");
+		expect(run(`10 PRINT ${"(".repeat(70)}1${")".repeat(70)}`)).toContain("?FORMULA TOO COMPLEX ERROR");
 	});
 });

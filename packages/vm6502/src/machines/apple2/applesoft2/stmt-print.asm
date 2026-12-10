@@ -3,8 +3,7 @@
 S_PRINT:
     stz NOCR
 :item
-    ldy #0
-    lda (TP),y
+    lda (TP)
     beq :end
     cmp #':'
     beq :end
@@ -13,8 +12,14 @@ S_PRINT:
     jsr EVAL
     stz NOCR            ; an item after a ';' brings the carriage return back
     lda TYPE
-    bne :str
-    jsr PRTINT
+    cmp #1
+    beq :str
+    cmp #2
+    beq :big
+    jsr PRTSGN
+    bra :item
+:big
+    jsr PRTINT          ; a constant above 32767: unsigned
     bra :item
 :str
     ldx V0

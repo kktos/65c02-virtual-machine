@@ -20,3 +20,28 @@ TMP    .equ $F0
 
 BANKS  .equ $8000          ; where the variable banks sit, for now (the spec puts them after the fast form)
 EQ     .equ $D0            ; the '=' token
+L      .equ $F2            ; an operand (the left one), 16 bits
+ES     .equ $F4            ; the expression stack's top (an index in ESTK)
+CS     .equ $F5            ; the control stack's top (an index in CSTK)
+OP     .equ $F6            ; the operator being read
+PRI    .equ $F7            ; its priority
+MSK    .equ $F8            ; comparison bits; a sign
+SP0    .equ $F9            ; the hardware stack as START found it: an error unwinds to it
+
+ESTK   .equ $9E00          ; the expression stack: 4-byte entries (operator, priority, left value)
+CSTK   .equ $9F00          ; the control stack: FOR and GOSUB frames, their tag last
+
+TOK_GOTO  .equ $AB
+TOK_GOSUB .equ $B0
+TOK_TO    .equ $C1
+TOK_THEN  .equ $C4
+TOK_NOT   .equ $C6
+TOK_STEP  .equ $C7
+TOK_PLUS  .equ $C8
+TOK_MINUS .equ $C9
+
+OP_NEG    .equ $01         ; entries of the expression stack that are not a token: the prefix operators,
+OP_NOT    .equ $02         ; a parenthesis, and $10 + the comparison bits (1 <, 2 =, 4 >)
+OP_PAREN  .equ $03
+TAG_FOR   .equ $81         ; a frame's tag: FOR (11 bytes: var, limit, step, TP, LP, tag) or GOSUB (5: TP, LP, tag)
+TAG_GOSUB .equ $B0

@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime, step 3: integer expressions (`+ - * /`, unary minus, `AND OR NOT`, comparisons, the ROM's
+  priorities, parentheses; `ops.asm`, `expr.asm`), `IF..THEN/GOTO`, `FOR`/`NEXT` (integer variables, `STEP`,
+  `NEXT I,J`), `GOSUB`/`RETURN`, `ON..GOTO/GOSUB` (`stmt-ctl.asm`, the control stack), signed `PRINT`, the errors
+  `?OVERFLOW`, `?DIVISION BY ZERO`, `?FORMULA TOO COMPLEX`, `?OUT OF MEMORY`, `?NEXT WITHOUT FOR`, `?RETURN WITHOUT
+  GOSUB`. An error now unwinds the stack to START's caller. The fast form compiles `THEN n` as `THEN GOTO n`.
 - **ADDED** Applesoft2 runtime: the variable banks (INT 2 bytes, STR 3, cleared at start, at $8000 for now), `LET`
   with or without the keyword on integer and string variables (`?TYPE MISMATCH`, `?ILLEGAL QUANTITY` above 32767),
   one-operand expressions (integer and string constants, variables), `PRINT` of integers and strings. The source is

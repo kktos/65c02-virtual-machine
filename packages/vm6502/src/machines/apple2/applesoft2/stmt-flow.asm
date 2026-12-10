@@ -4,10 +4,9 @@ S_END:
     rts
 
 S_GOTO:                 ; address (2), line number (2): the address is 0 for a line that does not exist
-    ldy #0
-    lda (TP),y
+    lda (TP)
     tax
-    iny
+    ldy #1
     lda (TP),y
     bne :ok1
     jmp E_UNDEF
