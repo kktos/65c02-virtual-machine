@@ -29,7 +29,7 @@ EVAL:                   ; TP at the expression: its value in TYPE and V0-V2 or t
     bra :operand
 :neg
     lda #OP_NEG
-    ldx #7
+    ldx #8              ; as ^'s: -2^2 is 4, the ROM's
     bra :prefix
 :not
     lda #OP_NOT
@@ -169,7 +169,7 @@ PRIO:                   ; A = a token: its priority as a binary operator, 0 if i
 :no
     lda #0
     rts
-PRIOS: .db 5, 5, 6, 6, 8, 2, 1, 4, 4, 4     ; + - * / ^ AND OR > = <  (NOT is 3, a unary minus 7)
+PRIOS: .db 5, 5, 6, 6, 8, 2, 1, 4, 4, 4     ; + - * / ^ AND OR > = <  (NOT is 3, a unary minus 8: -2^2 is 4)
 MASKS: .db 4, 2, 1                          ; > = <
 
 NUMCHK:                 ; the value must be a number
@@ -412,3 +412,29 @@ F_INT:
     jmp INT
 :done
     rts
+
+; The numeric functions: the argument as a real in the FAC, then the ROM's routine (float/trans.asm).
+F_SQR:
+    jsr TOFAC
+    jmp SQR
+F_RND:
+    jsr TOFAC
+    jmp RND
+F_LOG:
+    jsr TOFAC
+    jmp LOG
+F_EXP:
+    jsr TOFAC
+    jmp EXP
+F_COS:
+    jsr TOFAC
+    jmp COS
+F_SIN:
+    jsr TOFAC
+    jmp SIN
+F_TAN:
+    jsr TOFAC
+    jmp TAN
+F_ATN:
+    jsr TOFAC
+    jmp ATN

@@ -68,6 +68,10 @@ table: .db 1, 2, "A"            ; .db/.byte .dw/.word .dl/.long .fill/.ds/.res n
 - Messages: `.log`, `.warning`, `.error`, `.assert cond [, warn] [, msg…]` (checked in pass 2, so forward labels are fine).
 - System functions (dot and `(` glued): `.len .def .undef .hex .str .pad .iif .array .push .pop .range .map .split .join .lobyte .hibyte .floor .ceil .round .label .size .type .has .json`. System variables: `.pc .pass .segment .namespace .filename`.
 
+- the use of .proc, like .namespace, allow to compartmentalize the source and the labels
+- the use of .macro could help a lot the readability
+- the use of .struct help readability and allow grouping things of the same domain
+
 ## Rules that surprise
 
 - Anything the assembler doesn't understand is an **error**, never ignored: an unknown character (even in a skipped `.if` branch), an unknown directive, an empty expression (`lda #`), a number running into a letter (`123abc`), an address outside the CPU's space (no wrap-around).

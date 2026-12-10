@@ -18,6 +18,14 @@ START:
     sta LP+1
     stx LP
     jsr INITVARS
+    lda RNDSEED         ; RND's seed: the ROM's, unless a program already seeded it
+    bne LINE
+    ldx #4
+:seed
+    lda SEED0,x
+    sta RNDSEED,x
+    dex
+    bpl :seed
 
 LINE:
     ldy #2
