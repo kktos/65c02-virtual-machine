@@ -1,7 +1,8 @@
 ; IF, FOR/NEXT, GOSUB/RETURN, ON. The control stack CSTK holds the FOR and GOSUB frames, the tag last:
 ;   FOR   var (2), limit (2), step (2), TP (2), LP (2), tag  (11 bytes)
 ;   GOSUB TP (2), LP (2), tag                                 (5 bytes)
-; A frame's TP and LP are where to go on (after the FOR, after the GOSUB). FOR works on integer variables for now.
+; A FOR on a real variable has a frame of 17 bytes: var (2), limit (5), step (5), TP (2), LP (2), tag. A frame's TP and LP
+; are where to go on (after the FOR, after the GOSUB).
 
 S_IF:
     jsr EVAL
@@ -10,8 +11,7 @@ S_IF:
     bne :num
     jmp E_TYPE
 :num
-    lda V0
-    ora V1
+    jsr RTRUE
     beq :false
     lda (TP)
     cmp #TOK_GOTO       ; IF x GOTO n
@@ -29,15 +29,81 @@ S_IF:
 S_REM:                  ; after THEN
     jmp EOL
 
-INTCHK:                 ; the value just evaluated must fit an integer variable
+INTCHK:                 ; the value just evaluated must be an integer (V0/V1): a real is floored, ?ILLEGAL QUANTITY beyond 16 bits
     lda TYPE
     beq :ok
     cmp #1
-    bne :q
+    bne :real
     jmp E_TYPE
-:q
-    jmp E_QUANT
+:real
+    jmp FACINT
 :ok
+    rts
+
+FSIZE:                  ; X = the end of a frame: A = its size
+    lda CSTK-1,x
+    cmp #TAG_FORR
+    beq :real
+    cmp #TAG_FOR
+    beq :int
+    lda #5
+    rts
+:real
+    lda #17
+    rts
+:int
+    lda #11
+    rts
+
+FVAR:                   ; X = the end of a FOR frame: TMP = its variable's address
+    lda CSTK-1,x
+    cmp #TAG_FORR
+    beq :real
+    lda CSTK-11,x
+    sta TMP
+    lda CSTK-10,x
+    sta TMP+1
+    rts
+:real
+    lda CSTK-17,x
+    sta TMP
+    lda CSTK-16,x
+    sta TMP+1
+    rts
+
+DROPFOR:                ; a FOR on DST already open: its frame, and what is above it, goes
+    ldx CS
+:old
+    beq :done
+    lda CSTK-1,x
+    cmp #TAG_FOR
+    beq :for
+    cmp #TAG_FORR
+    bne :done
+:for
+    jsr FVAR
+    lda TMP
+    cmp DST
+    bne :next
+    lda TMP+1
+    cmp DST+1
+    bne :next
+    jsr FSIZE
+    sta PRI
+    txa
+    sec
+    sbc PRI
+    sta CS
+    rts
+:next
+    jsr FSIZE
+    sta PRI
+    txa
+    sec
+    sbc PRI
+    tax
+    bra :old
+:done
     rts
 
 PUSHC:                  ; A onto the control stack
@@ -57,9 +123,13 @@ SETCUR:                 ; CURLIN from LP
 
 S_FOR:
     lda (TP)
+    cmp #$EE
+    bne :notreal
+    jmp FORREAL
+:notreal
     cmp #$EF
     beq :var
-    jmp E_SYNTAX        ; a real variable: step 5
+    jmp E_SYNTAX
 :var
     jsr INCTP
     lda (TP)
@@ -83,30 +153,7 @@ S_FOR:
     ldy #1
     lda V1
     sta (DST),y
-    ldx CS              ; a FOR on the same variable replaces its frame (and what is above it)
-:old
-    beq :new
-    lda CSTK-1,x
-    cmp #TAG_FOR
-    bne :new
-    lda CSTK-11,x
-    cmp DST
-    bne :next
-    lda CSTK-10,x
-    cmp DST+1
-    bne :next
-    txa
-    sec
-    sbc #11
-    sta CS
-    bra :new
-:next
-    txa
-    sec
-    sbc #11
-    tax
-    bra :old
-:new
+    jsr DROPFOR         ; a FOR on the same variable replaces its frame (and what is above it)
     lda (TP)
     cmp #TOK_TO
     beq :to
@@ -160,10 +207,13 @@ S_NEXT:
     stz MSK             ; 0: the innermost FOR, 1: the one on DST
     lda (TP)
     cmp #$EF
+    beq :var
+    cmp #$EE
     bne :find
+:var
+    tax                 ; the marker
     jsr INCTP
     lda (TP)
-    ldx #$EF
     jsr VARADR
     lda PTR
     sta DST
@@ -177,19 +227,25 @@ S_NEXT:
     beq :err
     lda CSTK-1,x
     cmp #TAG_FOR
+    beq :chk
+    cmp #TAG_FORR
     bne :err            ; a GOSUB in the way: the NEXT belongs to the caller
+:chk
     lda MSK
     beq :found
-    lda CSTK-11,x
+    jsr FVAR
+    lda TMP
     cmp DST
     bne :skip
-    lda CSTK-10,x
+    lda TMP+1
     cmp DST+1
     beq :found
 :skip
+    jsr FSIZE
+    sta TMP
     txa
     sec
-    sbc #11
+    sbc TMP
     tax
     bra :f
 :err
@@ -197,6 +253,11 @@ S_NEXT:
     jmp ERROR
 :found                  ; X = the end of the frame: what is above it goes
     stx CS
+    lda CSTK-1,x
+    cmp #TAG_FORR
+    bne :int
+    jmp NEXTREAL
+:int
     lda CSTK-11,x
     sta DST
     lda CSTK-10,x
@@ -233,9 +294,12 @@ S_NEXT:
     jsr RESTORE
     jmp STMT
 :done                   ; the frame goes
+    lda #11
+NEXTPOP:                ; A = the size of the frame that ends the loop: it goes, and NEXT I,J goes on
+    sta TMP
     sec
     lda CS
-    sbc #11
+    sbc TMP
     sta CS
     lda (TP)
     cmp #','
@@ -243,6 +307,116 @@ S_NEXT:
     jsr INCTP           ; NEXT I,J
     jmp S_NEXT
 :end
+    jmp STMT
+
+NEXTREAL:               ; X = the end of a real FOR frame (CS too)
+    lda CSTK-17,x
+    sta DST
+    lda CSTK-16,x
+    sta DST+1
+    txa                 ; FAC = the step
+    sec
+    sbc #10
+    ldy #>CSTK
+    jsr MOVFM
+    jsr SIGN
+    sta MSK
+    lda DST             ; var + step
+    ldy DST+1
+    jsr FADD
+    ldx DST
+    ldy DST+1
+    jsr MOVMF
+    lda CS
+    sec
+    sbc #15
+    ldy #>CSTK
+    jsr FCOMP           ; against the limit: 1 above, $FF below
+    sec
+    sbc MSK
+    beq :done           ; the step's sign: reached or past the limit
+    ldx CS
+    jsr RESTORE
+    jmp STMT
+:done
+    lda #17
+    jmp NEXTPOP
+
+FORREAL:                ; FOR on a real variable (TP at its marker)
+    jsr INCTP
+    lda (TP)
+    ldx #$EE
+    jsr VARADR
+    lda PTR
+    sta DST
+    lda PTR+1
+    sta DST+1
+    jsr INCTP
+    lda (TP)
+    cmp #EQ
+    beq :eq
+    jmp E_SYNTAX
+:eq
+    jsr INCTP
+    jsr EVAL
+    jsr TOFAC
+    ldx DST
+    ldy DST+1
+    jsr MOVMF
+    jsr DROPFOR
+    lda (TP)
+    cmp #TOK_TO
+    beq :to
+    jmp E_SYNTAX
+:to
+    jsr INCTP
+    jsr EVAL
+    jsr TOFAC
+    lda CS
+    cmp #230
+    bcc :room
+    jmp E_MEM
+:room
+    lda DST
+    jsr PUSHC
+    lda DST+1
+    jsr PUSHC
+    ldx CS              ; the limit, 5 bytes
+    ldy #>CSTK
+    jsr MOVMF
+    lda CS
+    clc
+    adc #5
+    sta CS
+    lda (TP)
+    cmp #TOK_STEP
+    bne :one
+    jsr INCTP
+    jsr EVAL
+    jsr TOFAC
+    bra :step
+:one
+    lda #<ONE
+    ldy #>ONE
+    jsr MOVFM
+:step
+    ldx CS
+    ldy #>CSTK
+    jsr MOVMF
+    lda CS
+    clc
+    adc #5
+    sta CS
+    lda TP
+    jsr PUSHC
+    lda TP+1
+    jsr PUSHC
+    lda LP
+    jsr PUSHC
+    lda LP+1
+    jsr PUSHC
+    lda #TAG_FORR
+    jsr PUSHC
     jmp STMT
 
 RESTORE:                ; X = the end of a frame: TP and LP from it
@@ -291,9 +465,11 @@ S_RETURN:
     lda CSTK-1,x
     cmp #TAG_GOSUB
     beq :found
-    txa                 ; a FOR left open inside the subroutine: dropped
+    jsr FSIZE           ; a FOR left open inside the subroutine: dropped
+    sta TMP
+    txa
     sec
-    sbc #11
+    sbc TMP
     tax
     bra :r
 :err

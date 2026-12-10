@@ -26,12 +26,19 @@ E_FORMULA:
 E_MEM:
     ldx #MSG_MEM-MESSAGES
 ERROR:
+    lda CH              ; a new line, unless the cursor is at the start of one
+    beq :msg
+    phx
+    lda #$8D
+    jsr COUT
+    plx
+:msg
     lda MESSAGES,x
     beq FAIL
     ora #$80
     jsr COUT
     inx
-    bra ERROR
+    bra :msg
 FAIL:
     lda #$8D
     jsr COUT

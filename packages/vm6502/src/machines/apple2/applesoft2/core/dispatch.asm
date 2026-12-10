@@ -17,3 +17,11 @@ handlers = .push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_S
 handlers = .push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX)
 JLO: .db ... .map(handlers, .lobyte)
 JHI: .db ... .map(handlers, .hibyte)
+
+; The functions ($D2 SGN .. $EA MID$): the handlers FUNC jumps to, by the token.
+fns = []
+fns = .push(fns, F_SGN, F_INT, F_ABS, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX)
+fns = .push(fns, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX)
+fns = .push(fns, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX)
+FNLO: .db ... .map(fns, .lobyte)
+FNHI: .db ... .map(fns, .hibyte)
