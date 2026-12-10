@@ -65,6 +65,13 @@ Priorities reviewed 2026-11-08 (what blocked the use cases):
    shared with the drop): a kind of file the machine takes (`MachineConfig.files`: the //e's and the PET's `.bas`,
    typed after `NEW`, then `RUN`), an `.asm` listing run in the console (its `output` returned), or a disk image
    put in the drive. Returns `as`, `message`, `queued` / `skipped` for a typed file.
+   `send_file({ path, to?, type?, aux?, replace?, locked?, disk? })` (2026-12-10): a file from the host written onto the
+   disk in the drive (or a library `disk`) through the format's own writer (`OpenedDisk.target` / `edit`: ProDOS
+   today; a format that can't write says its `readOnlyReason`), by the disk editor's `writeLibraryDisk` (the latest
+   bytes, saved to the library, the drive's disk replaced, the machine paused meanwhile). `to`: `/VOL/DIR/NAME`, relative
+   to the volume, or a directory (`DIR/`, the host's name); type and aux from `type` / `aux`, a CiderPress-style
+   name (`NAME#fc0801`: BAS, $0801), or the extension. `replace`: one of that name deleted first. The logic is
+   `src/lib/disk/diskFile.lib.ts` (no Vue, tested on `formatVolume` images).
 2. **Execution trace**: `get_trace({ enable?, size?, count? })`. The existing trace (`vm.getTrace`, `TraceView`)
    only logs JSR / JMP, so this is a new one: a ring buffer in the worker (`cpu/instructionTrace.ts`, 2 words per
    entry, default 4096, max 65536) of every executed instruction with A X Y P SP _before_ it, recorded in
