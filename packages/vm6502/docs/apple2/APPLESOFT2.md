@@ -219,27 +219,34 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
     2. _Done_: the variable banks (INT, STR), `LET`, one-operand expressions (integer and string constants,
        variables), `PRINT` of integers and strings, the `?TYPE MISMATCH` and `?ILLEGAL QUANTITY` errors.
     3. _Done_: integer expressions: unary minus, `+ - * /`, `AND OR NOT`, comparisons, priorities and parentheses (an
-       operator-priority evaluator on a software stack, 62 entries deep: `?FORMULA TOO COMPLEX`), `IF..THEN/GOTO`,
+       operator-priority evaluator on a software stack: `?FORMULA TOO COMPLEX`), `IF..THEN/GOTO`,
        `FOR`/`NEXT` on integer variables (`NEXT I,J`), `GOSUB`/`RETURN` and `FOR`/`NEXT` on one control stack (23 `FOR`
-       frames of 11 bytes), `ON..GOTO/GOSUB`. Signed integers in `PRINT`. Stand-ins until the reals (step 5): a result
-       beyond ±32767 or a constant above 32767 in a computation is `?OVERFLOW`, a division with a remainder
-       `?SYNTAX`, `^` `?SYNTAX`; `FOR I%` is accepted (the ROM says `?TYPE MISMATCH`), `FOR I` (a real) is not yet.
-    4. _Done_: the float library (`float.asm`), ported from `native/applesoft.traps.ts` (instruction by instruction, the
+       frames of 11 bytes), `ON..GOTO/GOSUB`. Signed integers in `PRINT`. Stand-ins until the reals (step 5, done): `^` is `?SYNTAX` until step 6.
+    4. _Done_: the float library (`float/float.asm`), ported from `native/applesoft.traps.ts` (instruction by instruction, the
        ROM's zero page: FAC `$9D`, ARG `$A5`, FACEXT `$AC`): the moves (`MOVFM`, `MOVMF`, `MOVFA`, `MOVAF`, `CONUPK`,
        `ROUND`), `FADD`/`FSUB`/`FMULT`/`FDIV` (and their T entries), `MUL10`, `DIV10`, `FLOAT`, `GIVAYF` (16 bits),
        `QINT`, `INT`, `SGN`, `FCOMP`, `NEGOP`, then `FIN` (text to float, read through the ROM's CHRGET at `$B1`) and
        `FOUT` (float to text at `$0100`), both from the ROM's code. Checked against the ROM on the same inputs
        (`applesoft2Float.test.ts`: the zero page, A and the text compared after each routine, every pair of 33 values).
-       Not hooked to the statements yet (step 5). The runtime is now 4.3K: the test programs sit at `$A000`.
-    5. Real variables and constants in expressions (the REAL bank, `$ED`), mixed integer/real arithmetic, `^`, the
-       numeric functions (`SQR`, `SIN`, `RND`...), `FOR` with real steps, `PRINT` of any number, `,` and `TAB(`/`SPC(`.
-    6. Strings and their heap: concatenation, `LEN`, `LEFT$`..`MID$`, `STR$`, `VAL`, `CHR$`, `ASC`, the garbage
+       Hooked to the statements in step 5. The runtime is now 5.4K (4.3K before step 5): the test programs sit at `$A000`.
+    5. _Done_: reals in the language. The REAL bank, constants (`$ED`) and variables (`$EE`) in expressions, `LET` of a
+       real (an integer variable takes the floor of a real, as the ROM's: `?ILLEGAL QUANTITY` beyond 16 bits), mixed
+       integer/real arithmetic (two integers stay integers; a result that does not fit, a division with a remainder or
+       a real on either side go to the floats, the ROM's `FADDT`..`FDIVT`), comparisons, `AND`/`OR`/`NOT` and `IF` on
+       reals, `FOR`/`NEXT` on a real variable (a 17-byte frame; `FOR I%` stays accepted, the ROM says `?SYNTAX`),
+       `PRINT` of any number (`FOUT`), `,` (the tab zones), `TAB(` and `SPC(`, and the functions `SGN`, `INT`, `ABS`
+       (a function's argument is an `EVAL` nested in the expression stack: `BASE`). The expression stack's entries are
+       8 bytes (31 deep). Tested against the ROM's Applesoft on the same programs (`runRom`, with a random
+       expressions test); the errors lack the ROM's ` IN <line>` until step 11. A constant above 32767 is a real.
+    6. `^` and the other numeric functions: `SQR`, `RND`, `LOG`, `EXP`, `SIN`, `COS`, `TAN`, `ATN` (the ROM's `FPWR`,
+       the polynomial evaluation and its constants), checked against the ROM as the float library is.
+    7. Strings and their heap: concatenation, `LEN`, `LEFT$`..`MID$`, `STR$`, `VAL`, `CHR$`, `ASC`, the garbage
        collector, `FRE`.
-    7. Arrays: `DIM`, subscripts, the auto-dimension of 10, `?BAD SUBSCRIPT`, `?REDIM'D ARRAY`; `DEF FN`.
-    8. `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`.
-    9. The I/O statements through the monitor (`HOME`, `HTAB`, `VTAB`, `TEXT`, `GR`, `HGR`, `PLOT`, `HPLOT`, `DRAW`...),
-       `POKE`/`PEEK`/`CALL`/`USR`/`&`, `WAIT`.
-    10. `ONERR`/`RESUME`, `ERRNUM`/`ERRLIN`, `Ctrl-C`, `STOP`/`CONT`, all the ROM's error messages; the variable banks
+    8. Arrays: `DIM`, subscripts, the auto-dimension of 10, `?BAD SUBSCRIPT`, `?REDIM'D ARRAY`; `DEF FN`.
+    9. `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`.
+    10. The I/O statements through the monitor (`HOME`, `HTAB`, `VTAB`, `TEXT`, `GR`, `HGR`, `PLOT`, `HPLOT`, `DRAW`...),
+        `POKE`/`PEEK`/`CALL`/`USR`/`&`, `WAIT`.
+    11. `ONERR`/`RESUME`, `ERRNUM`/`ERRLIN`, `Ctrl-C`, `STOP`/`CONT`, all the ROM's error messages; the variable banks
         after the fast form (not at `$8000`); the runtime into the language card; the corpus run against the ROM's
         Applesoft; the memory budget measured (the open question).
 4. The on-machine compiler, the DOS and BASIC.SYSTEM integration (the (verify) items).

@@ -4,6 +4,15 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime, step 5: reals in the language. The REAL bank, real constants and variables, mixed
+  integer/real arithmetic (an integer result that does not fit, or a division with a remainder, goes to the floats; the
+  expression stack's entries are 8 bytes), real comparisons / `AND` / `OR` / `NOT` / `IF`, `FOR`/`NEXT` on a real
+  (`STEP` .5, 17-byte frames), `PRINT` of any number through `FOUT`, `,` (tab zones), `TAB(`, `SPC(`, `SGN`, `INT`,
+  `ABS` (a function's argument: an `EVAL` nested in the stack). An integer variable takes the floor of a real. Errors
+  start a new line when the cursor is not at the start of one, as the ROM's. `^` and the other functions are step 6.
+  `applesoft2Runtime.test.ts` compares the screens with the ROM's Applesoft running the same program (`runRom` in
+  `applesoft2.helpers.ts`), random expressions included.
+- **CHANGED** The Applesoft2 sources in folders: `core/`, `statements/` (`*.statement.asm`), `expressions/`, `float/`.
 - **ADDED** Applesoft2 runtime, step 4: the float library `float.asm` (moves, `FADD/FSUB/FMULT/FDIV`, `MUL10`, `DIV10`,
   `FLOAT`, `GIVAYF`, `QINT`, `INT`, `SGN`, `FCOMP`, `FIN`, `FOUT`), the ROM's 5-byte floats and algorithms, same zero
   page. `applesoft2Float.test.ts` runs each routine and the ROM's on the same inputs and compares the zero page, A and

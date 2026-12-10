@@ -13,7 +13,9 @@ import {
 	pc,
 	PROGRAM,
 	RUNTIME,
+	runRom,
 	runUntil,
+	screenOutput,
 	SPIN,
 } from "./applesoft2.helpers";
 
@@ -33,12 +35,12 @@ const run = (source: string): string => {
 	driver.forEach((byte, i) => m.bus.write(DRIVER + i, byte));
 	m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
 	runUntil(m, () => pc(m) === SPIN);
-	return m.bus
-		.getTextScreen()
-		.map((line) => line.trim())
-		.filter(Boolean)
-		.join("\n");
+	return screenOutput(m).join("\n");
 };
+
+/** The same program on the ROM's Applesoft, the oracle: the screens must be the same. */
+// (the ROM's errors end with ` IN <line>`: ours do not yet, with the rest of the error handling, step 10)
+const same = (source: string) => expect(run(source), source).toBe(runRom(source).replace(/( ERROR) IN \d+/g, "$1"));
 
 describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	beforeAll(() => {
@@ -123,15 +125,122 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		expect(screen).toContain("A\nA2\nB\nS2\nC\nONE\nTWO\nFALL");
 	});
 
-	it("the errors: division by zero, overflow, a fraction, NEXT/RETURN without their opener, parentheses nested too deep", () => {
+	it("the errors: division by zero, NEXT/RETURN without their opener, parentheses nested too deep", () => {
 		expect(run("10 PRINT 1/0")).toContain("?DIVISION BY ZERO ERROR");
-		expect(run("10 PRINT 20000+20000")).toContain("?OVERFLOW ERROR");
-		expect(run("10 PRINT 300*300")).toContain("?OVERFLOW ERROR");
-		expect(run("10 PRINT 7/2")).toContain("?SYNTAX ERROR");
 		expect(run("10 NEXT")).toContain("?NEXT WITHOUT FOR ERROR");
 		expect(run("10 RETURN")).toContain("?RETURN WITHOUT GOSUB ERROR");
 		expect(run('10 PRINT "A"+1')).toContain("?TYPE MISMATCH ERROR");
 		expect(run("10 PRINT (1+2")).toContain("?SYNTAX ERROR");
 		expect(run(`10 PRINT ${"(".repeat(70)}1${")".repeat(70)}`)).toContain("?FORMULA TOO COMPLEX ERROR");
+	});
+
+	it("integers that do not fit become reals, a division with a remainder too", () => {
+		same(
+			"10 PRINT 20000+20000\n20 PRINT 300*300\n30 PRINT 7/2\n40 PRINT -20000-20000\n50 PRINT 65535\n60 PRINT 100000/3",
+		);
+	});
+
+	it("real constants and variables, mixed with integers", () => {
+		same(
+			'10 A=3.14159: B=2: C%=7\n20 PRINT A\n30 PRINT A*B;" ";A+C%;" ";C%/B;" ";A-B\n40 PRINT 1/3;" ";-1/3;" ";1E10;" ";1E-5;" ";123456789.5\n50 D=A: E=-D: PRINT E;D\n60 PRINT 1E38*10',
+		);
+	});
+
+	it("real comparisons, AND, OR, NOT, IF", () => {
+		same(
+			'10 A=1.5: B=2.5\n20 PRINT A<B;A>B;A=1.5;A<>B;A<=1.5;B>=3;A<2;3>A\n30 PRINT A AND B;A AND 0;0 OR A;NOT A;NOT 0.0\n40 IF A THEN PRINT "T"\n50 IF A-1.5 THEN PRINT "F"\n60 IF B>A AND A>1 THEN PRINT "BOTH"',
+		);
+	});
+
+	it("integer variables take the floor of a real, beyond 16 bits is ?ILLEGAL QUANTITY", () => {
+		same("10 A%=-1.5: PRINT A%: A%=1.9: PRINT A%: A%=7/2: PRINT A%: A%=-32767.5: PRINT A%: A%=40000");
+		same("10 A%=32768");
+		same("10 A%=-32768");
+		same('10 A=5.5: B%=A: PRINT B%;" ";B%*2.5');
+	});
+
+	it("FOR on a real variable: steps, down, nested, NEXT I,J, a limit that is a real", () => {
+		same(
+			'10 FOR I=1 TO 2 STEP .5: PRINT I;" ";: NEXT\n20 PRINT\n30 FOR X=1 TO 0 STEP -.25: PRINT X;" ";: NEXT X\n40 PRINT\n50 FOR A=1 TO 2: FOR J=1 TO 2: PRINT A*10+J;" ";: NEXT J,A\n60 PRINT\n70 FOR K=1 TO 3.5: PRINT K;: NEXT: PRINT " ";K\n80 FOR Z=5 TO 1: PRINT "ONCE": NEXT',
+		);
+	});
+
+	it("GOSUB with a real FOR left open inside, the RETURN dropping it", () => {
+		same(
+			'10 GOSUB 100: PRINT "B"\n20 FOR I=1 TO 2: PRINT I;: NEXT: PRINT\n30 END\n100 FOR R=1 TO 3: GOSUB 200: RETURN\n200 PRINT "S";R: RETURN',
+		);
+	});
+
+	it("SGN, INT, ABS", () => {
+		same(
+			"10 PRINT SGN(-3);SGN(0);SGN(2.5);SGN(-.5)\n20 PRINT INT(3.7);INT(-3.7);INT(5);INT(1E10+.5)\n30 PRINT ABS(-3);ABS(3);ABS(-2.5);ABS(0)\n40 A=-7.25: PRINT ABS(A);INT(A);SGN(A)\n50 PRINT INT(ABS(-3.5)*2)+1;ABS(INT(-2.5)*(3-5))",
+		);
+		expect(run('10 PRINT SGN("A")')).toContain("?TYPE MISMATCH ERROR");
+		expect(run("10 PRINT SGN 5")).toContain("?SYNTAX ERROR");
+	});
+
+	it("PRINT with `,` zones, TAB( and SPC(", () => {
+		same(
+			'10 PRINT "A","B","C"\n20 PRINT "AAAAAAAAAAAAAAAAAAAAAAAAA","B"\n30 PRINT "XXXXXXXXXXXXXXXXXXXX","B";\n40 PRINT "Z"\n50 PRINT 1,2.5,-3',
+		);
+		same(
+			'10 PRINT "AB";TAB(1);"C"\n20 PRINT "AB";TAB(5);"C"\n30 PRINT "AB";TAB(2);"C"\n40 PRINT "AB";TAB(3);"C";TAB(0);"D"\n50 PRINT "A";SPC(3);"B";SPC(0);"C"\n60 PRINT TAB(10);"X";SPC(2+1);"Y"',
+		);
+		same("10 PRINT TAB(300)");
+		same("10 PRINT SPC(-1)");
+	});
+
+	it("the real errors, as the ROM's: division by zero, overflow", () => {
+		same("10 PRINT 1.5/0");
+		same("10 A=1E38: PRINT A*A");
+		same("10 A=1E38: PRINT A+A+A+A");
+		same('10 PRINT "A"*1.5');
+	});
+
+	it("functions nested, parentheses and operators around them", () => {
+		same("10 PRINT ((INT(2.5)+ABS(-1))*SGN(3))/2;INT(ABS(-INT(-2.5)));-ABS(-4)+1");
+	});
+
+	it("random expressions on integers and reals, against the ROM", () => {
+		let seed = 0x5eed;
+		const random = () => {
+			seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+			return seed / 0x80000000;
+		};
+		const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)] as T;
+		const operands = [
+			"A",
+			"B",
+			"C%",
+			"D%",
+			"2",
+			"3",
+			"7",
+			"100",
+			"0.5",
+			"7.25",
+			"1.5E3",
+			"300",
+			"40000",
+			"-4",
+			"255",
+		];
+		const operators = ["+", "-", "*", "/", "<", "=", ">", "<=", "AND", "OR"];
+		const expression = (depth: number): string => {
+			if (depth === 0 || random() < 0.2) return pick(operands);
+			const r = random();
+			if (r < 0.15) return `(${expression(depth - 1)})`;
+			if (r < 0.25) return `${pick(["ABS", "INT", "SGN"])}(${expression(depth - 1)})`;
+			if (r < 0.3) return `-${expression(depth - 1)}`;
+			const op = pick(operators);
+			// a divisor that cannot be zero
+			return `${expression(depth - 1)}${op === "AND" || op === "OR" ? ` ${op} ` : op}${op === "/" ? pick(["2", "3", "7", "0.5", "C%+100", "A*A+1"]) : expression(depth - 1)}`;
+		};
+		// (the screen holds 23 lines: a few programs)
+		for (let n = 0; n < 6; n++) {
+			const lines = ["10 A=2.5: B=-1.25: C%=12: D%=-7"];
+			for (let i = 0; i < 20; i++) lines.push(`${20 + i * 10} PRINT ${expression(3)}`);
+			same(lines.join("\n"));
+		}
 	});
 });

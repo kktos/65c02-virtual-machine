@@ -3,12 +3,13 @@
 LETVAR:                 ; TP at the variable's marker: var = expression
     lda (TP)
     sta DCLS
+    cmp #$EE
+    beq :ok
     cmp #$EF
     beq :ok
     cmp #$F0
-    beq :ok2
-    jmp E_SYNTAX        ; a real: not written yet
-:ok2
+    beq :ok
+    jmp E_SYNTAX
 :ok
     jsr INCTP
     lda (TP)
@@ -36,6 +37,8 @@ LETVAR:                 ; TP at the variable's marker: var = expression
     lda DCLS
     cmp #$F0
     beq :str
+    cmp #$EE
+    beq :real
     jsr INTCHK          ; an integer variable: a number up to 32767
 
     lda V0
@@ -44,9 +47,16 @@ LETVAR:                 ; TP at the variable's marker: var = expression
     lda V1
     sta (DST),y
     jmp STMT
+:real                   ; a real variable: an integer or a real
+    jsr TOFAC
+    ldx DST
+    ldy DST+1
+    jsr MOVMF
+    jmp STMT
 :str
     lda TYPE
-    bne :ok7
+    cmp #1
+    beq :ok7
     jmp E_TYPE
 :ok7
     lda V0

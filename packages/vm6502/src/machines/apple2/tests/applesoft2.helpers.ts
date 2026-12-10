@@ -2,8 +2,14 @@
 import { vi } from "vitest";
 import { parseHexData } from "@/lib/array.utils";
 import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
-import { MEMORY_OFFSET, REG_PC_OFFSET, STACK_METADATA_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import {
+	MEMORY_OFFSET,
+	REG_PC_OFFSET,
+	REG_STATUS_OFFSET,
+	STACK_METADATA_OFFSET,
+} from "@/virtualmachine/cpu/shared-memory";
 import { AppleBus } from "../apple.bus";
+import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 import { apple2e } from "../apple.machine";
 
 // Node's modules, whose types the app's tsconfig leaves out (as in the benches)
@@ -72,4 +78,38 @@ export const runtimeSymbols = (): Record<string, number> => {
 	for (const m of text.matchAll(/^\s+(\w+): label number = \$([0-9A-F]+)/gm))
 		symbols[m[1]!] = Number.parseInt(m[2]!, 16);
 	return symbols;
+};
+
+/** The text screen without its banner, the prompt before the output (and the one after it, if `prompt`). */
+export const screenOutput = (m: Machine): string[] => {
+	const lines = m.bus
+		.getTextScreen()
+		.map((line) => line.trimEnd())
+		.filter((line) => line.trim() && line.trim() !== "Apple //e");
+	if (lines[0]?.startsWith("]")) lines[0] = lines[0].slice(1);
+	return lines;
+};
+
+/** The program on the ROM's own Applesoft (the oracle): typed as `RUN`, the screen between the command and the prompt. */
+export const runRom = (source: string, maxSteps = 20_000_000): string => {
+	const m = boot();
+	runUntil(m, () => pc(m) === KEYIN_LOOP);
+	const std = tokenizeApplesoft(source);
+	const end = std.address + std.bytes.length;
+	std.bytes.forEach((byte, i) => m.bus.write(std.address + i, byte));
+	// TXTTAB is already $0801; VARTAB, ARYTAB, STREND and PRGEND past the program
+	for (const lo of [0x69, 0x6b, 0x6d, 0xaf]) {
+		m.bus.write(lo, end & 0xff);
+		m.bus.write(lo + 1, end >> 8);
+	}
+	m.regs.setUint16(REG_PC_OFFSET, 0xd566, true); // RUN, as typed with no argument (Z set)
+	m.regs.setUint8(REG_STATUS_OFFSET, 0x32);
+	for (let i = 0; i < maxSteps; i++) {
+		stepInstruction();
+		if (i % 1000 === 0 && pc(m) === KEYIN_LOOP) {
+			const lines = screenOutput(m);
+			if (lines.at(-1) === "]") return lines.slice(0, -1).join("\n");
+		}
+	}
+	throw new Error("the ROM's program did not end");
 };

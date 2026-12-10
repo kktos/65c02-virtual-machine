@@ -8,6 +8,8 @@ START:
     tsx
     stx SP0             ; an error comes back here, whatever it was in the middle of
     stz CS
+    stz ES
+    stz BASE
     ldy #2              ; header: the first line's address
     lda (LP),y
     tax

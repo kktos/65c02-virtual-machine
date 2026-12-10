@@ -77,11 +77,13 @@ INITVARS:               ; the banks' addresses from the header's counts (REAL 5 
 :done
     rts
 
-VARADR:                 ; A = slot, X = marker ($EF integer, $F0 string): PTR = the variable's address
+VARADR:                 ; A = slot, X = marker ($EE real, $EF integer, $F0 string): PTR = the variable's address
     sta TMP
     stz TMP+1
     cpx #$F0
     beq :str
+    cpx #$EE
+    beq :real
     asl TMP             ; 2 * slot
     rol TMP+1
     clc
@@ -108,5 +110,26 @@ VARADR:                 ; A = slot, X = marker ($EF integer, $F0 string): PTR = 
     sta PTR
     lda STRB+1
     adc TMP+1
+    sta PTR+1
+    rts
+
+:real                   ; 5 * slot
+    lda TMP
+    asl TMP
+    rol TMP+1
+    asl TMP
+    rol TMP+1
+    clc
+    adc TMP
+    sta TMP
+    lda TMP+1
+    adc #0
+    sta TMP+1
+    clc
+    lda TMP
+    adc #<BANKS
+    sta PTR
+    lda TMP+1
+    adc #>BANKS
     sta PTR+1
     rts
