@@ -2,6 +2,13 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-10
+
+- **ADDED** `pnpm bas2tok <file.bas>` (`src/machines/apple2/tools/`): an Applesoft listing to the tokenized program the //e
+  holds ($0801: links, tokens, `$00 $00`), as the ROM's tokenizer makes it (spaces dropped, `?`, `GO TO`, the AT/ATN/TO
+  quirks, REM and DATA as typed), written as `NAME#fc0801` for a disk or `load_binary`. It prints the pointers to set
+  (TXTTAB, VARTAB, ARYTAB, STREND, PRGEND). Tested by a round trip through `listApplesoft`.
+
 ### 2026-12-09
 
 - **ADDED** `examples/demo-paint.asm` (PAINT, in DEMO's menu): a paint program for the video card and the AppleMouse.

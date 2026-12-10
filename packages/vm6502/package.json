@@ -10,6 +10,7 @@
 		"roms:pet": "node scripts/fetch-pet-roms.mjs",
 		"bench:cpu": "node scripts/bench-cpu.mjs",
 		"img2vc": "node scripts/img2vc.mjs",
+		"bas2tok": "node src/machines/apple2/tools/bas2tok.mjs",
 		"oxlint": "oxlint",
 		"oxfmt": "oxfmt -c ../../.oxfmtrc.json",
 		"preview": "vite preview"
