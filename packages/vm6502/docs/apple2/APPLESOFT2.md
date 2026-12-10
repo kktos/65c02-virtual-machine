@@ -212,9 +212,29 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
 
 1. This spec, amended.
 2. The host compiler (`bas2tok --fast`) and its tests.
-3. The runtime, in tsAsm (sources in `examples/`-style `.asm`, the emulator's `src/machines/apple2` side: nothing
-   of it in the generic bus or CPU), loaded into a language card of the emulator: the float library first, then expressions,
-   variables, the statements, strings and their heap, the I/O, `CALL`/`USR`/`&`. Run by the host-compiled programs.
+3. The runtime, in tsAsm (sources in `src/machines/apple2/applesoft2/`, split by topic: nothing of it in the generic
+   bus or CPU), loaded into a language card of the emulator at the end; run by the host-compiled programs, tested on
+   the headless //e (`applesoft2Runtime.test.ts`). In steps, each tested before the next:
+    1. _Done_: the statement loop, `END`, `GOTO`, `PRINT` of string literals.
+    2. _Done_: the variable banks (INT, STR), `LET`, one-operand expressions (integer and string constants,
+       variables), `PRINT` of integers and strings, the `?TYPE MISMATCH` and `?ILLEGAL QUANTITY` errors.
+    3. _Next_: integer expressions: unary minus, `+ - * /`, precedence and parentheses (a small operator-precedence
+       evaluator on a software stack), `IF..THEN`, comparisons, `FOR`/`NEXT` on integer variables, `GOSUB`/`RETURN`
+       (the control stack), `ON..GOTO/GOSUB`. Signed integers in `PRINT`.
+    4. The float library, ported from `native/applesoft.traps.ts`: the moves, `FADD..FDIV`, `FLOAT`, `QINT`, `INT`,
+       `FCOMP`, then `FIN` (text to float, for `VAL` and `READ`) and `FOUT` (float to text, for `PRINT`). Checked
+       against the ROM on the same inputs.
+    5. Real variables and constants in expressions (the REAL bank, `$ED`), mixed integer/real arithmetic, `^`, the
+       numeric functions (`SQR`, `SIN`, `RND`...), `FOR` with real steps, `PRINT` of any number, `,` and `TAB(`/`SPC(`.
+    6. Strings and their heap: concatenation, `LEN`, `LEFT$`..`MID$`, `STR$`, `VAL`, `CHR$`, `ASC`, the garbage
+       collector, `FRE`.
+    7. Arrays: `DIM`, subscripts, the auto-dimension of 10, `?BAD SUBSCRIPT`, `?REDIM'D ARRAY`; `DEF FN`.
+    8. `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`.
+    9. The I/O statements through the monitor (`HOME`, `HTAB`, `VTAB`, `TEXT`, `GR`, `HGR`, `PLOT`, `HPLOT`, `DRAW`...),
+       `POKE`/`PEEK`/`CALL`/`USR`/`&`, `WAIT`.
+    10. `ONERR`/`RESUME`, `ERRNUM`/`ERRLIN`, `Ctrl-C`, `STOP`/`CONT`, all the ROM's error messages; the variable banks
+        after the fast form (not at `$8000`); the runtime into the language card; the corpus run against the ROM's
+        Applesoft; the memory budget measured (the open question).
 4. The on-machine compiler, the DOS and BASIC.SYSTEM integration (the (verify) items).
 5. The editor.
 
