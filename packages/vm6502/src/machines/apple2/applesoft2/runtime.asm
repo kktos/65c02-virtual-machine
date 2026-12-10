@@ -16,7 +16,8 @@
 ;   vars.asm        the variable banks
 ;   expr.asm        expressions (operator priority on a stack)
 ;   ops.asm         the operators on integers
-;   numout.asm      numbers to text
+;   float.asm       the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
+;   numout.asm     numbers to text
 ;   errors.asm      the error messages
 ;   dispatch.asm    the token -> handler tables
 
@@ -29,6 +30,7 @@
     .include "vars.asm"
     .include "expr.asm"
     .include "ops.asm"
+    .include "float.asm"
     .include "numout.asm"
     .include "errors.asm"
     .include "dispatch.asm"

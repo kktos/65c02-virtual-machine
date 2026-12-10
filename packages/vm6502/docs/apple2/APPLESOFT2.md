@@ -224,9 +224,13 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        frames of 11 bytes), `ON..GOTO/GOSUB`. Signed integers in `PRINT`. Stand-ins until the reals (step 5): a result
        beyond ±32767 or a constant above 32767 in a computation is `?OVERFLOW`, a division with a remainder
        `?SYNTAX`, `^` `?SYNTAX`; `FOR I%` is accepted (the ROM says `?TYPE MISMATCH`), `FOR I` (a real) is not yet.
-    4. The float library, ported from `native/applesoft.traps.ts`: the moves, `FADD..FDIV`, `FLOAT`, `QINT`, `INT`,
-       `FCOMP`, then `FIN` (text to float, for `VAL` and `READ`) and `FOUT` (float to text, for `PRINT`). Checked
-       against the ROM on the same inputs.
+    4. _Done_: the float library (`float.asm`), ported from `native/applesoft.traps.ts` (instruction by instruction, the
+       ROM's zero page: FAC `$9D`, ARG `$A5`, FACEXT `$AC`): the moves (`MOVFM`, `MOVMF`, `MOVFA`, `MOVAF`, `CONUPK`,
+       `ROUND`), `FADD`/`FSUB`/`FMULT`/`FDIV` (and their T entries), `MUL10`, `DIV10`, `FLOAT`, `GIVAYF` (16 bits),
+       `QINT`, `INT`, `SGN`, `FCOMP`, `NEGOP`, then `FIN` (text to float, read through the ROM's CHRGET at `$B1`) and
+       `FOUT` (float to text at `$0100`), both from the ROM's code. Checked against the ROM on the same inputs
+       (`applesoft2Float.test.ts`: the zero page, A and the text compared after each routine, every pair of 33 values).
+       Not hooked to the statements yet (step 5). The runtime is now 4.3K: the test programs sit at `$A000`.
     5. Real variables and constants in expressions (the REAL bank, `$ED`), mixed integer/real arithmetic, `^`, the
        numeric functions (`SQR`, `SIN`, `RND`...), `FOR` with real steps, `PRINT` of any number, `,` and `TAB(`/`SPC(`.
     6. Strings and their heap: concatenation, `LEN`, `LEFT$`..`MID$`, `STR$`, `VAL`, `CHR$`, `ASC`, the garbage
