@@ -20,6 +20,9 @@ the machine at its prompt and running).
 
 - Into memory: `load_binary` the `NAME#fc0801` file at $0801, then write the pointers it prints (TXTTAB $67,
   VARTAB $69, ARYTAB $6B, STREND $6D, PRGEND $AF, little-endian words). `RUN`, `LIST`, `SAVE` then work.
+- Onto a disk: `send_file` the `NAME#fc0801` file with `to` the path on the disk (`/VOL/DIR/NAME`, `replace: true` to
+  overwrite). The writer is the disk format's (ProDOS today), the file saved to the library, the drive's disk
+  updated at once. The disk in the drive may be the user's: use a copy or ask before writing to it.
 - Programs above LOMEM or with a different TXTTAB: `--address`, the lines' links depend on it.
 - The tokenizer is `tools/applesoft-tokenizer.ts` (no DOM, no `@/` import); its table is `TOKENS` in
   `src/lib/disk/applesoft.utils.ts`, shared with the lister.

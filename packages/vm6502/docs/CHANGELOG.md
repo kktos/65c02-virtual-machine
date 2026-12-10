@@ -8,6 +8,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   holds ($0801: links, tokens, `$00 $00`), as the ROM's tokenizer makes it (spaces dropped, `?`, `GO TO`, the AT/ATN/TO
   quirks, REM and DATA as typed), written as `NAME#fc0801` for a disk or `load_binary`. It prints the pointers to set
   (TXTTAB, VARTAB, ARYTAB, STREND, PRGEND). Tested by a round trip through `listApplesoft`.
+- **ADDED** MCP `send_file`: a host file written onto the disk in the drive (or a library disk) through the disk
+  format's writer (`OpenedDisk.target`): a path on the disk, type and aux from arguments or a CiderPress-style name
+  (`NAME#fc0801`), `replace`. Another format's writer (DOS 3.3, PET) needs only its `target`. `lib/disk/diskFile.lib.ts`,
+  tested on ProDOS images; checked in the emulator on a scratch disk (written, name taken, replaced, no such directory).
 
 ### 2026-12-09
 

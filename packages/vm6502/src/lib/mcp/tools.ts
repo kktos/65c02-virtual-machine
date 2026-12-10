@@ -26,6 +26,8 @@ import {
 	normalizeRanges,
 } from "@/lib/memorySearch.lib";
 import { useSymbols } from "@/composables/useSymbols";
+import { useDiskEditor } from "@/composables/useDiskEditor";
+import { type DiskFileWritten, writeDiskFile } from "@/lib/disk/diskFile.lib";
 import { useFileOpen } from "@/composables/useFileOpen";
 import { SAVE_STATES_MAX, type SaveStateInfo } from "@/virtualmachine/cpu/saveStates";
 import type { DisassemblyLine } from "@/types/disassemblyline.interface";
@@ -1569,6 +1571,72 @@ export const MCP_TOOLS: McpTool[] = [
 			if (input.path === undefined) throw new Error("path: required");
 			const file = toHostFile(input.path, "path");
 			return json({ path: file.path, ...(await useFileOpen().openFile(vm, file.name, file.bytes)) });
+		},
+	},
+	{
+		name: "send_file",
+		description:
+			"Write a file from your machine onto the disk in the drive (or a library disk), through the disk format's " +
+			"own writer (ProDOS today; a format that can't write says why). The file is read by the vm6502-mcp server " +
+			"(`path`: absolute, or relative to its working directory, `~` allowed). `to`: where on the disk: " +
+			"`/VOL/DIR/NAME`, or relative to the volume (`DIR/NAME`, `NAME`); a directory (trailing `/`) keeps the host " +
+			"file's name; none: the volume's root under the host file's name. The type and aux type come from `type` / " +
+			"`aux`, else from a CiderPress-style file name (`NAME#fc0801`: ProDOS BAS, load $0801: what `pnpm bas2tok` " +
+			"makes of an Applesoft listing), else from the extension. `replace: true` deletes a file of that name first " +
+			"(else a name taken is an error). Written on the disk's latest bytes and saved to the library; in the drive " +
+			"the machine sees it at once (it is paused for the write). A program with files open on that disk may write " +
+			"over it. Returns the path written, its type, aux type and length.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				path: hostFileSchema("File on the agent's machine"),
+				to: {
+					type: "string",
+					description: "Path on the disk (default: the volume's root, the host file's name)",
+				},
+				type: { type: ["string", "integer"], description: 'File type, e.g. "$FC" (BAS), 6 (BIN)' },
+				aux: { type: ["string", "integer"], description: 'Aux type, e.g. "$0801" (a binary\'s load address)' },
+				replace: { type: "boolean", default: false },
+				locked: { type: "boolean", default: false },
+				disk: { type: "string", description: "Library key or disk name (default: the disk in the drive)" },
+			},
+			required: ["path"],
+		},
+		async execute(input) {
+			const vm = await getVm();
+			if (!vm.machineConfig.disk) throw new Error(`${vm.machineConfig.name} has no disk drive`);
+			const file = toHostFile(input.path, "path");
+			const number = (v: unknown, field: string, max: number) => {
+				if (v === undefined || v === null) return undefined;
+				const n = toAddress(v, field);
+				if (n > max) throw new Error(`${field}: must be at most ${max}`);
+				return n;
+			};
+			const fileType = number(input.type, "type", 0xff);
+			const auxType = number(input.aux, "aux", 0xffff);
+
+			let key: IDBValidKey | undefined;
+			if (input.disk !== undefined)
+				key = findLibraryDisk(await useDiskDrive().listDisks(vm), toStr(input.disk, "disk").trim()).key;
+			else key = useDiskDrive().inserted.value?.key;
+			if (key === undefined) throw new Error("No disk in the drive: load_disk one, or give `disk`");
+
+			const { writeLibraryDisk, openWithFormats } = useDiskEditor();
+			let written: DiskFileWritten | undefined;
+			let diskName = "";
+			await writeLibraryDisk(key, (data, disk) => {
+				diskName = disk.name;
+				written = writeDiskFile(() => openWithFormats(data, disk).disk, {
+					data: file.bytes,
+					hostName: file.name,
+					...(input.to !== undefined && { to: toStr(input.to, "to") }),
+					fileType,
+					auxType,
+					replace: input.replace === true,
+					locked: input.locked === true,
+				});
+			});
+			return json({ result: "written", disk: diskName, path: file.path, ...written });
 		},
 	},
 	{
