@@ -11,3 +11,15 @@ folder, loaded when working there; the examples and demos in `examples/CLAUDE.md
   coprocessor, 320x200x8, 256K VRAM, command lists by DMA, 64 sprites, RAM fonts, the 40-column console's firmware.
 - **Sound card** (`src/machines/apple2/slots/soundcard/`, spec `docs/apple2/SOUNDCARD.md`): a Mockingboard plus
   1M of sample RAM and 32 voices; a MOD player on the 6502 (`examples/soundcard-mod.asm`) and its viewer TRACKER.
+
+## Applesoft programs: tokenize, don't type
+
+To get a `.bas` into the //e (or onto a disk), tokenize it on the host with `pnpm bas2tok <file.bas>` (package
+`vm6502`; `src/machines/apple2/tools/`) rather than dropping it with `open_file` (typed at the prompt: slow, needs
+the machine at its prompt and running).
+
+- Into memory: `load_binary` the `NAME#fc0801` file at $0801, then write the pointers it prints (TXTTAB $67,
+  VARTAB $69, ARYTAB $6B, STREND $6D, PRGEND $AF, little-endian words). `RUN`, `LIST`, `SAVE` then work.
+- Programs above LOMEM or with a different TXTTAB: `--address`, the lines' links depend on it.
+- The tokenizer is `tools/applesoft-tokenizer.ts` (no DOM, no `@/` import); its table is `TOKENS` in
+  `src/lib/disk/applesoft.utils.ts`, shared with the lister.
