@@ -15,7 +15,22 @@ APPLY:                  ; reduce the top entry of ESTK with the value as its rig
     bne :a2
     jmp :not
 :a2
-    jsr NUMCHK
+    ldx ES
+    lda TYPE
+    cmp #T_STR
+    beq :s
+    lda ESTK-6,x
+    cmp #T_STR
+    bne :nn
+    jmp E_TYPE          ; a string and a number
+:s
+    lda ESTK-6,x
+    cmp #T_STR
+    beq :ss
+    jmp E_TYPE
+:ss
+    jmp SAPPLY          ; two strings
+:nn
     ldx ES
     lda ESTK-8,x
     cmp #TOK_AND

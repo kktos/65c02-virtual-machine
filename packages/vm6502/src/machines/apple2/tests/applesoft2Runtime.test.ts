@@ -34,7 +34,7 @@ const run = (source: string): string => {
 	const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, RUNTIME & 0xff, RUNTIME >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
 	driver.forEach((byte, i) => m.bus.write(DRIVER + i, byte));
 	m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
-	runUntil(m, () => pc(m) === SPIN);
+	runUntil(m, () => pc(m) === SPIN, 40_000_000);
 	return screenOutput(m).join("\n");
 };
 
@@ -239,6 +239,85 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same("10 PRINT SIN()");
 		same('10 PRINT SQR("A")');
 		same('10 PRINT 2^"A"');
+	});
+
+	it("strings: + and the comparisons", () => {
+		same('10 A$="HEL": B$="LO": C$=A$+B$: PRINT C$;LEN(C$);"[";A$+"";B$+B$;"]"');
+		same('10 PRINT "A"<"B";"B"<"A";"A"="A";"AB">"A";"A">"AB";"";"A"<>"A";"ABC"<="ABD";""=""');
+		same(
+			'10 A$="X": IF A$="X" THEN PRINT "YES"\n20 IF A$<>"X" THEN PRINT "NO"\n30 IF "B">"A" AND "A"<"B" THEN PRINT "OK"',
+		);
+		same('10 A$="A"+"B"+"C"+"D": PRINT A$;LEN(A$+A$)');
+		same('10 A$="X": B$=A$: A$=A$+"Y": PRINT A$;B$');
+	});
+
+	it("strings: the errors", () => {
+		same('10 PRINT "A"+1');
+		same('10 PRINT 1+"A"');
+		same('10 PRINT "A"-"B"');
+		same('10 PRINT "A"*2');
+		same('10 PRINT -"A"');
+		same('10 PRINT NOT "A"');
+		same('10 PRINT "A" AND 1');
+		same('10 A=1: A="X"');
+		same("10 A$=1");
+		same('10 A$="X": FOR I=1 TO 8: A$=A$+A$: NEXT: PRINT LEN(A$): A$=A$+A$');
+	});
+
+	it("LEN, ASC, CHR$, STR$, VAL", () => {
+		same('10 PRINT LEN("");LEN("HELLO");LEN("A"+"BC");ASC("A");ASC("HELLO");CHR$(65);CHR$(48)+CHR$(49)');
+		same(
+			'10 PRINT STR$(5);"|";STR$(-5);"|";STR$(1.5);"|";STR$(1E10);"|";STR$(0);"|";STR$(1/3);"|";STR$(40000);"|";LEN(STR$(123))',
+		);
+		same('10 PRINT VAL("12");VAL("-3.5");VAL(" 7");VAL("1E3");VAL("ABC");VAL("");VAL("12ABC");VAL("+4");VAL(".5")');
+		same('10 A$="25": B=VAL(A$)*2: PRINT B;VAL(STR$(B)+"1")');
+		same('10 PRINT ASC("")');
+		same("10 PRINT CHR$(256)");
+		same("10 PRINT CHR$(-1)");
+		same("10 PRINT LEN(5)");
+		same("10 PRINT VAL(5)");
+		same('10 PRINT STR$("A")');
+	});
+
+	it("LEFT$, RIGHT$, MID$", () => {
+		same(
+			'10 A$="HELLO WORLD": PRINT LEFT$(A$,5);"|";RIGHT$(A$,5);"|";MID$(A$,7);"|";MID$(A$,3,4);"|";MID$(A$,1,1)',
+		);
+		same('10 A$="ABC": PRINT LEFT$(A$,9);"|";RIGHT$(A$,9);"|";MID$(A$,9);"|";MID$(A$,2,0);"|";MID$(A$,2,99)');
+		same('10 A$="ABCDEF": PRINT LEFT$(A$,2.7);RIGHT$(A$,1+1);MID$(A$,2,LEN(A$)-3)');
+		same('10 A$="ABCDEF": PRINT LEFT$(RIGHT$(A$,4),2);MID$(LEFT$(A$,5)+"XY",4,3);LEFT$(A$+A$,LEN(A$)+1)');
+		same('10 A$="ABC": PRINT LEFT$(A$,0)');
+		same('10 A$="ABC": PRINT RIGHT$(A$,0)');
+		same('10 A$="ABC": PRINT MID$(A$,0)');
+		same('10 A$="ABC": PRINT LEFT$(A$,-1)');
+		same('10 A$="ABC": PRINT LEFT$(A$,256)');
+		same('10 A$="ABC": PRINT LEFT$(A$)');
+		same('10 A$="ABC": PRINT LEFT$(1,1)');
+		same('10 A$="ABC": PRINT LEFT$(A$,"X")');
+		same('10 A$="ABC": PRINT RIGHT$(A$,1,1)');
+	});
+
+	it("the heap: temporaries collected, variables and values in flight kept", () => {
+		same(
+			'10 B$="KEEP"+"ME": C$=B$\n20 FOR I=1 TO 700: A$=STR$(I)+"-"+B$+"-"+STR$(I*2): NEXT\n30 PRINT A$;B$;C$;LEN(A$)',
+		);
+		// a value in flight (the left of a +, the argument of a function) when the heap fills
+		same(
+			'10 A$="0123456789": FOR I=1 TO 600: B$=A$+LEFT$(A$,3)+MID$(A$,I-INT(I/9)*9+1,2)+RIGHT$(STR$(I),2): NEXT: PRINT B$;A$',
+		);
+		same(
+			"10 FOR I=0 TO 9: A$=A$+CHR$(65+I): NEXT\n20 FOR J=1 TO 500: B$=A$+A$+A$: NEXT\n30 PRINT A$;LEN(B$);LEFT$(B$,12)",
+		);
+		same(
+			'10 FOR I=1 TO 40: S$=S$+STR$(I)+",": T$=T$+RIGHT$(S$,3): NEXT\n20 FOR J=1 TO 300: U$=T$+S$: NEXT\n30 PRINT LEN(S$);LEN(T$);LEN(U$);RIGHT$(U$,6)',
+		);
+	}, 120_000);
+
+	it("FRE collects and gives a number", () => {
+		const screen = run('10 A$="X": FOR I=1 TO 300: B$=STR$(I)+A$: NEXT: F=FRE(0): PRINT F>0;F<65536;B$');
+		expect(screen).toContain("11300X");
+		const heap = run("10 A=FRE(0): FOR I=1 TO 50: B$=STR$(I)+STR$(I): NEXT: PRINT FRE(0)-A");
+		expect(heap).toContain("-8"); // (the last B$ is alive: 4 bytes and its header)
 	});
 
 	it("random expressions on integers and reals, against the ROM", () => {

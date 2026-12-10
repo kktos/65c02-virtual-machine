@@ -75,7 +75,11 @@ INITVARS:               ; the banks' addresses from the header's counts (REAL 5 
     inc PTR+1
     bra :clear
 :done
-    rts
+    lda PTR             ; the heap's floor, the heap empty
+    sta STREND
+    lda PTR+1
+    sta STREND+1
+    jmp INITHEAP
 
 VARADR:                 ; A = slot, X = marker ($EE real, $EF integer, $F0 string): PTR = the variable's address
     sta TMP

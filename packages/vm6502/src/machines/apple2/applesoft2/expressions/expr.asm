@@ -57,17 +57,17 @@ EVAL:                   ; TP at the expression: its value in TYPE and V0-V2 or t
 :isop
     sta PRI
     lda OP
-    cmp #$CF
+    cmp #TOK_GT
     bcc :simple
     stz MSK             ; > = < (and their pairs, <= >= <>): one comparison, its bits gathered
 :cmps
     lda (TP)
-    cmp #$CF
+    cmp #TOK_GT
     bcc :cdone
-    cmp #$D2
+    cmp #TOK_FIRSTFN
     bcs :cdone
     sec
-    sbc #$CF
+    sbc #TOK_GT
     tax
     lda MASKS,x
     ora MSK
@@ -76,13 +76,12 @@ EVAL:                   ; TP at the expression: its value in TYPE and V0-V2 or t
     bra :cmps
 :cdone
     lda MSK
-    ora #$10
+    ora #OP_CMP
     sta OP
     bra :left
 :simple
     jsr INCTP
 :left
-    jsr NUMCHK          ; the left operand must be a number
 :reduce                 ; what is stacked at the same priority or above goes first
     ldx ES
     cpx BASE
@@ -93,8 +92,21 @@ EVAL:                   ; TP at the expression: its value in TYPE and V0-V2 or t
     jsr APPLY
     bra :reduce
 :push
+    lda TYPE            ; a string is the left operand of + or a comparison only
+    cmp #1
+    bne :ntype
+    lda OP
+    cmp #TOK_PLUS
+    beq :ntype
+    cmp #OP_CMP
+    bcc :tmis
+    cmp #OP_CMP_END
+    bcc :ntype
+:tmis
+    jmp E_TYPE
+:ntype
     ldx ES
-    cpx #248
+    cpx #ESTK_FULL
     bcc :room
     jmp E_FORMULA
 :room
@@ -103,13 +115,15 @@ EVAL:                   ; TP at the expression: its value in TYPE and V0-V2 or t
     lda PRI
     sta ESTK+1,x
     lda TYPE
-    sta ESTK+2,x
-    cmp #3
+    sta ESTK+ENT_TYPE,x
+    cmp #T_REAL
     beq :real
     lda V0
-    sta ESTK+3,x
+    sta ESTK+ENT_VAL,x
     lda V1
-    sta ESTK+4,x
+    sta ESTK+ENT_VAL+1,x
+    lda V2              ; (a string's third byte)
+    sta ESTK+ENT_VAL+2,x
     bra :pushed
 :real                   ; the real, rounded, in the entry
     txa
@@ -346,6 +360,10 @@ ATOM:                   ; TP at the operand: TYPE and V0-V2 (or the FAC) are its
 
 ; The functions: the token, '(' the argument ')'; the handler works on the argument's value (TYPE, V0/V1 or the FAC).
 FUNC:                   ; A = a function's token ($D2-$EA)
+    cmp #TOK_LEFT
+    bcc :one
+    jmp FUNCS           ; LEFT$ RIGHT$ MID$: more than one argument
+:one
     tax
     jsr INCTP
     lda (TP)

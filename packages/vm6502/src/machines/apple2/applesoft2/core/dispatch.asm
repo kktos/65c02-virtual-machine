@@ -20,8 +20,8 @@ JHI: .db ... .map(handlers, .hibyte)
 
 ; The functions ($D2 SGN .. $EA MID$): the handlers FUNC jumps to, by the token.
 fns = []
-fns = .push(fns, F_SGN, F_INT, F_ABS, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX)
+fns = .push(fns, F_SGN, F_INT, F_ABS, F_SYNTAX, F_FRE, F_SYNTAX, F_SYNTAX, F_SYNTAX)
 fns = .push(fns, F_SQR, F_RND, F_LOG, F_EXP, F_COS, F_SIN, F_TAN, F_ATN)
-fns = .push(fns, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX, F_SYNTAX)
+fns = .push(fns, F_SYNTAX, F_LEN, F_STR, F_VAL, F_ASC, F_CHR, F_SYNTAX, F_SYNTAX, F_SYNTAX)
 FNLO: .db ... .map(fns, .lobyte)
 FNHI: .db ... .map(fns, .hibyte)

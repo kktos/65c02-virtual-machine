@@ -19,6 +19,26 @@ HDR    .equ $ED            ; the fast program's header
 BASE   .equ $EF            ; where this EVAL's entries start in ESTK (a function's argument is an EVAL inside one)
 TMP    .equ $F0
 
+FRETOP .equ $50            ; the string heap's lowest block (it grows down from HIMEM)
+STREND .equ $52            ; the end of the variable banks: the heap's floor
+SA     .equ $54            ; a source / a block (strings)
+DA     .equ $56            ; a destination / an owner
+OD     .equ $58            ; a block's bytes
+GN     .equ $5A            ; a block's length (the collector)
+ARGN   .equ $5B            ; the second argument of LEFT$, RIGHT$, MID$
+ARGP   .equ $5C            ; MID$'s length
+RC     .equ $5D            ; the collector's roots, 2 bytes each
+GP     .equ $86            ; the collector: the end of the block looked at,
+DT     .equ $88            ; where the live ones end,
+NW     .equ $8A            ; the new start of a block,
+ND     .equ $8C            ; and its bytes
+GF     .equ $8E            ; the block has an owner
+ALN    .equ $8F            ; ALLOC's length
+OFF    .equ $91            ; where a substring starts
+TOKF   .equ $90            ; the function being read (LEFT$, RIGHT$, MID$)
+
+HIMEM  .equ $9C00          ; the heap's top, for now; SBUF above it, 256 bytes: VAL's text, the collector's roots
+SBUF   .equ $9C00
 BANKS  .equ $8000          ; where the variable banks sit, for now (the spec puts them after the fast form)
 EQ     .equ $D0            ; the '=' token
 L      .equ $F2            ; an operand (the left one), 16 bits
@@ -54,3 +74,36 @@ OP_PAREN  .equ $03
 TAG_FOR   .equ $81         ; a frame's tag: FOR on an integer (11 bytes: var, limit, step, TP, LP, tag),
 TAG_FORR  .equ $82         ; FOR on a real (17: var 2, limit 5, step 5, TP, LP, tag) or GOSUB (5: TP, LP, tag)
 TAG_GOSUB .equ $B0
+
+T_INT     .equ 0           ; TYPE: an integer, a string, a real
+T_STR     .equ 1
+T_REAL    .equ 3
+M_REAL    .equ $EE         ; a variable's marker in the fast form: real, integer, string
+M_INT     .equ $EF
+M_STR     .equ $F0
+TOK_GT    .equ $CF         ; the comparison tokens: > = <
+TOK_FIRSTFN .equ $D2       ; SGN, the first function
+TOK_LEFT  .equ $E8         ; LEFT$ RIGHT$ MID$: the functions of more than one argument
+TOK_RIGHT .equ $E9
+TOK_MID   .equ $EA
+
+OP_CMP       .equ $10      ; a comparison in ESTK: $10 + its bits
+OP_CMP_FIRST .equ $11      ; the range of them
+OP_CMP_END   .equ $18
+CMP_LT    .equ 1           ; a comparison's answer: left below, equal, left above (also the operator's bits)
+CMP_EQ    .equ 2
+CMP_GT    .equ 4
+ENTRY     .equ 8           ; an ESTK entry: its size,
+ENT_TYPE  .equ 2           ; where the left operand's type is,
+ENT_VAL   .equ 3           ; and its value (a string: length, address)
+ESTK_FULL .equ 248         ; the last entry that fits is at 240
+
+D_ADDR    .equ 1           ; a string descriptor: the length at 0, the address from 1
+BLOCK_HEAD     .equ 3      ; a heap block: owner (2), length, then the bytes
+BLOCK_OVERHEAD .equ 4      ; and the length again after them
+B_OWNER   .equ 0
+B_LEN     .equ 2
+STR_MAX   .equ 255         ; a string's longest, MID$'s default length
+Y_WRAP    .equ $FF         ; Y after a count down past 0
+CHR_LEN   .equ 1           ; CHR$'s string
+FIRST_CHAR .equ 1          ; MID$'s first position

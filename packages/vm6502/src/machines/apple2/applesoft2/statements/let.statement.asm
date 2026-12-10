@@ -3,11 +3,11 @@
 LETVAR:                 ; TP at the variable's marker: var = expression
     lda (TP)
     sta DCLS
-    cmp #$EE
+    cmp #M_REAL
     beq :ok
-    cmp #$EF
+    cmp #M_INT
     beq :ok
-    cmp #$F0
+    cmp #M_STR
     beq :ok
     jmp E_SYNTAX
 :ok
@@ -35,9 +35,9 @@ LETVAR:                 ; TP at the variable's marker: var = expression
 :ok4
 :end
     lda DCLS
-    cmp #$F0
+    cmp #M_STR
     beq :str
-    cmp #$EE
+    cmp #M_REAL
     beq :real
     jsr INTCHK          ; an integer variable: a number up to 32767
 
@@ -59,14 +59,7 @@ LETVAR:                 ; TP at the variable's marker: var = expression
     beq :ok7
     jmp E_TYPE
 :ok7
-    lda V0
-    sta (DST)
-    ldy #1
-    lda V1
-    sta (DST),y
-    iny
-    lda V2
-    sta (DST),y
+    jsr ASSIGNSTR
     jmp STMT
 
 S_LET:
