@@ -1,0 +1,16 @@
+# Applesoft2's runtime (docs/apple2/APPLESOFT2.md, stage 3). Build: `tsasm applesoft2.yaml` in this folder.
+input:
+    cpu: 65C02
+    source: runtime.asm
+    segments:
+        - { name: CODE, start: 0x6000, size: 0, resizable: true }
+
+output:
+    object:
+        path: build/runtime.bin
+    listing:
+        pass2: true
+        path: build/runtime.lst
+    symbols:
+        enabled: true
+        path: build/runtime.sym

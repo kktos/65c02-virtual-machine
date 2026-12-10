@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime, stage 3 begun (`src/machines/apple2/applesoft2/`, tsAsm: `tsasm applesoft2.yaml`
+  there, output in `build/`): the statement loop over the fast form (token dispatch through two 107-entry tables built
+  in the source, `:` and line ends, the next-line link), `END`, `GOTO` (address + number, `?UNDEF'D STATEMENT` when it
+  runs), `PRINT` of string literals with `;`; every other token is `?SYNTAX ERROR` for now. Placed at $6000 for the
+  tests, the language card later. Tested on the headless //e (`applesoft2Runtime.test.ts`, skipped without `tsasm`).
 - **ADDED** `pnpm bas2tok <file.bas> --fast`: the Applesoft2 fast form (docs/apple2/APPLESOFT2.md) of the tokenized
   program, into `<name>.fast` (`tools/applesoft-compiler.ts`): constants in binary (floats through the ROM's FIN
   algorithm on the traps' MUL10/DIV10/ADDACC, `tools/applesoft-float.ts`), variables in slots, GOTO/GOSUB/THEN/ON
