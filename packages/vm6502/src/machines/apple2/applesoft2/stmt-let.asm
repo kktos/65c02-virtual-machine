@@ -1,8 +1,7 @@
 ; LET, with or without the keyword: an integer or a string variable = a value.
 
 LETVAR:                 ; TP at the variable's marker: var = expression
-    ldy #0
-    lda (TP),y
+    lda (TP)
     sta DCLS
     cmp #$EF
     beq :ok
@@ -12,8 +11,7 @@ LETVAR:                 ; TP at the variable's marker: var = expression
 :ok2
 :ok
     jsr INCTP
-    ldy #0
-    lda (TP),y
+    lda (TP)
     ldx DCLS
     jsr VARADR
     lda PTR
@@ -21,16 +19,14 @@ LETVAR:                 ; TP at the variable's marker: var = expression
     lda PTR+1
     sta DST+1
     jsr INCTP
-    ldy #0
-    lda (TP),y
+    lda (TP)
     cmp #EQ
     beq :ok3
     jmp E_SYNTAX
 :ok3
     jsr INCTP
     jsr EVAL
-    ldy #0
-    lda (TP),y          ; nothing may follow the expression
+    lda (TP)          ; nothing may follow the expression
     beq :end
     cmp #':'
     beq :ok4
@@ -40,14 +36,8 @@ LETVAR:                 ; TP at the variable's marker: var = expression
     lda DCLS
     cmp #$F0
     beq :str
-    lda TYPE            ; an integer variable
-    beq :ok5
-    jmp E_TYPE
-:ok5
-    lda V1
-    bpl :ok6
-    jmp E_QUANT         ; above 32767
-:ok6
+    jsr INTCHK          ; an integer variable: a number up to 32767
+
     lda V0
     sta (DST)
     ldy #1

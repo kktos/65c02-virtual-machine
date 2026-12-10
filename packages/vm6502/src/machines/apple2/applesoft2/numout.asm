@@ -1,5 +1,12 @@
 ; Numbers to text.
 
+PRTSGN:                 ; V0/V1 signed
+    lda V1
+    bpl PRTINT
+    lda #$AD            ; '-'
+    jsr COUT
+    jsr NEGV
+
 PRTINT:                 ; V0/V1 (0-65535) in decimal
     lda #0
     pha                 ; the end of the digits

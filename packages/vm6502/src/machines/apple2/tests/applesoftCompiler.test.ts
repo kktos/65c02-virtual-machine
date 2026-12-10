@@ -100,7 +100,7 @@ describe("Applesoft2 compiler", () => {
 			0x2c,
 			...t(0, 99),
 		]);
-		expect(l30?.body.slice(-4)).toEqual(t(l10?.at as number, 10));
+		expect(l30?.body.slice(-5)).toEqual([0xab, ...t(l10?.at as number, 10)]); // THEN n: THEN, GOTO, target
 	});
 
 	it("keeps THEN's statement as a statement", () => {

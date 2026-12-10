@@ -5,6 +5,9 @@ START:
     stx HDR+1
     sta LP
     stx LP+1
+    tsx
+    stx SP0             ; an error comes back here, whatever it was in the middle of
+    stz CS
     ldy #2              ; header: the first line's address
     lda (LP),y
     tax
@@ -30,8 +33,7 @@ LINE:
     sta TP+1
 
 STMT:
-    ldy #0
-    lda (TP),y
+    lda (TP)
     beq EOL
     cmp #':'
     beq :colon

@@ -152,7 +152,7 @@ no source text: `LIST` is made from the standard form.
 
 The token is followed by **address (2) + line number (2)**: the address to jump to, the number for the
 errors (`?UNDEF'D STATEMENT IN`, `ONERR` with `ERRLIN`, `RESUME`). `ON x GOTO a,b,c`: the commas stay, each target
-is 4 bytes. A line that does not exist keeps address $0000: `?UNDEF'D STATEMENT` is raised **when the statement
+is 4 bytes. `THEN n` is compiled as `THEN GOTO` + the 4 bytes (an address's first byte could be any token). A line that does not exist keeps address $0000: `?UNDEF'D STATEMENT` is raised **when the statement
 runs**, not when compiling (it is what the ROM does).
 
 ### DATA
@@ -218,9 +218,12 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
     1. _Done_: the statement loop, `END`, `GOTO`, `PRINT` of string literals.
     2. _Done_: the variable banks (INT, STR), `LET`, one-operand expressions (integer and string constants,
        variables), `PRINT` of integers and strings, the `?TYPE MISMATCH` and `?ILLEGAL QUANTITY` errors.
-    3. _Next_: integer expressions: unary minus, `+ - * /`, precedence and parentheses (a small operator-precedence
-       evaluator on a software stack), `IF..THEN`, comparisons, `FOR`/`NEXT` on integer variables, `GOSUB`/`RETURN`
-       (the control stack), `ON..GOTO/GOSUB`. Signed integers in `PRINT`.
+    3. _Done_: integer expressions: unary minus, `+ - * /`, `AND OR NOT`, comparisons, priorities and parentheses (an
+       operator-priority evaluator on a software stack, 62 entries deep: `?FORMULA TOO COMPLEX`), `IF..THEN/GOTO`,
+       `FOR`/`NEXT` on integer variables (`NEXT I,J`), `GOSUB`/`RETURN` and `FOR`/`NEXT` on one control stack (23 `FOR`
+       frames of 11 bytes), `ON..GOTO/GOSUB`. Signed integers in `PRINT`. Stand-ins until the reals (step 5): a result
+       beyond ±32767 or a constant above 32767 in a computation is `?OVERFLOW`, a division with a remainder
+       `?SYNTAX`, `^` `?SYNTAX`; `FOR I%` is accepted (the ROM says `?TYPE MISMATCH`), `FOR I` (a real) is not yet.
     4. The float library, ported from `native/applesoft.traps.ts`: the moves, `FADD..FDIV`, `FLOAT`, `QINT`, `INT`,
        `FCOMP`, then `FIN` (text to float, for `VAL` and `READ`) and `FOUT` (float to text, for `PRINT`). Checked
        against the ROM on the same inputs.
