@@ -3,12 +3,15 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft } from "../tools/applesoft-compiler";
+import { TOKENS } from "../../../lib/disk/applesoft.utils";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 import {
 	boot,
 	buildRuntime,
 	DRIVER,
 	hasTsasm,
+	project,
+	readFileSync,
 	KEYIN_LOOP,
 	pc,
 	PROGRAM,
@@ -29,6 +32,7 @@ const run = (source: string): string => {
 	const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 	runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
 	fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
+	std.bytes.forEach((byte, i) => m.bus.write(std.address + i, byte)); // (LIST reads the standard form at TXTTAB)
 	// LDA #<program / LDX #>program / JSR RUNTIME / JMP *
 	// oxfmt-ignore
 	const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, RUNTIME & 0xff, RUNTIME >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
@@ -45,6 +49,11 @@ const same = (source: string) => expect(run(source), source).toBe(runRom(source)
 describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	beforeAll(() => {
 		runtime = buildRuntime();
+	});
+
+	it("the keywords LIST prints are the tokenizer's", () => {
+		const listed = JSON.parse(new TextDecoder().decode(readFileSync(`${project}core/keywords.json`)));
+		expect(listed).toEqual(TOKENS);
 	});
 
 	it("PRINTs string literals, a `;` ending the item list holding the carriage return", () => {
@@ -318,6 +327,74 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		expect(screen).toContain("11300X");
 		const heap = run("10 A=FRE(0): FOR I=1 TO 50: B$=STR$(I)+STR$(I): NEXT: PRINT FRE(0)-A");
 		expect(heap).toContain("-8"); // (the last B$ is alive: 4 bytes and its header)
+	});
+
+	it("arrays: DIM, elements of the three classes, several dimensions, the auto-dimension of 10", () => {
+		same(
+			'10 DIM A(3),B%(2),C$(2): A(1)=1.5: A(3)=-2: B%(2)=7: C$(1)="HI"\n20 PRINT A(0);A(1);A(2);A(3);B%(0);B%(2);"[";C$(0);C$(1);"]"\n30 A(2)=A(1)+A(3): PRINT A(2);A(A(1)+1.5)',
+		);
+		same(
+			"10 DIM A(2,3,4): FOR I=0 TO 2: FOR J=0 TO 3: FOR K=0 TO 4: A(I,J,K)=I*100+J*10+K: NEXT: NEXT: NEXT\n20 PRINT A(0,0,0);A(2,3,4);A(1,2,3);A(2,0,1);A(0,3,0)",
+		);
+		same('10 A(5)=3: A(10)=4: PRINT A(5);A(10);A(0): B$(2)="X": PRINT B$(2);B%(1);C(1,1)');
+		same("10 DIM A(1.5),B(0): A(1.9)=2: B(0)=5: PRINT A(1);B(0)");
+		same("10 DIM A(2): A(1)=5: B=A(A(1)-4)+A(A(1)-3): PRINT B;A(A(0)+1)");
+		same("10 DIM A,B: A=3: PRINT A;B");
+	});
+
+	it("array strings: elements own their strings across assignments and the collector", () => {
+		same(
+			'10 DIM A$(3): A$(1)="ONE": A$(2)=A$(1)+"TWO": A$(3)=A$(2): A$(1)=STR$(5)+"X"\n20 PRINT A$(1);A$(2);A$(3);LEN(A$(0))\n30 FOR I=1 TO 500: A$(0)=STR$(I)+A$(1): NEXT: PRINT A$(0);A$(1);A$(2);A$(3)',
+		);
+	}, 120_000);
+
+	it("array errors, as the ROM's: subscripts, a second DIM, memory", () => {
+		same("10 DIM A(3): PRINT A(4)");
+		same("10 DIM A(3): PRINT A(-1)");
+		same("10 DIM A(3): PRINT A(-0.5)");
+		same("10 DIM A(3): PRINT A(1,1)");
+		same("10 DIM A(3,3): PRINT A(1)");
+		same("10 DIM A(3,3): PRINT A(1,4)");
+		same("10 DIM A(3): DIM A(4)");
+		same("10 A(1)=5: DIM A(4)");
+		same("10 DIM A(-1)");
+		same("10 DIM A(40000)");
+		same('10 DIM A("X")');
+		same('10 DIM A(3): A(1)="X"');
+		same("10 DIM A$(3): A$(1)=5");
+		same("10 PRINT A(1);A(10);A(11)");
+		same("10 DIM A(1) B(1)");
+		same("10 DIM A(30000)");
+		expect(run("10 DIM A(100,100)")).toContain("?OUT OF MEMORY ERROR");
+	});
+
+	it("DEF FN and FN calls", () => {
+		same("10 DEF FN Q(X)=X*2: DEF FN R(Y)=FN Q(Y)+1\n20 PRINT FN Q(4);FN R(3);FN Q(1.5)\n30 X=7: PRINT FN Q(3);X");
+		same("10 DEF FN Q(X)=X*2+Y: Y=5: X=7: PRINT FN Q(3);X;FN Q(X)");
+		same('10 DEF FN S(X)=LEN(STR$(X)+"A:B"): PRINT FN S(12345):PRINT FN S(1)');
+		same("10 DEF FN Q(X)=X*2: DEF FN Q(X)=X*3: PRINT FN Q(2)");
+		same("10 PRINT FN Q(1)");
+		same('10 DEF FN Q(X)=X*2: PRINT FN Q("A")');
+		same("10 DEF FN Q(X)=X*2: PRINT FN Q");
+		same("10 DEF FN Q(X%)=X*2");
+		same("10 DEF Q(X)=X");
+		same("10 DIM A(3): A(2)=9: DEF FN G(I)=A(I): PRINT FN G(2);FN G(1)");
+	});
+
+	it("LIST: the ranges, the keywords' spaces, the wrap", () => {
+		const prog =
+			'10 A=1\n20 B=2: C=3\n30 PRINT "HI: THERE";A;TAB(3);SPC(2)\n40 REM HELLO: PRINT\n50 IF A=1 THEN 70\n60 DIM A(3),B$(2): DEF FN Q(X)=X^2+ABS(-X)\n70 A$="X":FOR I=1 TO 3: NEXT I:GOTO 90\n80 DATA A,B:PRINT "A:B"\n90 PRINT 1.5E10;-3;LEFT$(A$,1);A(1,2)\n100 ';
+		same(`${prog}LIST`);
+		for (const range of ["20", "20,30", "20-30", "-30", "20-", "20,", "25,35", "5", "30-20", "100"])
+			same(`${prog}LIST ${range}`);
+		same(`${prog}LIST 40:PRINT "AFTER"`);
+		same(
+			'10 PRINT 1+2*3^2-A/(B+1)+1+1+1+1+1;"THIS IS A VERY LONG LINE THAT WRAPS AROUND":PRINT "MORE AND MORE":PRINT "AND MORE"\n20 PRINT "123456789012345678901234567890123456789012345678901234567890"\n30 LIST',
+		);
+		same('10 PRINT "A";: LIST');
+		same('10 PRINT "A";: LIST 5');
+		same("10 LIST 70000");
+		same("10 LIST 1 2");
 	});
 
 	it("random expressions on integers and reals, against the ROM", () => {

@@ -1,4 +1,33 @@
 ; Applesoft2's runtime: the names (the monitor's entries, the zero page, the tokens). Included first by runtime.asm.
+;
+; THE ZERO PAGE, as of step 8 (keep it up to date: a new byte is taken from "free" and moved here).
+;   $00-$05            the ROM's, not ours (the USR jump is $0A-$0C: Level 2, keep); float reaches $01-$04 with an X offset
+;   $06                NOCR (PRINT)
+;   $0D                INTLO (float: INT)
+;   $20-$4F            the monitor's (CH $24 is the cursor's column), DOS's CSW/KSW $36-$39: never touch
+;   $50-$5D            ours: FRETOP STREND SA DA OD GN ARGN ARGP RC
+;   $5E-$65            float: INDEX INDEX2 RES (RES is also MUL16's product, MULR)
+;   $66                FREE
+;   $67-$6E            the ROM's TXTTAB VARTAB ARYTAB STREND: DOS reads and writes them (Level 2). TXTTAB is read by LIST
+;   $6F-$72            the ROM's FRETOP, FRESPC: not read by DOS (FREE if a step needs them)
+;   $73-$76            the ROM's HIMEM ($73), CURLIN ($75): Level 2, keep
+;   $77-$82            ours since step 8: ARRB FNB ACELL ACC AMUL AMK ADIM (see below)
+;   $83                float: POWIDX
+;   $84                FREE
+;   $85                float: FORPNT (MOVVF only: unused; its high byte $86 is also GP's low one)
+;   $86-$91            ours: GP DT NW ND GF ALN TOKF OFF (the collector, ALLOC, MID$...)
+; $93-$98 (TEMP2, TEMP3) are reached through X or Y, not by name: they are not free
+;   $92-$AD            float: SAVEXT TEMP2 TEMP3 DPNT EXPON DPFLG EXPSGN FAC FACS SGNFLG SHIFTIN ARG ARGS SGNCPR FACEXT OUTLEN
+;   $AE                float's (the ROM's FACEXT neighbours: referenced in float.asm)
+;   $AF-$B0            FREE (2 bytes)
+;   $B1-$C8            the ROM's CHRGET, copied there (FIN reads its text through it), TXTPTR $B8/$B9
+;   $C9-$CD            RNDSEED (RND's last value, 5 bytes, the ROM's place)
+;   $CE-$D7            FREE (10 bytes; the ROM's HGR/graphics scratch: take them only when no graphics statement is written)
+;   $D8,$DA/$DB,$DE    Level 2: ONERR flag, ERRLIN, ERRNUM (step 11)
+;   $D9,$DC/$DD,$DF    FREE until step 11 (ONERR's ERRPOS, ERRSTK... the ROM keeps its own there)
+;   $E0-$FF            ours, all of it: TYPE V0-V2 PTR DST DCLS INTB STRB HDR BASE TMP L ES CS OP PRI MSK SP0 LP TP VEC
+; Shared by name, not by use: LIST works with LSTART = ACC, LEND = AMUL (the line range), LPT = SA (its pointer in the
+; standard program) and QF = GF (the quote flag); MUL16's product is RES.
 
 COUT   .equ $FDED          ; the monitor's, through CSW (what DOS hooks)
 CURLIN .equ $75            ; the line running, as programs read it (Level 2)
@@ -18,6 +47,15 @@ STRB   .equ $EB            ; the string bank (length, address: 3 bytes a slot)
 HDR    .equ $ED            ; the fast program's header
 BASE   .equ $EF            ; where this EVAL's entries start in ESTK (a function's argument is an EVAL inside one)
 TMP    .equ $F0
+
+TXTTAB .equ $67            ; the standard program's start (the ROM's, DOS's): LIST reads it
+ARRB   .equ $77            ; the arrays' cells: 2 bytes a slot, the address of its block (0 = not dimensioned yet)
+FNB    .equ $79            ; the FN slots: 3 bytes a slot (body address, parameter's slot), 0 = not defined yet
+ACELL  .equ $7B            ; the array being used: its cell,
+ACC    .equ $7D            ; an accumulator, 16 bits (the element count, the offset; LIST's first line),
+AMUL   .equ $7F            ; its multiplier (LIST's last line),
+AMK    .equ $81            ; the array's marker ($F1-$F3: its class, so the element's size),
+ADIM   .equ $82            ; and its number of subscripts
 
 FRETOP .equ $50            ; the string heap's lowest block (it grows down from HIMEM)
 STREND .equ $52            ; the end of the variable banks: the heap's floor
@@ -51,6 +89,9 @@ SP0    .equ $F9            ; the hardware stack as START found it: an error unwi
 
 RTMP   .equ $9D00          ; a real kept aside (5 bytes)
 RV     .equ $9D05          ; the right operand of an integer operation, kept in case it turns into a real (2 bytes)
+SUBB   .equ $9D10          ; the subscripts of the array element being found: 16 bits each, MAX_DIMS of them
+DIMB   .equ $9D30          ; the dimensions DIM gives (the same layout)
+MAX_DIMS .equ 16
 ESTK   .equ $9E00          ; the expression stack: 8-byte entries (operator, priority, left type, left value: 2 or 5 bytes)
 CSTK   .equ $9F00          ; the control stack: FOR and GOSUB frames, their tag last
 CH     .equ $24            ; the cursor's column (the monitor's)
@@ -59,6 +100,7 @@ TOK_GOTO  .equ $AB
 TOK_GOSUB .equ $B0
 TOK_TAB   .equ $C0
 TOK_TO    .equ $C1
+TOK_FN    .equ $C2
 TOK_SPC   .equ $C3
 TOK_THEN  .equ $C4
 TOK_NOT   .equ $C6
@@ -81,6 +123,10 @@ T_REAL    .equ 3
 M_REAL    .equ $EE         ; a variable's marker in the fast form: real, integer, string
 M_INT     .equ $EF
 M_STR     .equ $F0
+M_AREAL   .equ $F1         ; the arrays' markers: real, integer, string
+M_AINT    .equ $F2
+M_ASTR    .equ $F3
+M_FN      .equ $F6         ; an FN's name
 TOK_GT    .equ $CF         ; the comparison tokens: > = <
 TOK_FIRSTFN .equ $D2       ; SGN, the first function
 TOK_LEFT  .equ $E8         ; LEFT$ RIGHT$ MID$: the functions of more than one argument
@@ -107,3 +153,9 @@ STR_MAX   .equ 255         ; a string's longest, MID$'s default length
 Y_WRAP    .equ $FF         ; Y after a count down past 0
 CHR_LEN   .equ 1           ; CHR$'s string
 FIRST_CHAR .equ 1          ; MID$'s first position
+
+; Names for what another one holds (defined after it: a forward name would make the code absolute)
+LSTART .equ ACC            ; LIST: the first line, the last
+LEND   .equ AMUL
+LPT    .equ SA             ; LIST: the line being printed, in the standard program
+QF     .equ GF             ; LIST: inside quotes

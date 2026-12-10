@@ -3,7 +3,7 @@ input:
     cpu: 65C02
     source: runtime.asm
     segments:
-        - { name: CODE, start: 0x6000, size: 0, resizable: true }
+        - { name: CODE, start: 0x4000, size: 0, resizable: true }
 
 output:
     object:

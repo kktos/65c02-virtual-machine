@@ -238,6 +238,25 @@ FACINT:                 ; the FAC to an integer in V0/V1 (the ROM's INT: the flo
     stz TYPE
     rts
 
+ATOMX:                  ; the rest of ATOM: FN, an array element, a function
+    cmp #TOK_FN
+    bne :nfn
+    jmp FNCALL
+:nfn
+    cmp #M_AREAL
+    bcc :func
+    cmp #M_ASTR+1
+    bcs :syn
+    jmp ARRVAL
+:func
+    cmp #$D2
+    bcc :syn
+    cmp #$EB
+    bcs :syn
+    jmp FUNC
+:syn
+    jmp E_SYNTAX
+
 ATOM:                   ; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP is past it
     lda (TP)
     cmp #$EB
@@ -256,11 +275,7 @@ ATOM:                   ; TP at the operand: TYPE and V0-V2 (or the FAC) are its
     bne :nl
     jmp :lit
 :nl
-    cmp #$D2            ; a function
-    bcc :syn
-    cmp #$EB
-    bcs :syn
-    jmp FUNC
+    jmp ATOMX
 :syn
     jmp E_SYNTAX
 :int8

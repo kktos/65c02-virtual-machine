@@ -1,5 +1,5 @@
 ; Applesoft2's runtime, stage 3: the statement loop over the fast form (docs/apple2/APPLESOFT2.md).
-; So far: END, GOTO, LET, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
+; So far: END, GOTO, LET, DIM (arrays), DEF FN, LIST, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
 ; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN; strings (+, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE) on a heap. The rest is ?SYNTAX ERROR until written.
 ; A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
 ; address V1/V2 (a literal is read in place in the program, a computed one is in the heap).
@@ -15,14 +15,18 @@
 ;   statements/ctl.statement.asm     IF, FOR/NEXT, GOSUB/RETURN, ON (the control stack)
 ;   statements/print.statement.asm   PRINT
 ;   statements/let.statement.asm     LET
+;   statements/def.statement.asm     DEF FN and the FN call
+;   statements/list.statement.asm    LIST
 ;   core/vars.asm                    the variable banks
 ;   core/heap.asm                    the string heap and its collector
+;   core/arrays.asm                  arrays: DIM, the elements, the blocks
 ;   expressions/expr.asm             expressions (operator priority on a stack), the functions
 ;   expressions/ops.asm              the operators: integers, or the floats
 ;   expressions/strings.asm          strings: LET, +, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE
 ;   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
 ;   float/numout.asm                 integers to text
 ;   float/trans.asm                  ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
+;   core/tokens.asm                  the keywords' names (LIST)
 ;   core/errors.asm                  the error messages
 ;   core/dispatch.asm                the token -> handler tables
 
@@ -33,13 +37,17 @@
     .include "statements/ctl.statement.asm"
     .include "statements/print.statement.asm"
     .include "statements/let.statement.asm"
+    .include "statements/def.statement.asm"
+    .include "statements/list.statement.asm"
     .include "core/vars.asm"
     .include "core/heap.asm"
+    .include "core/arrays.asm"
     .include "expressions/expr.asm"
     .include "expressions/ops.asm"
     .include "expressions/strings.asm"
     .include "float/float.asm"
     .include "float/numout.asm"
     .include "float/trans.asm"
+    .include "core/tokens.asm"
     .include "core/errors.asm"
     .include "core/dispatch.asm"
