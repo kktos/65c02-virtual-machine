@@ -1,0 +1,364 @@
+// The standard tokenized program to Applesoft2's "fast form" (docs/apple2/APPLESOFT2.md, "The fast form"): numbers in
+// binary, variables in slots, GOTO/GOSUB targets resolved. The host's reference compiler; the 65C02 one must give the
+// same bytes.
+//
+// It reads the token stream the ROM's tokenizer made (tools/applesoft-tokenizer.ts, or a program DOS loaded), never
+// source text. What is not in the spec's text and is decided here:
+//   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare $B2 stays.
+//   - DATA: `$83, length, text` (the text up to the ':' outside quotes), its address in the DATA table.
+//   - '&': the rest of the statement is left as the tokenizer made it (the machine code parses it with CHRGET).
+//   - a class holds 256 slots at most (the open question's "error" side): more is a CompileError.
+//   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
+// No DOM, no `@/` import: the CLI imports it as it is.
+import { TOKENS } from "../../../lib/disk/applesoft.utils.ts";
+import { FloatOverflowError, packApplesoftFloat } from "./applesoft-float.ts";
+
+const tokenOf = (word: string) => 0x80 + TOKENS.indexOf(word);
+const DATA = tokenOf("DATA");
+const REM = tokenOf("REM");
+const GOTO = tokenOf("GOTO");
+const GOSUB = tokenOf("GOSUB");
+const THEN = tokenOf("THEN");
+const RUN = tokenOf("RUN");
+const ON = tokenOf("ON");
+const FN = tokenOf("FN");
+const PLUS = tokenOf("+");
+const MINUS = tokenOf("-");
+const AMPERSAND = tokenOf("&");
+const COLON = 0x3a;
+const COMMA = 0x2c;
+const QUOTE = 0x22;
+const LPAREN = 0x28;
+const DOT = 0x2e;
+const EXPONENT_E = 0x45;
+const DOLLAR = 0x24; // a string variable's suffix
+const PERCENT = 0x25; // an integer variable's suffix
+const ASCII_PLUS = 0x2b; // a sign typed in an exponent, where the tokenizer did not make it a token
+const ASCII_MINUS = 0x2d;
+const CHAR_0 = 0x30;
+const CHAR_9 = 0x39;
+const CHAR_A = 0x41;
+const CHAR_Z = 0x5a;
+const TABLE_END = 0xff;
+const MAX_BYTE = 0xff;
+const MAX_WORD = 0xffff;
+
+export const MAGIC = [0xa2, 0x01];
+export const HEADER_SIZE = 15;
+
+/** The fast form's marker tokens */
+export const FAST = {
+	INT8: 0xeb,
+	INT16: 0xec,
+	REAL: 0xed,
+	VAR: [0xee, 0xef, 0xf0],
+	ARRAY: [0xf1, 0xf2, 0xf3],
+	ESCAPE: 0xf4,
+	STRING: 0xf5,
+	FN: 0xf6,
+} as const;
+
+/** Variable classes: simple REAL, INT, STR, then the arrays of each, then the FN names */
+export const VarClass = { Real: 0, Int: 1, Str: 2, ArrayReal: 3, ArrayInt: 4, ArrayStr: 5, Fn: 6 } as const;
+export type VarClass = number;
+const CLASSES = 7;
+
+export class CompileError extends Error {
+	line: number;
+	constructor(message: string, line: number) {
+		super(`line ${line}: ${message}`);
+		this.line = line;
+	}
+}
+
+export type FastProgram = {
+	bytes: Uint8Array;
+	/** Where the fast form is meant to sit (the addresses in it depend on it) */
+	address: number;
+	lines: number;
+	/** Slots per class, in VarClass order */
+	slots: number[];
+	dataItems: number;
+};
+
+type Item =
+	| number
+	| { kind: "var"; cls: VarClass; key: string }
+	| { kind: "target"; number: number }
+	| { kind: "data" };
+
+type SourceLine = { number: number; items: Item[] };
+
+const isDigit = (b: number | undefined) => b !== undefined && b >= CHAR_0 && b <= CHAR_9;
+const isLetter = (b: number | undefined) => b !== undefined && b >= CHAR_A && b <= CHAR_Z;
+
+/** The standard program's lines (links followed from `address`) */
+function readLines(program: Uint8Array, address: number): { number: number; body: number[] }[] {
+	const lines: { number: number; body: number[] }[] = [];
+	let at = 0;
+	for (;;) {
+		const link = (program[at] as number) | ((program[at + 1] as number) << 8);
+		if (link === 0 || at + 4 > program.length) break;
+		const number = (program[at + 2] as number) | ((program[at + 3] as number) << 8);
+		const end = link - address;
+		if (end <= at + 4 || end > program.length) throw new CompileError("bad link", number);
+		lines.push({ number, body: [...program.subarray(at + 4, end - 1)] });
+		at = end;
+	}
+	return lines;
+}
+
+/** One line's body to items (variables and targets still symbolic) */
+function scanLine(
+	number: number,
+	body: number[],
+	uses: Map<string, number>,
+	key: (cls: VarClass, name: string) => void,
+): Item[] {
+	const items: Item[] = [];
+	let i = 0;
+	let onList = false;
+	let statementStart = true;
+	const target = (): boolean => {
+		if (!isDigit(body[i])) return false;
+		let n = 0;
+		for (; isDigit(body[i]); i++) n = n * 10 + (body[i] as number) - CHAR_0;
+		items.push({ kind: "target", number: n });
+		return true;
+	};
+	/** The index of the ':' ending the statement (outside quotes) or of the line's end */
+	const statementEnd = (from: number): number => {
+		let end = from;
+		for (let quoted = false; end < body.length; end++) {
+			if (body[end] === COLON && !quoted) break;
+			if (body[end] === QUOTE) quoted = !quoted;
+		}
+		return end;
+	};
+	scan: while (i < body.length) {
+		const b = body[i] as number;
+		const wasStart = statementStart;
+		statementStart = b === COLON;
+		switch (b) {
+			case COLON:
+				onList = false;
+				items.push(b);
+				i++;
+				break;
+			case QUOTE: {
+				let close = body.indexOf(QUOTE, i + 1);
+				if (close < 0) close = body.length;
+				items.push(FAST.STRING, close - i - 1, ...body.slice(i + 1, close));
+				i = close + 1;
+				break;
+			}
+			case REM:
+				if (wasStart) {
+					if (items[items.length - 1] === COLON) items.pop();
+				} else items.push(REM);
+				break scan;
+			case DATA: {
+				const end = statementEnd(i + 1);
+				items.push(DATA, { kind: "data" }, end - i - 1, ...body.slice(i + 1, end));
+				i = end;
+				break;
+			}
+			case AMPERSAND: {
+				// the machine code's: from here to the statement's end as it is
+				const end = statementEnd(i);
+				items.push(...body.slice(i, end));
+				i = end;
+				break;
+			}
+			case ON:
+				onList = true;
+				items.push(b);
+				i++;
+				break;
+			case GOTO:
+			case GOSUB:
+			case THEN:
+			case RUN:
+				items.push(b);
+				i++;
+				if (target() && onList && (b === GOTO || b === GOSUB)) {
+					while (body[i] === COMMA) {
+						items.push(COMMA);
+						i++;
+						target();
+					}
+				}
+				break;
+			default:
+				if (isDigit(b) || b === DOT) i = scanNumber(number, body, i, items);
+				else if (isLetter(b)) i = scanName(body, i, uses, key, items);
+				else {
+					items.push(b);
+					i++;
+				}
+		}
+	}
+	return items;
+}
+
+/** A variable, array or FN name at `i`: counted, and an item for its slot; returns the index after it */
+function scanName(
+	body: number[],
+	i: number,
+	uses: Map<string, number>,
+	key: (cls: VarClass, name: string) => void,
+	items: Item[],
+): number {
+	let j = i + 1;
+	while (isLetter(body[j]) || isDigit(body[j])) j++;
+	const name = String.fromCharCode(...body.slice(i, j)).slice(0, 2);
+	let cls: number = VarClass.Real;
+	if (body[i - 1] === FN) cls = VarClass.Fn;
+	else if (body[j] === DOLLAR) {
+		cls = VarClass.Str;
+		j++;
+	} else if (body[j] === PERCENT) {
+		cls = VarClass.Int;
+		j++;
+	}
+	if (cls !== VarClass.Fn && body[j] === LPAREN) cls += 3;
+	const k = `${cls}:${name}`;
+	uses.set(k, (uses.get(k) ?? 0) + 1);
+	key(cls, name);
+	items.push({ kind: "var", cls, key: k });
+	return j;
+}
+
+/** A numeric literal at `i`: an integer marker, or the ROM's float; returns the index after it */
+function scanNumber(line: number, body: number[], start: number, items: Item[]): number {
+	let i = start;
+	let text = "";
+	let integer = true;
+	for (; isDigit(body[i]); i++) text += String.fromCharCode(body[i] as number);
+	if (body[i] === DOT) {
+		integer = false;
+		text += ".";
+		for (i++; isDigit(body[i]); i++) text += String.fromCharCode(body[i] as number);
+	}
+	if (body[i] === EXPONENT_E) {
+		let j = i + 1;
+		let sign = "";
+		if (body[j] === MINUS || body[j] === ASCII_MINUS) {
+			sign = "-";
+			j++;
+		} else if (body[j] === PLUS || body[j] === ASCII_PLUS) {
+			sign = "+";
+			j++;
+		}
+		if (isDigit(body[j])) {
+			integer = false;
+			text += `E${sign}`;
+			for (; isDigit(body[j]); j++) text += String.fromCharCode(body[j] as number);
+			i = j;
+		}
+	}
+	const value = integer ? Number(text) : -1;
+	if (integer && value <= MAX_BYTE) items.push(FAST.INT8, value);
+	else if (integer && value <= MAX_WORD) items.push(FAST.INT16, value & 0xff, value >> 8);
+	else {
+		try {
+			items.push(FAST.REAL, ...packApplesoftFloat(text));
+		} catch (e) {
+			if (e instanceof FloatOverflowError) throw new CompileError(`${text} overflows`, line);
+			throw e;
+		}
+	}
+	return i;
+}
+
+/**
+ * The fast form of a standard tokenized program (`program`, loaded at `address`), to sit at `base` (default: where
+ * VARTAB is, the standard program's end).
+ */
+export function compileApplesoft(program: Uint8Array, address = 0x0801, base = address + program.length): FastProgram {
+	const uses = new Map<string, number>();
+	const names = new Map<string, { cls: VarClass; name: string }>();
+	const source: SourceLine[] = readLines(program, address).map((l) => ({
+		number: l.number,
+		items: scanLine(l.number, l.body, uses, (cls, name) => names.set(`${cls}:${name}`, { cls, name })),
+	}));
+
+	// Slots: by decreasing use, in each class; a tie keeps the order of first appearance
+	const slotOf = new Map<string, number>();
+	const slots: number[] = Array.from({ length: CLASSES }, () => 0);
+	const table: { cls: VarClass; name: string; slot: number }[] = [];
+	for (let cls = 0; cls < CLASSES; cls++) {
+		const ofClass = [...names].filter(([, v]) => v.cls === cls);
+		const ranked = ofClass
+			.map(([k, v], order) => ({ k, v, order }))
+			.sort((a, b) => (uses.get(b.k) as number) - (uses.get(a.k) as number) || a.order - b.order);
+		if (ranked.length > 256)
+			throw new CompileError(`${ranked.length} names of one class (256 at most)`, source[0]?.number ?? 0);
+		ranked.forEach(({ k, v }, slot) => {
+			slotOf.set(k, slot);
+			table.push({ cls: v.cls, name: v.name, slot });
+		});
+		slots[cls] = ranked.length;
+	}
+
+	// Layout: header, the declaration table, the DATA table, the lines
+	const tableSize = table.length * 4 + 1;
+	let dataItems = 0;
+	const sizes = source.map((l) => {
+		let size = 5; // next (2), number (2), $00
+		for (const it of l.items) {
+			if (typeof it === "number") size++;
+			else if (it.kind === "var") size += 2;
+			else if (it.kind === "target") size += 4;
+			else dataItems++;
+		}
+		return size;
+	});
+	const tableAt = base + HEADER_SIZE;
+	const dataAt = tableAt + tableSize;
+	const linesAt = dataAt + (dataItems + 1) * 2;
+	const lineAt: number[] = [];
+	let at = linesAt;
+	for (const size of sizes) {
+		lineAt.push(at);
+		at += size;
+	}
+	const addressOf = new Map(source.map((l, i) => [l.number, lineAt[i] as number]));
+
+	const out: number[] = [];
+	const word = (n: number) => out.push(n & 0xff, (n >> 8) & 0xff);
+	out.push(...MAGIC);
+	word(source.length ? linesAt : 0);
+	word(dataAt);
+	word(tableAt);
+	out.push(...slots);
+	for (const t of table) out.push(t.cls, t.name.charCodeAt(0), t.name.charCodeAt(1) || 0, t.slot);
+	out.push(TABLE_END);
+	const dataAddrs: number[] = [];
+	const body: number[] = [];
+	source.forEach((l, n) => {
+		const next = n + 1 < source.length ? (lineAt[n + 1] as number) : 0;
+		body.push(next & 0xff, next >> 8, l.number & 0xff, l.number >> 8);
+		for (const it of l.items) {
+			if (typeof it === "number") body.push(it);
+			else if (it.kind === "var") {
+				const cls = it.cls;
+				const marker: number =
+					cls === VarClass.Fn
+						? FAST.FN
+						: cls < 3
+							? (FAST.VAR as readonly number[])[cls]
+							: (FAST.ARRAY as readonly number[])[cls - 3];
+				body.push(marker, slotOf.get(it.key) as number);
+			} else if (it.kind === "target") {
+				const to = it.number <= 63999 ? (addressOf.get(it.number) ?? 0) : 0;
+				body.push(to & 0xff, to >> 8, it.number & 0xff, (it.number >> 8) & 0xff);
+			} else dataAddrs.push(base + HEADER_SIZE + tableSize + (dataItems + 1) * 2 + body.length - 1);
+		}
+		body.push(0);
+	});
+	for (const a of dataAddrs) word(a);
+	word(0);
+	out.push(...body);
+	return { bytes: Uint8Array.from(out), address: base, lines: source.length, slots, dataItems };
+}
