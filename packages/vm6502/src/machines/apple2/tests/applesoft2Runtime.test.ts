@@ -107,6 +107,25 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		expect(screen).toContain("BEFORE\n?UNDEF'D STATEMENT ERROR");
 	});
 
+	it("PRINTs integer constants, 8 and 16 bits", () => {
+		expect(run("10 PRINT 0\n20 PRINT 7;\n30 PRINT 255\n40 PRINT 256\n50 PRINT 65535")).toContain(
+			"0\n7255\n256\n65535",
+		);
+	});
+
+	it("LET on integer and string variables, with or without the keyword", () => {
+		const screen = run(
+			'10 A%=1234: LET B%=A%: C$="HI": D$=C$\n20 PRINT A%;" ";B%\n30 PRINT C$;D$;"!"\n40 PRINT E%;"[";F$;"]"',
+		);
+		expect(screen).toContain("1234 1234\nHIHI!\n0[]");
+	});
+
+	it("an integer variable above 32767: ?ILLEGAL QUANTITY; a type that does not fit: ?TYPE MISMATCH", () => {
+		expect(run("10 A%=40000")).toContain("?ILLEGAL QUANTITY ERROR");
+		expect(run('10 A%="X"')).toContain("?TYPE MISMATCH ERROR");
+		expect(run("10 A$=5")).toContain("?TYPE MISMATCH ERROR");
+	});
+
 	it("a statement not written yet: ?SYNTAX ERROR", () => {
 		expect(run("10 FOR I=1 TO 2")).toContain("?SYNTAX ERROR");
 	});

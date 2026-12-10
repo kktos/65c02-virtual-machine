@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime: the variable banks (INT 2 bytes, STR 3, cleared at start, at $8000 for now), `LET`
+  with or without the keyword on integer and string variables (`?TYPE MISMATCH`, `?ILLEGAL QUANTITY` above 32767),
+  one-operand expressions (integer and string constants, variables), `PRINT` of integers and strings. The source is
+  split by topic (`runtime.asm` includes `defs`, `loop`, `stmt-*`, `vars`, `expr`, `numout`, `errors`, `dispatch`).
 - **ADDED** Applesoft2 runtime, stage 3 begun (`src/machines/apple2/applesoft2/`, tsAsm: `tsasm applesoft2.yaml`
   there, output in `build/`): the statement loop over the fast form (token dispatch through two 107-entry tables built
   in the source, `:` and line ends, the next-line link), `END`, `GOTO` (address + number, `?UNDEF'D STATEMENT` when it
