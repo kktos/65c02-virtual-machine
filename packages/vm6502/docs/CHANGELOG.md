@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime, step 6: `^`, `SQR`, `RND`, `LOG`, `EXP`, `COS`, `SIN`, `TAN`, `ATN` (`float/trans.asm`: the
+  ROM's own code and constants, disassembled from it, the calls renamed to the float library's; the polynomial
+  evaluation, FPWRT, the RND seed at $C9 set at START if empty). A unary minus binds as `^` does (`-2^2` is 4, as the
+  ROM's). `applesoft2Float.test.ts` compares each routine with the ROM's on the same inputs (the test driver clears the
+  carry: EXP's `ADC` reads the caller's), `applesoft2Runtime.test.ts` the screens. Known: a real constant is rounded in
+  the fast form, the ROM's FIN leaves digits in FACEXT, so `COS(1.5707963)` written as a constant differs from the
+  ROM's in the last digits (through a variable, identical). The runtime is 6.3K.
 - **ADDED** Applesoft2 runtime, step 5: reals in the language. The REAL bank, real constants and variables, mixed
   integer/real arithmetic (an integer result that does not fit, or a division with a remainder, goes to the floats; the
   expression stack's entries are 8 bytes), real comparisons / `AND` / `OR` / `NOT` / `IF`, `FOR`/`NEXT` on a real

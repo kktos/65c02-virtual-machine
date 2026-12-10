@@ -201,6 +201,46 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same("10 PRINT ((INT(2.5)+ABS(-1))*SGN(3))/2;INT(ABS(-INT(-2.5)));-ABS(-4)+1");
 	});
 
+	it("^: priority, signs, integer and real operands", () => {
+		same("10 PRINT 2^3;2^10;2^0.5;2^-1;(-2)^3;-2^2;2^3^2;10^-3;0^5;5^0;1.5^2.5;3*2^2+1");
+		same("10 A=2: B=0.5: C%=3: PRINT A^C%;B^A;C%^C%;A^B;(A+1)^(B+1)");
+		same("10 PRINT 2^100");
+		same("10 PRINT (-8)^0.5");
+		same("10 PRINT 0^-1");
+		same("10 PRINT 10^40");
+	});
+
+	it("SQR, LOG, EXP, SIN, COS, TAN, ATN", () => {
+		same("10 PRINT SQR(2);SQR(16);SQR(0);SQR(0.25);SQR(1E10);SQR(3)*SQR(3)");
+		same("10 PRINT LOG(2);LOG(1);LOG(10);LOG(0.5);LOG(1E20);LOG(EXP(1))");
+		same("10 PRINT EXP(0);EXP(1);EXP(-1);EXP(10);EXP(0.5);EXP(-50);EXP(-300)");
+		same("10 PRINT SIN(0);SIN(1);SIN(-1);SIN(3.14159265);SIN(100);SIN(1.5707963)");
+		same("10 PRINT COS(0);COS(1);COS(-1);COS(3.14159265);COS(100)");
+		// (a constant keeps the digits FIN left past its 32 bits in the ROM, ours is rounded: the variable is the same in both)
+		same("10 A=1.5707963: PRINT COS(A);SIN(A);TAN(A)");
+		same("10 PRINT TAN(1);TAN(-1);TAN(0.5);TAN(3);TAN(100)");
+		same("10 PRINT ATN(0);ATN(1);ATN(-1);ATN(0.5);ATN(100);ATN(-1E10);4*ATN(1)");
+		same("10 A%=3: PRINT SQR(A%);SIN(A%);COS(A%);ATN(A%);EXP(A%);LOG(A%)");
+		same("10 PRINT SIN(COS(ATN(SQR(2)))) + EXP(LOG(5))^2");
+	});
+
+	it("RND: the sequence, RND(0) repeats, a negative argument seeds", () => {
+		same("10 PRINT RND(1);RND(1);RND(1);RND(0);RND(0)");
+		same("10 PRINT RND(-5);RND(1);RND(-5);RND(1)");
+		same("10 FOR I=1 TO 5: PRINT INT(RND(1)*100);: NEXT");
+		same("10 X=RND(7.5): PRINT X");
+	});
+
+	it("the numeric functions' errors, as the ROM's", () => {
+		same("10 PRINT SQR(-1)");
+		same("10 PRINT LOG(0)");
+		same("10 PRINT LOG(-2)");
+		same("10 PRINT EXP(100)");
+		same("10 PRINT SIN()");
+		same('10 PRINT SQR("A")');
+		same('10 PRINT 2^"A"');
+	});
+
 	it("random expressions on integers and reals, against the ROM", () => {
 		let seed = 0x5eed;
 		const random = () => {

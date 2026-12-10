@@ -54,7 +54,7 @@ APPLY:                  ; reduce the top entry of ESTK with the value as its rig
 :n2
     cmp #$CC
     bne :n3
-    jmp E_SYNTAX        ; ^: step 6
+    jmp FAPPLY          ; ^: the floats
 :n3
     jmp :cmp
 :add
@@ -322,7 +322,13 @@ FAPPLY:                 ; a real among the operands (or an integer operation tha
     beq :fmul
     cmp #$CB
     beq :fdiv
-    jmp E_SYNTAX        ; ^: step 6
+    cmp #$CC
+    beq :fpwr
+    jmp E_SYNTAX
+:fpwr
+    lda FAC
+    jsr FPWRT
+    bra :done
 :fadd
     lda FAC
     jsr FADDT

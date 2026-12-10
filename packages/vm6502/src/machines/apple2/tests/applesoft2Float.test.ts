@@ -50,9 +50,20 @@ const ROM = {
 	NORMFAC: 0xe82e,
 	FIN: 0xec4a,
 	FOUT: 0xed34,
+	LOG: 0xe941,
+	SQR: 0xee8d,
+	FPWRT: 0xee97,
+	EXP: 0xef09,
+	RND: 0xefae,
+	COS: 0xefea,
+	SIN: 0xeff1,
+	TAN: 0xf03a,
+	ATN: 0xf09e,
 } as const;
 type Routine = keyof typeof ROM;
 const POINTERS = new Set<Routine>(["DIV10", "FIN", "FOUT"]);
+/** The polynomial evaluation leaves a pointer to its constants at $AD/$AE (the ROM's, ours) */
+const POLY_USERS = new Set<Routine>(["LOG", "SQR", "FPWRT", "EXP", "RND", "COS", "SIN", "TAN", "ATN"]);
 
 /** The value as the FAC holds it: exponent, mantissa (top bit set), sign byte ($00 or $FF); zero is all zeros. */
 const unpack = (x: number): { exp: number; mant: number[]; sign: number } => {
@@ -157,10 +168,10 @@ const call = (routine: Routine, target: number, inputs: Inputs): Snapshot => {
 		m.bus.write(0xb8, (TEXT - 1) & 255);
 		m.bus.write(0xb9, (TEXT - 1) >> 8);
 	}
-	// [JSR CHRGET] LDY #y LDX #x LDA #a JSR target STA OUT JMP SPIN
+	// [JSR CHRGET] | CLC LDY #y LDX #x LDA #a, then JSR target STA OUT JMP SPIN
 	const code: number[] = [];
 	if (routine === "FIN") code.push(0x20, 0xb1, 0x00);
-	else code.push(0xa0, inputs.y ?? 0, 0xa2, inputs.x ?? 0, 0xa9, inputs.a ?? 0); // A last: the T entries take Z from it
+	else code.push(0x18, 0xa0, inputs.y ?? 0, 0xa2, inputs.x ?? 0, 0xa9, inputs.a ?? 0); // A last: the T entries take Z from it
 	code.push(0x20, target & 255, target >> 8, 0x8d, OUT & 255, OUT >> 8, 0x4c, SPIN & 255, SPIN >> 8);
 	expect(code.length).toBeLessThanOrEqual(SPIN - DRIVER + 3);
 	code.forEach((b, i) => m.bus.write(DRIVER + i, b));
@@ -193,7 +204,10 @@ const same = (routine: Routine, inputs: Inputs, a = false) => {
 		m.bus.write(0x3ff, 0);
 	}
 	// $5E-$61: the pointers to the constants (the ROM's, ours), where the routine read one of its own
-	const mask = (v: number[]) => (POINTERS.has(routine) ? v.map((b, i) => (i < 4 ? 0 : b)) : v);
+	const mask = (v: number[]) =>
+		POINTERS.has(routine) || POLY_USERS.has(routine)
+			? v.map((b, i) => (i < 4 || (POLY_USERS.has(routine) && (i === 0xad - 0x5e || i === 0xae - 0x5e)) ? 0 : b))
+			: v;
 	expect(hex(mask(ours.mem)), where).toBe(hex(mask(rom.mem)));
 	if (a) expect(ours.a, where).toBe(rom.a);
 };
@@ -300,6 +314,44 @@ describe.skipIf(!hasTsasm)("Applesoft2 float library, against the ROM's", () => 
 			same("QINT", { fac: v });
 			same("INT", { fac: v });
 		}
+	});
+
+	const SEED = { 0xc9: 0x80, 0xca: 0x4f, 0xcb: 0xc7, 0xcc: 0x52, 0xcd: 0x58 };
+	const ANGLES = [...VALUES.filter((v) => Math.abs(v) < 1e5), 1.5707963, 0.7853981, -2.35, 6.2831853, 12345.678];
+
+	it("SQR, LOG, EXP, ATN, SIN, COS, TAN: the ROM's digits", () => {
+		for (const v of VALUES) {
+			if (v >= 0) same("SQR", { fac: v, facext: 0x21 });
+			if (v > 0) same("LOG", { fac: v, facext: 0x21 });
+			if (Math.abs(v) < 80) same("EXP", { fac: v, facext: 0x21 });
+			same("ATN", { fac: v, facext: 0x21 });
+		}
+		for (const v of ANGLES) {
+			same("SIN", { fac: v, facext: 0x21 });
+			same("COS", { fac: v, facext: 0x21 });
+			if (v !== 0) same("TAN", { fac: v, facext: 0x21 });
+		}
+		same("EXP", { fac: -200 }); // a negative argument below -256 is 0, in both
+		same("EXP", { fac: -1000 });
+	});
+
+	it("FPWRT: ARG ^ FAC", () => {
+		for (const f of VALUES)
+			for (const g of VALUES) {
+				const r = g ** f;
+				const intExp = Number.isInteger(f);
+				if (g < 0 && !intExp) continue;
+				if (g === 0 && f < 0) continue;
+				if (!Number.isFinite(r) || (r !== 0 && (Math.abs(r) > 1e37 || Math.abs(r) < 1e-37))) continue;
+				if (g !== 0 && f !== 0 && Math.abs(f * Math.log(Math.abs(g))) > 80) continue;
+				same("FPWRT", { fac: f, arg: g, facext: 0x21, a: unpack(f).exp });
+			}
+	});
+
+	it("RND: the seed, the sequence, a negative argument, 0", () => {
+		for (const v of [1, 0.5, 100, 0, -1, -5, -0.25]) same("RND", { fac: v, zp: SEED });
+		for (const v of [1, 0, -1])
+			same("RND", { fac: v, zp: { 0xc9: 0x7e, 0xca: 0x12, 0xcb: 0x34, 0xcc: 0x56, 0xcd: 0x78 } });
 	});
 
 	it("ADDACC: FAC + a digit", () => {

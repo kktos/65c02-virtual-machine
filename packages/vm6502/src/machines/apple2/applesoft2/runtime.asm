@@ -1,6 +1,6 @@
 ; Applesoft2's runtime, stage 3: the statement loop over the fast form (docs/apple2/APPLESOFT2.md).
 ; So far: END, GOTO, LET, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
-; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS. The rest is ?SYNTAX ERROR until written.
+; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN. The rest is ?SYNTAX ERROR until written.
 ; A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
 ; address V1/V2 (a literal is read in place in the program: no copy yet).
 ;
@@ -20,6 +20,7 @@
 ;   expressions/ops.asm              the operators: integers, or the floats
 ;   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
 ;   float/numout.asm                 integers to text
+;   float/trans.asm                  ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
 ;   core/errors.asm                  the error messages
 ;   core/dispatch.asm                the token -> handler tables
 
@@ -35,5 +36,6 @@
     .include "expressions/ops.asm"
     .include "float/float.asm"
     .include "float/numout.asm"
+    .include "float/trans.asm"
     .include "core/errors.asm"
     .include "core/dispatch.asm"

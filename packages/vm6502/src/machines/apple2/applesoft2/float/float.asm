@@ -69,6 +69,7 @@ MOVMF:                  ; the FAC, rounded, packed at (X,Y)
 
 MOVFA:                  ; FAC = ARG
     lda ARGS
+MOVFA1:                 ; (A = the sign byte: FPWRT's)
     sta FACS
     ldx #5
 :l
@@ -122,6 +123,7 @@ ROUND:                  ; FAC rounded by FACEXT
     beq RTS1
     asl FACEXT
     bcc RTS1
+ROUNDUP:                ; the mantissa + 1 (EXP's)
     jsr INCRM
     bne RTS1
     sec                 ; the mantissa wrapped: one more bit
@@ -388,6 +390,7 @@ FADDH:                  ; FAC + 0.5
 
 ADDEXP:                 ; the exponents added (FMULT, FDIV); an underflow zeroes the FAC and returns to the caller's caller
     lda ARG
+ADDEXP1:                ; A = ARG's exponent, or the one to add (EXP's)
     beq :under
     clc
     adc FAC

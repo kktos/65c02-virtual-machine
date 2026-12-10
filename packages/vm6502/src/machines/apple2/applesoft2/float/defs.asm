@@ -34,5 +34,6 @@ INDEX2 .equ $60            ; FCOMP's
 RES    .equ $62            ; FMULT's product ($62-$65)
 CHRGET .equ $B1            ; the ROM's, in the zero page: FIN reads its text through it (TXTPTR $B8)
 TXTPTR .equ $B8
+RNDSEED .equ $C9           ; RND's last value (a packed real), where the ROM keeps it
 STACK  .equ $0100          ; FOUT's text: the ROM builds it in the stack page, at STACK-1 + Y
 

@@ -221,7 +221,7 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
     3. _Done_: integer expressions: unary minus, `+ - * /`, `AND OR NOT`, comparisons, priorities and parentheses (an
        operator-priority evaluator on a software stack: `?FORMULA TOO COMPLEX`), `IF..THEN/GOTO`,
        `FOR`/`NEXT` on integer variables (`NEXT I,J`), `GOSUB`/`RETURN` and `FOR`/`NEXT` on one control stack (23 `FOR`
-       frames of 11 bytes), `ON..GOTO/GOSUB`. Signed integers in `PRINT`. Stand-ins until the reals (step 5, done): `^` is `?SYNTAX` until step 6.
+       frames of 11 bytes), `ON..GOTO/GOSUB`. Signed integers in `PRINT`.
     4. _Done_: the float library (`float/float.asm`), ported from `native/applesoft.traps.ts` (instruction by instruction, the
        ROM's zero page: FAC `$9D`, ARG `$A5`, FACEXT `$AC`): the moves (`MOVFM`, `MOVMF`, `MOVFA`, `MOVAF`, `CONUPK`,
        `ROUND`), `FADD`/`FSUB`/`FMULT`/`FDIV` (and their T entries), `MUL10`, `DIV10`, `FLOAT`, `GIVAYF` (16 bits),
@@ -238,8 +238,13 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        (a function's argument is an `EVAL` nested in the expression stack: `BASE`). The expression stack's entries are
        8 bytes (31 deep). Tested against the ROM's Applesoft on the same programs (`runRom`, with a random
        expressions test); the errors lack the ROM's ` IN <line>` until step 11. A constant above 32767 is a real.
-    6. `^` and the other numeric functions: `SQR`, `RND`, `LOG`, `EXP`, `SIN`, `COS`, `TAN`, `ATN` (the ROM's `FPWR`,
-       the polynomial evaluation and its constants), checked against the ROM as the float library is.
+    6. _Done_: `^` and the other numeric functions: `SQR`, `RND`, `LOG`, `EXP`, `COS`, `SIN`, `TAN`, `ATN`
+       (`float/trans.asm`: the ROM's `FPWRT`, the polynomial evaluation and its constants, disassembled from the ROM,
+       so the same digits; `applesoft2Float.test.ts` compares each with the ROM's, zero page included). A unary minus
+       has `^`'s priority (`-2^2` is 4). RND's seed ($C9) is the ROM's, set at START when empty. A real constant in
+       the fast form is already rounded, where the ROM's FIN leaves extra bits in FACEXT: the digits of a function of
+       such a constant can differ in the last place when the result is a cancellation (`COS(1.5707963)`). The runtime
+       is 6.3K.
     7. Strings and their heap: concatenation, `LEN`, `LEFT$`..`MID$`, `STR$`, `VAL`, `CHR$`, `ASC`, the garbage
        collector, `FRE`.
     8. Arrays: `DIM`, subscripts, the auto-dimension of 10, `?BAD SUBSCRIPT`, `?REDIM'D ARRAY`; `DEF FN`.
