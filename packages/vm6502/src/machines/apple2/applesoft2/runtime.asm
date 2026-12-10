@@ -1,8 +1,8 @@
 ; Applesoft2's runtime, stage 3: the statement loop over the fast form (docs/apple2/APPLESOFT2.md).
 ; So far: END, GOTO, LET, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
-; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN. The rest is ?SYNTAX ERROR until written.
+; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN; strings (+, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE) on a heap. The rest is ?SYNTAX ERROR until written.
 ; A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
-; address V1/V2 (a literal is read in place in the program: no copy yet).
+; address V1/V2 (a literal is read in place in the program, a computed one is in the heap).
 ;
 ; Entry: JSR START with A/X = the fast program's address (lo/hi). END, or an error, RTS back to the caller.
 ; Everything is reached by JMP, so the caller's return address stays on top of the stack.
@@ -16,8 +16,10 @@
 ;   statements/print.statement.asm   PRINT
 ;   statements/let.statement.asm     LET
 ;   core/vars.asm                    the variable banks
+;   core/heap.asm                    the string heap and its collector
 ;   expressions/expr.asm             expressions (operator priority on a stack), the functions
 ;   expressions/ops.asm              the operators: integers, or the floats
+;   expressions/strings.asm          strings: LET, +, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE
 ;   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
 ;   float/numout.asm                 integers to text
 ;   float/trans.asm                  ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
@@ -32,8 +34,10 @@
     .include "statements/print.statement.asm"
     .include "statements/let.statement.asm"
     .include "core/vars.asm"
+    .include "core/heap.asm"
     .include "expressions/expr.asm"
     .include "expressions/ops.asm"
+    .include "expressions/strings.asm"
     .include "float/float.asm"
     .include "float/numout.asm"
     .include "float/trans.asm"

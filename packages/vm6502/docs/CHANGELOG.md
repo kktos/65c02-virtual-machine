@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime, step 7: strings and their heap. `+` and the comparisons on strings, `LEN`, `ASC`, `CHR$`,
+  `STR$`, `VAL` (the ROM's FIN), `LEFT$`, `RIGHT$`, `MID$`, `FRE`, `?STRING TOO LONG`, `LET` of a computed string.
+  The heap (`core/heap.asm`) grows down from HIMEM: a block is owner, length, bytes, length; a variable owns its block
+  (assigning another's copies, a temporary is adopted), literals stay in the program. The collector (`GC`, run when
+  the heap is full and by `FRE`) slides the live blocks up in one pass from the top, fixing the owners' descriptors and
+  the values in flight (V, the strings in ESTK). The ROM's quirks kept: `LEFT$(x,0)` is `?ILLEGAL QUANTITY`. Known:
+  `IF "A" THEN` is `?TYPE MISMATCH` (the ROM accepts it). Tested against the ROM, GC included. The runtime is 7.8K.
 - **ADDED** Applesoft2 runtime, step 6: `^`, `SQR`, `RND`, `LOG`, `EXP`, `COS`, `SIN`, `TAN`, `ATN` (`float/trans.asm`: the
   ROM's own code and constants, disassembled from it, the calls renamed to the float library's; the polynomial
   evaluation, FPWRT, the RND seed at $C9 set at START if empty). A unary minus binds as `^` does (`-2^2` is 4, as the

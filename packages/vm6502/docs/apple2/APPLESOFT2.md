@@ -245,8 +245,13 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        the fast form is already rounded, where the ROM's FIN leaves extra bits in FACEXT: the digits of a function of
        such a constant can differ in the last place when the result is a cancellation (`COS(1.5707963)`). The runtime
        is 6.3K.
-    7. Strings and their heap: concatenation, `LEN`, `LEFT$`..`MID$`, `STR$`, `VAL`, `CHR$`, `ASC`, the garbage
-       collector, `FRE`.
+    7. _Done_: strings and their heap: `+` and the comparisons, `LEN`, `LEFT$`..`MID$`, `STR$`, `VAL`, `CHR$`, `ASC`,
+       `FRE`, `?STRING TOO LONG`. Blocks (owner, length, bytes, length) from HIMEM down; a variable owns its block, a
+       temporary is adopted by `LET`, assigning an owned string copies, literals are shared. The collector is one pass
+       from the top (live: a valid owner or a value in flight), sliding the blocks up; the owners' descriptors and the
+       values in flight (V, ESTK) are fixed as it goes. Tested against the ROM, with loops that fill the heap. Known:
+       `IF "A" THEN` is `?TYPE MISMATCH` (the ROM accepts it). The runtime is 7.8K; the heap's top (`HIMEM`) and `SBUF`
+       (VAL's text, the collector's roots) are fixed addresses until step 11.
     8. Arrays: `DIM`, subscripts, the auto-dimension of 10, `?BAD SUBSCRIPT`, `?REDIM'D ARRAY`; `DEF FN`.
     9. `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`.
     10. The I/O statements through the monitor (`HOME`, `HTAB`, `VTAB`, `TEXT`, `GR`, `HGR`, `PLOT`, `HPLOT`, `DRAW`...),
