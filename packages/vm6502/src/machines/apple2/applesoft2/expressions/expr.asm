@@ -446,7 +446,7 @@ F_INT:
 :done
     rts
 
-; The numeric functions: the argument as a real in the FAC, then the ROM's routine (float/trans.asm).
+; The numeric functions: the argument as a real in the FAC, then the ROM's routine (float/mathfn.asm).
 F_SQR:
     jsr TOFAC
     jmp SQR

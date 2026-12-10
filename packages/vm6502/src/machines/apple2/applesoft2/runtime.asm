@@ -11,8 +11,8 @@
 ;   core/defs.asm                    the names: monitor entries, zero page, tokens
 ;   float/defs.asm                   the float library's names (the ROM's zero page)
 ;   core/loop.asm                    START, the statement loop
-;   statements/flow.statement.asm    END, GOTO
-;   statements/ctl.statement.asm     IF, FOR/NEXT, GOSUB/RETURN, ON (the control stack)
+;   statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
+;   statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def list
 ;   statements/print.statement.asm   PRINT
 ;   statements/let.statement.asm     LET
 ;   statements/def.statement.asm     DEF FN and the FN call
@@ -25,7 +25,7 @@
 ;   expressions/strings.asm          strings: LET, +, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE
 ;   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
 ;   float/numout.asm                 integers to text
-;   float/trans.asm                  ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
+;   float/mathfn.asm                 ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
 ;   core/tokens.asm                  the keywords' names (LIST)
 ;   core/errors.asm                  the error messages
 ;   core/dispatch.asm                the token -> handler tables
@@ -33,8 +33,16 @@
     .include "core/defs.asm"
     .include "float/defs.asm"
     .include "core/loop.asm"
-    .include "statements/flow.statement.asm"
-    .include "statements/ctl.statement.asm"
+    .include "statements/end.statement.asm"
+    .include "statements/goto.statement.asm"
+    .include "statements/cstack.asm"
+    .include "statements/if.statement.asm"
+    .include "statements/rem.statement.asm"
+    .include "statements/for.statement.asm"
+    .include "statements/next.statement.asm"
+    .include "statements/gosub.statement.asm"
+    .include "statements/return.statement.asm"
+    .include "statements/on.statement.asm"
     .include "statements/print.statement.asm"
     .include "statements/let.statement.asm"
     .include "statements/def.statement.asm"
@@ -47,7 +55,7 @@
     .include "expressions/strings.asm"
     .include "float/float.asm"
     .include "float/numout.asm"
-    .include "float/trans.asm"
+    .include "float/mathfn.asm"
     .include "core/tokens.asm"
     .include "core/errors.asm"
     .include "core/dispatch.asm"
