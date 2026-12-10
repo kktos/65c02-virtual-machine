@@ -239,7 +239,7 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        8 bytes (31 deep). Tested against the ROM's Applesoft on the same programs (`runRom`, with a random
        expressions test); the errors lack the ROM's ` IN <line>` until step 11. A constant above 32767 is a real.
     6. _Done_: `^` and the other numeric functions: `SQR`, `RND`, `LOG`, `EXP`, `COS`, `SIN`, `TAN`, `ATN`
-       (`float/trans.asm`: the ROM's `FPWRT`, the polynomial evaluation and its constants, disassembled from the ROM,
+       (`float/mathfn.asm`: the ROM's `FPWRT`, the polynomial evaluation and its constants, disassembled from the ROM,
        so the same digits; `applesoft2Float.test.ts` compares each with the ROM's, zero page included). A unary minus
        has `^`'s priority (`-2^2` is 4). RND's seed ($C9) is the ROM's, set at START when empty. A real constant in
        the fast form is already rounded, where the ROM's FIN leaves extra bits in FACEXT: the digits of a function of
