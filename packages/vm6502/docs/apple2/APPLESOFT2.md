@@ -252,7 +252,15 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        values in flight (V, ESTK) are fixed as it goes. Tested against the ROM, with loops that fill the heap. Known:
        `IF "A" THEN` is `?TYPE MISMATCH` (the ROM accepts it). The runtime is 7.8K; the heap's top (`HIMEM`) and `SBUF`
        (VAL's text, the collector's roots) are fixed addresses until step 11.
-    8. Arrays: `DIM`, subscripts, the auto-dimension of 10, `?BAD SUBSCRIPT`, `?REDIM'D ARRAY`; `DEF FN`.
+    8. _Done_: arrays and `DEF FN`, and `LIST` too. A cell per array (2 bytes, 0 until dimensioned) in a bank after the
+       strings', the block at the end of the banks, below the heap: dimensions, then the elements, the first subscript
+       varying fastest, zeroed. `DIM`, any element in an expression or as a `LET` target, the auto-dimension of 10,
+       `?BAD SUBSCRIPT` (also a wrong count), `?REDIM'D ARRAY`, a negative subscript `?ILLEGAL QUANTITY`; `?OUT OF
+       MEMORY` after one collection. A string element is a descriptor that owns its heap block. `DEF FN` stores the body's
+       address and the parameter's slot in an FN slot; a call saves the parameter's value, evaluates the body in place,
+       restores it (`?UNDEF'D FUNCTION`). `LIST [n][-|,][m]` prints the standard program at TXTTAB: the ROM's
+       spacing (" WORD " for every keyword), the wrap at column 33 indented by 5, the program goes on. Tested against the
+       ROM. Known: `DEF FN A$`/`A%` give `?SYNTAX ERROR`. The runtime is 9.8K (the tests put it at `$4000`).
     9. `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`.
     10. The I/O statements through the monitor (`HOME`, `HTAB`, `VTAB`, `TEXT`, `GR`, `HGR`, `PLOT`, `HPLOT`, `DRAW`...),
         `POKE`/`PEEK`/`CALL`/`USR`/`&`, `WAIT`.

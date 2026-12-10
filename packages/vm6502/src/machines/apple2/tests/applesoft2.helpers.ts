@@ -22,7 +22,7 @@ declare const process: {
 export const { readFileSync } = process.getBuiltinModule("node:fs");
 export const { execFileSync } = process.getBuiltinModule("node:child_process");
 export const project = new URL("../applesoft2/", import.meta.url).pathname;
-export const RUNTIME = 0x6000;
+export const RUNTIME = 0x4000;
 export const PROGRAM = 0xa000;
 export const DRIVER = 0x300;
 export const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned

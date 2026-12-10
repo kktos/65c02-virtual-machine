@@ -93,7 +93,8 @@ S_PRINT:
     jmp E_SYNTAX
 :close
     jsr INCTP
-    stz NOCR
+    lda #1              ; like a ';': PRINT TAB(5) or SPC(2) at the end of a statement keeps the cursor there
+    sta NOCR
     jsr INTCHK
     lda V1
     beq :byte

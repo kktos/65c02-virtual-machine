@@ -53,7 +53,7 @@ STMT:
     bcc :token
     cmp #$EE            ; $EB-$ED: a constant starts no statement
     bcc :bad
-    cmp #$F1
+    cmp #$F4            ; a variable or an array element
     bcc :let
 :bad
     jmp E_SYNTAX

@@ -4,6 +4,17 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-10
 
+- **ADDED** Applesoft2 runtime, step 8: arrays, `DEF FN`, and `LIST`. Arrays (`core/arrays.asm`): `DIM` (several per
+  statement), real/integer/string elements, any number of subscripts up to 16, the auto-dimension of 10, `?BAD SUBSCRIPT`,
+  `?REDIM'D ARRAY`, `?OUT OF MEMORY`; a cell per array in a bank, the block (dimensions, then elements, zeroed) at the
+  end of the banks, below the heap (the collector runs if they meet); a string element owns its heap block like a
+  variable. `DEF FN`/`FN` (`statements/def.statement.asm`): the body stays in the program, the parameter is saved and
+  restored around the call, `?UNDEF'D FUNCTION`. `LIST` (`statements/list.statement.asm`, names in `core/tokens.asm`)
+  prints the standard program from TXTTAB as the ROM does (`LIST n`, `n,m`, `n-m`, `-m`, `n-`; the keywords' spaces, the
+  wrap at column 33, the program goes on after it). Also: `PRINT ...;TAB(n)` or `SPC(n)` at the end of a statement keeps
+  the cursor (the ROM's); the error messages are stored without `?` and ` ERROR` (room for the new ones); the runtime
+  moves to $4000 in the tests (9.8K); `core/defs.asm` maps the zero page, its free bytes included. Known: `DEF FN A$(X)`
+  and `A%(X)` are `?SYNTAX ERROR` (the ROM: `?TYPE MISMATCH` for `$`).
 - **ADDED** Applesoft2 runtime, step 7: strings and their heap. `+` and the comparisons on strings, `LEN`, `ASC`, `CHR$`,
   `STR$`, `VAL` (the ROM's FIN), `LEFT$`, `RIGHT$`, `MID$`, `FRE`, `?STRING TOO LONG`, `LET` of a computed string.
   The heap (`core/heap.asm`) grows down from HIMEM: a block is owner, length, bytes, length; a variable owns its block
