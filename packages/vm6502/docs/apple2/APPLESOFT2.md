@@ -88,14 +88,14 @@ Built from the standard form's token stream, so the tokenizer's quirks (spaces d
 
 ### Program header
 
-| Offset | Size |                                                                         |
-| ------ | ---- | ----------------------------------------------------------------------- |
-| 0      | 2    | Magic/version                                                           |
-| 2      | 2    | Address of the first line                                               |
-| 4      | 2    | Address of the DATA table (see DATA)                                    |
-| 6      | 2    | Address of the variable declaration table                               |
-| 8      | 2    | Address of the DEF FN table                                             |
-| 10     | 1    | Counts: REAL, INT, STR slots (3 bytes in all), arrays by type (3 bytes) |
+| Offset | Size |                                                               |
+| ------ | ---- | ------------------------------------------------------------- |
+| 0      | 2    | Magic/version                                                 |
+| 2      | 2    | Address of the first line                                     |
+| 4      | 2    | Address of the DATA table (see DATA)                          |
+| 6      | 2    | Address of the variable declaration table                     |
+| 8      | 6    | Counts: REAL, INT, STR slots, arrays by type (REAL, INT, STR) |
+| 14     | 1    | Count of FN slots                                             |
 
 ### The variable declaration table (the "stub")
 
@@ -111,8 +111,11 @@ every variable is known. The table also is what `RUN` and `CLEAR` reset from.
 - Arrays: a descriptor per name (dimension count, sizes, address of the data), made at run time by `DIM`; used
   without `DIM`, the array is dimensioned 10 (11 elements) as the ROM does. `?REDIM'D ARRAY`, `?BAD SUBSCRIPT` stay
   run time errors.
-- `DEF FN`: the table holds, per function, its parameter slot and the address of its body (in the code). A call
-  saves the parameter's slot, sets it, evaluates the body, restores it.
+- `DEF FN`: a function name (2 significant characters, like a variable's) gets an **FN slot**: body address (2
+  bytes) and parameter slot (1, a REAL). The slot starts undefined ($0000). The `DEF FN` statement **fills it when
+  it runs**, as the ROM does: a call before it is `?UNDEF'D FUNCTION`, a second `DEF` of the same name replaces the
+  first, `DEF` typed at the prompt is `?ILLEGAL DIRECT`. A call saves the parameter's slot, sets it, evaluates the
+  body (the other variables it names are the program's), restores it.
 
 ### A line
 
@@ -140,7 +143,7 @@ with one table. $EB-$FF, free in the standard form, are the markers:
 | $F1 / $F2 / $F3 | 1 byte           | Array (REAL / INT / STR) by slot; `(` and the subscripts follow as tokens |
 | $F4             | class, 2 bytes   | A variable or array whose slot is above 255                               |
 | $F5             | length, bytes    | String literal, with its length (the quotes dropped)                      |
-| $F6             | 1 byte           | `FN` call: index in the DEF FN table                                      |
+| $F6             | 1 byte           | `FN` name (after `FN` or `DEF FN`): the FN slot                           |
 
 A negative number is the unary minus token and the constant (no folding: results stay the ROM's). Numbers keep
 no source text: `LIST` is made from the standard form.
