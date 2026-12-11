@@ -19,6 +19,7 @@ import {
 	PROGRAM,
 	RUNTIME,
 	runRom,
+	runtimeSymbols,
 	runUntil,
 	screenOutput,
 	SPIN,
@@ -47,9 +48,7 @@ const run = (source: string, keys?: string): string => {
 };
 
 /** The same program on the ROM's Applesoft, the oracle: the screens must be the same. */
-// (the ROM's errors end with ` IN <line>`: ours do not yet, with the rest of the error handling, step 10)
-const same = (source: string, keys?: string) =>
-	expect(run(source, keys), source).toBe(runRom(source, keys).replace(/( ERROR) IN \d+/g, "$1"));
+const same = (source: string, keys?: string) => expect(run(source, keys), source).toBe(runRom(source, keys));
 
 describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	beforeAll(() => {
@@ -400,6 +399,53 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same('10 PRINT "A";: LIST 5');
 		same("10 LIST 70000");
 		same("10 LIST 1 2");
+	});
+
+	it("errors say their line, as the ROM's; STOP is BREAK IN n", () => {
+		same('10 PRINT "A"\n20 PRINT 1/0');
+		same("10 PRINT 5;\n20 A%=40000");
+		same('10 PRINT "A"\n20 STOP\n30 PRINT "B"');
+	});
+
+	it("ONERR GOTO, RESUME, ERRNUM and ERRLIN (PEEK 222, 218, 219), against the ROM's", () => {
+		same(
+			'10 ONERR GOTO 100\n20 PRINT PEEK(216)\n30 PRINT 1/0\n40 PRINT "DONE": END\n100 PRINT PEEK(222);" ";PEEK(218)+256*PEEK(219): POKE 216,0: RESUME',
+		);
+		same(
+			'10 ONERR GOTO 100\n15 B=40000\n20 A%=B\n30 PRINT "AFTER";A%: END\n100 PRINT PEEK(222);PEEK(218): B=5: RESUME',
+		);
+		same('10 ONERR GOTO 100\n15 Z=-1\n20 PRINT 7: X=LOG(Z): PRINT 8: END\n100 PRINT "E";PEEK(222): Z=4: RESUME');
+		same('10 ONERR GOTO 100\n20 STOP\n30 PRINT "X": END\n100 PRINT PEEK(222): POKE 216,0: RESUME');
+		expect(run("10 ONERR GOTO 99")).toContain("?UNDEF'D STATEMENT ERROR IN 10");
+	});
+
+	it("CONT goes on after a STOP (once); with nothing to continue: ?CAN'T CONTINUE", () => {
+		const m = boot();
+		runUntil(m, () => pc(m) === KEYIN_LOOP);
+		const std = tokenizeApplesoft('10 PRINT "A"\n20 STOP\n30 PRINT "B"');
+		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
+		runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+		fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
+		const cont = runtimeSymbols().CONTINUE as number;
+		const call = (at: number, ...args: number[]) => {
+			// [LDA #lo, LDX #hi,] JSR at / JMP SPIN
+			const code = [
+				...args.flatMap((v, i) => [i ? 0xa2 : 0xa9, v]),
+				0x20,
+				at & 0xff,
+				at >> 8,
+				0x4c,
+				SPIN & 0xff,
+				SPIN >> 8,
+			];
+			code.forEach((byte, i) => m.bus.write(DRIVER + 16 + i, byte));
+			m.regs.setUint16(REG_PC_OFFSET, DRIVER + 16, true);
+			runUntil(m, () => pc(m) === SPIN, 40_000_000);
+		};
+		call(RUNTIME, PROGRAM & 0xff, PROGRAM >> 8);
+		call(cont);
+		call(cont);
+		expect(screenOutput(m).join("\n")).toContain("A\nBREAK IN 20\nB\n?CAN'T CONTINUE ERROR");
 	});
 
 	it("DATA, READ and RESTORE", () => {

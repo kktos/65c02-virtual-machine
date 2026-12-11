@@ -42,6 +42,42 @@ S_READ:
     jsr ENDCHK
     jmp STMT
 
+DATALINE:               ; CURLIN = the line holding the DATA at (DA): the last line that starts at or before it
+    ldy #2              ; the header's first line
+    lda (HDR),y
+    sta ACC
+    iny
+    lda (HDR),y
+    sta ACC+1
+:next
+    lda (ACC)           ; the line after this one: past DA, or none, and this is it
+    ldy #1
+    ora (ACC),y
+    beq :found
+    lda (ACC),y
+    cmp DA+1
+    bcc :go
+    bne :found
+    lda (ACC)
+    cmp DA
+    bcs :found
+:go
+    lda (ACC)           ; on to the next line
+    pha
+    lda (ACC),y
+    sta ACC+1
+    pla
+    sta ACC
+    bra :next
+:found
+    ldy #2
+    lda (ACC),y
+    sta CURLIN
+    iny
+    lda (ACC),y
+    sta CURLIN+1
+    rts
+
 READITEM:               ; the next DATA item as the value of a variable of class DCLS: ?OUT OF DATA when there is none
     lda RDMORE
     bne :item
@@ -89,6 +125,7 @@ READITEM:               ; the next DATA item as the value of a variable of class
     jsr TXFROM
     jsr PARSEITEM
     bcc :ok
+    jsr DATALINE        ; the error is reported at the DATA's line, as the ROM
     jmp E_SYNTAX        ; something else than ',' after the item
 :ok
     jsr ITEMEND

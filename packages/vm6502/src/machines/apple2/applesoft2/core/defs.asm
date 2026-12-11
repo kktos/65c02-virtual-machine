@@ -24,7 +24,7 @@
 ;   $C9-$CD            RNDSEED (RND's last value, 5 bytes, the ROM's place)
 ;   $CE-$D6            ours: TYPE V0-V2 PTR DST DCLS (transient: dead during a ROM graphics call, which uses $D0-$D5 as scratch); $D7 FREE
 ;   $D8,$DA/$DB,$DE    Level 2: ONERR flag, ERRLIN, ERRNUM (step 11)
-;   $D9,$DC/$DD,$DF    FREE until step 11 (ONERR's ERRPOS, ERRSTK... the ROM keeps its own there)
+;   $D9,$DC/$DD,$DF    FREE (ONERR's ERRPOS, ERRSTK... the ROM keeps its own there)
 ;   $E0-$EA            the ROM's graphics state (HGR position, HCOLOR, page, SCALE, shape table pointer, collisions), $F9 its ROT: not ours, programs poke them
 ;   $EB-$F8,$FA-$FF    ours: STRB HDR BASE TMP L ES CS OP PRI MSK LP TP VEC
 ; Shared by name, not by use: LIST works with LSTART = ACC, LEND = AMUL (the line range), LPT = SA (its pointer in the
@@ -32,6 +32,9 @@
 
 COUT   .equ $FDED          ; the monitor's, through CSW (what DOS hooks)
 CURLIN .equ $75            ; the line running, as programs read it (Level 2)
+ONERRF .equ $D8            ; ONERR GOTO is active (Level 2: programs POKE 216,0 to turn it off)
+ERRLIN .equ $DA            ; the line of the last error (2, Level 2: PEEK(218)+256*PEEK(219))
+ERRNUM .equ $DE            ; its code (Level 2: PEEK(222))
 NOCR   .equ $06            ; PRINT: a ';' ended it, no carriage return
 LP     .equ $FA            ; the line running (its address in the fast form)
 TP     .equ $FC            ; the statement pointer
@@ -116,6 +119,14 @@ INMORE .equ $9D5E          ; 1 when an item remains in it,
 ISTART .equ $9D5F          ; where the statement starts, for ?REENTER (2),
 IPROMPT .equ $9D61         ; 1 if it has a prompt string,
 ILINES .equ $9D62          ; and the lines read so far
+
+; ONERR, RESUME, STOP/CONT
+ONERRH .equ $9D70          ; ONERR GOTO: the handler's line (its address in the fast form, 2),
+ERRTP  .equ $9D72          ; the statement that failed (2), for RESUME,
+ERRLP  .equ $9D74          ; and its line (2; 0 = no error yet),
+STMTP  .equ $9D76          ; the statement being run (2: the loop sets it, an error keeps it),
+CONTTP .equ $9D78          ; where CONT goes on after STOP (2),
+CONTLP .equ $9D7A          ; and its line (2; 0 = nothing to continue)
 M_LIT  .equ $F5            ; a string literal in the fast form: length, bytes
 
 TOK_GOTO  .equ $AB

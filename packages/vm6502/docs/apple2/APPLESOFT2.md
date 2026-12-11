@@ -237,7 +237,7 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        `PRINT` of any number (`FOUT`), `,` (the tab zones), `TAB(` and `SPC(`, and the functions `SGN`, `INT`, `ABS`
        (a function's argument is an `EVAL` nested in the expression stack: `BASE`). The expression stack's entries are
        8 bytes (31 deep). Tested against the ROM's Applesoft on the same programs (`runRom`, with a random
-       expressions test); the errors lack the ROM's ` IN <line>` until step 11. A constant above 32767 is a real.
+       expressions test); A constant above 32767 is a real.
     6. _Done_: `^` and the other numeric functions: `SQR`, `RND`, `LOG`, `EXP`, `COS`, `SIN`, `TAN`, `ATN`
        (`float/mathfn.asm`: the ROM's `FPWRT`, the polynomial evaluation and its constants, disassembled from the ROM,
        so the same digits; `applesoft2Float.test.ts` compares each with the ROM's, zero page included). A unary minus
@@ -265,7 +265,7 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        parsed at run time, as the ROM: numbers by `FIN`, quoted or plain strings, an empty item, `?OUT OF DATA`);
        `INPUT` and `GET` use the monitor's `GETLN`/`RDKEY` (the `?`/`??` prompts, `?REENTER`, `?EXTRA IGNORED`), their
        strings copied into the heap. Tested against the ROM (keys typed through the keyboard device). Known: `GET` of a
-       letter into a number is `?SYNTAX ERROR`; the errors lack ` IN <line>` until step 11. The runtime is 10.6K.
+       letter into a number is `?SYNTAX ERROR`; The runtime is 10.6K.
     10. _Done_: the text and lo-res statements through the monitor (`HOME`, `TEXT`, `GR`, `NORMAL`, `INVERSE`, `FLASH`,
         `COLOR=`, `PLOT`, `HLIN`, `VLIN`, `HTAB`, `VTAB`), the hi-res ones through the ROM's graphics routines (`HGR`, `HGR2`,
         `HCOLOR=`, `HPLOT` and `HPLOT TO`, `DRAW`, `XDRAW`, `ROT=`, `SCALE=`), `POKE`/`CALL`/`WAIT`/`&`/`PR#`/`IN#`/`POP`,
@@ -276,9 +276,39 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
         `SPEED=` (the delay is in the ROM's `PRINT`), `TRACE`/`NOTRACE`, `HIMEM:`/`LOMEM:`/`CLEAR` (the heap's top is
         fixed until step 11), `STOP`/`CONT`/`NEW`/`RUN`/`LOAD`/`SAVE`. The tests put the runtime on hi-res page 2: no
         `HGR2` there.
-    11. `ONERR`/`RESUME`, `ERRNUM`/`ERRLIN`, `Ctrl-C`, `STOP`/`CONT`, all the ROM's error messages; the variable banks
-        after the fast form (not at `$8000`); the runtime into the language card; the corpus run against the ROM's
-        Applesoft; the memory budget measured (the open question).
+    11. The runtime made complete, in sub-steps, each tested before the next:
+        1. _Done_: the error core. Errors say ` IN <line>` (a bad `READ` item, the `DATA`'s line) and set the ROM's
+           codes (`ERRNUM` `$DE`, `ERRLIN` `$DA/$DB`, by the message's order: `CODES`). `ONERR GOTO` (`$D8` = `$80`;
+           skips the rest of its line, as the ROM), `RESUME` (the failed statement again), `STOP` (`BREAK IN n`, not
+           trapped by `ONERR`), `CONT` (the entry `CONTINUE`, once per `STOP`; `?CAN'T CONTINUE ERROR`). Tested against
+           the ROM.
+        2. `Ctrl-C`: polled in the statement loop (the keyboard strobe, `$C000`/`$C010`), `BREAK IN n`, trapped by
+           `ONERR` with `ERRNUM` 255, `CONT` after it. A cheap test per statement: measure its cost.
+        3. The ROM's errors not raised yet: `?NEXT WITHOUT FOR` in every case (a `NEXT` of another variable, inside a
+           `GOSUB`), `?RETURN WITHOUT GOSUB`, `?OUT OF MEMORY` (control stack full, banks against the heap),
+           `?SYNTAX ERROR` of a statement written wrong, `?UNDEF'D STATEMENT` for `RUN n`; the known differences of
+           steps 7-9 (`IF "A" THEN`, `GET` into a number, `DEF FN A$`). One test per message, against the ROM.
+        4. The remaining statements: `HIMEM:`, `LOMEM:`, `CLEAR`, `SPEED=`, `TRACE`/`NOTRACE`, `NEW`, `RUN`, `LOAD`/`SAVE`
+           hooks (the (verify) items stay for stage 4), `SHLOAD` (an error: no tape). `HIMEM:` and `LOMEM:` move the
+           heap's top and the banks' base, so they come after 5.
+        5. The memory layout: the variable banks after the fast form (not at `$8000`), `HIMEM` and `SBUF` no longer
+           fixed addresses (the header gives them), the tests' placements (`$4000`, hi-res page 2) no longer needed.
+        6. The runtime into the language card (the monitor copied in with it) and the **ROM dispatcher**: a stub in main
+           RAM below `$C000` (visible whichever of ROM and card is mapped), called with a function number (X) and
+           the arguments where the ROM wants them (FAC, ARG, the zero page). It reads `$C082` (ROM in), jumps through a
+           lo/hi table to the ROM routine, then `bit $C08B` twice (the card back, bank 1, RAM read/write): about 30
+           cycles a call, and only A comes back (the switch clobbers N, V, Z). The ROM raises its own errors by jumping
+           to its handler, which never returns to us (and cannot be patched): so only routines whose error we can rule
+           out first are called there, checking the argument before (`LOG` > 0, `SQR` >= 0, `EXP` < 88.03...).
+           Candidates, by value: the hi-res graphics (`HGR` `HPLOT` `DRAW`...: the ROM's own, no copy of 1.2K into the
+           card), then `mathfn.asm` (756 bytes) and `FIN`/`FOUT`. `FADD`, `FMULT`, `FDIV` (overflow, hot) stay ours.
+           A routine moved there is tested against the ROM as before; the tests load the card as it will be.
+        7. The corpus (`examples/*.bas`, the classic benchmarks, the quirks suite) run on both, screens and errors
+           compared; the profiler's ROM against Applesoft2 numbers.
+        8. The memory budget measured (the open question): the runtime's size, the room left for a program, the
+           decision on 14K. First measure (step 11.1, 11,881 bytes: float 2.5K, expressions 2.5K, core 3.2K, statements
+           3.7K) is over the 10K the card gives the runtime (`$D000` bank 1 + `$E000-$F7FF`; the monitor takes the
+           rest): the ROM dispatcher above saves 1-1.5K, the compiler goes to the aux card's language card (`ALTZP`).
 4. The on-machine compiler, the DOS and BASIC.SYSTEM integration (the (verify) items).
 5. The editor.
 
