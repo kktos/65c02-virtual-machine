@@ -4,6 +4,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Applesoft2 benchmark `applesoft2/samples/bench3.bas` (fast form only): `GOSUB` and 1000 x `G = G + 1` with real, integer
+  accumulator, and integer `FOR I%`: 3.23M, 2.26M and 1.66M cycles (1.43x and 1.94x faster than real).
 - **ADDED** Applesoft2 benchmarks (`docs/apple2/APPLESOFT2.md`, "Benchmarks"; programs in `applesoft2/samples/`: `rttest.bas`,
   `bench.bas`, `bench2.bas`): the fast form against ROM Applesoft, 1.53x on the smoke test, 1.15x on a computing one (1.4-1.6x
   on loops, integers and strings, 1.02x on `SQR`/`SIN`/`LOG`, the ROM's own code in both). The faster `SQR` idea is written down.

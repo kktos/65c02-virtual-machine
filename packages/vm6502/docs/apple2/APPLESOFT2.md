@@ -309,6 +309,18 @@ Cycles are the emulator's counter between two points, `elapsed_cycles` of two `r
 | 200 x `X = X + SIN(I)*COS(I) + LOG(I)` |   16,036,188 |    15,746,914 |   1.02x |
 | `GOSUB` and 1000 x `G = G + 1`         |    4,566,563 |     3,225,509 |   1.42x |
 
+**Integer against real** (`bench3.bas`, the fast form only: ROM Applesoft has no integer `FOR` variable). The `GOSUB` and
+1000 x `G = G + 1` section three ways:
+
+| Variant                    | Fast (cycles) | vs real |
+| -------------------------- | ------------: | ------: |
+| `FOR I` and `G` real       |     3,225,509 |   1.00x |
+| `FOR I` real, `G%` integer |     2,256,966 |   1.43x |
+| `FOR I%` and `G%` integer  |     1,663,692 |   1.94x |
+
+An integer accumulator saves 30% and an integer loop variable another 26%: no float accumulator, no 5-byte packing and
+no float add/compare for the `NEXT` test.
+
 What it says: the fast form removes the interpreter's cost (statement dispatch, variable lookup, `FOR`/`NEXT`, `GOSUB`,
 the string heap, `AND`), 1.4x to 1.6x. It cannot remove the floating-point cost, which is the ROM's own code in both
 (`float/`: step 4 of the stages ported it instruction by instruction, so that the digits are the same). `SQR` and the
