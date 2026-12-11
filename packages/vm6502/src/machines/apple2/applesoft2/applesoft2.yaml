@@ -3,7 +3,8 @@ input:
     cpu: 65C02
     source: runtime.asm
     segments:
-        - { name: CODE, start: 0x4000, size: 0, resizable: true }
+        # the language card: bank 1 at $D000 (4K) then $E000-$F7FF (6K) in one run; the monitor's copy takes $F800-$FFFF
+        - { name: CODE, start: 0xD000, size: 0, resizable: true }
 
 output:
     object:

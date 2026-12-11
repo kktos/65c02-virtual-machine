@@ -183,34 +183,25 @@ end:
     jmp COUT
 .end
 
-.proc PRTOKEN
+.proc PRTOKEN           ; A = the token - $80: its name, from the ROM's table, with a space each side
     tax
-    lda #<TOKNAMES
+    lda #<ROMTOKS
     sta OD
-    lda #>TOKNAMES
+    lda #>ROMTOKS
     sta OD+1
 find:
     cpx #0
     beq found
 skip:
-    lda (OD)
-    inc OD
-    bne more
-    inc OD+1
-more:
-    asl                 ; the last character has bit 7 set: C
-    bcc skip
+    jsr next
+    bpl skip            ; the last character has bit 7 set
     dex
     bra find
 found:
     lda #$A0
     jsr COUT
 word:
-    lda (OD)
-    inc OD
-    bne more2
-    inc OD+1
-more2:
+    jsr next
     pha
     ora #$80            ; (the last one has it already)
     jsr COUT
@@ -219,4 +210,13 @@ more2:
 end:
     lda #$A0
     jmp COUT
+next:                   ; the ROM's next byte (N = its bit 7)
+    ldy #0
+    jsr ROMGETOD
+    inc OD
+    bne :ok
+    inc OD+1
+:ok
+    tay                 ; (sets N)
+    rts
 .end

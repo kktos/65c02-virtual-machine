@@ -23,9 +23,10 @@ declare const process: {
 export const { readFileSync } = process.getBuiltinModule("node:fs");
 export const { execFileSync } = process.getBuiltinModule("node:child_process");
 export const project = new URL("../applesoft2/", import.meta.url).pathname;
-export const RUNTIME = 0x4000;
+export const RUNTIME = 0xd000; // in the language card, bank 1 (START)
+export const STUB = 0xbe00; // main RAM: the entry (JSR STUB), the thunks to the ROM
 export const PROGRAM = 0xa000;
-export const DRIVER = 0x300;
+export const DRIVER = 0x6000;
 export const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned
 export const KEYIN_LOOP = 0xc28b;
 
@@ -73,17 +74,43 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 	throw new Error(`not reached (PC=$${pc(m).toString(16)})`);
 };
 
-/** Builds the runtime (tsasm) and returns its bytes. */
+let stubBytes: Uint8Array;
+/** Builds the runtime and its stub (tsasm) and returns the runtime's bytes (`installRuntime` puts both in the machine). */
 export const buildRuntime = (): Uint8Array => {
+	execFileSync("tsasm", ["stub.yaml"], { cwd: `${project}stub`, stdio: "ignore" });
 	execFileSync("tsasm", ["applesoft2.yaml"], { cwd: project, stdio: "ignore" });
+	stubBytes = new Uint8Array(readFileSync(`${project}build/stub.bin`));
 	return new Uint8Array(readFileSync(`${project}build/runtime.bin`));
+};
+
+const LC_ROM_ON = 0xc082; // read the ROM, the card write-protected
+const LC_RAM_ON = 0xc08b; // read the card's RAM (bank 1), writable: read twice
+const LC_RAM_WRITE_ROM_READ = 0xc081; // read the ROM, the card writable: read twice
+const MONITOR = 0xf800;
+/** The card as the stub leaves it between runs: the ROM mapped. */
+export const romOn = (m: Machine) => m.bus.read(LC_ROM_ON);
+/** The card mapped (what the stub does on entry), for a test that calls into the runtime itself. */
+export const cardOn = (m: Machine) => {
+	m.bus.read(LC_RAM_ON);
+	m.bus.read(LC_RAM_ON);
+};
+/** The runtime in the language card (bank 1) with the monitor copied under it ($F800-$FFFF), the stub in main RAM. */
+export const installRuntime = (m: Machine, runtime: Uint8Array) => {
+	m.bus.read(LC_RAM_WRITE_ROM_READ);
+	m.bus.read(LC_RAM_WRITE_ROM_READ);
+	const monitor = Array.from({ length: 0x10000 - MONITOR }, (_, i) => m.bus.read(MONITOR + i)); // (the ROM's)
+	cardOn(m);
+	monitor.forEach((byte, i) => m.bus.write(MONITOR + i, byte));
+	runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+	romOn(m);
+	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
 };
 
 /** The runtime's labels, from its symbol file. */
 export const runtimeSymbols = (): Record<string, number> => {
 	const text = new TextDecoder().decode(readFileSync(`${project}build/runtime.sym`));
 	const symbols: Record<string, number> = {};
-	for (const m of text.matchAll(/^\s+(\w+): label number = \$([0-9A-F]+)/gm))
+	for (const m of text.matchAll(/^\s+(\w+): (?:label|const) number = \$([0-9A-F]+)/gm))
 		symbols[m[1]!] = Number.parseInt(m[2]!, 16);
 	return symbols;
 };

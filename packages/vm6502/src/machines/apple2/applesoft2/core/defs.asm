@@ -30,6 +30,7 @@
 ; Shared by name, not by use: LIST works with LSTART = ACC, LEND = AMUL (the line range), LPT = SA (its pointer in the
 ; standard program) and QF = GF (the quote flag); MUL16's product is RES.
 
+ROMTOKS .equ $D0D0         ; the ROM's keyword table: the names from END ($80) on, 7-bit, the last character with its high bit
 COUT   .equ $FDED          ; the monitor's, through CSW (what DOS hooks)
 CURLIN .equ $75            ; the line running, as programs read it (Level 2)
 ONERRF .equ $D8            ; ONERR GOTO is active (Level 2: programs POKE 216,0 to turn it off)
@@ -222,15 +223,16 @@ CR         .equ $8D
 TOK_AT    .equ $C5
 TOK_SCRN  .equ $D7
 
-; The hi-res statements call the ROM's graphics routines; their state is the ROM's zero page, which the runtime leaves alone
-HGR1   .equ $F3E2          ; HGR: page 1, mixed, cleared
-HGR2   .equ $F3D8          ; HGR2: page 2, full screen
-HPOSN  .equ $F411          ; A = y, X/Y = x (lo, hi): the cursor
-HPLOT0 .equ $F457          ; a dot at A, X/Y
-HGLIN  .equ $F53A          ; a line from the cursor to A = x lo, X = x hi, Y = y
-DRAW0  .equ $F605          ; DRAW: the shape at SHPTR, A = the rotation
-XDRAW0 .equ $F661
-HCOLORTAB .equ $F6F6       ; the eight HCOLOR values
+; The hi-res statements call the ROM's graphics routines (the ROM is not mapped where the runtime runs: through the
+; thunks of stub/stub.asm, in main RAM); their state is the ROM's zero page, which the runtime leaves alone
+.include "romthunks.asm"
+HGR1   .equ T_HGR1         ; HGR: page 1, mixed, cleared
+HGR2   .equ T_HGR2         ; HGR2: page 2, full screen
+HPOSN  .equ T_HPOSN        ; A = y, X/Y = x (lo, hi): the cursor
+HPLOT0 .equ T_HPLOT0       ; a dot at A, X/Y
+HGLIN  .equ T_HGLIN        ; a line from the cursor to A = x lo, X = x hi, Y = y
+DRAW0  .equ T_DRAW0        ; DRAW: the shape at SHPTR, A = the rotation
+XDRAW0 .equ T_XDRAW0
 HCOLORZ .equ $E4           ; the ROM's: the colour,
 HSCALE .equ $E7            ; the scale,
 HSHAPE .equ $E8            ; the shape table's address,
