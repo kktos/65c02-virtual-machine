@@ -53,6 +53,7 @@ COUT       .equ $FDED
 CROUT      .equ $FD8E
 PRBYTE     .equ $FDDA
 SETTXT     .equ $FB39         ; text mode, the whole window
+HOME       .equ $FC58         ; clears the window, the cursor at its top left
 PTR        .equ $06           ; free in the main zero page: a string, a directory entry
 VEC        .equ $08           ; the command's handler
 LS         .equ $0A           ; where the arguments start in IBUF
@@ -84,6 +85,7 @@ START:
     ldx #$FF
     txs
     bit ROMRD
+    jsr HOME            ; a clean screen under the banner
     say MSGBANNER
 LOOP:
     lda #PROMPT_CH
@@ -314,10 +316,18 @@ RUN:
     callmli CLOSE, CLOSEPARMS
     lda READERR
     cmp #EOF_ERROR
-    beq :loaded
+    beq :loaded         ; nothing left to read
     cmp #0
     bne :failed
-    jmp :toobig         ; no end of file in what fits
+    /* ProDOS reports a short read with no error: the end of the file is in what fits when fewer bytes came than asked */
+    lda READPARMS+7
+    cmp READPARMS+5
+    bcc :loaded
+    bne :toobig
+    lda READPARMS+6
+    cmp READPARMS+4
+    bcc :loaded
+    jmp :toobig         ; the whole request came back: the file goes on
 :failed
     jmp FAIL
 :loaded

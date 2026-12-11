@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Applesoft2 benchmarks (`docs/apple2/APPLESOFT2.md`, "Benchmarks"; programs in `applesoft2/samples/`: `rttest.bas`,
+  `bench.bas`, `bench2.bas`): the fast form against ROM Applesoft, 1.53x on the smoke test, 1.15x on a computing one (1.4-1.6x
+  on loops, integers and strings, 1.02x on `SQR`/`SIN`/`LOG`, the ROM's own code in both). The faster `SQR` idea is written down.
+- **FIXED** Applesoft2 command line: `RUN` said `PROGRAM TOO BIG` on real ProDOS, which reports a short read with no error
+  (only a read at the end is `$4C`): it now compares the bytes read with the request; the test's MLI does the same. The
+  screen is cleared (`HOME`) before the banner. `applesoft2/samples/rttest.bas` is a runtime test program (`pnpm bas2tok
+  --fast`, then `RUN "RTTEST.FAST"`).
 - **ADDED** Applesoft2 stage 4, step 2: the command line (`applesoft2/cli/cli.asm`, `tsasm cli/cli.yaml`). `ASOFT2.SYSTEM`
   moves it to `$A000` (`$2000` is hi-res page 1) and jumps to it: a `]` prompt with `RUN "path"` (a fast-form file: ProDOS
   type `$06`, aux type = its address in `$0801-$7FFF`; `pnpm bas2tok --fast` writes `NAME.fast#06ADDR`), `CATALOG`/`CAT`

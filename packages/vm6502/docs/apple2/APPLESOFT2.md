@@ -284,6 +284,54 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
 - The host compiler in TS gets its own unit tests (tokens in, bytes out); the runtime is tested by the corpus.
 - Speed: the profiler (`docs/PROFILER.md`) on the same programs, ROM vs Applesoft2.
 
+## Benchmarks
+
+ROM Applesoft (under BASIC.SYSTEM, `RUN NAME`) against the fast form (`RUN "NAME.FAST"` from `ASOFT2.SYSTEM`) on the same
+listing, measured in the emulator (2026-12-11, runtime of stage 4 step 2). Programs in `src/machines/apple2/applesoft2/samples/`.
+Cycles are the emulator's counter between two points, `elapsed_cycles` of two `run_until`s; the time is at 1.02 MHz.
+
+- **Method.** Boot the disk (`tokenize` with `pnpm bas2tok --fast`, `send_file` the `NAME#fc0801` and the `NAME.fast#06ADDR`).
+  ROM: from the first `NEWSTT` (`$D7D2`, TXTPTR `$0800`) to the next `GETLN` (`$FD6A`). Fast: from the stub's entry (`$BD00`)
+  to the instruction after the command line's `JSR STUB` (`$A1FD`, in `build/cli.lst`). Per section: `bench2.bas` has a
+  `CALL 768` (an `RTS` poked there) between the sections and a breakpoint at `$0300` times each. The two programs must
+  run on both: ROM Applesoft has no integer `FOR` variable (`FOR I% =` is `?SYNTAX ERROR`), so the samples use real ones.
+- **`rttest.bas`** (the runtime's smoke test, 48 lines, mostly `PRINT`): ROM 1,205,168 cycles (1.18 s), fast 786,469
+  (0.77 s), **1.53x**. The screen output (`COUT`, scrolling) is shared and most of it.
+- **`bench.bas`** (computing, little printing): ROM 113.8M cycles (111 s), fast 98.7M (97 s), **1.15x**. Per section
+  (`bench2.bas`):
+
+| Section                                | ROM (cycles) | Fast (cycles) | Speedup |
+| -------------------------------------- | -----------: | ------------: | ------: |
+| sieve of 300 (an array, `FOR` loops)   |    5,279,517 |     3,710,013 |   1.42x |
+| 1000 x `S = S + I*2/3 - SQR(I)`        |   58,833,704 |    57,509,314 |   1.02x |
+| 3000 x `T = T + (I AND 7)*3 - 1`       |   28,878,733 |    18,336,563 |   1.57x |
+| 40 x `A$ = A$ + "AB"`                  |      217,966 |       142,779 |   1.53x |
+| 200 x `X = X + SIN(I)*COS(I) + LOG(I)` |   16,036,188 |    15,746,914 |   1.02x |
+| `GOSUB` and 1000 x `G = G + 1`         |    4,566,563 |     3,225,509 |   1.42x |
+
+What it says: the fast form removes the interpreter's cost (statement dispatch, variable lookup, `FOR`/`NEXT`, `GOSUB`,
+the string heap, `AND`), 1.4x to 1.6x. It cannot remove the floating-point cost, which is the ROM's own code in both
+(`float/`: step 4 of the stages ported it instruction by instruction, so that the digits are the same). `SQR` and the
+trigonometric section are 75% of each total, and the `SQR` loop alone is 58% of the fast total.
+
+**Faster `SQR`** (not done). The ROM computes `SQR(x)` as `x ^ 0.5`, that is `EXP(0.5 * LOG(x))` (`FPWRT`): a `LOG` and an
+`EXP`, two long polynomials, most of the ~57K cycles of an iteration of the loop above (the other operations of the
+line are a few thousand). A dedicated square root:
+
+- Start from the exponent halved (`x = m * 2^e`, the first guess `2^(e/2)`), then Newton-Raphson, `g = (g + x/g) / 2`.
+  Each step is one division and one addition on the float accumulator; about 4 steps for the 32 bits of the mantissa.
+  Estimate: 10-12K cycles, so a `SQR` 4-5x faster, and the loop about 3.5x (to be measured: the estimate is not a result).
+- Or the integer square root of the 32-bit mantissa by shift-and-subtract (no float operation, exact to the last bit),
+  then the rounding. Cheaper still, and correctly rounded.
+- **The catch**: the corpus compares the digits with the ROM's (`applesoft2Float.test.ts`, zero page included), and the
+  ROM's `SQR` is not correctly rounded (it carries the error of its `LOG`/`EXP`): a better `SQR` can differ in the last
+  place, which the test would flag. Either `SQR` is exempt from the digit comparison (a tolerance of one unit in the
+  last place, for it only), or the speed is given up. The user-visible difference: a program printing `SQR(2)` to nine
+  digits, `1.41421356` in both, is the same; the ones that print `SQR(x)^2 = x` may change in the ninth digit. The
+  same reasoning would apply to `LOG`, `EXP`, `SIN`, `COS` (the ROM's polynomials are the cost there, nothing simpler
+  is exact), so only `SQR` has an easy win.
+- `x ^ 0.5` written out in a program still goes through `FPWRT`; only the `SQR` token would be faster.
+
 ## Stages
 
 1. This spec, amended.
