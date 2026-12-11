@@ -234,7 +234,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 float library, against the ROM's", () => 
 		symbols = runtimeSymbols();
 		m = boot();
 		runUntil(m, () => pc(m) === KEYIN_LOOP);
-		installRuntime(m, runtime);
+		installRuntime(m, runtime, false); // (the main card: the routines are called with the main zero page)
 	});
 
 	it("the moves: MOVFM, MOVMF, MOVFA, MOVAF, CONUPK, ROUND", () => {

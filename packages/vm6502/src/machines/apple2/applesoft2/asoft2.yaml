@@ -1,0 +1,16 @@
+# ASOFT2.SYSTEM (docs/apple2/APPLESOFT2.md, stage 4): needs build/stub.bin and build/runtime.bin (tsasm stub/stub.yaml, tsasm applesoft2.yaml).
+input:
+    cpu: 65C02
+    source: system/asoft2.system.asm
+    segments:
+        - { name: CODE, start: 0x2000, size: 0, resizable: true }
+
+output:
+    object:
+        path: build/ASOFT2.SYSTEM
+    listing:
+        pass2: true
+        path: build/asoft2.lst
+    symbols:
+        enabled: true
+        path: build/asoft2.sym
