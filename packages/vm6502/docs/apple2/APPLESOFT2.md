@@ -245,6 +245,18 @@ Build and test: `tsasm asoft2.yaml` writes `build/ASOFT2.SYSTEM`; the test puts 
 `$FF`, `NAME#ff2000`) and boots it in the emulator (the `vm6502` MCP tools), then runs the corpus through it. The
 headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.
 
+**Step 2, done** (`cli/cli.asm`, `cli/cli.yaml`; tests in `applesoft2System.test.ts`): the command line. The loader copies it
+to `$A000` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and jumps to it. A `]` prompt (the monitor's
+`GETLN`, the line upper-cased) with `RUN "path"`, `CATALOG`/`CAT [path]`, `PREFIX [path]`, `HELP`, `QUIT`, through the MLI,
+ProDOS' 1K buffer at `$B800`.
+
+- `RUN` loads a **fast-form file** (what `pnpm bas2tok --fast` writes: ProDOS type `$06`, aux type = the address the
+  program was compiled for) at that address, checks the magic (`$A2 $01`), and calls the stub. A program lives in
+  `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
+  prompt the text mode is restored.
+- Not yet: typing a program (lines, `LIST`, `NEW`) and `RUN` of it: both wait for the on-machine compiler. The file
+  statements (`LOAD`, `SAVE`, `OPEN`...) through the stub: the runtime still has no MLI.
+
 ## DOS and BASIC.SYSTEM
 
 The //e of this emulator has **no Disk II card** and boots from SmartPort only: the DOS that runs here is ProDOS

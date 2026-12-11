@@ -1,66 +1,158 @@
 // ASOFT2.SYSTEM (applesoft2/system/): the system program run on the headless //e as ProDOS would start it (loaded at
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
-import { REG_PC_OFFSET, REG_SP_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft } from "../tools/applesoft-compiler";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 import {
 	boot,
 	buildRuntime,
-	DRIVER,
 	execFileSync,
 	hasTsasm,
 	KEYIN_LOOP,
 	pc,
-	PROGRAM,
 	project,
 	readFileSync,
 	runUntil,
 	screenOutput,
-	SPIN,
 	STUB,
+	typeKeys,
+	type Machine,
 } from "./applesoft2.helpers";
 
 const SYSTEM = 0x2000;
 const MLI = 0xbf00;
 const BITMAP = 0xbf58;
 const MLI_QUIT = 0x65;
-const RTS = 0x60;
 const LC_RAM_ON = 0xc08b;
 const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
+const GETLN = 0xfd6a; // the command line's input: reached at each prompt
+const CMDLINE = 0xa000;
+const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
+const CARRY = 0x01;
+const FILE_NOT_FOUND = 0x46;
+const EOF_ERROR = 0x4c;
+const TYPE_BIN = 0x06;
+const TYPE_TXT = 0x04;
+const ENTRY_SIZE = 0x27;
+const BLOCK = 512;
+
+/* ProDOS' calls the command line makes, served from a table of files (the headless machine has no ProDOS) */
+type File = { type: number; aux: number; data: Uint8Array };
+type Files = { files: Map<string, File>; prefix: string; quit: boolean };
 
 let runtime: Uint8Array;
 let system: Uint8Array;
 
-/** The machine at the BASIC prompt with the system program loaded as ProDOS would; run until it calls the MLI. */
-const start = (bitmapByte = 0) => {
-	const m = boot();
+const word = (m: Machine, at: number) => m.bus.read(at) | (m.bus.read(at + 1) << 8);
+const pathAt = (m: Machine, at: number) => {
+	const length = m.bus.read(at);
+	return String.fromCharCode(...Array.from({ length }, (_, i) => m.bus.read(at + 1 + i)));
+};
+
+/** Answers the MLI call the CPU is at (a JSR $BF00, the call number and the parameter block after it) and returns from it. */
+const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
+	const sp = 0x100 + m.regs.getUint8(REG_SP_OFFSET);
+	const ret = m.bus.read(sp + 1) | (m.bus.read(sp + 2) << 8);
+	const call = m.bus.read(ret + 1);
+	const parms = word(m, ret + 2);
+	let error = 0;
+	const lookup = () => fs.files.get(pathAt(m, word(m, parms + 1)));
+	if (call === MLI_QUIT) fs.quit = true;
+	else if (call === 0xc4) {
+		const file = lookup();
+		if (!file) error = FILE_NOT_FOUND;
+		else {
+			m.bus.write(parms + 4, file.type);
+			m.bus.write(parms + 5, file.aux & 0xff);
+			m.bus.write(parms + 6, file.aux >> 8);
+		}
+	} else if (call === 0xc8) {
+		open.file = lookup();
+		open.at = 0;
+		if (!open.file) error = FILE_NOT_FOUND;
+		else m.bus.write(parms + 5, 1);
+	} else if (call === 0xca && open.file) {
+		const buffer = word(m, parms + 2);
+		const request = word(m, parms + 4);
+		const chunk = open.file.data.subarray(open.at, open.at + request);
+		chunk.forEach((byte, i) => m.bus.write(buffer + i, byte));
+		open.at += chunk.length;
+		m.bus.write(parms + 6, chunk.length & 0xff);
+		m.bus.write(parms + 7, chunk.length >> 8);
+		if (chunk.length < request) error = EOF_ERROR;
+	} else if (call === 0xc7) {
+		const buffer = word(m, parms + 1);
+		m.bus.write(buffer, fs.prefix.length);
+		[...fs.prefix].forEach((c, i) => m.bus.write(buffer + 1 + i, c.charCodeAt(0)));
+	} else if (call === 0xc6) fs.prefix = pathAt(m, word(m, parms + 1)) + "/";
+	m.regs.setUint8(REG_A_OFFSET, error);
+	const status = m.regs.getUint8(REG_STATUS_OFFSET);
+	m.regs.setUint8(REG_STATUS_OFFSET, error ? status | CARRY : status & ~CARRY);
+	m.regs.setUint8(REG_SP_OFFSET, (sp - 0x100 + 2) & 0xff);
+	m.regs.setUint16(REG_PC_OFFSET, ret + 4, true);
+};
+
+/** The directory's blocks: a header, then the entries (`name/` for a subdirectory) */
+const directory = (names: string[]): Uint8Array => {
+	const block = new Uint8Array(BLOCK);
+	const put = (index: number, storage: number, name: string) => {
+		const at = 4 + index * ENTRY_SIZE;
+		block[at] = (storage << 4) | name.length;
+		[...name].forEach((c, i) => (block[at + 1 + i] = c.charCodeAt(0)));
+	};
+	put(0, 0xf, "VOL");
+	names.forEach((name, i) => put(i + 1, name.endsWith("/") ? 0xd : 0x1, name.replace("/", "")));
+	return block;
+};
+
+/** The machine with the system program started as ProDOS would, up to the first prompt (or the QUIT). */
+const start = (files: Files, bitmapByte = 0) => {
+	const m = boot(true);
 	runUntil(m, () => pc(m) === KEYIN_LOOP);
 	system.forEach((byte, i) => m.bus.write(SYSTEM + i, byte));
-	m.bus.write(MLI, RTS);
 	m.bus.write(STUB_MAP_BYTE, bitmapByte);
 	m.regs.setUint16(REG_PC_OFFSET, SYSTEM, true);
-	runUntil(m, () => pc(m) === MLI);
+	go(m, files, () => pc(m) === GETLN);
 	return m;
 };
+
+const opened: { file?: File; at: number } = { at: 0 };
+/** Runs until `until`, serving the MLI calls, or until the program quits. */
+const go = (m: Machine, files: Files, until: () => boolean) =>
+	runUntil(
+		m,
+		() => {
+			if (pc(m) === MLI) mli(m, files, opened);
+			return files.quit || until();
+		},
+		60_000_000,
+	);
+
+/** A line typed at the prompt, run until the next prompt. */
+const type = (m: Machine, files: Files, line: string) => {
+	typeKeys(m, `${line}\n`);
+	runUntil(m, () => pc(m) !== GETLN);
+	go(m, files, () => pc(m) === GETLN);
+	return screenOutput(m).join("\n");
+};
+
+const newFiles = (): Files => ({ files: new Map(), prefix: "/VOL/", quit: false });
 
 describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	beforeAll(() => {
 		runtime = buildRuntime();
+		execFileSync("tsasm", ["cli.yaml"], { cwd: `${project}cli`, stdio: "ignore" });
 		execFileSync("tsasm", ["asoft2.yaml"], { cwd: project, stdio: "ignore" });
 		system = new Uint8Array(readFileSync(`${project}build/ASOFT2.SYSTEM`));
 	});
 
-	it("installs the runtime in the aux card and the stub under ProDOS, then quits", () => {
-		const m = start();
-		const stack = 0x100 + m.regs.getUint8(REG_SP_OFFSET);
-		expect(screenOutput(m).join("\n")).toContain("RUNTIME INSTALLED");
-		// JSR MLI: the call number follows the return address
-		const ret = m.bus.read(stack + 1) | (m.bus.read(stack + 2) << 8);
-		expect(m.bus.read(ret + 1)).toBe(MLI_QUIT);
+	it("installs the runtime in the aux card and the stub under ProDOS, then shows the prompt", () => {
+		const m = start(newFiles());
+		expect(screenOutput(m).join("\n")).toContain("APPLESOFT2");
 		expect(m.bus.read(STUB_MAP_BYTE) & STUB_PAGE_BITS).toBe(STUB_PAGE_BITS);
 		m.bus.altZp = true;
 		m.bus.read(LC_RAM_ON);
@@ -69,25 +161,62 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.altZp = false;
 		expect(card).toEqual(runtime);
 		expect(m.bus.read(STUB)).toBe(0x08); // PHP, the stub's first byte
+		expect(m.bus.read(CMDLINE)).toBe(0xd8); // CLD: the command line, moved
 	});
 
 	it("refuses when the stub's pages are taken", () => {
-		const m = start(0x02);
+		const m = start(newFiles(), 0x02);
 		expect(screenOutput(m).join("\n")).toContain("NO ROOM UNDER PRODOS");
 		expect(m.bus.read(STUB)).not.toBe(0x08);
 	});
 
-	it("runs a program through the stub it installed", () => {
-		const m = start();
+	it("quits to ProDOS", () => {
+		const files = newFiles();
+		const m = start(files);
+		typeKeys(m, "quit\n");
+		go(m, files, () => false);
+		expect(files.quit).toBe(true);
+	});
+
+	it("runs a program file, and comes back to the prompt", () => {
+		const files = newFiles();
 		const std = tokenizeApplesoft('10 FOR I=1 TO 3: PRINT I;"A";: NEXT\n20 PRINT SQR(2);LEN("HI")');
 		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
-		fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
-		std.bytes.forEach((byte, i) => m.bus.write(std.address + i, byte));
-		// oxfmt-ignore
-		const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB & 0xff, STUB >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
-		driver.forEach((byte, i) => m.bus.write(DRIVER + i, byte));
-		m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
-		runUntil(m, () => pc(m) === SPIN, 40_000_000);
-		expect(screenOutput(m).join("\n")).toContain("1A2A3A1.414213562");
+		files.files.set("HELLO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
+		const m = start(files);
+		const out = type(m, files, 'run "hello"');
+		expect(out).toContain("1A2A3A1.414213562");
+		expect(pc(m)).toBe(GETLN); // the prompt again
+		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
+	});
+
+	it("says what is wrong with a file", () => {
+		const files = newFiles();
+		files.files.set("TEXT", { type: TYPE_TXT, aux: 0, data: new Uint8Array(4) });
+		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM, data: new Uint8Array(40) });
+		files.files.set("LOW", { type: TYPE_BIN, aux: 0x0300, data: new Uint8Array(40) });
+		files.files.set("BIG", { type: TYPE_BIN, aux: 0x7f00, data: new Uint8Array(0x400) });
+		const m = start(files);
+		expect(type(m, files, 'RUN "NOPE"')).toContain("FILE NOT FOUND");
+		expect(type(m, files, "RUN TEXT")).toContain("NOT AN APPLESOFT2 PROGRAM");
+		expect(type(m, files, "RUN JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
+		expect(type(m, files, "RUN LOW")).toContain("LOADS OUTSIDE");
+		expect(type(m, files, "RUN BIG")).toContain("PROGRAM TOO BIG");
+		expect(type(m, files, "RUN")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
+	});
+
+	it("lists a directory, and shows and sets the prefix", () => {
+		const files = newFiles();
+		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
+		const m = start(files);
+		const listing = type(m, files, "cat");
+		expect(listing).toContain("HELLO\nSUB/\nWORLD");
+		expect(listing).not.toContain("VOL\n");
+		expect(type(m, files, "PREFIX")).toContain("/VOL/");
+		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");
+		expect(type(m, files, "PREFIX")).toContain("/OTHER/");
+		expect(type(m, files, "CATALOG /NOWHERE")).toContain("FILE NOT FOUND");
+		expect(type(m, files, "HELP")).toContain("CATALOG [PATH]");
 	});
 });

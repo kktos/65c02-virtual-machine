@@ -5,8 +5,9 @@
 //
 //   --out FILE      the bytes (default: <name>#fc0801 beside the listing: CiderPress's name, ProDOS type $FC BAS, load $0801)
 //   --address ADDR  where the program sits (default $0801, TXTTAB: the lines' links depend on it)
-//   --fast          also the Applesoft2 fast form (docs/apple2/APPLESOFT2.md) into <name>.fast, from the standard
-//                   form's bytes: the reference output for the runtime's tests
+//   --fast          also the Applesoft2 fast form (docs/apple2/APPLESOFT2.md) into <name>.fast#06<addr> (ProDOS type $06
+//                   BIN, aux type = its address: what ASOFT2.SYSTEM's `RUN "NAME.FAST"` loads, between $0801 and $7FFF),
+//                   from the standard form's bytes: the reference output for the runtime's tests
 //   --fast-address ADDR  where the fast form sits (default: the standard form's end, VARTAB)
 //
 // Into the running emulator (MCP load_binary at the address), then set the pointers it prints: TXTTAB $67,
@@ -75,7 +76,7 @@ if (opt.fast) {
 		if (e instanceof CompileError) fail(`${input}: ${e.message}`);
 		throw e;
 	}
-	const fastOut = path.join(path.dirname(input), `${base}.fast`);
+	const fastOut = path.join(path.dirname(input), `${base}.fast#06${fastAddress.toString(16).padStart(4, "0")}`);
 	writeFileSync(fastOut, fast.bytes);
 	console.log(
 		`${fastOut}: ${fast.bytes.length} bytes, ${hex(fastAddress)}-${hex(fastAddress + fast.bytes.length - 1)}`,

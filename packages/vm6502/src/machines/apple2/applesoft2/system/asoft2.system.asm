@@ -1,6 +1,6 @@
 /*
  * ASOFT2.SYSTEM, step 1 of stage 4 (docs/apple2/APPLESOFT2.md): a ProDOS system program (file type $FF, loaded at $2000)
- * that installs Applesoft2's runtime and its stub. Nothing runs a program yet: it installs, says so, and quits.
+ * that installs Applesoft2's runtime and its stub, then gives the command line (RUN, CATALOG, PREFIX, QUIT).
  *
  *   - the machine: an enhanced //e or a //c, with the aux 64K
  *   - the stub (build/stub.bin) goes to STUB, just under ProDOS' global page: the pages are checked free in the
@@ -10,7 +10,9 @@
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
  *
- * Build: tsasm stub/stub.yaml, tsasm applesoft2.yaml, then tsasm asoft2.yaml (this image takes both).
+ * Then it moves the command line (build/cli.bin, cli/cli.asm) to CMDLINE and jumps to it.
+ *
+ * Build: tsasm stub/stub.yaml, tsasm applesoft2.yaml, tsasm cli/cli.yaml, then tsasm asoft2.yaml (this image takes all three).
  */
     .include "../core/romthunks.asm"
 
@@ -43,6 +45,7 @@ STUBCODELEN .equ $100         ; the stub's code: one page (the next one holds it
 MONITOR    .equ $F800         ; the ROM's monitor, copied under the runtime
 MONITORPAGES .equ ($10000-MONITOR)>>8
 RUNTIMEPAGES .equ (LC_END-LC_ORG)>>8
+CMDLINE    .equ $A000         ; the command line's place (cli/cli.asm), out of the hi-res pages a program draws on
 
 /* the aux card's copy: whole pages, from `src` (main RAM or ROM) to `dst` (aux), with ALTZP on */
 .macro copypages src, dst, pages
@@ -159,7 +162,9 @@ SYSTEM:
     lda #<MSGDONE
     ldx #>MSGDONE
     jsr PRINT
-    jmp EXIT
+    /* the command line, moved out of the way: $2000 is the hi-res page 1 */
+    copypages CLIIMG, CMDLINE, CLIPAGES
+    jmp CMDLINE
 
 /* A/X = a message: shown, then back to ProDOS */
 FAIL:
@@ -204,9 +209,14 @@ CHRGETIMG:
     .db $80, $4F, $C7, $52, $00
     .assert .pc-CHRGETIMG == CHRGET_END-CHRGET+1, "the CHRGET image's length"
 
+    .align 256
 STUBIMG:
     .incbin "../build/stub.bin"
     .assert .pc-STUBIMG == STUBCODELEN, "the stub is one page of code"
 RUNTIMEIMG:
     .incbin "../build/runtime.bin"
     .assert .pc-RUNTIMEIMG == LC_END-LC_ORG, "the runtime is the card's 10K"
+    .align 256
+CLIIMG:
+    .incbin "../build/cli.bin"
+CLIPAGES   .equ (.pc-CLIIMG+255)>>8

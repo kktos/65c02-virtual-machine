@@ -1,0 +1,519 @@
+/*
+ * Applesoft2's command line (docs/apple2/APPLESOFT2.md, stage 4 step 2): the `]` prompt ASOFT2.SYSTEM jumps to once the
+ * runtime is installed. Main RAM, the ROM mapped, ProDOS through the MLI; the runtime is entered through the stub.
+ *
+ *   RUN "path"      loads a fast-form file (bas2tok --fast: ProDOS type $06, aux type = its load address) and runs it
+ *   CATALOG [path]  the names in a directory (the prefix by default; a directory ends with /)
+ *   PREFIX [path]   shows, or sets, the prefix
+ *   HELP            the list
+ *   QUIT            back to ProDOS
+ *
+ * It sits at CMDLINE ($A000, above what a program can take and under the stub): the system file's own place, $2000, is
+ * the hi-res page 1 and the first `HGR` would wipe it. Built apart (tsasm cli/cli.yaml), included by the system file.
+ */
+    .include "../core/romthunks.asm"
+
+CMDLINE    .equ $A000         ; the origin (this file's first byte is the entry)
+IOBUF      .equ $B800         ; ProDOS' buffer for the open file: 1K, on a page boundary
+BSS        .equ $A800         ; what is not in the file: the directory's block, the path
+DIRBUF     .equ BSS           ; one directory block, 512 bytes
+PATHBUF    .equ BSS+$200      ; a pathname, its length first
+PATHMAX    .equ 64
+MLI        .equ $BF00
+LIMIT      .equ $8000         ; a program ends below the variable banks
+FIRSTADDR  .equ $0801         ; and starts above the standard program's start
+MAGIC0     .equ $A2           ; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
+MAGIC1     .equ $01
+FT_BIN     .equ $06           ; the file type of a program
+STORAGE_DIR .equ $D0          ; a subdirectory's entry, storage type in the high nibble
+NAME_LEN   .equ $0F
+TYPE_MASK  .equ $F0
+ENTRY_SIZE .equ $27
+ENTRIES    .equ 13            ; a directory block holds 13 entries (its header, in the first block, is the first)
+FIRST_ENTRY .equ 4            ; after the block's two links
+EOF_ERROR  .equ $4C
+ERR_BADPATH .equ $40
+ERR_NOPATH .equ $44
+ERR_NODIR  .equ $45
+ERR_NOFILE .equ $46
+CR         .equ $0D
+SPACE      .equ $20
+QUOTE      .equ $22
+HIGHBIT    .equ $80
+LOWER_A    .equ 'a'
+LOWER_Z    .equ 'z'
+CASE_MASK  .equ $5F           ; lower case to upper
+ASCII_MASK .equ $7F
+PROMPT_CH  .equ $DD           ; ']'
+PROMPT     .equ $33           ; the monitor's prompt character
+CH         .equ $24           ; the cursor's column
+IBUF       .equ $0200
+GETLN      .equ $FD6A
+COUT       .equ $FDED
+CROUT      .equ $FD8E
+PRBYTE     .equ $FDDA
+SETTXT     .equ $FB39         ; text mode, the whole window
+PTR        .equ $06           ; free in the main zero page: a string, a directory entry
+VEC        .equ $08           ; the command's handler
+LS         .equ $0A           ; where the arguments start in IBUF
+ROMRD      .equ $C082
+/* the MLI's calls */
+QUIT       .equ $65
+GET_FILE_INFO .equ $C4
+SET_PREFIX .equ $C6
+GET_PREFIX .equ $C7
+OPEN       .equ $C8
+READ       .equ $CA
+CLOSE      .equ $CC
+
+.macro callmli call, parms
+    jsr MLI
+    .db call
+    .dw parms
+.end
+
+.macro say msg
+    lda #<msg
+    ldx #>msg
+    jsr PRINT
+.end
+
+    .org CMDLINE
+START:
+    cld
+    ldx #$FF
+    txs
+    bit ROMRD
+    say MSGBANNER
+LOOP:
+    lda #PROMPT_CH
+    sta PROMPT
+    jsr GETLN
+    /* upper case, the high bit off: the line ends with CR */
+    ldx #0
+:norm
+    lda IBUF,x
+    and #ASCII_MASK
+    cmp #LOWER_A
+    bcc :keep
+    cmp #LOWER_Z+1
+    bcs :keep
+    and #CASE_MASK
+:keep
+    sta IBUF,x
+    inx
+    cmp #CR
+    bne :norm
+    ldx #0
+:blank
+    lda IBUF,x
+    cmp #SPACE
+    bne :word
+    inx
+    bra :blank
+:word
+    cmp #CR
+    beq LOOP
+    /* the command: each name of the table against the line, ended by a space, a quote or the end */
+    lda #<COMMANDS
+    sta PTR
+    lda #>COMMANDS
+    sta PTR+1
+    stx LS
+:next
+    lda (PTR)
+    beq :unknown
+    ldx LS
+    ldy #0
+:cmp
+    lda (PTR),y
+    beq :named
+    cmp IBUF,x
+    bne :skip
+    inx
+    iny
+    bra :cmp
+:named
+    lda IBUF,x
+    cmp #CR
+    beq :hit
+    cmp #SPACE
+    beq :hit
+    cmp #QUOTE
+    beq :hit
+:skip
+    ldy #0              ; to this entry's end: the name, its 0, then the handler's 2 bytes
+:end
+    lda (PTR),y
+    iny
+    cmp #0
+    bne :end
+    iny
+    iny
+    tya
+    clc
+    adc PTR
+    sta PTR
+    bcc :next
+    inc PTR+1
+    bra :next
+:hit
+    stx LS
+    iny                 ; past the name's 0
+    lda (PTR),y
+    sta VEC
+    iny
+    lda (PTR),y
+    sta VEC+1
+    jsr :call
+    jmp LOOP
+:call
+    jmp (VEC)
+:unknown
+    say MSGSYNTAX
+    jmp LOOP
+
+/* A/X = a message, ended by 0, printed through COUT */
+PRINT:
+    sta PTR
+    stx PTR+1
+    ldy #0
+:char
+    lda (PTR),y
+    beq :end
+    ora #HIGHBIT
+    jsr COUT
+    iny
+    bne :char
+:end
+    rts
+
+/* the argument of a command (after LS) as a pathname in PATHBUF, its length first: A = the length (0: none) */
+GETPATH:
+    ldx LS
+:space
+    lda IBUF,x
+    cmp #SPACE
+    bne :quote
+    inx
+    bra :space
+:quote
+    cmp #QUOTE
+    bne :start
+    inx
+:start
+    ldy #0
+:copy
+    lda IBUF,x
+    cmp #CR
+    beq :done
+    cmp #QUOTE
+    beq :done
+    cpy #PATHMAX
+    bcs :done
+    iny
+    sta PATHBUF,y
+    inx
+    bra :copy
+:done
+:trim
+    cpy #0
+    beq :end
+    lda PATHBUF,y
+    cmp #SPACE
+    bne :end
+    dey
+    bra :trim
+:end
+    sty PATHBUF
+    tya
+    rts
+
+/* A = a ProDOS error: its message, or its code */
+FAIL:
+    cmp #ERR_BADPATH
+    bne :nopath
+    say MSGBADPATH
+    rts
+:nopath
+    cmp #ERR_NOPATH
+    beq :notfound
+    cmp #ERR_NODIR
+    bne :nofile
+:notfound
+    say MSGNOPATH
+    rts
+:nofile
+    cmp #ERR_NOFILE
+    bne :code
+    say MSGNOFILE
+    rts
+:code
+    pha
+    say MSGERROR
+    pla
+    jsr PRBYTE
+    jmp CROUT
+
+HELP:
+    say MSGHELP
+    rts
+
+QUITCMD:
+    callmli QUIT, QUITPARMS
+    brk                     ; (QUIT does not return)
+
+/* RUN "path": the file at its load address, then the runtime through the stub */
+RUN:
+    jsr GETPATH
+    bne :named
+    say MSGSYNTAX
+    rts
+:named
+    callmli GET_FILE_INFO, INFOPARMS
+    bcc :info
+    jmp FAIL
+:info
+    lda INFOPARMS+4
+    cmp #FT_BIN
+    beq :isbin
+    jmp :notprog
+:isbin
+    lda INFOPARMS+5
+    sta LOADAT
+    sta READPARMS+2
+    lda INFOPARMS+6
+    sta LOADAT+1
+    sta READPARMS+3
+    cmp #>FIRSTADDR
+    bcc :far
+    cmp #>LIMIT
+    bcc :inrange
+:far
+    jmp :badaddr
+:inrange
+    sec                 ; what the file may take: up to LIMIT
+    lda #<LIMIT
+    sbc LOADAT
+    sta READPARMS+4
+    lda #>LIMIT
+    sbc LOADAT+1
+    sta READPARMS+5
+    callmli OPEN, OPENPARMS
+    bcc :opened
+    jmp FAIL
+:opened
+    lda OPENPARMS+5
+    sta READPARMS+1
+    sta CLOSEPARMS+1
+    callmli READ, READPARMS
+    stz READERR
+    bcc :read
+    sta READERR
+:read
+    callmli CLOSE, CLOSEPARMS
+    lda READERR
+    cmp #EOF_ERROR
+    beq :loaded
+    cmp #0
+    bne :failed
+    jmp :toobig         ; no end of file in what fits
+:failed
+    jmp FAIL
+:loaded
+    lda LOADAT
+    sta PTR
+    lda LOADAT+1
+    sta PTR+1
+    ldy #0
+    lda (PTR),y
+    cmp #MAGIC0
+    beq :magic
+    jmp :notprog
+:magic
+    iny
+    lda (PTR),y
+    cmp #MAGIC1
+    beq :magic1
+    jmp :notprog
+:magic1
+    lda LOADAT
+    ldx LOADAT+1
+    jsr STUB
+    jsr SETTXT          ; a program may leave the hi-res on
+    lda CH
+    beq :out
+    jsr CROUT
+:out
+    rts
+:notprog
+    say MSGNOTPROG
+    rts
+:badaddr
+    say MSGBADADDR
+    rts
+:toobig
+    say MSGTOOBIG
+    rts
+
+/* PREFIX [path] */
+PREFIX:
+    jsr GETPATH
+    beq :show
+    callmli SET_PREFIX, PATHPARMS
+    bcc :ok
+    jmp FAIL
+:ok
+    rts
+:show
+    callmli GET_PREFIX, PREFIXPARMS
+    bcc :got
+    jmp FAIL
+:got
+    ldy #0
+:char
+    cpy PATHBUF
+    beq :end
+    iny
+    lda PATHBUF,y
+    ora #HIGHBIT
+    jsr COUT
+    bra :char
+:end
+    jmp CROUT
+
+/* CATALOG [path]: the names in a directory file, a block (512 bytes) at a time */
+CATALOG:
+    jsr GETPATH
+    bne :open
+    callmli GET_PREFIX, PREFIXPARMS
+    bcc :prefix
+    jmp FAIL
+:prefix
+    ldy PATHBUF         ; the prefix ends with a /, which a path to open does not
+    beq :open
+    lda PATHBUF,y
+    cmp #'/'
+    bne :open
+    dec PATHBUF
+:open
+    callmli OPEN, OPENPARMS
+    bcc :opened
+    jmp FAIL
+:opened
+    lda OPENPARMS+5
+    sta CLOSEPARMS+1
+    sta DIRPARMS+1
+    lda #1
+    sta HEADER
+:block
+    callmli READ, DIRPARMS
+    bcs :done
+    lda DIRPARMS+6
+    ora DIRPARMS+7
+    beq :done
+    lda #<(DIRBUF+FIRST_ENTRY)
+    sta PTR
+    lda #>(DIRBUF+FIRST_ENTRY)
+    sta PTR+1
+    ldx #ENTRIES
+:entry
+    lda HEADER          ; the first entry of the first block is the directory's own header
+    beq :used
+    stz HEADER
+    bra :step
+:used
+    lda (PTR)
+    and #TYPE_MASK
+    beq :step           ; deleted
+    lda (PTR)
+    and #NAME_LEN
+    sta NAMELEN
+    ldy #1
+:name
+    cpy NAMELEN
+    beq :last
+    bcs :named
+:last
+    lda (PTR),y
+    ora #HIGHBIT
+    jsr COUT
+    iny
+    bra :name
+:named
+    lda (PTR)
+    and #TYPE_MASK
+    cmp #STORAGE_DIR
+    bne :eol
+    lda #'/'+HIGHBIT
+    jsr COUT
+:eol
+    jsr CROUT
+:step
+    clc
+    lda PTR
+    adc #ENTRY_SIZE
+    sta PTR
+    bcc :more
+    inc PTR+1
+:more
+    dex
+    bne :entry
+    bra :block
+:done
+    callmli CLOSE, CLOSEPARMS
+    rts
+
+COMMANDS:
+    .db "RUN", 0
+    .dw RUN
+    .db "CATALOG", 0
+    .dw CATALOG
+    .db "CAT", 0
+    .dw CATALOG
+    .db "PREFIX", 0
+    .dw PREFIX
+    .db "HELP", 0
+    .dw HELP
+    .db "QUIT", 0
+    .dw QUITCMD
+    .db 0
+
+MSGBANNER:  .db "APPLESOFT2", CR, "HELP FOR THE COMMANDS", CR, 0
+MSGHELP:    .db "RUN ", QUOTE, "PATH", QUOTE, CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, 0
+MSGSYNTAX:  .db "?SYNTAX ERROR", CR, 0
+MSGBADPATH: .db "BAD PATHNAME", CR, 0
+MSGNOPATH:  .db "PATH NOT FOUND", CR, 0
+MSGNOFILE:  .db "FILE NOT FOUND", CR, 0
+MSGERROR:   .db "ERROR $", 0
+MSGNOTPROG: .db "NOT AN APPLESOFT2 PROGRAM", CR, 0
+MSGBADADDR: .db "LOADS OUTSIDE $0801-$7FFF", CR, 0
+MSGTOOBIG:  .db "PROGRAM TOO BIG", CR, 0
+
+QUITPARMS:
+    .db 4, 0
+    .dw 0
+    .db 0
+    .dw 0
+/* the MLI's parameter blocks (their counts first) */
+INFOPARMS:  .db 10
+            .dw PATHBUF
+            .ds 15
+OPENPARMS:  .db 3
+            .dw PATHBUF, IOBUF
+            .db 0                   ; the reference number
+READPARMS:  .db 4, 0
+            .dw 0, 0, 0             ; the buffer, the request, what was read
+DIRPARMS:   .db 4, 0
+            .dw DIRBUF, $200, 0
+CLOSEPARMS: .db 1, 0
+PATHPARMS:  .db 1
+            .dw PATHBUF
+PREFIXPARMS: .db 1
+            .dw PATHBUF
+LOADAT:     .dw 0
+READERR:    .db 0
+HEADER:     .db 0
+NAMELEN:    .db 0
+CLIEND:
+    .assert CLIEND <= BSS, "the command line runs into its buffers"
