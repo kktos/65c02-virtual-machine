@@ -7,9 +7,9 @@
 ;   $20-$4F            the monitor's (CH $24 is the cursor's column), DOS's CSW/KSW $36-$39: never touch
 ;   $50-$5D            ours: FRETOP STREND SA DA OD GN ARGN ARGP RC
 ;   $5E-$65            float: INDEX INDEX2 RES (RES is also MUL16's product, MULR)
-;   $66                FREE
+;   $66                float: MULTIPLY's fifth product byte (RES+4)
 ;   $67-$6E            the ROM's TXTTAB VARTAB ARYTAB STREND: DOS reads and writes them (Level 2). TXTTAB is read by LIST
-;   $6F-$72            the ROM's FRETOP, FRESPC: not read by DOS (FREE if a step needs them)
+;   $6F-$70            INTB (the ROM's FRETOP: not read by DOS); $71 SP0 (the hardware stack as START found it), $72 FREE
 ;   $73-$76            the ROM's HIMEM ($73), CURLIN ($75): Level 2, keep
 ;   $77-$82            ours since step 8: ARRB FNB ACELL ACC AMUL AMK ADIM (see below)
 ;   $83                float: POWIDX
@@ -19,13 +19,14 @@
 ; $93-$98 (TEMP2, TEMP3) are reached through X or Y, not by name: they are not free
 ;   $92-$AD            float: SAVEXT TEMP2 TEMP3 DPNT EXPON DPFLG EXPSGN FAC FACS SGNFLG SHIFTIN ARG ARGS SGNCPR FACEXT OUTLEN
 ;   $AE                float's (the ROM's FACEXT neighbours: referenced in float.asm)
-;   $AF-$B0            FREE (2 bytes)
+;   $AF-$B0            MEMP (PEEK, POKE, CALL, WAIT: an address)
 ;   $B1-$C8            the ROM's CHRGET, copied there (FIN reads its text through it), TXTPTR $B8/$B9
 ;   $C9-$CD            RNDSEED (RND's last value, 5 bytes, the ROM's place)
-;   $CE-$D7            FREE (10 bytes; the ROM's HGR/graphics scratch: take them only when no graphics statement is written)
+;   $CE-$D6            ours: TYPE V0-V2 PTR DST DCLS (transient: dead during a ROM graphics call, which uses $D0-$D5 as scratch); $D7 FREE
 ;   $D8,$DA/$DB,$DE    Level 2: ONERR flag, ERRLIN, ERRNUM (step 11)
 ;   $D9,$DC/$DD,$DF    FREE until step 11 (ONERR's ERRPOS, ERRSTK... the ROM keeps its own there)
-;   $E0-$FF            ours, all of it: TYPE V0-V2 PTR DST DCLS INTB STRB HDR BASE TMP L ES CS OP PRI MSK SP0 LP TP VEC
+;   $E0-$EA            the ROM's graphics state (HGR position, HCOLOR, page, SCALE, shape table pointer, collisions), $F9 its ROT: not ours, programs poke them
+;   $EB-$F8,$FA-$FF    ours: STRB HDR BASE TMP L ES CS OP PRI MSK LP TP VEC
 ; Shared by name, not by use: LIST works with LSTART = ACC, LEND = AMUL (the line range), LPT = SA (its pointer in the
 ; standard program) and QF = GF (the quote flag); MUL16's product is RES.
 
@@ -35,14 +36,14 @@ NOCR   .equ $06            ; PRINT: a ';' ended it, no carriage return
 LP     .equ $FA            ; the line running (its address in the fast form)
 TP     .equ $FC            ; the statement pointer
 VEC    .equ $FE            ; the handler a token dispatches to
-TYPE   .equ $E0            ; the value just evaluated: 0 integer (V0/V1), 1 string (V0-V2), 3 real (the FAC)
-V0     .equ $E1            ; integer low, or string length
-V1     .equ $E2            ; integer high, or string address low
-V2     .equ $E3            ; string address high
-PTR    .equ $E4            ; a variable's address (VARADR)
-DST    .equ $E6            ; the variable LET assigns
-DCLS   .equ $E8            ; its marker: $EF integer, $F0 string
-INTB   .equ $E9            ; the integer bank
+TYPE   .equ $CE            ; the value just evaluated: 0 integer (V0/V1), 1 string (V0-V2), 3 real (the FAC)
+V0     .equ $CF            ; integer low, or string length
+V1     .equ $D0            ; integer high, or string address low
+V2     .equ $D1            ; string address high
+PTR    .equ $D2            ; a variable's address (VARADR)
+DST    .equ $D4            ; the variable LET assigns
+DCLS   .equ $D6            ; its marker: $EF integer, $F0 string
+INTB   .equ $6F            ; the integer bank
 STRB   .equ $EB            ; the string bank (length, address: 3 bytes a slot)
 HDR    .equ $ED            ; the fast program's header
 BASE   .equ $EF            ; where this EVAL's entries start in ESTK (a function's argument is an EVAL inside one)
@@ -85,7 +86,7 @@ CS     .equ $F5            ; the control stack's top (an index in CSTK)
 OP     .equ $F6            ; the operator being read
 PRI    .equ $F7            ; its priority
 MSK    .equ $F8            ; comparison bits; a sign
-SP0    .equ $F9            ; the hardware stack as START found it: an error unwinds to it
+SP0    .equ $71            ; the hardware stack as START found it: an error unwinds to it
 
 RTMP   .equ $9D00          ; a real kept aside (5 bytes)
 RV     .equ $9D05          ; the right operand of an integer operation, kept in case it turns into a real (2 bytes)
@@ -174,6 +175,60 @@ STR_MAX   .equ 255         ; a string's longest, MID$'s default length
 Y_WRAP    .equ $FF         ; Y after a count down past 0
 CHR_LEN   .equ 1           ; CHR$'s string
 FIRST_CHAR .equ 1          ; MID$'s first position
+
+; The monitor's entries and soft switches (the screen statements), and the ROM's own zero page they use
+SETTXT .equ $FB39          ; text mode, full window
+SETGR  .equ $FB40          ; lo-res graphics, cleared
+VTABZ  .equ $FB5B          ; the cursor's line, A = 0-23
+PREAD  .equ $FB1E          ; paddle X: Y = its value
+HOME   .equ $FC58
+PLOTM  .equ $F800          ; PLOT: A = row, Y = column
+HLINEM .equ $F819          ; HLIN: A = row, Y = left column, H2 = right column
+VLINEM .equ $F828          ; VLIN: A = top row, Y = column, VBOT = bottom row
+SETCOLM .equ $F864         ; COLOR=: A = the color
+SCRNM  .equ $F871          ; SCRN: A = row, Y = column: A = the color
+INPORT .equ $FE8B          ; IN#: A = the slot
+OUTPORT .equ $FE95         ; PR#
+INVFLG .equ $32            ; the monitor's output mask: $FF normal, $3F inverse, $7F flash
+WNDWDTH .equ $21
+H2     .equ $2C            ; HLIN's right column
+VBOT   .equ $2D            ; VLIN's bottom row
+USRVEC .equ $0A            ; the USR jump (JMP addr)
+AMPVEC .equ $03F5          ; the & jump
+CHRGOT .equ $B7            ; the ROM's, copied in the zero page: the character at TXTPTR
+LORESSW .equ $C056
+MIXSW  .equ $C053
+PAGE1SW .equ $C054
+MEMP   .equ $AF
+INV_NORMAL .equ $FF
+INV_INVERSE .equ $3F
+INV_FLASH  .equ $7F
+LORES_COLS .equ 40
+LORES_ROWS .equ 48
+TEXT_ROWS  .equ 24
+TEXT_COLS  .equ 40         ; HTAB's wrap, 80 with an 80-column window
+CR         .equ $8D
+TOK_AT    .equ $C5
+TOK_SCRN  .equ $D7
+
+; The hi-res statements call the ROM's graphics routines; their state is the ROM's zero page, which the runtime leaves alone
+HGR1   .equ $F3E2          ; HGR: page 1, mixed, cleared
+HGR2   .equ $F3D8          ; HGR2: page 2, full screen
+HPOSN  .equ $F411          ; A = y, X/Y = x (lo, hi): the cursor
+HPLOT0 .equ $F457          ; a dot at A, X/Y
+HGLIN  .equ $F53A          ; a line from the cursor to A = x lo, X = x hi, Y = y
+DRAW0  .equ $F605          ; DRAW: the shape at SHPTR, A = the rotation
+XDRAW0 .equ $F661
+HCOLORTAB .equ $F6F6       ; the eight HCOLOR values
+HCOLORZ .equ $E4           ; the ROM's: the colour,
+HSCALE .equ $E7            ; the scale,
+HSHAPE .equ $E8            ; the shape table's address,
+HROT   .equ $F9            ; the rotation
+SHPTR  .equ $1A            ; the ROM's pointer to the shape being drawn
+HCOLORS .equ 8
+HGR_XHI .equ 1             ; x is below 280 ($118),
+HGR_XLO .equ $18
+HGR_ROWS .equ 192          ; y below 192
 
 ; Names for what another one holds (defined after it: a forward name would make the code absolute)
 LSTART .equ ACC            ; LIST: the first line, the last

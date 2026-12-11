@@ -7,6 +7,8 @@ import { TOKENS } from "../../../lib/disk/applesoft.utils";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 import {
 	boot,
+	memoryHash,
+	probe,
 	buildRuntime,
 	DRIVER,
 	hasTsasm,
@@ -41,7 +43,7 @@ const run = (source: string, keys?: string): string => {
 	driver.forEach((byte, i) => m.bus.write(DRIVER + i, byte));
 	m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
 	runUntil(m, () => pc(m) === SPIN, 40_000_000);
-	return screenOutput(m).join("\n");
+	return screenOutput(m).join("\n") + memoryHash(m);
 };
 
 /** The same program on the ROM's Applesoft, the oracle: the screens must be the same. */
@@ -95,7 +97,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("a statement not written yet: ?SYNTAX ERROR", () => {
-		expect(run("10 HOME")).toContain("?SYNTAX ERROR");
+		expect(run("10 HIMEM: 20000")).toContain("?SYNTAX ERROR");
 	});
 
 	it("+ - * / with the priorities, parentheses and the unary minus", () => {
@@ -447,6 +449,87 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	it("strings read with INPUT and GET are copies", () => {
 		const screen = run("10 FOR I=1 TO 2: INPUT A$(I): NEXT\n20 GET B$\n30 PRINT A$(1);A$(2);B$", "AA\nBB\nZ");
 		expect(screen).toContain("AABBZ");
+	});
+
+	it("POKE, PEEK, CALL, WAIT, USR, &, against the ROM's", () => {
+		same("10 POKE 768,7: POKE 769,300-100\n20 PRINT PEEK(768);PEEK(769);PEEK(768.9)");
+		same("10 POKE -16384+16384,1\n20 PRINT PEEK(-16384)>=0");
+		same("10 POKE 768,256");
+		same("10 POKE 70000,1");
+		same("10 POKE 768");
+		same("10 POKE 768,5: POKE 769,PEEK(768)*2\n20 PRINT PEEK(769)");
+		same("10 FOR I=1 TO 3: POKE 800+I,I*I: NEXT\n20 PRINT PEEK(801)+PEEK(802)+PEEK(803)");
+		same('10 POKE 768,96: CALL 768\n20 PRINT "BACK"');
+		same('10 CALL -936\n20 PRINT "CLEAR"');
+		same('10 POKE 768,1: WAIT 768,1\n20 PRINT "WAITED"');
+		same('10 POKE 768,3: WAIT 768,2,1\n20 PRINT "X"; : POKE 768,2: WAIT 768,2,1: PRINT "Y"');
+		// USR: JMP $0300 at $0A (the ROM's stub is set by the program), a routine that RTSes: the FAC is the argument
+		same("10 POKE 10,76: POKE 11,0: POKE 12,3: POKE 768,96\n20 PRINT USR(7.5);USR(-2)");
+		// &: the vector at $03F5 jumps to an RTS: the rest of the statement is left alone
+		same('10 POKE 1013,76: POKE 1014,0: POKE 1015,3: POKE 768,96\n20 &: PRINT "A"');
+	});
+
+	it("the screen statements, against the ROM's", () => {
+		same('10 HOME: PRINT "X": VTAB 5: HTAB 10: PRINT "HERE"');
+		same('10 HTAB 3: PRINT "A";: HTAB 20: PRINT "B"');
+		same('10 HTAB 45: PRINT "A"');
+		same('10 HTAB 0: PRINT "A"');
+		same('10 VTAB 24: PRINT "A"');
+		same("10 VTAB 25");
+		same("10 VTAB 0");
+		same('10 FLASH: PRINT "F": INVERSE: PRINT "I": NORMAL: PRINT "N"');
+		same('10 TEXT: PRINT POS(0);: PRINT "AB";: PRINT POS(0)');
+		same("10 GR: COLOR=3: PLOT 5,6: PLOT 39,47\n20 TEXT: HOME: PRINT PEEK(1024+128*3+5)");
+		same("10 GR: COLOR=12: PLOT 5,6\n20 PRINT SCRN(5,6);SCRN(5,7);SCRN(0,0)");
+		same(
+			"10 GR: COLOR=9: HLIN 2,30 AT 10: HLIN 8,3 AT 12\n20 PRINT SCRN(2,10);SCRN(30,10);SCRN(31,10);SCRN(5,12);SCRN(2,12)",
+		);
+		same(
+			"10 GR: COLOR=7: VLIN 4,20 AT 9: VLIN 30,25 AT 11\n20 PRINT SCRN(9,4);SCRN(9,20);SCRN(9,21);SCRN(11,27);SCRN(11,31)",
+		);
+		same("10 GR: PLOT 40,0");
+		same("10 GR: PLOT 0,48");
+		same("10 GR: HLIN 0,40 AT 0");
+		same("10 GR: VLIN 0,1 AT 40");
+		same("10 COLOR=256");
+		same("10 GR: PRINT SCRN(40,0);SCRN(0,48);SCRN(39,47)");
+		same("10 A=SCRN(256,0)");
+		same("10 A=SCRN(0)");
+		same("10 PRINT PDL(0)>=0;PDL(1)>=0");
+		same("10 PRINT PDL(256)");
+		same('10 PR#0\n20 IN#0\n30 PRINT "OK"');
+		same('10 GOSUB 100: PRINT "A": END\n100 GOSUB 200: PRINT "B": RETURN\n200 POP: PRINT "C": RETURN');
+		same("10 POP");
+		same("10 FOR I=1 TO 2: GOSUB 100: NEXT: END\n100 POP: PRINT I: RETURN");
+	});
+
+	it("the hi-res statements, against the ROM's (the screen memory summed)", () => {
+		const sum = (_page: number) => "";
+		probe.range = [0x2000, 0x2000]; // hi-res page 1 (page 2 is where the tests put the runtime: no HGR2)
+		same(`10 HGR: HCOLOR=3: HPLOT 10,20 TO 100,50 TO 5,5${sum(8192)}`);
+		same(`10 HGR: HCOLOR=7: HPLOT TO 50,50${sum(8192)}`);
+		same(`10 HGR: HCOLOR=1: X=10: Y=30: FOR I=1 TO 5: HPLOT X+I*20,Y TO X+I*20,Y+I*9: NEXT${sum(8192)}`);
+		same("10 HCOLOR=8");
+		same("10 HGR: HPLOT 280,0");
+		same("10 HGR: HPLOT 0,192");
+		same("10 HGR: HPLOT -1,0");
+		same("10 HGR: HPLOT 279,191");
+		same("10 HGR: HPLOT 1,2 TO 300,5");
+		same("10 HGR: HPLOT 1");
+		// the variables are not touched by the graphics (the runtime's zero page is not the ROM's)
+		same(
+			'10 A=5: B%=7: C$="HI": HGR: HCOLOR=3: HPLOT 3,4 TO 90,80: SCALE=3: ROT=16\n20 PRINT A;B%;C$;PEEK(231);PEEK(249)',
+		);
+		// a shape table at $7000 (past the runtime): one shape; DRAW, XDRAW, the rotation and the scale
+		const table =
+			"10 FOR I=0 TO 8: READ B: POKE 28672+I,B: NEXT: POKE 232,0: POKE 233,112\n20 DATA 1,0,4,0,45,27,54,5,0\n";
+		same(
+			`${table}30 HGR: HCOLOR=3: SCALE=2: ROT=0: DRAW 1 AT 50,50: XDRAW 1 AT 50,50: DRAW 1 AT 100,60${sum(8192)}`,
+		);
+		same(`${table}30 HGR: HCOLOR=2: SCALE=1: ROT=16: DRAW 1 AT 70,70: SCALE=3: ROT=32: DRAW 1${sum(8192)}`);
+		same(`${table}30 HGR: DRAW 2 AT 5,5`);
+		same(`${table}30 HGR: DRAW 1 AT 300,5`);
+		probe.range = undefined;
 	});
 
 	it("random expressions on integers and reals, against the ROM", () => {

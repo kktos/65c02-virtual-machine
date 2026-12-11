@@ -375,6 +375,10 @@ ATOM:                   ; TP at the operand: TYPE and V0-V2 (or the FAC) are its
 
 ; The functions: the token, '(' the argument ')'; the handler works on the argument's value (TYPE, V0/V1 or the FAC).
 FUNC:                   ; A = a function's token ($D2-$EA)
+    cmp #TOK_SCRN
+    bne :notscrn
+    jmp F_SCRN          ; its token has the parenthesis, and it takes two arguments
+:notscrn
     cmp #TOK_LEFT
     bcc :one
     jmp FUNCS           ; LEFT$ RIGHT$ MID$: more than one argument

@@ -98,6 +98,16 @@ export const screenOutput = (m: Machine): string[] => {
 	return lines;
 };
 
+/** A memory range `[from, length]` to append (as a hash) to the screens `run` and `runRom` return: graphics. Set by the tests. */
+export const probe: { range?: [number, number] } = {};
+export const memoryHash = (m: Machine): string => {
+	if (!probe.range) return "";
+	let hash = 0x811c9dc5;
+	for (let i = 0; i < probe.range[1]; i++)
+		hash = Math.imul(hash ^ m.bus.readPhysical(probe.range[0] + i), 0x01000193);
+	return `\nMEM ${(hash >>> 0).toString(16)}`;
+};
+
 /** The program on the ROM's own Applesoft (the oracle): typed as `RUN`, the screen between the command and the prompt. */
 export const runRom = (source: string, keys?: string, maxSteps = 20_000_000): string => {
 	const m = boot(keys !== undefined);
@@ -117,7 +127,7 @@ export const runRom = (source: string, keys?: string, maxSteps = 20_000_000): st
 		stepInstruction();
 		if (i % 1000 === 0 && pc(m) === KEYIN_LOOP) {
 			const lines = screenOutput(m);
-			if (lines.at(-1) === "]") return lines.slice(0, -1).join("\n");
+			if (lines.at(-1) === "]") return lines.slice(0, -1).join("\n") + memoryHash(m);
 		}
 	}
 	throw new Error("the ROM's program did not end");

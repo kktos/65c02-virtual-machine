@@ -1,4 +1,21 @@
 S_RETURN:
+    jsr FINDGO
+    jsr RESTORE
+    txa
+    sec
+    sbc #5
+    sta CS
+    jmp STMT
+
+S_POP:                  ; RETURN without the jump
+    jsr FINDGO
+    txa
+    sec
+    sbc #5
+    sta CS
+    jmp STMT
+
+FINDGO:                 ; X = the end of the innermost GOSUB frame (a FOR left open inside it is dropped), or ?RETURN WITHOUT GOSUB
     ldx CS
 :r
     beq :err
@@ -16,10 +33,4 @@ S_RETURN:
     ldx #MSG_RETURN-MESSAGES
     jmp ERROR
 :found
-    jsr RESTORE
-    txa
-    sec
-    sbc #5
-    sta CS
-    jmp STMT
-
+    rts

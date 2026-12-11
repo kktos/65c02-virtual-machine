@@ -1,0 +1,16 @@
+; The text and lo-res statements, through the monitor; ranges and errors as the ROM's.
+
+    .include "home.statement.asm"
+    .include "text.statement.asm"
+    .include "gr.statement.asm"
+    .include "normal.statement.asm"
+    .include "inverse.statement.asm"
+    .include "flash.statement.asm"
+    .include "setmask.asm"
+    .include "color.statement.asm"
+    .include "vtab.statement.asm"
+    .include "htab.statement.asm"
+    .include "plot.statement.asm"
+    .include "hlin.statement.asm"
+    .include "vlin.statement.asm"
+    .include "coords.asm"

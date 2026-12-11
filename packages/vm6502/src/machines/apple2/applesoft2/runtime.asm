@@ -1,5 +1,5 @@
 ; Applesoft2's runtime, stage 3: the statement loop over the fast form (docs/apple2/APPLESOFT2.md).
-; So far: END, GOTO, LET, DIM (arrays), DEF FN, LIST, DATA/READ/RESTORE, INPUT, GET, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
+; So far: END, GOTO, LET, DIM (arrays), DEF FN, LIST, DATA/READ/RESTORE, INPUT, GET, the screen and hi-res statements, POKE CALL WAIT & POP PR# IN#, PEEK USR PDL POS SCRN(, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
 ; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN; strings (+, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE) on a heap. The rest is ?SYNTAX ERROR until written.
 ; A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
 ; address V1/V2 (a literal is read in place in the program, a computed one is in the heap).
@@ -16,6 +16,9 @@
 ;   statements/data.statement.asm    DATA, READ, RESTORE, and PARSEITEM (a number or a string out of text)
 ;   statements/input.statement.asm   INPUT
 ;   statements/get.statement.asm     GET
+;   statements/system/statements.asm POKE CALL WAIT & PR# IN#, one file each; args.asm: EVBYTE/EVADDR (a byte, an address out of an expression)
+;   statements/screen/statements.asm HOME TEXT GR NORMAL INVERSE FLASH COLOR= PLOT HLIN VLIN HTAB VTAB, one file each
+;   statements/hires/statements.asm  the hi-res statements, one file each (HGR HGR2 HCOLOR= ROT= SCALE= HPLOT DRAW XDRAW), HFNS
 ;   statements/print.statement.asm   PRINT
 ;   statements/let.statement.asm     LET
 ;   statements/def.statement.asm     DEF FN and the FN call
@@ -25,6 +28,7 @@
 ;   core/arrays.asm                  arrays: DIM, the elements, the blocks
 ;   expressions/expr.asm             expressions (operator priority on a stack), the functions
 ;   expressions/ops.asm              the operators: integers, or the floats
+;   expressions/sysfn.asm            PEEK USR PDL POS SCRN(
 ;   expressions/strings.asm          strings: LET, +, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE
 ;   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
 ;   float/numout.asm                 integers to text
@@ -53,12 +57,16 @@
     .include "statements/data.statement.asm"
     .include "statements/input.statement.asm"
     .include "statements/get.statement.asm"
+    .include "statements/system/statements.asm"
+    .include "statements/screen/statements.asm"
+    .include "statements/hires/statements.asm"
     .include "core/vars.asm"
     .include "core/heap.asm"
     .include "core/arrays.asm"
     .include "expressions/expr.asm"
     .include "expressions/ops.asm"
     .include "expressions/strings.asm"
+    .include "expressions/sysfn.asm"
     .include "float/float.asm"
     .include "float/numout.asm"
     .include "float/mathfn.asm"

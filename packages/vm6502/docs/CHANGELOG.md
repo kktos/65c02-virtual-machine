@@ -4,6 +4,18 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Applesoft2 runtime, step 10 . The text and lo-res
+  statements through the monitor (`statements/screen/`): `HOME`, `TEXT`, `GR`, `NORMAL`, `INVERSE`,
+  `FLASH`, `COLOR=`, `PLOT`, `HLIN`, `VLIN`, `HTAB` (the wrap by the window's width, a new line each time), `VTAB`, with the
+  ROM's ranges and errors. The machine statements (`statements/system/`): `POKE`, `CALL`, `WAIT`
+  (with and without the xor), `&` (the vector at `$03F5`, TXTPTR on the statement's rest), `PR#`, `IN#`, and `POP`
+  (shares `FINDGO` with `RETURN`). The functions (`expressions/sysfn.asm`): `PEEK`, `USR`, `PDL`, `POS`, `SCRN(`.
+  An address is the ROM's `GETADR` (a negative one wraps: `PEEK(-16384)`). Compared against the ROM's Applesoft
+  in `applesoft2Runtime.test.ts`. The hi-res statements (`statements/hires/` (one file per statement, `statements.asm` the index)): `HGR`, `HGR2`, `HCOLOR=`,
+  `ROT=`, `SCALE=`, `HPLOT` (and `HPLOT TO`), `DRAW`, `XDRAW`, calling the ROM's graphics routines; compared with the
+  ROM by hashing the screen memory (`probe` in the test helpers). They need the ROM's zero page (`$E0-$EA`, `$F9`), so
+  the runtime's variables moved: TYPE, V0-V2, PTR, DST, DCLS to `$CE-$D6`, INTB to `$6F`, SP0 to `$71`.
+
 - **ADDED** Applesoft2 runtime, step 9: `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`. `DATA` is skipped at run time; `READ`
   walks the header's DATA table (`statements/data.statement.asm`), items as the ROM's (numbers through `FIN`, quoted or
   plain strings, an empty item, a trailing `,`, `?OUT OF DATA`, `?SYNTAX ERROR` after a bad item). `INPUT` and `GET`
