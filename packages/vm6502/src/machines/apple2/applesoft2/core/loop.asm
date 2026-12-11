@@ -18,6 +18,7 @@ START:
     sta LP+1
     stx LP
     jsr INITVARS
+    jsr DATARESET         ; READ starts at the first DATA
     lda RNDSEED         ; RND's seed: the ROM's, unless a program already seeded it
     bne LINE
     ldx #4
@@ -87,4 +88,13 @@ INCTP:
     bne :done
     inc TP+1
 :done
+    rts
+
+ENDCHK:                 ; the statement must end here (a ':' or the end of the line), or ?SYNTAX ERROR
+    lda (TP)
+    beq :ok
+    cmp #':'
+    beq :ok
+    jmp E_SYNTAX
+:ok
     rts

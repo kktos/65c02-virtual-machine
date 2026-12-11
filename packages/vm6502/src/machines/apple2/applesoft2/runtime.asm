@@ -1,5 +1,5 @@
 ; Applesoft2's runtime, stage 3: the statement loop over the fast form (docs/apple2/APPLESOFT2.md).
-; So far: END, GOTO, LET, DIM (arrays), DEF FN, LIST, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
+; So far: END, GOTO, LET, DIM (arrays), DEF FN, LIST, DATA/READ/RESTORE, INPUT, GET, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
 ; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN; strings (+, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE) on a heap. The rest is ?SYNTAX ERROR until written.
 ; A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
 ; address V1/V2 (a literal is read in place in the program, a computed one is in the heap).
@@ -12,7 +12,10 @@
 ;   float/defs.asm                   the float library's names (the ROM's zero page)
 ;   core/loop.asm                    START, the statement loop
 ;   statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
-;   statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def list
+;   statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def list data input get
+;   statements/data.statement.asm    DATA, READ, RESTORE, and PARSEITEM (a number or a string out of text)
+;   statements/input.statement.asm   INPUT
+;   statements/get.statement.asm     GET
 ;   statements/print.statement.asm   PRINT
 ;   statements/let.statement.asm     LET
 ;   statements/def.statement.asm     DEF FN and the FN call
@@ -47,6 +50,9 @@
     .include "statements/let.statement.asm"
     .include "statements/def.statement.asm"
     .include "statements/list.statement.asm"
+    .include "statements/data.statement.asm"
+    .include "statements/input.statement.asm"
+    .include "statements/get.statement.asm"
     .include "core/vars.asm"
     .include "core/heap.asm"
     .include "core/arrays.asm"

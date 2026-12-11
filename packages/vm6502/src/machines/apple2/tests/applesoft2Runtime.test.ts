@@ -20,14 +20,16 @@ import {
 	runUntil,
 	screenOutput,
 	SPIN,
+	typeKeys,
 } from "./applesoft2.helpers";
 
 let runtime: Uint8Array;
 
-/** The screen after the program ran on the runtime */
-const run = (source: string): string => {
-	const m = boot();
+/** The screen after the program ran on the runtime; `keys`: what INPUT and GET read (\n is Return) */
+const run = (source: string, keys?: string): string => {
+	const m = boot(keys !== undefined);
 	runUntil(m, () => pc(m) === KEYIN_LOOP); // the BASIC prompt: the screen and CSW are set up
+	if (keys !== undefined) typeKeys(m, keys);
 	const std = tokenizeApplesoft(source);
 	const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 	runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
@@ -44,7 +46,8 @@ const run = (source: string): string => {
 
 /** The same program on the ROM's Applesoft, the oracle: the screens must be the same. */
 // (the ROM's errors end with ` IN <line>`: ours do not yet, with the rest of the error handling, step 10)
-const same = (source: string) => expect(run(source), source).toBe(runRom(source).replace(/( ERROR) IN \d+/g, "$1"));
+const same = (source: string, keys?: string) =>
+	expect(run(source, keys), source).toBe(runRom(source, keys).replace(/( ERROR) IN \d+/g, "$1"));
 
 describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	beforeAll(() => {
@@ -92,7 +95,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("a statement not written yet: ?SYNTAX ERROR", () => {
-		expect(run("10 INPUT A")).toContain("?SYNTAX ERROR");
+		expect(run("10 HOME")).toContain("?SYNTAX ERROR");
 	});
 
 	it("+ - * / with the priorities, parentheses and the unary minus", () => {
@@ -395,6 +398,55 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same('10 PRINT "A";: LIST 5');
 		same("10 LIST 70000");
 		same("10 LIST 1 2");
+	});
+
+	it("DATA, READ and RESTORE", () => {
+		same('10 DATA 1,2.5,-3,"HI, THERE",  X Y ,\n20 READ A,B,C%,A$,B$,C$\n30 PRINT A;B;C%;A$;"|";B$;"|";C$');
+		same("10 FOR I=1 TO 3: READ A: PRINT A;: NEXT\n20 DATA 1,2\n30 DATA 3,4\n40 RESTORE\n50 READ B: PRINT B");
+		same(
+			"10 DATA 1: DATA 2\n20 READ A,B: RESTORE: READ C: PRINT A;B;C\n30 DIM D(2),S$(1)\n40 READ D(1),S$(1): PRINT D(1);S$(1)",
+		);
+		same("10 READ A,B\n20 DATA 5");
+		same("10 DATA 1,\n20 READ A,B,C: PRINT A;B;C");
+		same("10 DATA\n20 READ A$,B$: PRINT A$;B$\n30 DATA X");
+		same('10 READ A$\n20 DATA "UNTERMINATED');
+		same("10 READ A%\n20 DATA 40000");
+		same("10 READ A\n20 DATA X");
+		same("10 READ A$ B\n20 DATA X");
+		same("10 READ A,B\n20 DATA 1E3,.5E1\n30 PRINT A;B");
+		same('10 READ A$,B\n20 DATA "A:B", 12 ,3\n30 PRINT A$;B');
+	});
+
+	it("INPUT, against the ROM's", () => {
+		same("10 INPUT A\n20 PRINT A", "5\n");
+		same('10 INPUT "X";A\n20 PRINT A', "5\n");
+		same('10 INPUT "X";A,B\n20 PRINT A;B', "5\n6\n");
+		same("10 INPUT A,B\n20 PRINT A;B", "5,6\n");
+		same("10 INPUT A\n20 PRINT A", "7,8\n");
+		same("10 INPUT A$\n20 PRINT A$", "HI, THERE\n");
+		same('10 INPUT A$,B$\n20 PRINT A$;"|";B$', '"HI, T",  X Y\n');
+		same('10 INPUT A$\n20 PRINT A$;"|"', "\n");
+		same("10 INPUT A$\n20 PRINT A$", "AB\x08C\n");
+		same('10 INPUT "A";A$;B$\n20 PRINT A$', "AB\n");
+		same("10 INPUT A%\n20 PRINT A%", "1.5\n");
+		same("10 DIM A(2),S$(2)\n20 INPUT A(1),S$(2)\n30 PRINT A(1);S$(2)", "-2.5E1,HELLO\n");
+		same("10 FOR I=1 TO 3: INPUT A$: PRINT A$: NEXT", "ONE\nTWO\nTHREE\n");
+	});
+
+	it("INPUT: ?REENTER starts the statement again", () => {
+		expect(run('10 INPUT "N";A\n20 PRINT A', "X\n\n7\n")).toBe("NX\n?REENTER\nN\n?REENTER\nN7\n7");
+	});
+
+	it("GET, against the ROM's", () => {
+		same("10 GET A$\n20 PRINT A$", "Q");
+		same("10 GET A\n20 PRINT A", "7");
+		same("10 GET A$\n20 PRINT ASC(A$)", "\n");
+		same("10 GET A$,B$\n20 PRINT A$;B$", ',"');
+	});
+
+	it("strings read with INPUT and GET are copies", () => {
+		const screen = run("10 FOR I=1 TO 2: INPUT A$(I): NEXT\n20 GET B$\n30 PRINT A$(1);A$(2);B$", "AA\nBB\nZ");
+		expect(screen).toContain("AABBZ");
 	});
 
 	it("random expressions on integers and reals, against the ROM", () => {
