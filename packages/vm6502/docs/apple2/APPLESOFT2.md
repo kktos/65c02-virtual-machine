@@ -266,8 +266,16 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        `INPUT` and `GET` use the monitor's `GETLN`/`RDKEY` (the `?`/`??` prompts, `?REENTER`, `?EXTRA IGNORED`), their
        strings copied into the heap. Tested against the ROM (keys typed through the keyboard device). Known: `GET` of a
        letter into a number is `?SYNTAX ERROR`; the errors lack ` IN <line>` until step 11. The runtime is 10.6K.
-    10. The I/O statements through the monitor (`HOME`, `HTAB`, `VTAB`, `TEXT`, `GR`, `HGR`, `PLOT`, `HPLOT`, `DRAW`...),
-        `POKE`/`PEEK`/`CALL`/`USR`/`&`, `WAIT`.
+    10. _Done_: the text and lo-res statements through the monitor (`HOME`, `TEXT`, `GR`, `NORMAL`, `INVERSE`, `FLASH`,
+        `COLOR=`, `PLOT`, `HLIN`, `VLIN`, `HTAB`, `VTAB`), the hi-res ones through the ROM's graphics routines (`HGR`, `HGR2`,
+        `HCOLOR=`, `HPLOT` and `HPLOT TO`, `DRAW`, `XDRAW`, `ROT=`, `SCALE=`), `POKE`/`CALL`/`WAIT`/`&`/`PR#`/`IN#`/`POP`,
+        `PEEK`/`USR`/`PDL`/`POS`/`SCRN(`: the ROM's ranges and errors, tested against it (the hi-res by hashing the
+        screen memory). The ROM's graphics state is its zero page (`$E0-$EA`, `$F9`): the runtime's own bytes there
+        moved out (TYPE, V0-V2, PTR, DST, DCLS to `$CE-$D6`, INTB to `$6F`, SP0 to `$71`; see `core/defs.asm`), so a
+        program's `POKE 232,0` (the shape table) is the ROM's. The runtime is 11.4K. Left: `SHLOAD` (tape),
+        `SPEED=` (the delay is in the ROM's `PRINT`), `TRACE`/`NOTRACE`, `HIMEM:`/`LOMEM:`/`CLEAR` (the heap's top is
+        fixed until step 11), `STOP`/`CONT`/`NEW`/`RUN`/`LOAD`/`SAVE`. The tests put the runtime on hi-res page 2: no
+        `HGR2` there.
     11. `ONERR`/`RESUME`, `ERRNUM`/`ERRLIN`, `Ctrl-C`, `STOP`/`CONT`, all the ROM's error messages; the variable banks
         after the fast form (not at `$8000`); the runtime into the language card; the corpus run against the ROM's
         Applesoft; the memory budget measured (the open question).
