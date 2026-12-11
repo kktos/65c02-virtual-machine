@@ -1,0 +1,14 @@
+input:
+    cpu: 65C02
+    source: stub.asm
+    segments:
+        - { name: CODE, start: 0xBE00, size: 0, resizable: true }
+output:
+    object:
+        path: ../build/stub.bin
+    listing:
+        pass2: true
+        path: ../build/stub.lst
+    symbols:
+        enabled: true
+        path: ../build/stub.sym

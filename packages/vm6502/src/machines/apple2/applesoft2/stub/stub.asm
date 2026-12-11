@@ -1,0 +1,67 @@
+; Applesoft2's stub, in main RAM (it stays visible whichever of the ROM and the card is mapped):
+;   LCENTER    JSR LCENTER with A/X = the fast program: maps the card in, runs the runtime, maps the ROM back, RTS
+;   ROMGET     A = the ROM's byte at (SA),y (the error messages, the keywords)
+;   thunks     one per ROM routine the runtime calls (core/romthunks.asm gives their addresses)
+; The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
+    .include "../core/defs.asm"
+
+.macro romcall target
+    bit ROMON
+    jsr target
+    jmp LCBACK
+.end
+
+    .org STUB
+LCENTER:
+    bit LCON
+    bit LCON
+    jsr LC_ORG          ; START
+    bit ROMON
+    rts
+    .assert .pc == ROMGET, "ROMGET moved"
+    bit ROMON
+    lda (SA),y
+    .assert .pc == LCBACK, "LCBACK moved"
+    bit LCON
+    bit LCON
+    rts
+
+    .assert .pc <= ROMGETOD
+    .org ROMGETOD
+    bit ROMON
+    lda (OD),y
+    jmp LCBACK
+
+    .org T_FIRST
+    .assert .pc == T_HGR1
+    romcall $F3E2         ; HGR: page 1, mixed, cleared
+    .assert .pc == T_HGR2
+    romcall $F3D8         ; HGR2
+    .assert .pc == T_HPOSN
+    romcall $F411
+    .assert .pc == T_HPLOT0
+    romcall $F457
+    .assert .pc == T_HGLIN
+    romcall $F53A
+    .assert .pc == T_DRAW0
+    romcall $F605
+    .assert .pc == T_XDRAW0
+    romcall $F661
+    .assert .pc == T_LOG
+    romcall $E941
+    .assert .pc == T_SQR
+    romcall $EE8D
+    .assert .pc == T_EXP
+    romcall $EF09
+    .assert .pc == T_RND
+    romcall $EFAE
+    .assert .pc == T_COS
+    romcall $EFEA
+    .assert .pc == T_SIN
+    romcall $EFF1
+    .assert .pc == T_TAN
+    romcall $F03A
+    .assert .pc == T_ATN
+    romcall $F09E
+    .assert .pc == T_FOUT
+    romcall $ED34

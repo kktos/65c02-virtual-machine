@@ -44,7 +44,7 @@ S_NEXT:
     tax
     bra :f
 :err
-    ldx #MSG_NEXT-MESSAGES
+    ldx #ERR_NEXT
     jmp ERROR
 :found                  ; X = the end of the frame: what is above it goes
     stx CS

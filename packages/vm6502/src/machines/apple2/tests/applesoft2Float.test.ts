@@ -5,17 +5,20 @@ import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import {
 	boot,
 	buildRuntime,
+	cardOn,
 	DRIVER,
+	installRuntime,
+	romOn,
 	hasTsasm,
 	KEYIN_LOOP,
 	type Machine,
 	pc,
-	RUNTIME,
 	runtimeSymbols,
 	runUntil,
 } from "./applesoft2.helpers";
 
 const SPIN = DRIVER + 20;
+let inCard = false; // the routine called is ours, in the card (the ROM's: the ROM mapped)
 const PACKED = 0x340; // a packed float the routine reads or writes
 const TEXT = 0x350; // the text FIN reads
 const OUT = 0x3f0; // where the driver stores A
@@ -150,6 +153,8 @@ const setArg = (arg: number) => {
 
 /** Runs `routine` at `target` with the inputs, from a clean zero page; what it left. */
 const call = (routine: Routine, target: number, inputs: Inputs): Snapshot => {
+	if (inCard) cardOn(m);
+	else romOn(m);
 	for (let a = 0x5e; a < 0xb0; a++) m.bus.write(a, 0);
 	m.bus.write(0x0d, 0);
 	m.bus.write(0x83, 0);
@@ -180,6 +185,7 @@ const call = (routine: Routine, target: number, inputs: Inputs): Snapshot => {
 	m.bus.write(SPIN + 2, SPIN >> 8);
 	m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
 	runUntil(m, () => pc(m) === SPIN);
+	romOn(m);
 	const mem: number[] = [];
 	for (let a = 0x5e; a < 0xc0; a++) mem.push(m.bus.read(a));
 	for (let a = 0x100; a < 0x140; a++) mem.push(m.bus.read(a));
@@ -195,12 +201,15 @@ const same = (routine: Routine, inputs: Inputs, a = false) => {
 	let rom: Snapshot;
 	let ours: Snapshot;
 	try {
+		inCard = false;
 		rom = call(routine, ROM[routine], inputs);
 		m.bus.write(0x3ff, 1);
+		inCard = true;
 		ours = call(routine, symbols[routine]!, inputs);
 	} catch (e) {
 		throw new Error(`${where}: ${(e as Error).message}${m.bus.read(0x3ff) ? " (ours)" : " (ROM)"}`);
 	} finally {
+		inCard = false;
 		m.bus.write(0x3ff, 0);
 	}
 	// $5E-$61: the pointers to the constants (the ROM's, ours), where the routine read one of its own
@@ -225,7 +234,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 float library, against the ROM's", () => 
 		symbols = runtimeSymbols();
 		m = boot();
 		runUntil(m, () => pc(m) === KEYIN_LOOP);
-		runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+		installRuntime(m, runtime);
 	});
 
 	it("the moves: MOVFM, MOVMF, MOVFA, MOVAF, CONUPK, ROUND", () => {

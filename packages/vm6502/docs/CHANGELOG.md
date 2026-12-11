@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Applesoft2 runtime, step 11.6: the runtime runs from the language card (bank 1, `$D000`, the monitor copied under
+  it), entered through a stub in main RAM (`applesoft2/stub/`) that maps the card in and the ROM back; the ROM's routines
+  (hi-res graphics, `FOUT`, `COS SIN TAN ATN RND`, `LOG SQR EXP` after a guard) through 9-byte thunks, the error messages and
+  the keywords from the ROM's tables. 11,881 to 10,240 bytes, the card's 10K. Tests load the card as it will be.
 - **ADDED** Applesoft2 runtime, step 11 (a), the error core. Errors end with ` IN <line>`, set `ERRNUM` (`$DE`, the
   ROM's codes: `CODES` in `core/errors.asm`) and `ERRLIN` (`$DA/$DB`); a bad `READ` item reports the `DATA`'s line.
   `ONERR GOTO` (`$D8` = `$80`, skips the rest of its line like the ROM), `RESUME`, `STOP` (`BREAK IN n`, not trapped) and

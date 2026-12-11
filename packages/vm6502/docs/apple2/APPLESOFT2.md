@@ -181,6 +181,56 @@ number are the ROM's behaviours). The DATA table lists the address of each `DATA
   $3F5 with the text pointer at the `&`'s argument: **(verify)** what machine code expects there (CHRGET at $B1,
   TXTPTR $B8, the ROM's FRMNUM, CHKCOM, GETADR entries): a shim table at those addresses.
 
+## ASOFT2.SYSTEM (ProDOS only, no BASIC.SYSTEM)
+
+Decision: for now Applesoft2 targets **ProDOS alone**. No BASIC.SYSTEM, no DOS 3.3: the section "DOS and BASIC.SYSTEM"
+below is parked (it matters again if we ever sit under BASIC.SYSTEM). What we ship is one ProDOS system program,
+`ASOFT2.SYSTEM` (file type `$FF`), assembled and linked with tsAsm from this folder (`asoft2.yaml`, its sources in
+`system/`), which ProDOS starts like any `.SYSTEM` file: loaded at `$2000`, run with the MLI at `$BF00` ready.
+
+What it holds and does:
+
+- **The image**: the loader (this file's code, at `$2000`), then the payloads it installs: the runtime (10,240 bytes,
+  `build/runtime.bin`), the stub (`build/stub.bin`, at `STUB`), later the on-machine compiler and editor. One file, the
+  payloads as segments linked in it (tsAsm segments, a linker script if the origins and the file layout differ).
+- **Start**: checks the machine (an enhanced //e or //c with 128K), installs the stub and the payloads (below), sets the
+  ProDOS pieces it relies on (the `$BF00` global page: `MACHID`, `BITMAP`, the interrupt and quit vectors), then asks
+  for a program (a prompt, or a path from the system's argument) and runs it: `RUN` = the host or on-machine
+  compiler into the fast form, then `JSR STUB`.
+- **Files**: the statements that touch files (`LOAD`, `SAVE`, `RUN "file"`, `CHAIN`, `STORE`, `RECALL`, `OPEN`/`READ`/
+  `WRITE`/`CLOSE`, `CATALOG`, `PREFIX`, `DELETE`...) are ours, through the MLI (`$BF00`: `OPEN`, `READ`, `WRITE`,
+  `CLOSE`, `GET_FILE_INFO`, `SET_PREFIX`...), with the ProDOS buffers (1K each, on a page boundary) taken from a pool
+  we own. `PRINT CHR$(4);"..."` is the BASIC.SYSTEM command channel: not supported at first (an error), or a small
+  parser of the commands above later. A saved program is the standard tokenized form (`BAS`, `$FC`, load address
+  `$0801`) so that it stays readable by the ROM's Applesoft, LIST included; the fast form is rebuilt at `RUN`.
+- **Quit**: `QUIT` / the end of the session calls the MLI `QUIT`, so ProDOS goes back to its selector.
+
+Open points, to settle before the first line (all marked **(verify)** until read in the ProDOS sources/manual):
+
+1. **Where the runtime lives**. Step 11.6 put it in the main language card, bank 1 (`$D000-$F7FF`) with the monitor
+   copied under it. ProDOS 8 itself keeps its kernel and MLI in the main card on a 64K+ machine (bank 1 at `$D000`
+   region, the quit code in bank 2): the runtime there would evict the MLI, and with it every file statement. So,
+   in order of preference: (a) the **aux language card** (`ALTZP`; the "rehost in aux memory" route): the runtime and its
+   monitor copy there, the MLI untouched in the main card; (b) the main card only for a program that does no file
+   access (not a product). (a) means the zero page and the stack are the aux ones while the runtime runs, so every
+   MLI call and every monitor/CSW call that reaches ProDOS's hooks goes through the stub (ALTZP off, call, ALTZP on): the
+   stub's job grows from "map the ROM" to "map main", and the thunks become `ALTZP`+ROM+card switches. To measure
+   first: the cycles of that switch on `PRINT`, which is hot.
+2. **Where the stub goes**: `STUB` (`core/romthunks.asm`) is `$BE00` for now; under ProDOS that is BASIC.SYSTEM's
+   area, free here as we do not load it, but ProDOS's own buffers and `$BF00` must not be touched: pick it from the
+   ProDOS memory map (`BITMAP` marks what is taken), allocated by the loader, not fixed.
+3. **`$0300-$03FF` vectors**: ProDOS sets `$3D0` (warm start) and `$3F0-$3FF` (BRK, RESET, `&` at `$3F5`, the
+   interrupt vector): the `&` shim must live with them.
+4. **Interrupts**: ProDOS's interrupt dispatcher is in the main card; with the card (or `ALTZP`) switched, an IRQ
+   during the runtime must find a handler: the loader installs a ProDOS interrupt handler (`ALLOC_INTERRUPT`) that
+   is in main RAM and restores our state, or the runtime runs with interrupts masked outside the stub.
+5. **The file's origin**: a `.SYSTEM` file runs at `$2000`, and the loader moves the payloads out (the runtime into the
+   card, the stub up): the image is bigger than `$2000-$9600`? (it is ~11K + the loader: it fits below `$9600`).
+
+Build and test: `tsasm asoft2.yaml` writes `build/ASOFT2.SYSTEM`; the test puts it on a ProDOS disk (`send_file`, type
+`$FF`, `NAME#ff2000`) and boots it in the emulator (the `vm6502` MCP tools), then runs the corpus through it. The
+headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.
+
 ## DOS and BASIC.SYSTEM
 
 The //e of this emulator has **no Disk II card** and boots from SmartPort only: the DOS that runs here is ProDOS
@@ -293,23 +343,29 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
            heap's top and the banks' base, so they come after 5.
         5. The memory layout: the variable banks after the fast form (not at `$8000`), `HIMEM` and `SBUF` no longer
            fixed addresses (the header gives them), the tests' placements (`$4000`, hi-res page 2) no longer needed.
-        6. The runtime into the language card (the monitor copied in with it) and the **ROM dispatcher**: a stub in main
-           RAM below `$C000` (visible whichever of ROM and card is mapped), called with a function number (X) and
-           the arguments where the ROM wants them (FAC, ARG, the zero page). It reads `$C082` (ROM in), jumps through a
-           lo/hi table to the ROM routine, then `bit $C08B` twice (the card back, bank 1, RAM read/write): about 30
-           cycles a call, and only A comes back (the switch clobbers N, V, Z). The ROM raises its own errors by jumping
-           to its handler, which never returns to us (and cannot be patched): so only routines whose error we can rule
-           out first are called there, checking the argument before (`LOG` > 0, `SQR` >= 0, `EXP` < 88.03...).
-           Candidates, by value: the hi-res graphics (`HGR` `HPLOT` `DRAW`...: the ROM's own, no copy of 1.2K into the
-           card), then `mathfn.asm` (756 bytes) and `FIN`/`FOUT`. `FADD`, `FMULT`, `FDIV` (overflow, hot) stay ours.
-           A routine moved there is tested against the ROM as before; the tests load the card as it will be.
+        6. _Done_: the runtime in the language card (bank 1, assembled at `$D000`, START first; the monitor copied under
+           it at `$F800`) and the **ROM thunks**. The stub (`stub/stub.asm`, built apart: `tsasm stub/stub.yaml`; main
+           RAM at `$BE00`, visible whichever of the ROM and card is mapped): `LCENTER` (`JSR $BE00`, A/X = the fast program:
+           `bit $C08B` twice, `JSR START`, `bit $C082`, RTS: the caller finds its ROM back), `ROMGET`/`ROMGETOD` (A = the
+           ROM's byte at `(SA),y` / `(OD),y`), and one thunk per ROM routine: `bit $C082` / `JSR rom` / `jmp LCBACK` (the card
+           back), 9 bytes, A, X, Y and the carry go through (a function number in X would have cost the register
+           arguments the graphics need). Addresses in `core/romthunks.asm`, asserted by the stub. The ROM raises its own
+           errors by jumping to its handler, which never returns to us: only what cannot raise one is called bare (the
+           hi-res graphics `HGR HGR2 HPOSN HPLOT0 HGLIN DRAW XDRAW`, `FOUT`, `COS SIN TAN ATN RND`); `LOG` (> 0), `SQR`
+           (>= 0), `EXP` (< 127 ln 2 = 88.0297, `LN127`) are checked first, `^` stays ours (its guards are LOG's and
+           EXP's). The error messages (`ERRNUM` is now the code the ROM's table gives, `$D260 + code`) and the keywords
+           `LIST` prints (`$D0D0`) are read from the ROM (`ROMGET`): no copy in the runtime. Saved: 1.6K (11,881 to 10,240
+           bytes: **the card's 10K, to the byte**: any addition needs another saving first; `.assert` in `runtime.asm`).
+           Known: `EXP` of an argument within an ulp of 88.0297 may differ from the ROM's. The tests install the card
+           as it will be (`installRuntime`) and run the ROM's side with the ROM mapped.
         7. The corpus (`examples/*.bas`, the classic benchmarks, the quirks suite) run on both, screens and errors
            compared; the profiler's ROM against Applesoft2 numbers.
         8. The memory budget measured (the open question): the runtime's size, the room left for a program, the
-           decision on 14K. First measure (step 11.1, 11,881 bytes: float 2.5K, expressions 2.5K, core 3.2K, statements
-           3.7K) is over the 10K the card gives the runtime (`$D000` bank 1 + `$E000-$F7FF`; the monitor takes the
-           rest): the ROM dispatcher above saves 1-1.5K, the compiler goes to the aux card's language card (`ALTZP`).
-4. The on-machine compiler, the DOS and BASIC.SYSTEM integration (the (verify) items).
+           decision on 14K. First measure (step 11.1, 11,881 bytes) was over the 10K the card gives the runtime (`$D000` bank 1 + `$E000-$F7FF`;
+           the monitor takes the rest): 11.6 brought it to 10,240, full. Bank 2 of `$D000` (4K, switched) is the room for
+           what grows; the compiler goes to the aux card's language card (`ALTZP`).
+4. `ASOFT2.SYSTEM` (ProDOS only, no BASIC.SYSTEM: the section above), the on-machine compiler, the file statements
+   through the MLI. The DOS 3.3 and BASIC.SYSTEM (verify) items are parked.
 5. The editor.
 
 ## Open questions

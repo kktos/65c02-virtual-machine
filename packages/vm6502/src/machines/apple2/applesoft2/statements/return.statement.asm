@@ -30,7 +30,7 @@ FINDGO:                 ; X = the end of the innermost GOSUB frame (a FOR left o
     tax
     bra :r
 :err
-    ldx #MSG_RETURN-MESSAGES
+    ldx #ERR_RETURN
     jmp ERROR
 :found
     rts

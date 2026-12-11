@@ -1,7 +1,7 @@
 ; Errors: "?" the message " ERROR", then back to the caller (START's: the stack is unwound to where START found it).
 ; The messages share one block under 256 bytes, so an error is an offset in it (X): no address, no high byte.
 
-; The ROM's error codes (ERRNUM, PEEK(222)): by the message's order in MESSAGES (CODES).
+; The ROM's error codes (ERRNUM, PEEK(222)): the message's offset in the ROM's table.
 ERR_NEXT      .equ 0
 ERR_SYNTAX    .equ 16
 ERR_CANT      .equ 17
@@ -21,64 +21,51 @@ ERR_UNDEFFN   .equ 224
 ERR_REENTER   .equ 254
 ERR_EXTRA     .equ 0           ; (a notice, not an error: never raised)
 ERR_BREAK     .equ 255
+ROMMSGS       .equ $D260        ; the ROM's error messages (7-bit text, the last character with its high bit set)
+MSG_CANT      .equ 210          ; its offset for CAN'T CONTINUE
 ONERR_ON      .equ $80      ; the value ONERR leaves in $D8 (the ROM sets the high bit; POKE 216,0 turns it off)
 
 E_SYNTAX:
 S_SYNTAX:
-    ldx #MSG_SYNTAX-MESSAGES
+    ldx #ERR_SYNTAX
     bra ERROR
 E_UNDEF:
-    ldx #MSG_UNDEF-MESSAGES
+    ldx #ERR_UNDEF
     bra ERROR
 E_TYPE:
-    ldx #MSG_TYPE-MESSAGES
+    ldx #ERR_TYPE
     bra ERROR
 E_QUANT:
-    ldx #MSG_QUANT-MESSAGES
+    ldx #ERR_QUANT
     bra ERROR
 E_OVER:
-    ldx #MSG_OVER-MESSAGES
+    ldx #ERR_OVER
     bra ERROR
 E_DIV:
-    ldx #MSG_DIV-MESSAGES
+    ldx #ERR_DIV
     bra ERROR
 E_FORMULA:
-    ldx #MSG_FORMULA-MESSAGES
+    ldx #ERR_FORMULA
     bra ERROR
 E_LONG:
-    ldx #MSG_LONG-MESSAGES
+    ldx #ERR_LONG
     bra ERROR
 E_MEM:
-    ldx #MSG_MEM-MESSAGES
+    ldx #ERR_MEM
     bra ERROR
 E_SUBSCRIPT:
-    ldx #MSG_SUBSCRIPT-MESSAGES
+    ldx #ERR_SUBSCRIPT
     bra ERROR
 E_REDIM:
-    ldx #MSG_REDIM-MESSAGES
+    ldx #ERR_REDIM
     bra ERROR
 E_UNDEFFN:
-    ldx #MSG_UNDEFFN-MESSAGES
+    ldx #ERR_UNDEFFN
     bra ERROR
 E_DATA:
-    ldx #MSG_DATA-MESSAGES
-ERROR:
-    stx TMP             ; the code: the message's ordinal (the 0s before it in MESSAGES) in CODES
-    ldy #0
-    ldx #0
-:ord
-    cpx TMP
-    beq :got
-    lda MESSAGES,x
-    bne :next
-    iny
-:next
-    inx
-    bra :ord
-:got
-    lda CODES,y
-    sta ERRNUM
-    ldx TMP
+    ldx #ERR_DATA
+ERROR:                  ; X = the code: the message's offset in the ROM's table
+    stx ERRNUM
     lda CURLIN
     sta ERRLIN
     lda CURLIN+1
@@ -94,7 +81,7 @@ ERROR:
     jsr COUT
     plx
 :msg
-    jsr PRTMSG
+    jsr PRTROM
     ldx #0
     jsr SUFFIXOUT
     jsr INLINE
@@ -154,17 +141,8 @@ E_CANT:                 ; CONT with nothing to continue (CONTINUE's, no line: "?
     lda #$8D
     jsr COUT
 :q
-    lda #"?" | $80
-    jsr COUT
-    ldx #0
-:text
-    lda CANTTXT,x
-    beq :err
-    ora #$80
-    jsr COUT
-    inx
-    bra :text
-:err
+    ldx #MSG_CANT
+    jsr PRTROM
     ldx #0
     jsr SUFFIXOUT
     jmp FAIL
@@ -195,7 +173,34 @@ E_BREAK:                ; STOP (ONERR does not trap it, the ROM's): "BREAK IN n"
     jsr INLINE
     jmp FAIL
 
-PRTMSG:                 ; "?" and the message at MESSAGES+X
+PRTROM:                 ; "?" and the ROM's message at its table + X (ended by the character with its high bit set)
+    lda #"?" | $80
+    phx
+    jsr COUT
+    plx
+    txa
+    clc
+    adc #<ROMMSGS
+    sta SA
+    lda #>ROMMSGS
+    adc #0
+    sta SA+1
+    ldy #0
+:text
+    jsr ROMGET
+    pha
+    ora #$80
+    phy
+    jsr COUT
+    ply
+    pla
+    bmi :done
+    iny
+    bra :text
+:done
+    rts
+
+PRTMSG:                 ; "?" and our own message at MESSAGES+X
     lda #"?" | $80
     phx
     jsr COUT
@@ -224,31 +229,9 @@ FAIL:
     txs
     rts
 
-MESSAGES:
-MSG_SYNTAX:  .cstr "SYNTAX"
-MSG_UNDEF:   .cstr "UNDEF'D STATEMENT"
-MSG_TYPE:    .cstr "TYPE MISMATCH"
-MSG_QUANT:   .cstr "ILLEGAL QUANTITY"
-MSG_OVER:    .cstr "OVERFLOW"
-MSG_DIV:     .cstr "DIVISION BY ZERO"
-MSG_FORMULA: .cstr "FORMULA TOO COMPLEX"
-MSG_MEM:     .cstr "OUT OF MEMORY"
-MSG_LONG:    .cstr "STRING TOO LONG"
-MSG_NEXT:    .cstr "NEXT WITHOUT FOR"
-MSG_RETURN:  .cstr "RETURN WITHOUT GOSUB"
-MSG_SUBSCRIPT: .cstr "BAD SUBSCRIPT"
-MSG_REDIM:   .cstr "REDIM'D ARRAY"
-MSG_UNDEFFN: .cstr "UNDEF'D FUNCTION"
-MSG_DATA:    .cstr "OUT OF DATA"
+MESSAGES:               ; the notices the ROM's table does not have
 MSG_REENTER: .cstr "REENTER"
 MSG_EXTRA:   .cstr "EXTRA IGNORED"
-
-MESSAGES_END:
-    .assert MESSAGES_END-MESSAGES < 256, "the error messages must fit one 256-byte block"
-; the codes, in the order of the messages above
-CODES:  .db ERR_SYNTAX, ERR_UNDEF, ERR_TYPE, ERR_QUANT, ERR_OVER, ERR_DIV, ERR_FORMULA, ERR_MEM, ERR_LONG, ERR_NEXT, ERR_RETURN
-        .db ERR_SUBSCRIPT, ERR_REDIM, ERR_UNDEFFN, ERR_DATA, ERR_REENTER, ERR_EXTRA
 SUFFIX: .cstr " ERROR"
 INTXT:  .cstr " IN "
 BREAKTXT: .cstr "BREAK"
-CANTTXT: .cstr "CAN'T CONTINUE"

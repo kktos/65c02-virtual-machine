@@ -10,7 +10,11 @@ import {
 	memoryHash,
 	probe,
 	buildRuntime,
+	cardOn,
 	DRIVER,
+	installRuntime,
+	romOn,
+	STUB,
 	hasTsasm,
 	project,
 	readFileSync,
@@ -35,12 +39,12 @@ const run = (source: string, keys?: string): string => {
 	if (keys !== undefined) typeKeys(m, keys);
 	const std = tokenizeApplesoft(source);
 	const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
-	runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+	installRuntime(m, runtime);
 	fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
 	std.bytes.forEach((byte, i) => m.bus.write(std.address + i, byte)); // (LIST reads the standard form at TXTTAB)
-	// LDA #<program / LDX #>program / JSR RUNTIME / JMP *
+	// LDA #<program / LDX #>program / JSR STUB / JMP *
 	// oxfmt-ignore
-	const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, RUNTIME & 0xff, RUNTIME >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
+	const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB & 0xff, STUB >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
 	driver.forEach((byte, i) => m.bus.write(DRIVER + i, byte));
 	m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
 	runUntil(m, () => pc(m) === SPIN, 40_000_000);
@@ -48,7 +52,15 @@ const run = (source: string, keys?: string): string => {
 };
 
 /** The same program on the ROM's Applesoft, the oracle: the screens must be the same. */
-const same = (source: string, keys?: string) => expect(run(source, keys), source).toBe(runRom(source, keys));
+const same = (source: string, keys?: string) => {
+	let ours: string;
+	try {
+		ours = run(source, keys);
+	} catch (e) {
+		throw new Error(`${source}: ${(e as Error).message}`);
+	}
+	expect(ours, source).toBe(runRom(source, keys));
+};
 
 describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	beforeAll(() => {
@@ -424,7 +436,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		runUntil(m, () => pc(m) === KEYIN_LOOP);
 		const std = tokenizeApplesoft('10 PRINT "A"\n20 STOP\n30 PRINT "B"');
 		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
-		runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+		installRuntime(m, runtime);
 		fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
 		const cont = runtimeSymbols().CONTINUE as number;
 		const call = (at: number, ...args: number[]) => {
@@ -442,9 +454,11 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 			m.regs.setUint16(REG_PC_OFFSET, DRIVER + 16, true);
 			runUntil(m, () => pc(m) === SPIN, 40_000_000);
 		};
+		cardOn(m); // (the stub does it for START; CONTINUE is called straight)
 		call(RUNTIME, PROGRAM & 0xff, PROGRAM >> 8);
 		call(cont);
 		call(cont);
+		romOn(m);
 		expect(screenOutput(m).join("\n")).toContain("A\nBREAK IN 20\nB\n?CAN'T CONTINUE ERROR");
 	});
 
@@ -619,5 +633,26 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 			for (let i = 0; i < 20; i++) lines.push(`${20 + i * 10} PRINT ${expression(3)}`);
 			same(lines.join("\n"));
 		}
+	});
+
+	it("the ROM's routines, through the thunks: EXP near its limit, ^ out of range, the screen and ROM back after a run", () => {
+		same("10 PRINT EXP(88);EXP(87.5);EXP(-88.7);EXP(-100)");
+		for (const e of ["2^100", "10^37", "(-2)^3", "2^-3", "0^0"]) same(`10 PRINT ${e}`);
+		same("10 PRINT EXP(88.04)");
+		same("10 PRINT 10^38");
+		same("10 PRINT 10^-60;1.5^300");
+		const m = boot();
+		runUntil(m, () => pc(m) === KEYIN_LOOP);
+		installRuntime(m, runtime);
+		expect(m.bus.lcReadRam).toBe(false);
+		const std = tokenizeApplesoft('10 PRINT "OK"');
+		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
+		fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
+		// oxfmt-ignore
+		[0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB & 0xff, STUB >> 8, 0x4c, SPIN & 0xff, SPIN >> 8].forEach((byte, i) => m.bus.write(DRIVER + i, byte));
+		m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
+		runUntil(m, () => pc(m) === SPIN, 40_000_000);
+		expect(m.bus.lcReadRam).toBe(false); // the ROM is mapped again: the caller finds its BASIC
+		expect(screenOutput(m).join("\n")).toContain("OK");
 	});
 });
