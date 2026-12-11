@@ -41,7 +41,6 @@ const run = (source: string, keys?: string): string => {
 	const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 	installRuntime(m, runtime);
 	fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
-	std.bytes.forEach((byte, i) => m.bus.write(std.address + i, byte)); // (LIST reads the standard form at TXTTAB)
 	// LDA #<program / LDX #>program / JSR STUB / JMP *
 	// oxfmt-ignore
 	const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB & 0xff, STUB >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
@@ -397,9 +396,10 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same("10 DIM A(3): A(2)=9: DEF FN G(I)=A(I): PRINT FN G(2);FN G(1)");
 	});
 
+	// (the fast form keeps no text: a REM's, a long name's end and how a number was typed are not in the program to list)
 	it("LIST: the ranges, the keywords' spaces, the wrap", () => {
 		const prog =
-			'10 A=1\n20 B=2: C=3\n30 PRINT "HI: THERE";A;TAB(3);SPC(2)\n40 REM HELLO: PRINT\n50 IF A=1 THEN 70\n60 DIM A(3),B$(2): DEF FN Q(X)=X^2+ABS(-X)\n70 A$="X":FOR I=1 TO 3: NEXT I:GOTO 90\n80 DATA A,B:PRINT "A:B"\n90 PRINT 1.5E10;-3;LEFT$(A$,1);A(1,2)\n100 ';
+			'10 A=1\n20 B=2: C=3\n30 PRINT "HI: THERE";A;TAB(3);SPC(2)\n40 PRINT 1\n50 IF A=1 THEN 70\n60 DIM A(3),B$(2): DEF FN Q(X)=X^2+ABS(-X)\n70 A$="X":FOR I=1 TO 3: NEXT I:GOTO 90\n80 DATA A,B:PRINT "A:B"\n90 PRINT 15;-3;LEFT$(A$,1);A(1,2)\n100 ';
 		same(`${prog}LIST`);
 		for (const range of ["20", "20,30", "20-30", "-30", "20-", "20,", "25,35", "5", "30-20", "100"])
 			same(`${prog}LIST ${range}`);
@@ -409,6 +409,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		);
 		same('10 PRINT "A";: LIST');
 		same('10 PRINT "A";: LIST 5');
+		same('10 A$=""\n20 DATA\n30 PRINT A$;"X"\n40 LIST');
 		same("10 LIST 70000");
 		same("10 LIST 1 2");
 	});

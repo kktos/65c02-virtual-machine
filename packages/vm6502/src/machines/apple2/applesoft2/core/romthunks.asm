@@ -10,6 +10,8 @@
 STUB      .equ $BD00       ; the stub: LCENTER first, 2 pages just under ProDOS' global page $BF00 (this constant, stub.yaml's start and the tests' STUB move it)
 STUBPAGES .equ 2           ; the pages it takes, code then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
 STUBVARS  .equ STUB+$100   ; the variables (stub.asm): not in the file, main RAM
+LISTER    .equ $AC00        ; the lister (lister/lister.asm): LIST, in main RAM (the card is full), up to $B7FF where the command line's ProDOS buffer starts
+DIRECT    .equ STUBVARS+$40 ; the command line's LIST: 0 for a run, else a LIST: the first and the last line after it (2 + 2). The caller sets it before each JSR STUB
 ZP_FIRST  .equ $20         ; the monitor's zero page (window, cursor, CSW, KSW) shared with the caller: copied in and out
 ZP_LEN    .equ $1A         ; $20-$39
 SETALTZP  .equ $C009       ; the aux zero page, stack and card

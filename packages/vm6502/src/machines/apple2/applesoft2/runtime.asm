@@ -79,4 +79,5 @@
     .include "core/errors.asm"
     .include "core/dispatch.asm"
 
-    .assert .segment.size <= LC_END-LC_ORG, "the runtime does not fit the card ($D000-$F7FF)"
+    .assert .pc <= LC_END, "the runtime does not fit the card ($D000-$F7FF)"
+    .ds LC_END-.pc      ; (the card's whole 10K: the installer copies it in whole pages)

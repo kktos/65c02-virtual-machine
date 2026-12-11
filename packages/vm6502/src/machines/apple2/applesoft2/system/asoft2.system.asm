@@ -10,9 +10,10 @@
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
  *
- * Then it moves the command line (build/cli.bin, cli/cli.asm) to CMDLINE and jumps to it.
+ * Then it moves the lister (build/lister.bin, lister/lister.asm: LIST, which the runtime's card has no room for) to LISTER and
+ * the command line (build/cli.bin, cli/cli.asm) to CMDLINE, and jumps to it.
  *
- * Build: tsasm stub/stub.yaml, tsasm applesoft2.yaml, tsasm cli/cli.yaml, then tsasm asoft2.yaml (this image takes all three).
+ * Build: tsasm stub/stub.yaml, tsasm applesoft2.yaml, tsasm lister/lister.yaml, tsasm cli/cli.yaml, then tsasm asoft2.yaml (this image takes all four).
  */
     .include "../core/romthunks.asm"
 
@@ -163,6 +164,7 @@ SYSTEM:
     ldx #>MSGDONE
     jsr PRINT
     /* the command line, moved out of the way: $2000 is the hi-res page 1 */
+    copypages LISTERIMG, LISTER, LISTERPAGES
     copypages CLIIMG, CMDLINE, CLIPAGES
     jmp CMDLINE
 
@@ -220,3 +222,7 @@ RUNTIMEIMG:
 CLIIMG:
     .incbin "../build/cli.bin"
 CLIPAGES   .equ (.pc-CLIIMG+255)>>8
+    .align 256
+LISTERIMG:
+    .incbin "../build/lister.bin"
+LISTERPAGES .equ (.pc-LISTERIMG+255)>>8

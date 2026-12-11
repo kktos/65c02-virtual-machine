@@ -4,6 +4,16 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **CHANGED** Applesoft2 `LIST` lists the fast form (the runtime's statement and the command line's): there is no standard
+  program to read in a session of fast-form files, so it was useless there. The fast form holds no text, so the listing is
+  rebuilt: keywords from the ROM's table, variables from the header's declaration table, numbers from the constants; it loses
+  a `REM`'s text, a name's characters past the second, how a number was typed (`2.5E3` lists as `2500`), and `THEN GOTO n`
+  lists as `THEN n`. It breaks a line at column 33 a character at a time, as the ROM does (tested against it). The code is the
+  lister (`applesoft2/lister/lister.asm`, `tsasm lister/lister.yaml`), in main RAM at `$AC00` (633 bytes): the runtime's card
+  is full. ASOFT2.SYSTEM installs it beside the command line; the runtime's `LIST` parses its range and calls it.
+- **ADDED** Applesoft2 command line: `LOAD "path"` (a fast-form file into memory), `RUN` alone (runs the loaded program;
+  `RUN "path"` loads it first), `LIST [n[-|,][m]]` (the loaded program, through the runtime: its range goes in `DIRECT`, a
+  byte of the stub's page) and `PR# slot` (0-7, the monitor's `OUTPORT`; `PR#3` needs no space).
 - **ADDED** Applesoft2 benchmark `applesoft2/samples/bench3.bas` (fast form only): `GOSUB` and 1000 x `G = G + 1` with real, integer
   accumulator, and integer `FOR I%`: 3.23M, 2.26M and 1.66M cycles (1.43x and 1.94x faster than real).
 - **ADDED** Applesoft2 benchmarks (`docs/apple2/APPLESOFT2.md`, "Benchmarks"; programs in `applesoft2/samples/`: `rttest.bas`,

@@ -146,7 +146,22 @@ with one table. $EB-$FF, free in the standard form, are the markers:
 | $F6             | 1 byte           | `FN` name (after `FN` or `DEF FN`): the FN slot                           |
 
 A negative number is the unary minus token and the constant (no folding: results stay the ROM's). Numbers keep
-no source text: `LIST` is made from the standard form.
+no source text: `LIST` is made back from the fast form (the lister: keywords from the ROM's table, variables from the declaration
+table, numbers from the constants; a `REM`'s text, a name's characters past the second and a number's spelling are lost).
+
+### Tuning the `LIST` output (planned)
+
+Today the lister copies the ROM's `LIST` spacing (a keyword printed whole as `WORD`, a space in front of the
+assignment's `=`...). The lister knows the program's structure, so its output can be tidier than the ROM's. To do:
+
+- **After a `:`, always a space**: `G = 0: FOR I = 1 TO 1000: G = G + 1: NEXT I` (the ROM prints `:G`).
+- **A function's `(` is attached**: `LOG(I)`, `COS(I)`, `SQR(I)`, `LEN(A$)`, `TAB(3)`, `SPC(2)` (the ROM prints `LOG (I)`,
+  because the keyword's trailing space is part of the token's text).
+- **No space between the target variable and the `=`**: `G= 0` (not `G = 0`) for an assignment (`LET`, a `FOR` variable,
+  `DEF FN`); a comparison (`IF G = 0`) keeps its spaces.
+
+The wrap at column 33 (indent 5) stays the ROM's: the tests compare the output with it, so the tidied spacing needs its own
+expected output (a test of the lister's own, no longer `same(...)` against the ROM).
 
 ### Line numbers: `GOTO`, `GOSUB`, `THEN n`, `ON..GOTO/GOSUB`, `ONERR GOTO`, `RUN n`
 
@@ -254,6 +269,8 @@ ProDOS' 1K buffer at `$B800`.
   program was compiled for) at that address, checks the magic (`$A2 $01`), and calls the stub. A program lives in
   `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
   prompt the text mode is restored.
+- Also `LOAD "path"` (a fast-form file into memory), `RUN` alone (the loaded program), `LIST [range]` (the loaded program, listed
+  back from the fast form by the runtime's own `LIST`: see `lister/lister.asm`) and `PR# slot`.
 - Not yet: typing a program (lines, `LIST`, `NEW`) and `RUN` of it: both wait for the on-machine compiler. The file
   statements (`LOAD`, `SAVE`, `OPEN`...) through the stub: the runtime still has no MLI.
 
@@ -394,7 +411,7 @@ line are a few thousand). A dedicated square root:
        `?BAD SUBSCRIPT` (also a wrong count), `?REDIM'D ARRAY`, a negative subscript `?ILLEGAL QUANTITY`; `?OUT OF
        MEMORY` after one collection. A string element is a descriptor that owns its heap block. `DEF FN` stores the body's
        address and the parameter's slot in an FN slot; a call saves the parameter's value, evaluates the body in place,
-       restores it (`?UNDEF'D FUNCTION`). `LIST [n][-|,][m]` prints the standard program at TXTTAB: the ROM's
+       restores it (`?UNDEF'D FUNCTION`). `LIST [n][-|,][m]` printed the standard program at TXTTAB (it now lists the fast form: the lister, `lister/lister.asm`): the ROM's
        spacing (" WORD " for every keyword), the wrap at column 33 indented by 5, the program goes on. Tested against the
        ROM. Known: `DEF FN A$`/`A%` give `?SYNTAX ERROR`. The runtime is 9.8K (the tests put it at `$4000`).
     9. _Done_: `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`. `READ` walks the header's DATA table (a statement's items are
