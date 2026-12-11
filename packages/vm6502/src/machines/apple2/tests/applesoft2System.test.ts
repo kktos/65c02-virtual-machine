@@ -83,7 +83,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		open.at += chunk.length;
 		m.bus.write(parms + 6, chunk.length & 0xff);
 		m.bus.write(parms + 7, chunk.length >> 8);
-		if (chunk.length < request) error = EOF_ERROR;
+		if (!chunk.length && request) error = EOF_ERROR; // as ProDOS: a short read is no error, only a read at the end is
 	} else if (call === 0xc7) {
 		const buffer = word(m, parms + 1);
 		m.bus.write(buffer, fs.prefix.length);
