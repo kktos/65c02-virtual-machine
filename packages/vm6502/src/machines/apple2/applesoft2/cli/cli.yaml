@@ -1,0 +1,14 @@
+input:
+    cpu: 65C02
+    source: cli.asm
+    segments:
+        - { name: CODE, start: 0xA000, size: 0, resizable: true }
+output:
+    object:
+        path: ../build/cli.bin
+    listing:
+        pass2: true
+        path: ../build/cli.lst
+    symbols:
+        enabled: true
+        path: ../build/cli.sym

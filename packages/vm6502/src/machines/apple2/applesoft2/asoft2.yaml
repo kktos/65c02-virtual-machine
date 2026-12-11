@@ -1,4 +1,4 @@
-# ASOFT2.SYSTEM (docs/apple2/APPLESOFT2.md, stage 4): needs build/stub.bin and build/runtime.bin (tsasm stub/stub.yaml, tsasm applesoft2.yaml).
+# ASOFT2.SYSTEM (docs/apple2/APPLESOFT2.md, stage 4): needs build/stub.bin, build/runtime.bin and build/cli.bin (tsasm stub/stub.yaml, applesoft2.yaml, cli/cli.yaml).
 input:
     cpu: 65C02
     source: system/asoft2.system.asm

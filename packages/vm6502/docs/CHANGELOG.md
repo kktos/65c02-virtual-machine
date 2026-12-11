@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Applesoft2 stage 4, step 2: the command line (`applesoft2/cli/cli.asm`, `tsasm cli/cli.yaml`). `ASOFT2.SYSTEM`
+  moves it to `$A000` (`$2000` is hi-res page 1) and jumps to it: a `]` prompt with `RUN "path"` (a fast-form file: ProDOS
+  type `$06`, aux type = its address in `$0801-$7FFF`; `pnpm bas2tok --fast` writes `NAME.fast#06ADDR`), `CATALOG`/`CAT`
+  `[path]`, `PREFIX [path]`, `HELP`, `QUIT`, through the MLI. Typing a program and `RUN` of it wait for the on-machine
+  compiler. The test serves the MLI calls from a table of files.
 - **ADDED** Applesoft2 stage 4, step 1: `ASOFT2.SYSTEM` (`applesoft2/system/`, `tsasm asoft2.yaml`), a ProDOS system program that
   installs the runtime in the **aux** language card (ProDOS owns the main one) and the stub at `$BD00`, under the `$BF00`
   global page (BITMAP checked, then marked). The stub now switches `ALTZP` (aux zero page, stack, card) and masks IRQs, the
