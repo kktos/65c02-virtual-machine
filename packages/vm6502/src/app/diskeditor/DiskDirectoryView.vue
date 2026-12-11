@@ -155,7 +155,7 @@ import DiskEntryBar from "./DiskEntryBar.vue";
 import DiskRenameField from "./DiskRenameField.vue";
 
 const props = defineProps<{ disk: OpenedDisk }>();
-const { view, expanded, selected, panel, deleteEntries, moveErrors } = useDiskEditor();
+const { view, expanded, selected, panel, deleteEntries, moveErrors, reorderEntry } = useDiskEditor();
 /** Rows dragged (the ticked ones, if the row is ticked) to a directory: the tree's, or one of this list */
 const {
 	canDrag,
@@ -287,6 +287,13 @@ watch(
 const onKey = (e: KeyboardEvent) => {
 	if ((e.target as HTMLElement) !== scroller.value) return;
 	const entries = dir.value?.entries ?? [];
+	if (e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp") && current.value && props.disk.edit?.reorder) {
+		e.preventDefault();
+		void reorderEntry(current.value, e.key === "ArrowDown" ? 1 : -1)
+			.then((id) => (current.value = id))
+			.catch((err: Error) => (moveErrors.value = [err.message]));
+		return;
+	}
 	const at = entries.findIndex((entry) => entry.id === current.value);
 	if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 		e.preventDefault();

@@ -98,3 +98,21 @@ export function deleteDos33File(image: DiskImage, file: Dos33File) {
 	image.data[entry + 0x20] = image.data[entry];
 	image.data[entry] = 0xff;
 }
+
+/**
+ * Moves a file one place up (`delta` -1) or down (+1) in the catalog: its entry swaps places with its neighbour's
+ * (deleted ones too: they show in the catalog). The file's id, its index, is the neighbour's then: returned. The
+ * first or last one can't go further: an error, nothing written.
+ */
+export function reorderDos33File(image: DiskImage, catalog: Dos33Catalog, file: Dos33File, delta: -1 | 1) {
+	const at = catalog.files.indexOf(file);
+	const other = catalog.files[at + delta];
+	if (!other) throw new Error(`${file.name} is already ${delta < 0 ? "first" : "last"}`);
+	const place = (f: Dos33File) => image.sectorOffset(f.entry.track, f.entry.sector) + entryOffset(f);
+	const a = place(file);
+	const b = place(other);
+	const bytes = image.data.slice(a, a + ENTRY_LENGTH);
+	image.data.copyWithin(a, b, b + ENTRY_LENGTH);
+	image.data.set(bytes, b);
+	return at + delta;
+}

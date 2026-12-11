@@ -171,6 +171,12 @@ export type DiskEditing = {
 	 * name taken there, locked, a directory into itself). None: a file system with one directory.
 	 */
 	move?(id: string, dirId: string): string;
+	/**
+	 * Moves an entry one place up (`delta` -1) or down (+1) in its directory: its new id (what is in the catalog
+	 * order matters: ProDOS loads the first system file it finds). The entry it swaps with takes the id this one
+	 * had when the ids change. Throws why not (already first / last).
+	 */
+	reorder?(id: string, delta: -1 | 1): string;
 };
 
 /** A blank disk a format makes */

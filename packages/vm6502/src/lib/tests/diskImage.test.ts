@@ -269,6 +269,24 @@ describe("DOS 3.3 editing", () => {
 	});
 });
 
+describe("DOS 3.3 reordering", () => {
+	it("an entry swaps places with its neighbour's; the ends refuse", () => {
+		const image = dos33Disk("prodos");
+		const open = () => apple2Format.open(image.data, "game.dsk", null)!;
+		const names = () =>
+			open()
+				.readDir("catalog")
+				.entries.map((e) => e.name);
+		const before = names();
+		if (before.length < 2) return;
+		expect(open().edit!.reorder!("0", 1)).toBe("1");
+		expect(names()).toEqual([before[1], before[0], ...before.slice(2)]);
+		expect(open().edit!.reorder!("1", -1)).toBe("0");
+		expect(names()).toEqual(before);
+		expect(() => open().edit!.reorder!("0", -1)).toThrow(/already first/);
+	});
+});
+
 describe("ProDOS", () => {
 	it.each([
 		["vol.po", "prodos"],
