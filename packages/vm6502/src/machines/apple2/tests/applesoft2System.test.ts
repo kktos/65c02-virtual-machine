@@ -37,6 +37,9 @@ const FILE_NOT_FOUND = 0x46;
 const EOF_ERROR = 0x4c;
 const TYPE_BIN = 0x06;
 const TYPE_TXT = 0x04;
+const CSW = 0x36;
+const SLOT_PAGE_BASE = 0xc0;
+const SLOT = 3;
 const ENTRY_SIZE = 0x27;
 const BLOCK = 512;
 
@@ -145,6 +148,7 @@ const newFiles = (): Files => ({ files: new Map(), prefix: "/VOL/", quit: false 
 describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	beforeAll(() => {
 		runtime = buildRuntime();
+		execFileSync("tsasm", ["lister.yaml"], { cwd: `${project}lister`, stdio: "ignore" });
 		execFileSync("tsasm", ["cli.yaml"], { cwd: `${project}cli`, stdio: "ignore" });
 		execFileSync("tsasm", ["asoft2.yaml"], { cwd: project, stdio: "ignore" });
 		system = new Uint8Array(readFileSync(`${project}build/ASOFT2.SYSTEM`));
@@ -202,7 +206,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUN JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "RUN LOW")).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "RUN BIG")).toContain("PROGRAM TOO BIG");
-		expect(type(m, files, "RUN")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "RUN")).toContain("NO PROGRAM");
+		expect(type(m, files, "LOAD")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
 	});
 
@@ -218,5 +223,77 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "PREFIX")).toContain("/OTHER/");
 		expect(type(m, files, "CATALOG /NOWHERE")).toContain("FILE NOT FOUND");
 		expect(type(m, files, "HELP")).toContain("CATALOG [PATH]");
+	});
+	it("loads a program, lists it, runs it; PR# sends the output to a slot", () => {
+		const files = newFiles();
+		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM, data: new Uint8Array(40) });
+		const source = [
+			"10 REM TEXT",
+			"20 DIM A%(5),N$(2)",
+			"25 LET CO=2.5E3+7",
+			"30 FOR I=1 TO 3: NEXT",
+			'35 N$(1)="HI;:": PRINT N$(1)',
+			"40 IF I>3 THEN 60",
+			"50 ON I GOTO 20,30,60: GOSUB 70",
+			'60 DATA 1,"X",A',
+			"65 DEF FN SQ(X)=X*X",
+			"70 PRINT FN SQ(I): RETURN",
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		files.files.set("FAST", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
+		});
+		const hello = tokenizeApplesoft('10 PRINT "HELLO"');
+		files.files.set("HELLO", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(hello.bytes, hello.address, PROGRAM).bytes,
+		});
+		const m = start(files);
+		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
+		expect(type(m, files, "LOAD JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
+		expect(type(m, files, "LIST")).toContain("NO PROGRAM"); // (the failed LOAD left nothing)
+		expect(type(m, files, "LOAD NOPE")).toContain("FILE NOT FOUND");
+		expect(type(m, files, "LOAD FAST")).not.toContain("?");
+		const all = type(m, files, "LIST");
+		for (const line of [
+			" 10\n",
+			" 20  DIM A%(5),N$(2)\n",
+			" 25  LET CO = 2500 + 7\n",
+			" 30  FOR I = 1 TO 3: NEXT\n",
+			' 35 N$(1) = "HI;:": PRINT N$(1)\n',
+			" 40  IF I > 3 THEN 60\n",
+			" 50  ON I GOTO 20,30,60: GOSUB 70\n",
+			' 60  DATA  1,"X",A\n',
+			" 65  DEF  FN SQ(X) = X * X\n",
+			" 70  PRINT  FN SQ(I): RETURN",
+		])
+			expect(all).toContain(line);
+		const last = (command: string) => {
+			const out = type(m, files, command);
+			return out.slice(out.lastIndexOf(`]${command}`)); // (the screen holds the earlier commands too)
+		};
+		const range = last("LIST 25 - 40");
+		expect(range).toContain(" 25  LET");
+		expect(range).toContain(" 40  IF");
+		expect(range).not.toContain(" 20  DIM");
+		expect(range).not.toContain(" 50  ON");
+		expect(last("LIST 60")).not.toContain(" 50  ON");
+		expect(last("LIST -20")).not.toContain(" 25  LET");
+		expect(type(m, files, "LIST 65,")).toContain(" 70  PRINT");
+		expect(type(m, files, "LIST 5 X")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, 'RUN "HELLO"')).toContain("HELLO"); // (the program just loaded replaces it)
+		expect(type(m, files, "LIST")).toContain(' 10  PRINT "HELLO"');
+		expect(last("LOAD FAST")).not.toContain("ERROR");
+		expect(last("RUN")).toContain("HI;:"); // the loaded one runs (the string N$(1) it prints)
+		expect(last("RUN")).not.toContain("NO PROGRAM");
+		expect(type(m, files, "PR# 9")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "PR#")).toContain("?SYNTAX ERROR");
+		type(m, files, `PR#${SLOT}`);
+		expect(m.bus.read(CSW + 1)).toBe(SLOT_PAGE_BASE + SLOT);
+		type(m, files, "PR# 0");
+		expect(m.bus.read(CSW + 1)).not.toBe(SLOT_PAGE_BASE + SLOT);
 	});
 });

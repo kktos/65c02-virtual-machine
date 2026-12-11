@@ -1,0 +1,14 @@
+input:
+    cpu: 65C02
+    source: lister.asm
+    segments:
+        - { name: CODE, start: 0xAC00, size: 0, resizable: true }
+output:
+    object:
+        path: ../build/lister.bin
+    listing:
+        pass2: true
+        path: ../build/lister.lst
+    symbols:
+        enabled: true
+        path: ../build/lister.sym

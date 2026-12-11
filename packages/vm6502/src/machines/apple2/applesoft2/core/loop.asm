@@ -10,6 +10,10 @@ START:
     stz CS
     stz ES
     stz BASE
+    lda DIRECT
+    beq :run
+    jmp S_LIST          ; the command line's LIST: no run
+:run
     stz ONERRF          ; (the ROM's RUN clears them too)
     stz ERRLP+1
     stz CONTLP+1

@@ -2,7 +2,10 @@
  * Applesoft2's command line (docs/apple2/APPLESOFT2.md, stage 4 step 2): the `]` prompt ASOFT2.SYSTEM jumps to once the
  * runtime is installed. Main RAM, the ROM mapped, ProDOS through the MLI; the runtime is entered through the stub.
  *
- *   RUN "path"      loads a fast-form file (bas2tok --fast: ProDOS type $06, aux type = its load address) and runs it
+ *   LOAD "path"     loads a fast-form file (bas2tok --fast: ProDOS type $06, aux type = its load address)
+ *   RUN ["path"]    runs the program: loaded from the path, or the one LOAD (or an earlier RUN) left
+ *   LIST [n[-|,][m]] the lines of the loaded program, listed back from the fast form (the lister, main RAM, through the runtime)
+ *   PR# slot        the output goes to the card in that slot (0: the screen)
  *   CATALOG [path]  the names in a directory (the prefix by default; a directory ends with /)
  *   PREFIX [path]   shows, or sets, the prefix
  *   HELP            the list
@@ -25,6 +28,9 @@ FIRSTADDR  .equ $0801         ; and starts above the standard program's start
 MAGIC0     .equ $A2           ; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1     .equ $01
 FT_BIN     .equ $06           ; the file type of a program
+SLOT_MAX   .equ 7
+DIGIT_0    .equ '0'
+RADIX      .equ 10
 STORAGE_DIR .equ $D0          ; a subdirectory's entry, storage type in the high nibble
 NAME_LEN   .equ $0F
 TYPE_MASK  .equ $F0
@@ -58,6 +64,7 @@ PTR        .equ $06           ; free in the main zero page: a string, a director
 VEC        .equ $08           ; the command's handler
 LS         .equ $0A           ; where the arguments start in IBUF
 ROMRD      .equ $C082
+OUTPORT    .equ $FE95         ; PR#: A = the slot
 /* the MLI's calls */
 QUIT       .equ $65
 GET_FILE_INFO .equ $C4
@@ -142,6 +149,11 @@ LOOP:
     cmp #SPACE
     beq :hit
     cmp #QUOTE
+    beq :hit
+    dey                 ; a name ending with # (PR#) takes its argument right after
+    lda (PTR),y
+    iny
+    cmp #'#'
     beq :hit
 :skip
     ldy #0              ; to this entry's end: the name, its 0, then the handler's 2 bytes
@@ -265,19 +277,67 @@ QUITCMD:
     callmli QUIT, QUITPARMS
     brk                     ; (QUIT does not return)
 
-/* RUN "path": the file at its load address, then the runtime through the stub */
-RUN:
+/* LOAD "path": a fast-form program into memory, at its own address (the one RUN and LIST use after it) */
+LOAD:
     jsr GETPATH
     bne :named
     say MSGSYNTAX
     rts
 :named
+    stz LOADED          ; (what was there is gone, even if this fails)
+    lda #FT_BIN
+    jsr LOADFILE
+    bcs :out
+    ldy #0
+    lda (PTR),y
+    cmp #MAGIC0
+    bne :notprog
+    iny
+    lda (PTR),y
+    cmp #MAGIC1
+    bne :notprog
+    inc LOADED
+:out
+    rts
+:notprog
+    say MSGNOTPROG
+    rts
+
+/* RUN ["path"]: the program (loaded now from the path, else the one LOAD left) through the runtime */
+RUN:
+    jsr GETPATH
+    beq :loaded
+    jsr LOAD
+    lda LOADED
+    bne :run
+    rts                 ; (LOAD said why)
+:loaded
+    lda LOADED
+    bne :run
+    say MSGNOPROG
+    rts
+:run
+    stz DIRECT          ; a run, not a LIST
+    lda LOADAT
+    ldx LOADAT+1
+    jsr STUB
+    jsr SETTXT          ; a program may leave the hi-res on
+    lda CH
+    beq :out
+    jsr CROUT
+:out
+    rts
+
+/* The file named in PATHBUF, of the type in A, read at its own load address: C clear, PTR = LOADAT = its first byte; or the
+   message is printed and C is set */
+LOADFILE:
+    sta WANTTYPE
     callmli GET_FILE_INFO, INFOPARMS
     bcc :info
-    jmp FAIL
+    jmp :fail
 :info
     lda INFOPARMS+4
-    cmp #FT_BIN
+    cmp WANTTYPE
     beq :isbin
     jmp :notprog
 :isbin
@@ -303,7 +363,7 @@ RUN:
     sta READPARMS+5
     callmli OPEN, OPENPARMS
     bcc :opened
-    jmp FAIL
+    jmp :fail
 :opened
     lda OPENPARMS+5
     sta READPARMS+1
@@ -329,42 +389,188 @@ RUN:
     bcc :loaded
     jmp :toobig         ; the whole request came back: the file goes on
 :failed
-    jmp FAIL
+    jmp :fail
 :loaded
     lda LOADAT
     sta PTR
     lda LOADAT+1
     sta PTR+1
-    ldy #0
-    lda (PTR),y
-    cmp #MAGIC0
-    beq :magic
-    jmp :notprog
-:magic
-    iny
-    lda (PTR),y
-    cmp #MAGIC1
-    beq :magic1
-    jmp :notprog
-:magic1
-    lda LOADAT
-    ldx LOADAT+1
-    jsr STUB
-    jsr SETTXT          ; a program may leave the hi-res on
-    lda CH
-    beq :out
-    jsr CROUT
-:out
+    clc
+    rts
+:fail
+    jsr FAIL
+    sec
     rts
 :notprog
     say MSGNOTPROG
+    sec
     rts
 :badaddr
     say MSGBADADDR
+    sec
     rts
 :toobig
     say MSGTOOBIG
+    sec
     rts
+
+/* LIST [first][-|,][last]: the loaded program's lines (the runtime's LIST, through the stub, with the range in DIRECT) */
+LIST:
+    lda LOADED
+    bne :loaded
+    say MSGNOPROG
+    rts
+:loaded
+    ldx LS
+    stz DIRECT+1        ; from the first line, to the last one
+    stz DIRECT+2
+    lda #$FF
+    sta DIRECT+3
+    sta DIRECT+4
+    jsr NUMBER          ; a number alone is that line
+    bcc :nofirst
+    jsr :first
+    jsr SPACES
+    lda IBUF,x
+    cmp #'-'
+    beq :range
+    cmp #','
+    beq :range
+    jmp :go
+:nofirst
+    lda IBUF,x
+    cmp #'-'
+    beq :range
+    cmp #','
+    beq :range
+    jmp :go
+:first
+    lda NUM
+    sta DIRECT+1
+    sta DIRECT+3
+    lda NUM+1
+    sta DIRECT+2
+    sta DIRECT+4
+    rts
+:range
+    inx                 ; to the end, or to the number that follows
+    lda #$FF
+    sta DIRECT+3
+    sta DIRECT+4
+    jsr NUMBER
+    bcc :go
+    lda NUM
+    sta DIRECT+3
+    lda NUM+1
+    sta DIRECT+4
+:go
+    jsr SPACES
+    lda IBUF,x
+    cmp #CR
+    beq :list
+    say MSGSYNTAX       ; (something else after the range)
+    rts
+:list
+    lda #1
+    sta DIRECT
+    lda LOADAT
+    ldx LOADAT+1
+    jsr STUB
+    stz DIRECT
+    jsr SETTXT
+    rts
+
+/* X = in IBUF: skips the spaces */
+SPACES:
+    lda IBUF,x
+    cmp #SPACE
+    bne :done
+    inx
+    bra SPACES
+:done
+    rts
+
+/* X = in IBUF: a decimal number (spaces first) into NUM, C set; C clear and X where it was if there is none. A line number
+   above LINE_MAX is a syntax error: the lister would print it as it is (a 16 bits one), but no line has it. */
+NUMBER:
+    jsr SPACES
+    lda IBUF,x
+    cmp #DIGIT_0
+    bcc :none
+    cmp #DIGIT_0+RADIX
+    bcs :none
+    stz NUM
+    stz NUM+1
+:digit
+    lda IBUF,x
+    sec
+    sbc #DIGIT_0
+    cmp #RADIX
+    bcs :end
+    pha
+    /* NUM * 10 + digit: (NUM*4 + NUM)*2 */
+    lda NUM+1
+    sta TEN+1
+    lda NUM
+    sta TEN
+    asl NUM
+    rol NUM+1
+    asl NUM
+    rol NUM+1
+    clc
+    lda NUM
+    adc TEN
+    sta NUM
+    lda NUM+1
+    adc TEN+1
+    sta NUM+1
+    asl NUM
+    rol NUM+1
+    pla
+    clc
+    adc NUM
+    sta NUM
+    bcc :next
+    inc NUM+1
+:next
+    inx
+    bra :digit
+:end
+    sec
+    rts
+:none
+    clc
+    rts
+
+/* PR# slot: the output to the card in that slot (0 is the screen) */
+PRNUM:
+    ldx LS
+:space
+    lda IBUF,x
+    cmp #SPACE
+    bne :digits
+    inx
+    bra :space
+:digits
+    lda IBUF,x
+    sec
+    sbc #DIGIT_0
+    cmp #SLOT_MAX+1
+    bcs :bad            ; one digit, 0 to 7, and nothing after it
+    pha
+    inx
+    lda IBUF,x
+    cmp #CR
+    beq :ok
+    cmp #SPACE
+    beq :ok
+    pla
+:bad
+    say MSGSYNTAX
+    rts
+:ok
+    pla
+    jmp OUTPORT
 
 /* PREFIX [path] */
 PREFIX:
@@ -477,6 +683,12 @@ CATALOG:
 COMMANDS:
     .db "RUN", 0
     .dw RUN
+    .db "LOAD", 0
+    .dw LOAD
+    .db "LIST", 0
+    .dw LIST
+    .db "PR#", 0
+    .dw PRNUM
     .db "CATALOG", 0
     .dw CATALOG
     .db "CAT", 0
@@ -490,12 +702,13 @@ COMMANDS:
     .db 0
 
 MSGBANNER:  .db "APPLESOFT2", CR, "HELP FOR THE COMMANDS", CR, 0
-MSGHELP:    .db "RUN ", QUOTE, "PATH", QUOTE, CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, 0
+MSGHELP:    .db "LOAD ", QUOTE, "PATH", QUOTE, CR, "RUN [", QUOTE, "PATH", QUOTE, "]", CR, "LIST [FIRST-LAST]", CR, "PR# SLOT", CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, 0
 MSGSYNTAX:  .db "?SYNTAX ERROR", CR, 0
 MSGBADPATH: .db "BAD PATHNAME", CR, 0
 MSGNOPATH:  .db "PATH NOT FOUND", CR, 0
 MSGNOFILE:  .db "FILE NOT FOUND", CR, 0
 MSGERROR:   .db "ERROR $", 0
+MSGNOPROG:  .db "NO PROGRAM", CR, 0
 MSGNOTPROG: .db "NOT AN APPLESOFT2 PROGRAM", CR, 0
 MSGBADADDR: .db "LOADS OUTSIDE $0801-$7FFF", CR, 0
 MSGTOOBIG:  .db "PROGRAM TOO BIG", CR, 0
@@ -524,6 +737,11 @@ PREFIXPARMS: .db 1
 LOADAT:     .dw 0
 READERR:    .db 0
 HEADER:     .db 0
+WANTTYPE:   .db 0
+LOADED:     .db 0                   ; a program is loaded (at LOADAT)
+NUM:        .dw 0                   ; a number read from the line
+TEN:        .dw 0
+QUOTED:     .db 0
 NAMELEN:    .db 0
 CLIEND:
     .assert CLIEND <= BSS, "the command line runs into its buffers"

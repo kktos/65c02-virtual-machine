@@ -78,10 +78,14 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 };
 
 let stubBytes: Uint8Array;
-/** Builds the runtime and its stub (tsasm) and returns the runtime's bytes (`installRuntime` puts both in the machine). */
+let listerBytes: Uint8Array;
+export const LISTER = 0xac00; // main RAM: the lister (LIST), beside the command line
+/** Builds the runtime, its stub and the lister (tsasm) and returns the runtime's bytes (`installRuntime` puts both in the machine). */
 export const buildRuntime = (): Uint8Array => {
 	execFileSync("tsasm", ["stub.yaml"], { cwd: `${project}stub`, stdio: "ignore" });
 	execFileSync("tsasm", ["applesoft2.yaml"], { cwd: project, stdio: "ignore" });
+	execFileSync("tsasm", ["lister.yaml"], { cwd: `${project}lister`, stdio: "ignore" });
+	listerBytes = new Uint8Array(readFileSync(`${project}build/lister.bin`));
 	stubBytes = new Uint8Array(readFileSync(`${project}build/stub.bin`));
 	return new Uint8Array(readFileSync(`${project}build/runtime.bin`));
 };
@@ -112,13 +116,14 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	monitor.forEach((byte, i) => m.bus.write(MONITOR + i, byte));
 	runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
 	if (aux) {
-		m.bus.write(TXTTAB, 0x01); // (the ROM's TXTTAB, $0801: LIST reads the standard form there)
+		m.bus.write(TXTTAB, 0x01); // (the ROM's TXTTAB, $0801: DOS reads it)
 		m.bus.write(TXTTAB + 1, 0x08);
 		rom.forEach((byte, i) => m.bus.write(CHRGET + i, byte));
 	}
 	romOn(m);
 	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
+	listerBytes.forEach((byte, i) => m.bus.write(LISTER + i, byte));
 };
 
 /** The runtime's labels, from its symbol file. */
