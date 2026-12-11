@@ -287,6 +287,23 @@ describe("useDiskEditor: moving files", () => {
 		expect(editor.analysis.value?.readDir("/HD/SUB").entries.map((e) => e.name)).toEqual(["SONG"]);
 		expect(editor.analysis.value?.readDir("/HD").entries.map((e) => e.name)).toEqual(["SUB", "KEPT"]);
 	});
+
+	it("reordered one place up or down, a subdirectory still found by its entry; the ends refuse", async () => {
+		await editor.openDisk("hd.po");
+		const names = () => editor.analysis.value?.readDir("/HD").entries.map((e) => e.name);
+		expect(names()).toEqual(["SUB", "SONG", "KEPT"]);
+		expect(await editor.reorderEntry("/HD/SONG", -1)).toBe("/HD/SONG");
+		expect(names()).toEqual(["SONG", "SUB", "KEPT"]);
+		await editor.reorderEntry("/HD/SUB", 1);
+		expect(names()).toEqual(["SONG", "KEPT", "SUB"]);
+		await expect(editor.reorderEntry("/HD/SUB", 1)).rejects.toThrow(/already last/);
+		await expect(editor.reorderEntry("/HD/SONG", -1)).rejects.toThrow(/already first/);
+		// SUB's header points to its new place: a file moved into it is still counted
+		editor.dragging.value = ["/HD/SONG"];
+		expect(editor.canMoveTo("/HD/SUB")).toBe(true);
+		await editor.moveEntries(["/HD/SONG"], "/HD/SUB");
+		expect(editor.analysis.value?.readDir("/HD/SUB").entries.map((e) => e.name)).toEqual(["SONG"]);
+	});
 });
 
 describe("useDiskEditor: the disk in the drive", () => {

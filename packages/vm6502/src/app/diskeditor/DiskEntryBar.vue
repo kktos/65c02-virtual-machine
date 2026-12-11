@@ -58,6 +58,18 @@
 			>
 				Revert
 			</button>
+			<span
+				v-if="edit!.reorder"
+				class="bar-field ml-auto"
+				title="Its place in the directory: ProDOS starts the first system file it finds"
+			>
+				<button type="button" class="bar-btn" :disabled="busy" title="Up (Alt+Up)" @click="reorder(-1)">
+					<ArrowUp class="h-3 w-3" />
+				</button>
+				<button type="button" class="bar-btn" :disabled="busy" title="Down (Alt+Down)" @click="reorder(1)">
+					<ArrowDown class="h-3 w-3" />
+				</button>
+			</span>
 			<span v-if="error" class="text-red-400">{{ error }}</span>
 		</template>
 		<span v-else-if="entry.deleted" class="text-gray-500">Deleted</span>
@@ -69,14 +81,14 @@
 // The entry picked in a directory (a single click; a double click opens it): on a disk the format edits, its name, type,
 // aux type, lock, written at once (Save or Enter; Esc drops them).
 
-import { Save } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, Save } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
 import type { DiskEntry, DiskEntryChange, OpenedDisk } from "@/lib/disk/diskFormat.type";
 
 const props = defineProps<{ disk: OpenedDisk; entry: DiskEntry }>();
 const emit = defineEmits<{ changed: [id: string] }>();
-const { editEntry } = useDiskEditor();
+const { editEntry, reorderEntry } = useDiskEditor();
 
 const edit = computed(() => props.disk.edit);
 const info = computed(() => edit.value?.info(props.entry.id) ?? null);
@@ -121,6 +133,21 @@ const change = computed((): DiskEntryChange => {
 	return c;
 });
 const dirty = computed(() => Object.keys(change.value).length > 0);
+
+/** One place up / down in the directory */
+const reorder = async (delta: -1 | 1) => {
+	if (busy.value) return;
+	busy.value = true;
+	error.value = null;
+	try {
+		emit("changed", await reorderEntry(props.entry.id, delta));
+	} catch (e) {
+		error.value = (e as Error).message;
+	} finally {
+		busy.value = false;
+	}
+};
+defineExpose({ reorder });
 
 const save = async () => {
 	if (!dirty.value || busy.value) return;

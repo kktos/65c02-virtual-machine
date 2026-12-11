@@ -30,7 +30,14 @@ import {
 	toProdosFile,
 	VTOC,
 } from "./dos33";
-import { DOS33_TYPE_BYTES, deleteDos33File, dos33Name, renameDos33File, setDos33FileInfo } from "./dos33.write";
+import {
+	DOS33_TYPE_BYTES,
+	deleteDos33File,
+	dos33Name,
+	renameDos33File,
+	reorderDos33File,
+	setDos33FileInfo,
+} from "./dos33.write";
 import {
 	fileBlocks,
 	fileSize,
@@ -67,6 +74,7 @@ import {
 	prodosName,
 	renameEntry,
 	renameVolume,
+	reorderEntry,
 	setEntryInfo,
 } from "./prodos.write";
 
@@ -236,6 +244,7 @@ function dos33(image: DiskImage, catalog: Dos33Catalog, layout: DiskLayout) {
 		setInfo: (id, change) =>
 			setDos33FileInfo(image, fileOf(id), { typeByte: change.fileType, locked: change.locked }),
 		remove: (id) => deleteDos33File(image, fileOf(id)),
+		reorder: (id, delta) => String(reorderDos33File(image, catalog, fileOf(id), delta)),
 	};
 
 	return {
@@ -501,6 +510,13 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 			const name = id.slice(at + 1);
 			moveEntry(image, from.keyBlock, name, to.keyBlock);
 			return `${dirId}/${name}`;
+		},
+		reorder: (id, delta) => {
+			const at = id.lastIndexOf("/");
+			const dir = id !== rootId && at > 0 ? findDir(id.slice(0, at)) : null;
+			if (!dir) throw new Error(`No ${id}`);
+			reorderEntry(image, dir.keyBlock, id.slice(at + 1), delta);
+			return id;
 		},
 	};
 

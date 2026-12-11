@@ -4,6 +4,8 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Disk editor: an entry moves up or down in its directory (Up / Down buttons of the entry bar, Alt+Up / Alt+Down),
+  ProDOS and DOS 3.3: ProDOS starts the first system file it finds in the volume directory.
 - **ADDED** Applesoft2 runtime, step 11.6: the runtime runs from the language card (bank 1, `$D000`, the monitor copied under
   it), entered through a stub in main RAM (`applesoft2/stub/`) that maps the card in and the ROM back; the ROM's routines
   (hi-res graphics, `FOUT`, `COS SIN TAN ATN RND`, `LOG SQR EXP` after a guard) through 9-byte thunks, the error messages and

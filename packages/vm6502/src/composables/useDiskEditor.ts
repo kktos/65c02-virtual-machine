@@ -245,6 +245,32 @@ const deleteEntries = async (ids: string[], dirId: string) => {
 	return results;
 };
 
+/**
+ * Moves a file or a directory one place up (`delta` -1) or down (+1) in its directory, saved as `editEntry` saves
+ * (the first system file of a ProDOS disk is the one it starts). Its new id, the editor following it; throws why
+ * it can't be moved. A format whose ids are places (DOS 3.3's) swaps them with the neighbour's.
+ */
+const reorderEntry = async (id: string, delta: -1 | 1) => {
+	let to = id;
+	await writeDisk((edit) => {
+		const reorder = edit().reorder;
+		if (!reorder) throw new Error("This disk's entries can't be reordered");
+		to = reorder(id, delta);
+	});
+	if (to === id) return to;
+	const swap = (each: string) => (each === id ? to : each === to ? id : each);
+	const v = view.value;
+	if (v.kind === "dir" || v.kind === "file") view.value = { ...v, id: swap(v.id) };
+	const trail = fileTrail.value;
+	if (trail) fileTrail.value = { ...trail, fileId: swap(trail.fileId) };
+	for (const set of [expanded, selected]) {
+		const ids = [...set];
+		set.clear();
+		for (const each of ids) set.add(swap(each));
+	}
+	return to;
+};
+
 const parentOf = (id: string) => id.slice(0, id.lastIndexOf("/"));
 
 /**
@@ -406,6 +432,7 @@ export function useDiskEditor() {
 		editEntry,
 		deleteEntries,
 		moveEntries,
+		reorderEntry,
 		dragging,
 		dropTarget,
 		moveErrors,

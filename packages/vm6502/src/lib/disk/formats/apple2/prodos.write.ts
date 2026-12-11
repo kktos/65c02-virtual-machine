@@ -4,7 +4,15 @@
 // depending on the sector order, and `writeBlock` puts them back either way.
 
 import { BLOCK_SIZE, DiskImage } from "./diskImage";
-import { isDirectory, type ProdosDirectory, readBitmap, readDirectory, readFile, VOLUME_DIR_BLOCK } from "./prodos";
+import {
+	isDirectory,
+	type ProdosDirectory,
+	type ProdosEntry,
+	readBitmap,
+	readDirectory,
+	readFile,
+	VOLUME_DIR_BLOCK,
+} from "./prodos";
 
 const VOLUME_DIR_BLOCKS = 4;
 const BITMAP_BLOCK = VOLUME_DIR_BLOCK + VOLUME_DIR_BLOCKS;
@@ -514,4 +522,45 @@ export function moveEntry(image: DiskImage, fromKey: number, name: string, toKey
 	const fromKeyBytes = image.readBlock(fromKey).slice();
 	setWord(fromKeyBytes, 4 + 0x21, word(fromKeyBytes, 4 + 0x21) - 1);
 	image.writeBlock(fromKey, fromKeyBytes);
+}
+
+/**
+ * Moves an entry one place up (`delta` -1) or down (+1) among the entries of the directory whose key block is
+ * `keyBlock`: it swaps places with its neighbour (the empty slots between are skipped), as ProDOS looks for a
+ * file in the order of the slots. A subdirectory's header points to its entry in the parent: updated. The first
+ * or last one can't go further: an error, nothing written.
+ */
+export function reorderEntry(image: DiskImage, keyBlock: number, name: string, delta: -1 | 1) {
+	const dir = readDirectory(image, keyBlock);
+	if (dir.error) throw new Error(dir.error);
+	const at = dir.entries.findIndex((e) => e.name === name);
+	if (at < 0) throw new Error(`${name} isn't in the directory`);
+	const a = dir.entries[at] as ProdosEntry;
+	const other = dir.entries[at + delta];
+	if (!other) throw new Error(`${name} is already ${delta < 0 ? "first" : "last"}`);
+
+	const blocks = new Map<number, Uint8Array>();
+	const blockOf = (block: number) => {
+		let b = blocks.get(block);
+		if (!b) blocks.set(block, (b = image.readBlock(block).slice()));
+		return b;
+	};
+	const offset = (e: ProdosEntry) => 4 + e.index * ENTRY_LENGTH;
+	const bytesA = blockOf(a.block).slice(offset(a), offset(a) + ENTRY_LENGTH);
+	const bytesB = blockOf(other.block).slice(offset(other), offset(other) + ENTRY_LENGTH);
+	blockOf(a.block).set(bytesB, offset(a));
+	blockOf(other.block).set(bytesA, offset(other));
+	for (const [block, b] of blocks) image.writeBlock(block, b);
+
+	// A subdirectory knows where its entry is (the entry number counts from 1)
+	for (const [e, to] of [
+		[a, other],
+		[other, a],
+	] as const)
+		if (isDirectory(e)) {
+			const header = image.readBlock(e.keyPointer).slice();
+			setWord(header, 4 + 0x23, to.block);
+			header[4 + 0x25] = to.index + 1;
+			image.writeBlock(e.keyPointer, header);
+		}
 }
