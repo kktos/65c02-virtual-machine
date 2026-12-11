@@ -1,8 +1,13 @@
-; Applesoft2's stub, in main RAM (it stays visible whichever of the ROM and the card is mapped):
-;   LCENTER    JSR LCENTER with A/X = the fast program: maps the card in, runs the runtime, maps the ROM back, RTS
-;   ROMGET     A = the ROM's byte at (SA),y (the error messages, the keywords)
-;   thunks     one per ROM routine the runtime calls (core/romthunks.asm gives their addresses)
-; The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
+/*
+ * Applesoft2's stub, in main RAM (it stays visible whichever of the ROM and the card is mapped):
+ *   LCENTER    JSR LCENTER with A/X = the fast program: switches to the aux zero page, stack and card, runs the runtime,
+ *              switches back, RTS. Interrupts are masked while the runtime runs (ProDOS' handler is in the main card).
+ *   ROMGET     A = the ROM's byte at (SA),y (the error messages, the keywords)
+ *   thunks     one per ROM routine the runtime calls (core/romthunks.asm gives their addresses)
+ * The monitor's zero page ($20-$39: window, cursor, CSW, KSW) is the caller's: copied to the aux zero page on entry
+ * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
+ * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
+ */
     .include "../core/defs.asm"
 
 .macro romcall target
@@ -11,14 +16,61 @@
     jmp LCBACK
 .end
 
+/* the variables: after the code, in main RAM (STUBVARS) */
+ARGA .equ STUBVARS          ; the program's address, kept while the stacks change
+ARGX .equ STUBVARS+1
+MAINS .equ STUBVARS+2       ; the caller's stack pointer
+ZBUF .equ STUBVARS+3        ; the zero page's copy, in transit
+
     .org STUB
 LCENTER:
+    php
+    sei
+    sta ARGA
+    stx ARGX
+    ldx #ZP_LEN-1
+:in
+    lda ZP_FIRST,x
+    sta ZBUF,x
+    dex
+    bpl :in
+    tsx
+    stx MAINS
+    sta SETALTZP
+    ldx #ZP_LEN-1
+:zp
+    lda ZBUF,x
+    sta ZP_FIRST,x
+    dex
+    bpl :zp
+    ldx #STACKTOP
+    txs
     bit LCON
     bit LCON
+    lda ARGA
+    ldx ARGX
     jsr LC_ORG          ; START
     bit ROMON
+    ldx #ZP_LEN-1
+:save
+    lda ZP_FIRST,x
+    sta ZBUF,x
+    dex
+    bpl :save
+    sta CLRALTZP
+    ldx #ZP_LEN-1
+:back
+    lda ZBUF,x
+    sta ZP_FIRST,x
+    dex
+    bpl :back
+    ldx MAINS
+    txs
+    plp
     rts
-    .assert .pc == ROMGET, "ROMGET moved"
+
+    .assert .pc <= ROMGET, "LCENTER grew over ROMGET"
+    .org ROMGET
     bit ROMON
     lda (SA),y
     .assert .pc == LCBACK, "LCBACK moved"
@@ -65,3 +117,4 @@ LCENTER:
     romcall $F09E
     .assert .pc == T_FOUT
     romcall $ED34
+    .assert .pc <= STUBVARS, "the thunks run into the variables"

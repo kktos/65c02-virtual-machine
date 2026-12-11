@@ -454,11 +454,16 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 			m.regs.setUint16(REG_PC_OFFSET, DRIVER + 16, true);
 			runUntil(m, () => pc(m) === SPIN, 40_000_000);
 		};
-		cardOn(m); // (the stub does it for START; CONTINUE is called straight)
+		// (the stub does these for START: the aux zero page gets the monitor's; CONTINUE is called straight)
+		const monitorZp = Array.from({ length: 0x1a }, (_, i) => m.bus.read(0x20 + i));
+		m.bus.altZp = true;
+		monitorZp.forEach((byte, i) => m.bus.write(0x20 + i, byte));
+		cardOn(m);
 		call(RUNTIME, PROGRAM & 0xff, PROGRAM >> 8);
 		call(cont);
 		call(cont);
 		romOn(m);
+		m.bus.altZp = false;
 		expect(screenOutput(m).join("\n")).toContain("A\nBREAK IN 20\nB\n?CAN'T CONTINUE ERROR");
 	});
 

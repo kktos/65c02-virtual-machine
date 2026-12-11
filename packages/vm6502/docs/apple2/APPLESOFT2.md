@@ -227,6 +227,20 @@ Open points, to settle before the first line (all marked **(verify)** until read
 5. **The file's origin**: a `.SYSTEM` file runs at `$2000`, and the loader moves the payloads out (the runtime into the
    card, the stub up): the image is bigger than `$2000-$9600`? (it is ~11K + the loader: it fits below `$9600`).
 
+**Step 1, done** (`system/asoft2.system.asm`, `asoft2.yaml`; tests `applesoft2System.test.ts`): ProDOS uses the whole
+main card (both banks of `$D000`, `$E000-$FFFF`: kernel, drivers, interrupt handlers), so point 1 is settled as (a):
+
+- The runtime and the monitor's copy go to the **aux language card** (bank 1). The stub moved to `STUB = $BD00` (one
+  page of code, a page of variables after it at `$BE00`): the loader checks both pages free in the BITMAP, marks them,
+  copies the stub. (Point 2: still a fixed address, now checked.)
+- The stub switches `ALTZP` on entry (the aux zero page, stack and card), `SEI`, and back on exit (`PLP`). The monitor's
+  zero page `$20-$39` (window, cursor, CSW, KSW) is copied in and out; the rest of the aux zero page is the runtime's
+  and lasts between calls (CONT). Programs' `PEEK`/`POKE` of the zero page and the stack see the aux ones.
+- The loader gives the aux zero page what no ProDOS start leaves there: the ROM's CHRGET (`$B1-$C8`), the seed
+  (`$C9-$CD`), TXTTAB. A machine without the aux 64K or the enhanced ROM is refused.
+- Not yet: running a program (prompt, `RUN`), the MLI through the stub (an MLI call with `ALTZP` on reaches the aux
+  card: every file statement goes through a stub entry), interrupts (masked while the runtime runs), `$3F5` `&`.
+
 Build and test: `tsasm asoft2.yaml` writes `build/ASOFT2.SYSTEM`; the test puts it on a ProDOS disk (`send_file`, type
 `$FF`, `NAME#ff2000`) and boots it in the emulator (the `vm6502` MCP tools), then runs the corpus through it. The
 headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.

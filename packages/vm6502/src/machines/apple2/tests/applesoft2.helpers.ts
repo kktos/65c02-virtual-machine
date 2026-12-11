@@ -23,8 +23,11 @@ declare const process: {
 export const { readFileSync } = process.getBuiltinModule("node:fs");
 export const { execFileSync } = process.getBuiltinModule("node:child_process");
 export const project = new URL("../applesoft2/", import.meta.url).pathname;
-export const RUNTIME = 0xd000; // in the language card, bank 1 (START)
-export const STUB = 0xbe00; // main RAM: the entry (JSR STUB), the thunks to the ROM
+export const RUNTIME = 0xd000; // in the aux language card, bank 1 (START)
+const TXTTAB = 0x67; // the standard program's start: the runtime's own zero page (aux) has to be told
+const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the ROM's cold start in the main zero page
+const RNDSEED_END = 0xcd;
+export const STUB = 0xbd00; // main RAM: the entry (JSR STUB), the thunks to the ROM
 export const PROGRAM = 0xa000;
 export const DRIVER = 0x6000;
 export const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned
@@ -68,7 +71,7 @@ export const typeKeys = (m: Machine, keys: string) => m.bus.keyboard?.typeText(k
 export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000) => {
 	for (let i = 0; i < maxSteps; i++) {
 		if (until()) return;
-		if (m.bus.readPhysical(pc(m)) === 0x00) throw new Error(`BRK at $${pc(m).toString(16)}`);
+		if (m.bus.readAsCpu(pc(m)) === 0x00) throw new Error(`BRK at $${pc(m).toString(16)}`);
 		stepInstruction();
 	}
 	throw new Error(`not reached (PC=$${pc(m).toString(16)})`);
@@ -94,15 +97,27 @@ export const cardOn = (m: Machine) => {
 	m.bus.read(LC_RAM_ON);
 	m.bus.read(LC_RAM_ON);
 };
-/** The runtime in the language card (bank 1) with the monitor copied under it ($F800-$FFFF), the stub in main RAM. */
-export const installRuntime = (m: Machine, runtime: Uint8Array) => {
-	m.bus.read(LC_RAM_WRITE_ROM_READ);
-	m.bus.read(LC_RAM_WRITE_ROM_READ);
+/**
+ * The runtime where ASOFT2.SYSTEM puts it: in the aux language card (bank 1) with the monitor copied under it
+ * ($F800-$FFFF), the stub in main RAM. `aux: false` is the old place, the main card (the float tests call the routines
+ * with the main zero page).
+ */
+export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	const monitor = Array.from({ length: 0x10000 - MONITOR }, (_, i) => m.bus.read(MONITOR + i)); // (the ROM's)
+	m.bus.read(LC_RAM_WRITE_ROM_READ);
+	m.bus.read(LC_RAM_WRITE_ROM_READ);
+	const rom = Array.from({ length: RNDSEED_END - CHRGET + 1 }, (_, i) => m.bus.read(CHRGET + i));
+	m.bus.altZp = aux;
 	cardOn(m);
 	monitor.forEach((byte, i) => m.bus.write(MONITOR + i, byte));
 	runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+	if (aux) {
+		m.bus.write(TXTTAB, 0x01); // (the ROM's TXTTAB, $0801: LIST reads the standard form there)
+		m.bus.write(TXTTAB + 1, 0x08);
+		rom.forEach((byte, i) => m.bus.write(CHRGET + i, byte));
+	}
 	romOn(m);
+	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
 };
 

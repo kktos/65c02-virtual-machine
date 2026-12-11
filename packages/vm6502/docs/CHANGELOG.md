@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Applesoft2 stage 4, step 1: `ASOFT2.SYSTEM` (`applesoft2/system/`, `tsasm asoft2.yaml`), a ProDOS system program that
+  installs the runtime in the **aux** language card (ProDOS owns the main one) and the stub at `$BD00`, under the `$BF00`
+  global page (BITMAP checked, then marked). The stub now switches `ALTZP` (aux zero page, stack, card) and masks IRQs, the
+  monitor's zero page `$20-$39` copied in and out. Tests load the runtime in the aux card (`applesoft2System.test.ts`
+  runs the real loader and a program through the installed stub). Not yet: running a program from the system, the MLI.
 - **ADDED** Disk editor: an entry moves up or down in its directory (Up / Down buttons of the entry bar, Alt+Up / Alt+Down),
   ProDOS and DOS 3.3: ProDOS starts the first system file it finds in the volume directory.
 - **ADDED** Applesoft2 runtime, step 11.6: the runtime runs from the language card (bank 1, `$D000`, the monitor copied under
