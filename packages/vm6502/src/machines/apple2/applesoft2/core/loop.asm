@@ -10,6 +10,9 @@ START:
     stz CS
     stz ES
     stz BASE
+    stz ONERRF          ; (the ROM's RUN clears them too)
+    stz ERRLP+1
+    stz CONTLP+1
     ldy #2              ; header: the first line's address
     lda (LP),y
     tax
@@ -44,6 +47,10 @@ LINE:
     sta TP+1
 
 STMT:
+    lda TP              ; where this statement starts: RESUME runs it again
+    sta STMTP
+    lda TP+1
+    sta STMTP+1
     lda (TP)
     beq EOL
     cmp #':'

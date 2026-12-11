@@ -4,6 +4,13 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-11
 
+- **ADDED** Applesoft2 runtime, step 11 (a), the error core. Errors end with ` IN <line>`, set `ERRNUM` (`$DE`, the
+  ROM's codes: `CODES` in `core/errors.asm`) and `ERRLIN` (`$DA/$DB`); a bad `READ` item reports the `DATA`'s line.
+  `ONERR GOTO` (`$D8` = `$80`, skips the rest of its line like the ROM), `RESUME`, `STOP` (`BREAK IN n`, not trapped) and
+  `CONT` (the entry `CONTINUE`: `JSR` it after a `STOP`; `?CAN'T CONTINUE ERROR` otherwise). Compared against the ROM's
+  Applesoft; the tests' ` IN n` stripping is gone. Left in step 11: `Ctrl-C`, the variable banks after the fast form,
+  the language card, the corpus, the memory budget.
+
 - **ADDED** Applesoft2 runtime, step 10 . The text and lo-res
   statements through the monitor (`statements/screen/`): `HOME`, `TEXT`, `GR`, `NORMAL`, `INVERSE`,
   `FLASH`, `COLOR=`, `PLOT`, `HLIN`, `VLIN`, `HTAB` (the wrap by the window's width, a new line each time), `VTAB`, with the
