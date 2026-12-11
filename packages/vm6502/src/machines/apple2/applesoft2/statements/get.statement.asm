@@ -1,0 +1,45 @@
+/*
+GET var[,var...]: a key, no echo, no Return. A string variable gets the character; a number reads it as a number
+(?SYNTAX ERROR for a letter).
+*/
+
+S_GET:
+:var
+    jsr VARTARGET
+    jsr RDKEY
+    and #$7F
+    sta IBUF
+    stz IBUF+1
+    lda DCLS
+    cmp #M_STR
+    beq :str
+    lda #<(IBUF+1)
+    sta PEND
+    lda #>(IBUF+1)
+    sta PEND+1
+    lda #<IBUF
+    ldx #>IBUF
+    jsr TXFROM
+    jsr PARSEITEM
+    bcc :store
+    jmp E_SYNTAX
+:str
+    lda #T_STR
+    sta TYPE
+    lda #1
+    sta V0
+    lda #<IBUF
+    sta V1
+    lda #>IBUF
+    sta V2
+    jsr MKTEMP
+:store
+    jsr STOREVAL
+    lda (TP)
+    cmp #','
+    bne :end
+    jsr INCTP
+    bra :var
+:end
+    jsr ENDCHK
+    jmp STMT

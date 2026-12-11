@@ -95,6 +95,27 @@ MAX_DIMS .equ 16
 ESTK   .equ $9E00          ; the expression stack: 8-byte entries (operator, priority, left type, left value: 2 or 5 bytes)
 CSTK   .equ $9F00          ; the control stack: FOR and GOSUB frames, their tag last
 CH     .equ $24            ; the cursor's column (the monitor's)
+PROMPT .equ $33            ; the monitor's: the character GETLN prints before the line
+RDKEY  .equ $FD0C          ; the monitor's: a key, waited for (with the cursor)
+GETLN  .equ $FD6A          ; a line into the buffer at $0200 (the prompt character first): X = its length
+GETLN1 .equ $FD6F          ; the same, no prompt
+IBUF   .equ $0200          ; the monitor's input buffer: INPUT's line, GET's key
+PROMPT_Q .equ $BF          ; '?'
+
+; DATA/READ and INPUT's state, in the page of the scratch values (RTMP, SUBB, DIMB are before it)
+RDTAB  .equ $9D50          ; READ: the next entry of the DATA table (2),
+RDEND  .equ $9D52          ; the end of the DATA text being read (2),
+RDPTR  .equ $9D54          ; where its next item starts (2),
+RDMORE .equ $9D56          ; and 1 when an item remains in it
+PEND   .equ $9D57          ; PARSEITEM: the end of the text it reads (2)
+IFIRST .equ $9D59          ; its first character (INPUT: an empty number is ?REENTER)
+IPTR   .equ $9D5A          ; INPUT: where the next item starts in the line (2),
+IEND   .equ $9D5C          ; the end of the line (2),
+INMORE .equ $9D5E          ; 1 when an item remains in it,
+ISTART .equ $9D5F          ; where the statement starts, for ?REENTER (2),
+IPROMPT .equ $9D61         ; 1 if it has a prompt string,
+ILINES .equ $9D62          ; and the lines read so far
+M_LIT  .equ $F5            ; a string literal in the fast form: length, bytes
 
 TOK_GOTO  .equ $AB
 TOK_GOSUB .equ $B0

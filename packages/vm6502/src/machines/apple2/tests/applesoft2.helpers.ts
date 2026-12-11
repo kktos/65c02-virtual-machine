@@ -8,6 +8,7 @@ import {
 	REG_STATUS_OFFSET,
 	STACK_METADATA_OFFSET,
 } from "@/virtualmachine/cpu/shared-memory";
+import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
 import { AppleBus } from "../apple.bus";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 import { apple2e } from "../apple.machine";
@@ -40,7 +41,10 @@ export const hasTsasm = (() => {
 export type Machine = { bus: AppleBus; regs: DataView };
 export const pc = (m: Machine) => m.regs.getUint16(REG_PC_OFFSET, true);
 
-export const boot = (): Machine => {
+const keyboardDevices = (await loadDevices(apple2e.devices)).filter((d) => d.config.id === "keyboard");
+
+/** A headless //e; `keyboard` installs the keyboard (INPUT and GET read it): `typeKeys` then types. */
+export const boot = (keyboard = false): Machine => {
 	vi.stubGlobal("self", { postMessage: () => {} });
 	vi.stubGlobal("performance", { now: () => 0 });
 	const size = apple2e.memory.size;
@@ -49,12 +53,16 @@ export const boot = (): Machine => {
 	const mem = new Uint8Array(buffer, MEMORY_OFFSET, size);
 	const bus = new AppleBus(mem);
 	bus.setRegistersView(regs);
+	if (keyboard) bus.installDevices(keyboardDevices);
 	for (const c of apple2e.memory.chunks ?? [])
 		bus.load(c.addr, typeof c.data === "string" ? parseHexData(c.data) : (c.data as Uint8Array), c.bank, c.tag);
 	initCPU(bus, regs, null, mem, new Uint8Array(buffer, STACK_METADATA_OFFSET, 256));
 	setRunning(false);
 	return { bus, regs };
 };
+
+/** Types keys for the program (\n is Return): once the BASIC prompt is up, or the prompt would take them. */
+export const typeKeys = (m: Machine, keys: string) => m.bus.keyboard?.typeText(keys);
 
 export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000) => {
 	for (let i = 0; i < maxSteps; i++) {
@@ -91,9 +99,10 @@ export const screenOutput = (m: Machine): string[] => {
 };
 
 /** The program on the ROM's own Applesoft (the oracle): typed as `RUN`, the screen between the command and the prompt. */
-export const runRom = (source: string, maxSteps = 20_000_000): string => {
-	const m = boot();
+export const runRom = (source: string, keys?: string, maxSteps = 20_000_000): string => {
+	const m = boot(keys !== undefined);
 	runUntil(m, () => pc(m) === KEYIN_LOOP);
+	if (keys !== undefined) typeKeys(m, keys);
 	const std = tokenizeApplesoft(source);
 	const end = std.address + std.bytes.length;
 	std.bytes.forEach((byte, i) => m.bus.write(std.address + i, byte));

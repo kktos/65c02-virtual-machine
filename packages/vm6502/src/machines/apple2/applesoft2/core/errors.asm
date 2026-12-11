@@ -37,6 +37,9 @@ E_REDIM:
     bra ERROR
 E_UNDEFFN:
     ldx #MSG_UNDEFFN-MESSAGES
+    bra ERROR
+E_DATA:
+    ldx #MSG_DATA-MESSAGES
 ERROR:
     lda CH              ; a new line, unless the cursor is at the start of one
     beq :msg
@@ -45,20 +48,7 @@ ERROR:
     jsr COUT
     plx
 :msg
-    lda #"?" | $80      ; the ?
-    phx
-    jsr COUT
-    plx
-:text
-    lda MESSAGES,x
-    beq :tail
-    ora #$80
-    phx
-    jsr COUT
-    plx
-    inx
-    bra :text
-:tail
+    jsr PRTMSG
     ldx #0
 :suffix
     lda SUFFIX,x
@@ -67,6 +57,28 @@ ERROR:
     jsr COUT
     inx
     bra :suffix
+PRTMSG:                 ; "?" and the message at MESSAGES+X
+    lda #"?" | $80
+    phx
+    jsr COUT
+    plx
+:text
+    lda MESSAGES,x
+    beq :done
+    ora #$80
+    phx
+    jsr COUT
+    plx
+    inx
+    bra :text
+:done
+    rts
+
+NOTICE:                 ; the message at MESSAGES+X on a line of its own, no error: INPUT's ?REENTER, ?EXTRA IGNORED
+    jsr PRTMSG
+    lda #$8D
+    jmp COUT
+
 FAIL:
     lda #$8D
     jsr COUT
@@ -89,6 +101,9 @@ MSG_RETURN:  .cstr "RETURN WITHOUT GOSUB"
 MSG_SUBSCRIPT: .cstr "BAD SUBSCRIPT"
 MSG_REDIM:   .cstr "REDIM'D ARRAY"
 MSG_UNDEFFN: .cstr "UNDEF'D FUNCTION"
+MSG_DATA:    .cstr "OUT OF DATA"
+MSG_REENTER: .cstr "REENTER"
+MSG_EXTRA:   .cstr "EXTRA IGNORED"
 MESSAGES_END:
     .assert MESSAGES_END-MESSAGES < 256, "the error messages must fit one 256-byte block"
 SUFFIX: .cstr " ERROR"

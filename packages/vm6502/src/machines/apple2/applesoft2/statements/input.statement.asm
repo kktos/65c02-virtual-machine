@@ -1,0 +1,142 @@
+/*
+INPUT ["prompt";] var[,var...]: a line from the keyboard (the monitor's GETLN: its editing, the ROM's behaviour),
+its items (separated by ',') into the variables. "?" prompts the first line unless there is a prompt string, "??" the
+next ones. A bad number or an empty one: ?REENTER, and the statement starts again; items left over: ?EXTRA IGNORED.
+*/
+
+S_INPUT:
+    lda TP
+    sta ISTART
+    lda TP+1
+    sta ISTART+1
+:restart
+    lda ISTART
+    sta TP
+    lda ISTART+1
+    sta TP+1
+    stz INMORE
+    stz IPROMPT
+    stz ILINES
+    lda (TP)
+    cmp #M_LIT
+    bne :var
+    jsr INCTP           ; the prompt string: length, text, then the ';'
+    lda (TP)
+    tax
+    jsr INCTP
+:prompt
+    txa
+    beq :semi
+    lda (TP)
+    ora #$80
+    phx
+    jsr COUT
+    plx
+    jsr INCTP
+    dex
+    bra :prompt
+:semi
+    lda (TP)
+    cmp #';'
+    beq :go
+    jmp E_SYNTAX
+:go
+    jsr INCTP
+    lda #1
+    sta IPROMPT
+:var
+    jsr VARTARGET
+    lda INMORE
+    bne :have
+    jsr READLINE
+:have
+    lda IEND
+    sta PEND
+    lda IEND+1
+    sta PEND+1
+    lda IPTR
+    ldx IPTR+1
+    jsr TXFROM
+    jsr PARSEITEM
+    bcs :reenter
+    lda DCLS
+    cmp #M_STR
+    beq :got
+    lda IFIRST          ; a number is not empty
+    beq :reenter
+    cmp #','
+    beq :reenter
+:got
+    jsr ITEMEND
+    sta INMORE
+    lda TXTPTR
+    sta IPTR
+    lda TXTPTR+1
+    sta IPTR+1
+    lda DCLS
+    cmp #M_STR
+    bne :store
+    jsr MKTEMP          ; the text is in the line buffer: the string is copied
+:store
+    jsr STOREVAL
+    lda (TP)
+    cmp #','
+    bne :end
+    jsr INCTP
+    bra :var
+:end
+    jsr ENDCHK
+    lda INMORE
+    beq :done
+    ldx #MSG_EXTRA-MESSAGES
+    jsr NOTICE
+:done
+    jmp STMT
+:reenter
+    ldx #MSG_REENTER-MESSAGES
+    jsr NOTICE
+    jmp :restart
+
+READLINE:               ; a line into IBUF, the high bits dropped, ended by 0: IPTR its start, IEND its end
+    lda #PROMPT_Q
+    sta PROMPT
+    lda ILINES
+    bne :more
+    lda IPROMPT
+    beq :get
+    jsr GETLN1          ; a prompt string stands for the "?"
+    bra :got
+:more                   ; "??"
+    lda #PROMPT_Q
+    jsr COUT
+:get
+    jsr GETLN
+:got
+    inc ILINES
+    stx TMP
+    ldy #0
+:strip
+    cpy TMP
+    beq :end
+    lda IBUF,y
+    and #$7F
+    sta IBUF,y
+    iny
+    bra :strip
+:end
+    lda #0
+    sta IBUF,y
+    lda #<IBUF
+    sta IPTR
+    lda #>IBUF
+    sta IPTR+1
+    clc
+    tya
+    adc #<IBUF
+    sta IEND
+    lda #>IBUF
+    adc #0
+    sta IEND+1
+    lda #1
+    sta INMORE
+    rts

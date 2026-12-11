@@ -261,7 +261,11 @@ The ROM's Applesoft stays in the emulator **as the oracle only** (the machine ca
        restores it (`?UNDEF'D FUNCTION`). `LIST [n][-|,][m]` prints the standard program at TXTTAB: the ROM's
        spacing (" WORD " for every keyword), the wrap at column 33 indented by 5, the program goes on. Tested against the
        ROM. Known: `DEF FN A$`/`A%` give `?SYNTAX ERROR`. The runtime is 9.8K (the tests put it at `$4000`).
-    9. `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`.
+    9. _Done_: `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`. `READ` walks the header's DATA table (a statement's items are
+       parsed at run time, as the ROM: numbers by `FIN`, quoted or plain strings, an empty item, `?OUT OF DATA`);
+       `INPUT` and `GET` use the monitor's `GETLN`/`RDKEY` (the `?`/`??` prompts, `?REENTER`, `?EXTRA IGNORED`), their
+       strings copied into the heap. Tested against the ROM (keys typed through the keyboard device). Known: `GET` of a
+       letter into a number is `?SYNTAX ERROR`; the errors lack ` IN <line>` until step 11. The runtime is 10.6K.
     10. The I/O statements through the monitor (`HOME`, `HTAB`, `VTAB`, `TEXT`, `GR`, `HGR`, `PLOT`, `HPLOT`, `DRAW`...),
         `POKE`/`PEEK`/`CALL`/`USR`/`&`, `WAIT`.
     11. `ONERR`/`RESUME`, `ERRNUM`/`ERRLIN`, `Ctrl-C`, `STOP`/`CONT`, all the ROM's error messages; the variable banks

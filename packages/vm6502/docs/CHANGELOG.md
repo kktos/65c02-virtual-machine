@@ -2,6 +2,17 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-11
+
+- **ADDED** Applesoft2 runtime, step 9: `DATA`/`READ`/`RESTORE`, `INPUT`, `GET`. `DATA` is skipped at run time; `READ`
+  walks the header's DATA table (`statements/data.statement.asm`), items as the ROM's (numbers through `FIN`, quoted or
+  plain strings, an empty item, a trailing `,`, `?OUT OF DATA`, `?SYNTAX ERROR` after a bad item). `INPUT` and `GET`
+  (`statements/input.statement.asm`, `get.statement.asm`) read through the monitor's `GETLN`/`RDKEY`: prompt string, `?`
+  and `??`, `?REENTER` (the statement starts again), `?EXTRA IGNORED`; their strings are copied into the heap. LET's
+  halves are now `VARTARGET` and `STOREVAL`, shared by the four. The test helpers can type keys (`boot(true)`, `typeKeys`,
+  `runRom(source, keys)`). Known: the ROM's `GET` of a letter into a number was not compared (the ROM's `?REENTER`
+  does not run in the harness): ours is `?SYNTAX ERROR`.
+
 ### 2026-12-10
 
 - **ADDED** Applesoft2 runtime, step 8: arrays, `DEF FN`, and `LIST`. Arrays (`core/arrays.asm`): `DIM` (several per
