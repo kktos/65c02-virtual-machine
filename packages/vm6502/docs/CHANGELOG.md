@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-13
 
+- **ADDED** `&` under Applesoft2: MENU.FX (`examples/demo-menu.asm`, the demo's `&` and `&M`) runs on the ROM's Applesoft and on Applesoft2 (it
+  tells them apart by `$C016`, the aux zero page). Under Applesoft2 the ROM's routines (`GETBYT`, `FRMEVL`...) are not there: it reads
+  its arguments itself (numbers, simple variables found in the fast form's declaration table, string literals; the arrays `F$`, `T$`, `L$`
+  by their cells), and tells an error by a code left at `AMPERRF` (`$9D80`), which `S_AMP` raises. Moved to `$2400` (it is 1.5K now),
+  its zero page off the runtime's (`$D7`, `$D9`, `$DC/$DD`); `demo.bas` follows (`POKE 9216`, vector `$2401`).
+- **FIXED** Applesoft2 `PRINT CHR$(4);"PREFIX": INPUT P$` (DEMO's start): from a program, `PREFIX` shows nothing and leaves the prefix for the
+  next `INPUT`, as BASIC.SYSTEM does (it was printed, and `INPUT` waited for the keyboard). The line is kept at the end of `PATHBUF`'s page
+  (`PENDLEN`, `PENDBUF`), taken by the runtime's `READLINE`.
 - **ADDED** Applesoft2 `HIMEM:`, `LOMEM:` and `CLEAR` (step 11.4): each clears the variables, arrays, strings and the `FOR`/`GOSUB`
   stack, as the ROM's. `HIMEM:` moves the string heap's top (at most `$9C00`, the runtime's scratch above it; `?OUT OF MEMORY` if it is
   not above the banks), `LOMEM:` the variable banks' base (an address inside the fast form puts them at its end; `?OUT OF MEMORY` if the

@@ -55,6 +55,9 @@ HIGHBIT    .equ $80
 LOWER_A    .equ 'a'
 LOWER_Z    .equ 'z'
 CTRL_D     .equ $04           ; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
+PENDLEN    .equ PATHBUF+$100-PENDMAX-1 ; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
+PENDBUF    .equ PENDLEN+1     ; and its characters (the runtime's READLINE takes them): the end of PATHBUF's page, past any pathname
+PENDMAX    .equ $40           ; a prefix's longest (64)
 CMDMAX     .equ $7F           ; the longest command taken (what is left over is dropped)
 HS_IDLE    .equ 0             ; the hook's states: output goes through
 HS_COLLECT .equ 1             ; after a CTRL-D: the command's characters are taken, not printed
@@ -580,6 +583,7 @@ CALLMAIN:
 
 /* the output through HOOK (what it passes on: the output as it is now) */
 HOOKON:
+    stz PENDLEN         ; (nothing left over from an earlier run)
     lda CSW
     sta ORIGCSW
     lda CSW+1
@@ -914,6 +918,9 @@ PREFIX:
     bcc :got
     jmp FAIL
 :got
+    lda HSTATE
+    cmp #HS_EXEC
+    beq :pend           ; from a program: not shown, the next INPUT gets it (as BASIC.SYSTEM does)
     ldy #0
 :char
     cpy PATHBUF
@@ -925,6 +932,18 @@ PREFIX:
     bra :char
 :end
     jmp CROUT
+:pend
+    ldy #0
+:keep
+    cpy PATHBUF
+    beq :kept
+    iny
+    lda PATHBUF,y
+    sta PENDBUF-1,y
+    bra :keep
+:kept
+    sty PENDLEN
+    rts
 
 /* CATALOG [path]: the names in a directory file, a block (512 bytes) at a time */
 CATALOG:

@@ -84,6 +84,7 @@ TOKF   .equ $90            ; the function being read (LEFT$, RIGHT$, MID$)
 HIMEM  .equ $9C00          ; the heap's highest top (HIMEM: lowers it); SBUF above it, 256 bytes: VAL's text, the collector's roots
 SBUF   .equ $9C00
 BANKS  .equ $8000          ; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
+AMPERRF .equ $9D80         ; & : the error code the machine code leaves (0: none), see S_AMP
 HIMEMV .equ $9D7C          ; the heap's top now (2), and the banks' base (2): both back to the defaults at each RUN
 BANKSV .equ $9D7E
 H_END  .equ 15             ; the fast form's header: the address of its end (2)

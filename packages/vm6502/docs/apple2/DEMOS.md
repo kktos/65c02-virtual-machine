@@ -249,8 +249,8 @@ back at the quit.
 
 ## The menu's &
 
-`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $2800-$2B0C, the & vector at $3F5; the
-program's LOMEM at $2C00, its text below $2800):
+`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $2400-$2A15, the & vector at $3F5; the
+program's LOMEM at $2C00, its text below $2400):
 
 - `& row, col, colour, width, string [, colour, width, string]...`: strings written straight into the text page,
   each padded to its width, the colour fg + 16 * bg (the title and the keys' bars).

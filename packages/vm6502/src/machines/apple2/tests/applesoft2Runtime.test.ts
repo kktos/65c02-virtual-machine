@@ -5,6 +5,7 @@ import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft } from "../tools/applesoft-compiler";
 import { TOKENS } from "../../../lib/disk/applesoft.utils";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
+import { assembleListing } from "../../../lib/mini-assembler/listing";
 import {
 	boot,
 	memoryHash,
@@ -28,18 +29,20 @@ import {
 	screenOutput,
 	SPIN,
 	typeKeys,
+	type Machine,
 } from "./applesoft2.helpers";
 
 let runtime: Uint8Array;
 
 /** The screen after the program ran on the runtime; `keys`: what INPUT and GET read (\n is Return) */
-const run = (source: string, keys?: string): string => {
+const run = (source: string, keys?: string, setup?: (m: Machine) => void): string => {
 	const m = boot(keys !== undefined);
 	runUntil(m, () => pc(m) === KEYIN_LOOP); // the BASIC prompt: the screen and CSW are set up
 	if (keys !== undefined) typeKeys(m, keys);
 	const std = tokenizeApplesoft(source);
 	const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 	installRuntime(m, runtime);
+	setup?.(m);
 	fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
 	// LDA #<program / LDX #>program / JSR STUB / JMP *
 	// oxfmt-ignore
@@ -104,6 +107,39 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		expect(run("10 A%=40000")).toContain("?ILLEGAL QUANTITY ERROR");
 		expect(run('10 A%="X"')).toContain("?TYPE MISMATCH ERROR");
 		expect(run("10 A$=5")).toContain("?TYPE MISMATCH ERROR");
+	});
+
+	it("& runs MENU.FX (examples/demo-menu.asm), its arguments read by its own code: numbers, variables, strings, arrays", () => {
+		const MENU = 0x2400; // where the demo BLOADs it; SLOTHI, its first byte, is 0 (no video card, no colours), the & entry follows
+		const HEX = [..."0123456789ABCDEF"].map((c) => c.charCodeAt(0)).join(",");
+		const listing = new TextDecoder()
+			.decode(readFileSync(new URL("../../../../examples/demo-menu.asm", import.meta.url).pathname))
+			.replace(/\.STR "0123456789ABCDEF"/, `.DB ${HEX}`) // (the listing assembler of the tests has no strings)
+			.split("\n")
+			.filter((line) => !/^asm /i.test(line) && line.trim() !== ".")
+			.join("\n");
+		const code = assembleListing(MENU, listing);
+		const load = (m: Machine) => code.forEach((byte, i) => m.bus.write(MENU + i, byte));
+		const vector = `POKE 1013,76: POKE 1014,${(MENU + 1) & 0xff}: POKE 1015,${(MENU + 1) >> 8}`;
+		const cell = (row: number, col: number) => {
+			const base = row < 8 ? 0x400 + 0x80 * row : row < 16 ? 0x428 + 0x80 * (row - 8) : 0x450 + 0x80 * (row - 16);
+			return base + col;
+		};
+		// & row, col, colour, width, string: a variable for the colour and for the string, a literal; the text page's cells
+		const draw = `10 ${vector}\n20 C=15: A$="HI": & 0,0,C,6,A$: & 10,2,15,3,"ABC"\n30 VTAB 23: PRINT PEEK(${cell(0, 0)});" ";PEEK(${cell(0, 1)});" ";PEEK(${cell(0, 2)});" ";PEEK(${cell(10, 2)})`;
+		const WHITE = "200 201 160 193"; // H I, a padding space, A: white on black, the high bit set
+		expect(run(draw, undefined, load)).toContain(WHITE);
+		expect(runRom(draw, undefined, undefined, load)).toContain(WHITE); // the same code on the ROM's Applesoft
+		// (the & leaves the monitor's line pointer on the row drawn, as with the ROM's: a VTAB before PRINTing)
+		// a colour above 255: ?ILLEGAL QUANTITY; a string where a byte is wanted: ?TYPE MISMATCH
+		expect(run(`10 ${vector}\n20 & 0,0,300,6,"HI"`, undefined, load)).toContain("?ILLEGAL QUANTITY ERROR");
+		expect(run(`10 ${vector}\n20 & 0,0,"A",6,"HI"`, undefined, load)).toContain("?TYPE MISMATCH ERROR");
+		expect(run(`10 ${vector}\n20 &M 1,0`, undefined, load)).toContain("?SYNTAX ERROR"); // no F$ array
+		// &M sel, old: F$(1) in column 2 of its row (not chosen: 'A' as it is), L$(sel, 2) on row 19 (inverse: 'Y' is 25: needs
+		// L$'s first subscript's size, 4, not its second's)
+		const menuSource = `10 ${vector}\n20 DIM F$(3),T$(3),L$(3,4): F$(1)="AB": T$(1)="TITLE": L$(2,2)="Y"\n30 &M 2,0\n40 VTAB 23: PRINT PEEK(${cell(1, 2)});" ";PEEK(${cell(19, 1)})`;
+		expect(run(menuSource, undefined, load)).toContain("193 25");
+		expect(runRom(menuSource, undefined, undefined, load)).toContain("193 25");
 	});
 
 	it("a statement not written yet: ?SYNTAX ERROR", () => {

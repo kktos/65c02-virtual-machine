@@ -188,10 +188,11 @@ export const memoryHash = (m: Machine): string => {
 };
 
 /** The program on the ROM's own Applesoft (the oracle): typed as `RUN`, the screen between the command and the prompt. */
-export const runRom = (source: string, keys?: string, maxSteps = 20_000_000): string => {
+export const runRom = (source: string, keys?: string, maxSteps = 20_000_000, setup?: (m: Machine) => void): string => {
 	const m = boot(keys !== undefined);
 	runUntil(m, () => pc(m) === KEYIN_LOOP);
 	if (keys !== undefined) typeKeys(m, keys);
+	setup?.(m);
 	const std = tokenizeApplesoft(source);
 	const end = std.address + std.bytes.length;
 	std.bytes.forEach((byte, i) => m.bus.write(std.address + i, byte));
