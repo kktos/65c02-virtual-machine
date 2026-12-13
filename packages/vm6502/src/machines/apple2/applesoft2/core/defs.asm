@@ -88,7 +88,7 @@ AMPERRF .equ $9D80         ; & : the error code the machine code leaves (0: none
 HIMEMV .equ $9D7C          ; the heap's top now (2), and the banks' base (2): both back to the defaults at each RUN
 BANKSV .equ $9D7E
 H_END  .equ 15             ; the fast form's header: the address of its end (2)
-EQ     .equ $D0            ; the '=' token
+TOK_EQ .equ $D0            ; the '=' token
 L      .equ $F2            ; an operand (the left one), 16 bits
 ES     .equ $F4            ; the expression stack's top (an index in ESTK)
 CS     .equ $F5            ; the control stack's top (an index in CSTK)

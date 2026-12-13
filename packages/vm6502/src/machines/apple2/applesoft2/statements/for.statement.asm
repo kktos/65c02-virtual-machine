@@ -18,7 +18,7 @@ S_FOR:
     sta DST+1
     jsr INCTP
     lda (TP)
-    cmp #EQ
+    cmp #TOK_EQ
     beq :eq
     jmp E_SYNTAX
 :eq
@@ -91,7 +91,7 @@ FORREAL:                ; FOR on a real variable (TP at its marker)
     sta DST+1
     jsr INCTP
     lda (TP)
-    cmp #EQ
+    cmp #TOK_EQ
     beq :eq
     jmp E_SYNTAX
 :eq
