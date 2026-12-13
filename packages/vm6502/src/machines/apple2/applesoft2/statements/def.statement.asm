@@ -4,43 +4,63 @@
 ; A call evaluates the argument, puts it in the parameter variable (the variable's value waits on the stack), evaluates the
 ; body where it is in the program, and puts the variable back.
 
+/* An FN slot: the body's address (2; the high byte is 0 until the DEF has run), and the parameter's slot. */
+FN_BODY    .equ 0
+FN_BODYH   .equ 1
+FN_PARAM   .equ 2
+
 NEXTTP:                 ; TP on, A = the byte there (a call here is 3 bytes: INCTP, LDA (TP) are 5)
     jsr INCTP
     lda (TP)
     rts
 
 .proc S_DEF
-    bra begin
-syntax:
-    jmp E_SYNTAX
-begin:
+    M_K8      .equ $EB         ; a constant in the fast form: 8 bits, 16 bits, real (the markers below $EE)
+    M_K16     .equ $EC
+    M_KREAL   .equ $ED
+    M_ESC     .equ $F4         ; a variable or an array element: class, slot (2)
+    LEN_TOKEN .equ 1           ; sizes in the fast form, marker included: a token,
+    LEN_K8    .equ 2
+    LEN_K16   .equ 3
+    LEN_KREAL .equ 6
+    LEN_ESC   .equ 4
+    LEN_LIT   .equ 2           ; a string literal's marker and length byte: the bytes follow
+    M_LIT_LEN .equ 1           ; where its length byte is
+
     lda (TP)
-    cmp #TOK_INT        ; DEFINT: the compiler used it, nothing to do here
-    beq skip
+    cmp #TOK_INT        ; DEFINT: the compiler used it, nothing to do here: its token is a 1 byte step
+    beq skip2
+
     cmp #TOK_FN
     bne syntax
+
     jsr NEXTTP
     cmp #M_FN
     bne syntax
+
     jsr NEXTTP
     jsr FNADR           ; PTR = the slot
     jsr NEXTTP
     cmp #'('
     bne syntax
+
     jsr NEXTTP
     cmp #M_REAL         ; the parameter: a real variable
     bne syntax
+
     jsr NEXTTP
-    ldy #2
+    ldy #FN_PARAM
     sta (PTR),y
     jsr NEXTTP
     cmp #')'
     bne syntax
+
     jsr NEXTTP
-    cmp #EQ
+    cmp #TOK_EQ
     bne syntax
+
     jsr INCTP
-    ldy #0              ; the body starts here
+    ldy #FN_BODY        ; the body starts here
     lda TP
     sta (PTR),y
     iny
@@ -49,37 +69,51 @@ begin:
 skip:                   ; and runs to the end of the statement: not the bytes of a constant, which can hold a ':' or a 0
     lda (TP)
     beq done
+
     cmp #':'
     beq done
-    ldx #1
-    cmp #$EB
+
+    ldx #LEN_TOKEN
+    cmp #M_K8
     bcc step
     beq two
-    ldx #3              ; $EC: 2 bytes
-    cmp #$EC
+
+    ldx #LEN_K16        ; M_K16: 2 bytes
+    cmp #M_K16
     beq step
-    ldx #6              ; $ED: 5
-    cmp #$ED
+
+    ldx #LEN_KREAL      ; M_KREAL: 5
+    cmp #M_KREAL
     beq step
+
 two:
-    ldx #2              ; $EB, $EE-$F3, $F6: 1 byte
-    cmp #$F4
+    ldx #LEN_K8         ; M_K8: 1 byte, the variables' markers (M_REAL-M_ASTR) and M_FN: just the marker
+    cmp #M_ESC
     bcc step
     beq escape
-    cmp #$F5
+
+    cmp #M_LIT
     beq literal
+
     cmp #M_FN
     beq step
-    ldx #1
+
+skip2:
+    ldx #LEN_TOKEN
     bra step
+
 escape:
-    ldx #4              ; $F4: class, slot (2)
+    ldx #LEN_ESC        ; M_ESC: class, slot (2)
     bra step
-literal:                ; $F5: length, the bytes
-    ldy #1
+
+syntax:
+    jmp E_SYNTAX
+
+literal:                ; M_LIT: length, the bytes
+    ldy #M_LIT_LEN
     lda (TP),y
     clc
-    adc #2
+    adc #LEN_LIT
     tax
 step:
     txa
@@ -94,6 +128,8 @@ done:
 .end
 
 .proc FNCALL
+    REAL_SIZE .equ 5           ; a real's bytes
+
     jsr NEXTTP
     cmp #M_FN
     beq named
@@ -102,7 +138,7 @@ named:
     jsr NEXTTP
     jsr FNADR           ; PTR = the slot
     jsr INCTP
-    ldy #1
+    ldy #FN_BODYH
     lda (PTR),y
     bne defined
     jmp E_UNDEFFN
@@ -129,17 +165,17 @@ close:
     sta PTR
     pla
     sta PTR+1
-    ldy #0              ; the body's address waits in SA, the parameter's slot gives its variable
+    ldy #FN_BODY        ; the body's address waits in SA, the parameter's slot gives its variable
     lda (PTR),y
     sta SA
     iny
     lda (PTR),y
     sta SA+1
-    iny
+    iny                 ; FN_PARAM
     lda (PTR),y
     ldx #M_REAL
     jsr VARADR          ; PTR = the parameter
-    ldy #4              ; its value, to put back
+    ldy #REAL_SIZE-1    ; its value, to put back
 save:
     lda (PTR),y
     pha
@@ -174,7 +210,7 @@ back:
     pla
     sta (PTR),y
     iny
-    cpy #5
+    cpy #REAL_SIZE
     bne back
     rts
 .end

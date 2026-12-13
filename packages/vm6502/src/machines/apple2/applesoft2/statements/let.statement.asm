@@ -68,7 +68,7 @@ STOREVAL:               ; the value (TYPE, V0-V2 or the FAC) into the variable D
 LETVAR:                 ; TP at the variable's marker: var = expression
     jsr VARTARGET
     lda (TP)
-    cmp #EQ
+    cmp #TOK_EQ
     beq :eq
     jmp E_SYNTAX
 :eq
