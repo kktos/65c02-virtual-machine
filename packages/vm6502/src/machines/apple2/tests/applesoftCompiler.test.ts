@@ -143,6 +143,20 @@ describe("Applesoft2 compiler", () => {
 		expect(lines[1]?.body.filter((x) => x === FAST.FN)).toHaveLength(1);
 	});
 
+	it("DEFINT makes the names of its letters integer, from there on, and stays in the program", () => {
+		const { lines, fast } = compile('10 A=1: DEFINT A-C,X: B=2: D=3: X$="": E%=4\n20 DEFINT D: A=5: D=6');
+		expect(fast.slots.slice(0, 3)).toEqual([2, 4, 1]); // real: the first A and D (before their DEFINT); integer: A, B, E%, D; string: X$
+		const body = lines[0]?.body as number[];
+		expect(body.includes(0xb8) && body.includes(0xd3)).toBe(true);
+	});
+
+	it("DEFINT leaves a DEF FN's parameter real, and a bad range is an error", () => {
+		const { fast } = compile("10 DEFINT A-Z: DEF FN F(X)=X*2: Y=FN F(2)");
+		expect(fast.slots.slice(0, 3)).toEqual([1, 1, 0]); // X real, Y integer
+		expect(() => compile("10 DEFINT Z-A")).toThrow(/backwards/);
+		expect(() => compile("10 DEFINT 5")).toThrow(/letters/);
+	});
+
 	it("leaves & and its arguments as they are", () => {
 		const { lines } = compile('10 &A,12;"X":PRINT 1');
 		expect(lines[0]?.body.slice(0, 6)).toEqual([0xaf, 0x41, 0x2c, 0x31, 0x32, 0x3b]);

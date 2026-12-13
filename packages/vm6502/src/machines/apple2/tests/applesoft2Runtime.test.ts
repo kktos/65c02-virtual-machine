@@ -439,6 +439,19 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		expect(run("10 DIM A(100,100)")).toContain("?OUT OF MEMORY ERROR");
 	});
 
+	it("DEFINT: unsuffixed names of its letters are integers, LIST shows it", () => {
+		// the ROM has no DEFINT: what `A%` gives is the oracle
+		const ref = (source: string) => runRom(source);
+		expect(run("10 DEFINT A-C: A=7/2: B=3: PRINT A;B;A*B;C+1")).toBe(
+			ref("10 A%=7/2: B%=3: PRINT A%;B%;A%*B%;C%+1"),
+		);
+		expect(run("10 DEFINT I-N: DIM K(3): K(2)=5.9: PRINT K(2)")).toBe(ref("10 DIM K%(3): K%(2)=5.9: PRINT K%(2)"));
+		expect(run("10 DEFINT A-Z: DEF FN F(X)=X*2.5: Y=FN F(3): PRINT Y")).toBe(
+			ref("10 DEF FN F(X)=X*2.5: Y%=FN F(3): PRINT Y%"),
+		);
+		expect(run("10 DEFINT A-C,X: A=1: PRINT A: LIST")).toContain("10  DEF  INT A - C,X:A% = 1: PRINT"); // LIST names a variable by its class: A%
+	});
+
 	it("DEF FN and FN calls", () => {
 		same("10 DEF FN Q(X)=X*2: DEF FN R(Y)=FN Q(Y)+1\n20 PRINT FN Q(4);FN R(3);FN Q(1.5)\n30 X=7: PRINT FN Q(3);X");
 		same("10 DEF FN Q(X)=X*2+Y: Y=5: X=7: PRINT FN Q(3);X;FN Q(X)");

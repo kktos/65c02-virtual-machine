@@ -1,7 +1,13 @@
-; DEF FN name(param) = expression, and the call FN name(argument). An FN slot (3 bytes in the bank at FNB) holds the
+; DEFINT letters (skipped: the compiler made the variables' classes of it), DEF FN name(param) = expression, and the call
+; FN name(argument). An FN slot (3 bytes in the bank at FNB) holds the
 ; body's address in the fast form and the parameter's slot (a REAL variable); the body's address is 0 until the DEF has run.
 ; A call evaluates the argument, puts it in the parameter variable (the variable's value waits on the stack), evaluates the
 ; body where it is in the program, and puts the variable back.
+
+NEXTTP:                 ; TP on, A = the byte there (a call here is 3 bytes: INCTP, LDA (TP) are 5)
+    jsr INCTP
+    lda (TP)
+    rts
 
 .proc S_DEF
     bra begin
@@ -9,33 +15,28 @@ syntax:
     jmp E_SYNTAX
 begin:
     lda (TP)
+    cmp #TOK_INT        ; DEFINT: the compiler used it, nothing to do here
+    beq skip
     cmp #TOK_FN
     bne syntax
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     cmp #M_FN
     bne syntax
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     jsr FNADR           ; PTR = the slot
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     cmp #'('
     bne syntax
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     cmp #M_REAL         ; the parameter: a real variable
     bne syntax
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     ldy #2
     sta (PTR),y
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     cmp #')'
     bne syntax
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     cmp #EQ
     bne syntax
     jsr INCTP
@@ -93,14 +94,12 @@ done:
 .end
 
 .proc FNCALL
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     cmp #M_FN
     beq named
     jmp E_SYNTAX
 named:
-    jsr INCTP
-    lda (TP)
+    jsr NEXTTP
     jsr FNADR           ; PTR = the slot
     jsr INCTP
     ldy #1
