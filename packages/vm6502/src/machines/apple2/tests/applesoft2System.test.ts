@@ -28,7 +28,7 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
-const CMDLINE = 0xac00;
+const CMDLINE = 0xaa00;
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -204,6 +204,77 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUN")).toContain("NO PROGRAM");
 		expect(type(m, files, "LOAD")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
+	});
+
+	it("BLOADs a binary file where it says, BRUNs it", () => {
+		const files = newFiles();
+		const MARK = 0x6100;
+		const BIN_AT = 0x6000;
+		const OTHER = 0x6200;
+		const MARKER = 0x42;
+		// LDA #$42 / STA $6100 / RTS
+		const code = new Uint8Array([0xa9, MARKER, 0x8d, MARK & 0xff, MARK >> 8, 0x60]);
+		files.files.set("CODE", { type: TYPE_BIN, aux: BIN_AT, data: code });
+		files.files.set("TEXT", { type: TYPE_TXT, aux: 0, data: new Uint8Array(4) });
+		files.files.set("LOW", { type: TYPE_BIN, aux: 0x0100, data: code });
+		const m = start(files);
+		const loaded = (at: number) => code.every((b, i) => m.bus.read(at + i) === b);
+		expect(type(m, files, 'BLOAD "CODE"')).not.toContain("?");
+		expect(loaded(BIN_AT)).toBe(true);
+		type(m, files, "BLOAD CODE,A$6200");
+		expect(loaded(OTHER)).toBe(true);
+		type(m, files, `BLOAD CODE,A=${OTHER + 0x100}`);
+		expect(loaded(OTHER + 0x100)).toBe(true);
+		expect(m.bus.read(MARK)).not.toBe(MARKER);
+		type(m, files, 'BRUN "CODE"');
+		expect(m.bus.read(MARK)).toBe(MARKER);
+		expect(pc(m)).toBe(GETLN); // back at the prompt
+		expect(type(m, files, "BLOAD")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "BLOAD CODE,B$6000")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "BLOAD CODE,A$")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "BLOAD CODE,A$6000 X")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "BLOAD TEXT")).toContain("NOT A BINARY FILE");
+		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
+		expect(type(m, files, `BLOAD CODE,A$${CMDLINE.toString(16)}`)).toContain("LOADS OUTSIDE");
+		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
+	});
+
+	it('takes a command from a program: PRINT CHR$(4);"BLOAD ..."', () => {
+		const files = newFiles();
+		const MARK = 0x6100;
+		const BIN_AT = 0x6000;
+		const MARKER = 0x42;
+		const code = new Uint8Array([0xa9, MARKER, 0x8d, MARK & 0xff, MARK >> 8, 0x60]); // LDA #$42 / STA $6100 / RTS
+		files.files.set("CODE", { type: TYPE_BIN, aux: BIN_AT, data: code });
+		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "CODE"]) });
+		const source = [
+			'10 PRINT "A";',
+			'20 PRINT CHR$(4);"bload code"',
+			'30 PRINT "B";CHR$(4);"CATALOG";',
+			'35 PRINT ""',
+			'40 PRINT CHR$(4);"BRUN CODE"',
+			'50 PRINT CHR$(4);"RUN CODE"',
+			'60 PRINT CHR$(4);"NOPE"',
+			'70 PRINT "Z"',
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		files.files.set("PROG", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
+		});
+		const m = start(files);
+		const out = type(m, files, "RUN PROG");
+		expect(out).toContain("AB");
+		expect(out).toContain("HELLO"); // the command's own output is printed
+		expect(out).toContain("NOT FROM A PROGRAM");
+		expect(out).toContain("?SYNTAX ERROR");
+		expect(out).toContain("Z"); // and the program went on
+		expect(out).not.toContain("\u0004");
+		for (let i = 0; i < code.length; i++) expect(m.bus.read(BIN_AT + i)).toBe(code[i]);
+		expect(m.bus.read(MARK)).toBe(MARKER);
+		expect(pc(m)).toBe(GETLN);
+		expect(m.bus.read(CSW + 1)).not.toBe(CMDLINE >> 8); // the hook is off at the prompt
 	});
 
 	it("lists a directory, and shows and sets the prefix", () => {
