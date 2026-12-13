@@ -13,7 +13,7 @@
  *   HELP            the list
  *   QUIT            back to ProDOS
  *
- * It sits at CMDLINE ($AA00, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
+ * It sits at CMDLINE ($A900, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 
@@ -62,6 +62,9 @@ CMDMAX     .equ $7F           ; the longest command taken (what is left over is 
 HS_IDLE    .equ 0             ; the hook's states: output goes through
 HS_COLLECT .equ 1             ; after a CTRL-D: the command's characters are taken, not printed
 HS_EXEC    .equ 2             ; the command runs: its own output goes through
+CH_NONE    .equ 0             ; CHAIN: a program gave no RUN
+CH_RUN     .equ 1             ; a program gave RUN: the runtime is left, the program loaded runs next
+SP0        .equ $71           ; the runtime's (aux zero page, core/defs.asm): the hardware stack as START found it
 CASE_MASK  .equ $5F           ; lower case to upper
 ASCII_MASK .equ $7F
 PROMPT_CH  .equ $DD           ; ']'
@@ -531,6 +534,12 @@ HOOK:
     ldx #>EXEC
     jsr CALLMAIN
     stz HSTATE
+    lda CHAIN
+    beq :resume
+    ldx SP0             ; a RUN: the program is gone, the runtime's stack too (as an error does): back to RUN's loop
+    txs
+    rts
+:resume
     ply
     plx
     lda HOOKA
@@ -609,7 +618,9 @@ HOOKOFF:
 :out
     rts
 
-/* RUN ["path"]: the program (loaded now from the path, else the one LOAD left) through the runtime */
+/* RUN ["path"]: the program (loaded now from the path, else the one LOAD left) through the runtime.
+   Given by a program (a chain), it only loads and flags: HOOK leaves the runtime, and the loop here starts the next one,
+   so the runtimes do not nest. */
 RUN:
     jsr GETPATH
     beq :loaded
@@ -623,13 +634,25 @@ RUN:
     say MSGNOPROG
     rts
 :run
+    lda HSTATE
+    cmp #HS_EXEC
+    bne :go
+    lda #CH_RUN
+    sta CHAIN
+    rts
+:go
     stz DIRECT          ; a run, not a LIST
+:again
     stz HSTATE
+    stz CHAIN
     jsr HOOKON
     lda LOADAT
     ldx LOADAT+1
     jsr STUB
     jsr HOOKOFF
+    lda CHAIN
+    cmp #CH_RUN
+    beq :again
     jsr SETTXT          ; a program may leave the hi-res on
     lda CH
     beq :out
@@ -1041,9 +1064,9 @@ COMMANDS:
     .dw CATALOG
     .db "PREFIX", 0
     .dw PREFIX
-RESTRICTED:
     .db "RUN", 0
     .dw RUN
+RESTRICTED:
     .db "LOAD", 0
     .dw LOAD
     .db "LIST", 0
@@ -1089,6 +1112,7 @@ PATHPARMS:  .db 1
             .dw PATHBUF
 PREFIXPARMS: .db 1
             .dw PATHBUF
+CHAIN:      .db CH_NONE             ; a program's RUN, seen by HOOK and RUN
 HSTATE:     .db HS_IDLE             ; the hook's
 CMDLEN:     .db 0                   ; the command taken so far (in IBUF)
 HOOKA:      .db 0                   ; the character being printed

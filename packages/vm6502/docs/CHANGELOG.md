@@ -4,6 +4,10 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-13
 
+- **ADDED** Applesoft2 chaining: `PRINT CHR$(4);"RUN NEXT"` from a program loads `NEXT` and runs it in place of the program. The hook leaves the
+  runtime as an error does (back to `SP0`) and the command line's RUN loop starts the next program: the runtimes do not nest, a chain can be
+  as long as it likes. A RUN that fails (no file, not a program) says why and the program goes on. `LOAD` stays prompt-only. The command line
+  moved down to `$A900` (was `$AA00`) for the room.
 - **ADDED** `&` under Applesoft2: MENU.FX (`examples/demo-menu.asm`, the demo's `&` and `&M`) runs on the ROM's Applesoft and on Applesoft2 (it
   tells them apart by `$C016`, the aux zero page). Under Applesoft2 the ROM's routines (`GETBYT`, `FRMEVL`...) are not there: it reads
   its arguments itself (numbers, simple variables found in the fast form's declaration table, string literals; the arrays `F$`, `T$`, `L$`
