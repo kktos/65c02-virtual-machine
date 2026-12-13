@@ -1,16 +1,18 @@
-# ASOFT2.SYSTEM (docs/apple2/APPLESOFT2.md, stage 4): needs build/stub.bin, build/runtime.bin, build/lister.bin and build/cli.bin (tsasm stub/stub.yaml, applesoft2.yaml, lister/lister.yaml, cli/cli.yaml).
+# ASOFT2.SYSTEM (docs/apple2/APPLESOFT2.md): the loader, the command line, the lister, the stub and the runtime, linked
+# in one ProDOS system file. The segments are in asoft2.asm. Build: `tsasm asoft2.yaml` in this folder.
 input:
     cpu: 65C02
-    source: system/asoft2.system.asm
-    segments:
-        - { name: CODE, start: 0x2000, size: 0, resizable: true }
+    source: asoft2.asm
 
 output:
     object:
         path: build/ASOFT2.SYSTEM
+    linker:
+        script: asoft2.linker.asm
     listing:
         pass2: true
         path: build/asoft2.lst
+        linker: true
     symbols:
         enabled: true
         path: build/asoft2.sym

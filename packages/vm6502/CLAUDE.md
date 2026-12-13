@@ -45,6 +45,16 @@ the MCP server. Look there before writing a one-off script; add a tool there whe
 Tests sit next to their code in `tests/` folders (`src/machines/apple2/tests/`, `src/virtualmachine/cpu/tests/`,
 `src/lib/tests/`, `src/composables/tests/`...).
 
+## tsAsm (assembler and linker)
+
+The Applesoft2 runtime and other projects are built with tsAsm (`tsasm <project>.yaml`). Its docs, for when you write
+or change such a project:
+
+- assembler (syntax, segments, namespaces, macros, `.once`): `../../../tsasm/REFERENCE.md` (the tsasm repo, next to this one)
+- linker scripts (`.OUTPUT`, `.WRITE`, `.symbol()`, `.segment()`): `../../../tsasm/src/linker/linker_script.md`
+- a worked example, one ProDOS system file made of several segments: `../../../tsasm/examples/asoft2/README.md`
+  (the model for `src/machines/apple2/applesoft2/`: `asoft2.yaml`, `asoft2.asm`, `asoft2.linker.asm`)
+
 ## Rules and gotchas
 
 - **Machine-specific stays in its machine**: a feature or console command only one machine has exists only when

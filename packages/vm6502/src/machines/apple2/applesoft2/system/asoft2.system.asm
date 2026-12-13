@@ -3,20 +3,19 @@
  * that installs Applesoft2's runtime and its stub, then gives the command line (RUN, CATALOG, PREFIX, QUIT).
  *
  *   - the machine: an enhanced //e or a //c, with the aux 64K
- *   - the stub (build/stub.bin) goes to STUB, just under ProDOS' global page: the pages are checked free in the
+ *   - the stub (the STUB segment) goes to STUB, just under ProDOS' global page: the pages are checked free in the
  *     BITMAP, then marked taken
- *   - the runtime (build/runtime.bin) goes to the AUX language card, bank 1 at $D000, with the monitor's ROM copied
+ *   - the runtime (the RUNTIME segment) goes to the AUX language card, bank 1 at $D000, with the monitor's ROM copied
  *     under it ($F800-$FFFF): ProDOS keeps its kernel, interrupt handlers and drivers in the whole main card
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
  *
- * Then it moves the lister (build/lister.bin, lister/lister.asm: LIST, which the runtime's card has no room for) to LISTER and
- * the command line (build/cli.bin, cli/cli.asm) to CMDLINE, and jumps to it.
+ * Then it moves the lister (the LISTER segment, lister/lister.asm: LIST, which the runtime's card has no room for) to LISTER and
+ * the command line (the CLI segment, cli/cli.asm) to CMDLINE, and jumps to it.
  *
- * Build: tsasm stub/stub.yaml, tsasm applesoft2.yaml, tsasm lister/lister.yaml, tsasm cli/cli.yaml, then tsasm asoft2.yaml (this image takes all four).
+ * The loader is the LOADER segment. Build: `tsasm asoft2.yaml`: asoft2.asm assembles every part in its segment, asoft2.linker.asm
+ * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
  */
-    .include "../core/romthunks.asm"
-
 MLI        .equ $BF00         ; ProDOS' entry
 QUIT       .equ $65           ; its call number
 BITMAP     .equ $BF58         ; the system bit map: a bit a page, page 0 the high bit of the first byte
@@ -43,14 +42,16 @@ STUBBIT    .equ (STUB>>8)&7                         ; and the first page's bit i
 STUBMASK   .equ ((($FF00>>STUBPAGES)&$FF)>>STUBBIT)  ; the bits of the stub's pages
     .assert STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
 STUBCODELEN .equ $100         ; the stub's code: one page (the next one holds its variables)
+    .assert stub::STUBEND-STUB <= STUBCODELEN, "the stub is one page of code"
 MONITOR    .equ $F800         ; the ROM's monitor, copied under the runtime
 MONITORPAGES .equ ($10000-MONITOR)>>8
-RUNTIMEPAGES .equ (LC_END-LC_ORG)>>8
-CMDLINE    .equ $A000         ; the command line's place (cli/cli.asm), out of the hi-res pages a program draws on
+RUNTIMEPAGES .equ (runtime::RUNTIMEEND-LC_ORG+255)>>8   ; (the installer copies whole pages)
 
-/* the aux card's copy: whole pages, from `src` (main RAM or ROM) to `dst` (aux), with ALTZP on */
-.macro copypages src, dst, pages
-    lda #>src
+CLIPAGES   .equ (cli::CLIEND-CMDLINE+255)>>8
+LISTERPAGES .equ (lister::LISTEREND-LISTER+255)>>8
+
+/* whole pages to `dst`, from the page in A (main RAM or ROM); to the aux card when ALTZP is on */
+.macro copypages dst, pages
     sta :read+2
     lda #>dst
     sta :write+2
@@ -58,7 +59,7 @@ CMDLINE    .equ $A000         ; the command line's place (cli/cli.asm), out of t
 :page
     ldy #0
 :read
-    lda src,y
+    lda $FF00,y
 :write
     sta dst,y
     iny
@@ -69,7 +70,6 @@ CMDLINE    .equ $A000         ; the command line's place (cli/cli.asm), out of t
     bne :page
 .end
 
-    .org $2000
 SYSTEM:
     cld
     bit ROMRD
@@ -114,22 +114,20 @@ SYSTEM:
     lda STUBBYTE
     ora #STUBMASK
     sta STUBBYTE
-    ldy #0
-:copystub
-    lda STUBIMG,y
-    sta STUB,y
-    iny
-    bne :copystub
+    lda t_stub+1
+    copypages STUB, STUBCODELEN>>8
     /* the runtime and the monitor, in the aux card */
     php
     sei
     sta SETALTZP
     bit ROMRD_RAMWR
     bit ROMRD_RAMWR
-    copypages MONITOR, MONITOR, MONITORPAGES
+    lda #>MONITOR
+    copypages MONITOR, MONITORPAGES
     bit LCON
     bit LCON
-    copypages RUNTIMEIMG, LC_ORG, RUNTIMEPAGES
+    lda t_runtime+1
+    copypages LC_ORG, RUNTIMEPAGES
     /* the aux zero page */
     ldx #CHRGET_END-CHRGET
 :zp
@@ -143,11 +141,18 @@ SYSTEM:
     sta TXTTAB+1
     /* the card as it was written? (a card absent or write protected reads back what is not ours) */
     ldx #1
+    lda t_runtime+1
+    sta :first+2
+    clc
+    adc #RUNTIMEPAGES-1
+    sta :last+2
     lda LC_ORG
-    cmp RUNTIMEIMG
+:first
+    cmp $FF00               ; (the operand is the image's first byte, set above)
     bne :checked
-    lda LC_END-1
-    cmp RUNTIMEIMG+RUNTIMEPAGES*256-1
+    lda LC_ORG+RUNTIMEPAGES*256-1
+:last
+    cmp $FFFF               ; and its last
     bne :checked
     dex
 :checked
@@ -164,8 +169,10 @@ SYSTEM:
     ldx #>MSGDONE
     jsr PRINT
     /* the command line, moved out of the way: $2000 is the hi-res page 1 */
-    copypages LISTERIMG, LISTER, LISTERPAGES
-    copypages CLIIMG, CMDLINE, CLIPAGES
+    lda t_lister+1
+    copypages LISTER, LISTERPAGES
+    lda t_cli+1
+    copypages CMDLINE, CLIPAGES
     jmp CMDLINE
 
 /* A/X = a message: shown, then back to ProDOS */
@@ -211,18 +218,11 @@ CHRGETIMG:
     .db $80, $4F, $C7, $52, $00
     .assert .pc-CHRGETIMG == CHRGET_END-CHRGET+1, "the CHRGET image's length"
 
-    .align 256
-STUBIMG:
-    .incbin "../build/stub.bin"
-    .assert .pc-STUBIMG == STUBCODELEN, "the stub is one page of code"
-RUNTIMEIMG:
-    .incbin "../build/runtime.bin"
-    .assert .pc-RUNTIMEIMG == LC_END-LC_ORG, "the runtime is the card's 10K"
-    .align 256
-CLIIMG:
-    .incbin "../build/cli.bin"
-CLIPAGES   .equ (.pc-CLIIMG+255)>>8
-    .align 256
-LISTERIMG:
-    .incbin "../build/lister.bin"
-LISTERPAGES .equ (.pc-LISTERIMG+255)>>8
+/*
+ * Where the images are in the file, once it is loaded: the linker script writes each one's address here (the images are
+ * aligned on a page, only the high byte is read). The loader's own size and the images' lengths are the assembler's.
+ */
+t_stub:     .dw 0
+t_runtime:  .dw 0
+t_cli:      .dw 0
+t_lister:   .dw 0

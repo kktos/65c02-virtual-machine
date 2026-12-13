@@ -8,7 +8,6 @@
  * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
  * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
  */
-    .include "../core/defs.asm"
 
 .macro romcall target
     bit ROMON
@@ -16,13 +15,6 @@
     jmp LCBACK
 .end
 
-/* the variables: after the code, in main RAM (STUBVARS) */
-ARGA .equ STUBVARS          ; the program's address, kept while the stacks change
-ARGX .equ STUBVARS+1
-MAINS .equ STUBVARS+2       ; the caller's stack pointer
-ZBUF .equ STUBVARS+3        ; the zero page's copy, in transit
-
-    .org STUB
 LCENTER:
     php
     sei
@@ -118,3 +110,13 @@ LCENTER:
     .assert .pc == T_FOUT
     romcall $ED34
     .assert .pc <= STUBVARS, "the thunks run into the variables"
+STUBEND:
+
+/* the variables: the page after the code, in main RAM. The segment is not in the file (the linker script leaves it out) */
+    .segment STUBDATA
+ARGA:  .ds 1                ; the program's address, kept while the stacks change
+ARGX:  .ds 1
+MAINS: .ds 1                ; the caller's stack pointer
+ZBUF:  .ds ZP_LEN           ; the zero page's copy, in transit
+    .org DIRECT             ; (the command line's LIST range: core/romthunks.asm)
+    .ds 4

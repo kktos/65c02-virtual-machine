@@ -1,5 +1,5 @@
 /*
- * The stub in main RAM (stub/stub.asm, built apart: tsasm stub/stub.yaml) and its entries. The runtime sits in the
+ * The stub in main RAM (stub/stub.asm, the STUB segment of asoft2.asm) and its entries. The runtime sits in the
  * AUX language card (bank 1, from LC_ORG: ProDOS keeps its MLI in the main one), with the aux zero page and stack
  * (ALTZP): the stub switches them in and out. In the card the ROM is not mapped: a ROM routine is reached through a
  * thunk that maps the ROM, calls it, and maps the card back (ALTZP stays on). A, X, Y and the carry go through
@@ -7,10 +7,10 @@
  * The thunks' order here is the stub's (it asserts the addresses).
  */
 .once
-STUB      .equ $BD00       ; the stub: LCENTER first, 2 pages just under ProDOS' global page $BF00 (this constant, stub.yaml's start and the tests' STUB move it)
+STUB      .equ $BD00       ; the stub: LCENTER first, 2 pages just under ProDOS' global page $BF00 (this constant and the tests' STUB move it)
 STUBPAGES .equ 2           ; the pages it takes, code then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
 STUBVARS  .equ STUB+$100   ; the variables (stub.asm): not in the file, main RAM
-LISTER    .equ $AC00        ; the lister (lister/lister.asm): LIST, in main RAM (the card is full), up to $B7FF where the command line's ProDOS buffer starts
+LISTER    .equ $B300        ; the lister (lister/lister.asm): LIST, in main RAM (the card is full), up to the command line's directory block (DIRBUF)
 DIRECT    .equ STUBVARS+$40 ; the command line's LIST: 0 for a run, else a LIST: the first and the last line after it (2 + 2). The caller sets it before each JSR STUB
 ZP_FIRST  .equ $20         ; the monitor's zero page (window, cursor, CSW, KSW) shared with the caller: copied in and out
 ZP_LEN    .equ $1A         ; $20-$39

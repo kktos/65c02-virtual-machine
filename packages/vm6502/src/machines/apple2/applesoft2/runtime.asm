@@ -1,43 +1,45 @@
-; Applesoft2's runtime, stage 3: the statement loop over the fast form (docs/apple2/APPLESOFT2.md).
-; So far: ONERR RESUME STOP (CONT is the entry CONTINUE), END, GOTO, LET, DIM (arrays), DEF FN, LIST, DATA/READ/RESTORE, INPUT, GET, the screen and hi-res statements, POKE CALL WAIT & POP PR# IN#, PEEK USR PDL POS SCRN(, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
-; floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN; strings (+, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE) on a heap. The rest is ?SYNTAX ERROR until written.
-; A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
-; address V1/V2 (a literal is read in place in the program, a computed one is in the heap).
-;
-; It runs from the language card (bank 1, $D000): entered by JSR STUB ($BE00, stub/stub.asm: maps the card in, the ROM back),
-; the ROM's routines reached through thunks (core/romthunks.asm). Entry: JSR START with A/X = the fast program's address (lo/hi). END, or an error, RTS back to the caller.
-; Everything is reached by JMP, so the caller's return address stays on top of the stack.
-;
-; The files, by what they hold (START must come first: it is the entry):
-;   core/romthunks.asm               the stub's and the thunks' addresses (main RAM)
-;   core/defs.asm                    the names: monitor entries, zero page, tokens
-;   float/defs.asm                   the float library's names (the ROM's zero page)
-;   core/loop.asm                    START, the statement loop
-;   statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
-;   statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def list data input get
-;   statements/data.statement.asm    DATA, READ, RESTORE, and PARSEITEM (a number or a string out of text)
-;   statements/input.statement.asm   INPUT
-;   statements/get.statement.asm     GET
-;   statements/system/statements.asm POKE CALL WAIT & PR# IN#, one file each; args.asm: EVBYTE/EVADDR (a byte, an address out of an expression)
-;   statements/screen/statements.asm HOME TEXT GR NORMAL INVERSE FLASH COLOR= PLOT HLIN VLIN HTAB VTAB, one file each
-;   statements/hires/statements.asm  the hi-res statements, one file each (HGR HGR2 HCOLOR= ROT= SCALE= HPLOT DRAW XDRAW), HFNS
-;   statements/print.statement.asm   PRINT
-;   statements/let.statement.asm     LET
-;   statements/def.statement.asm     DEF FN and the FN call
-;   statements/list.statement.asm    LIST
-;   core/vars.asm                    the variable banks
-;   core/heap.asm                    the string heap and its collector
-;   core/arrays.asm                  arrays: DIM, the elements, the blocks
-;   expressions/expr.asm             expressions (operator priority on a stack), the functions
-;   expressions/ops.asm              the operators: integers, or the floats
-;   expressions/sysfn.asm            PEEK USR PDL POS SCRN(
-;   expressions/strings.asm          strings: LET, +, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE
-;   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
-;   float/numout.asm                 integers to text
-;   float/mathfn.asm                 ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
-;   core/tokens.asm                  the keywords' names (LIST)
-;   core/errors.asm                  the error messages
-;   core/dispatch.asm                the token -> handler tables
+/*
+ Applesoft2's runtime, stage 3: the statement loop over the fast form (docs/apple2/APPLESOFT2.md).
+ So far: ONERR RESUME STOP (CONT is the entry CONTINUE), END, GOTO, LET, DIM (arrays), DEF FN, LIST, DATA/READ/RESTORE, INPUT, GET, the screen and hi-res statements, POKE CALL WAIT & POP PR# IN#, PEEK USR PDL POS SCRN(, PRINT (`,` TAB( SPC(), IF, FOR/NEXT, GOSUB/RETURN, ON; expressions on integers, reals (the ROM's
+ floats, in the FAC) and string values (a constant, a variable); SGN, INT, ABS, ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN; strings (+, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE) on a heap. The rest is ?SYNTAX ERROR until written.
+ A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
+ address V1/V2 (a literal is read in place in the program, a computed one is in the heap).
+
+ It runs from the language card (bank 1, $D000): entered by JSR STUB ($BE00, stub/stub.asm: maps the card in, the ROM back),
+ the ROM's routines reached through thunks (core/romthunks.asm). Entry: JSR START with A/X = the fast program's address (lo/hi). END, or an error, RTS back to the caller.
+ Everything is reached by JMP, so the caller's return address stays on top of the stack.
+
+ The files, by what they hold (START must come first: it is the entry):
+   core/romthunks.asm               the stub's and the thunks' addresses (main RAM)
+   core/defs.asm                    the names: monitor entries, zero page, tokens
+   float/defs.asm                   the float library's names (the ROM's zero page)
+   core/loop.asm                    START, the statement loop
+   statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
+   statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def list data input get
+   statements/data.statement.asm    DATA, READ, RESTORE, and PARSEITEM (a number or a string out of text)
+   statements/input.statement.asm   INPUT
+   statements/get.statement.asm     GET
+   statements/system/statements.asm POKE CALL WAIT & PR# IN#, one file each; args.asm: EVBYTE/EVADDR (a byte, an address out of an expression)
+   statements/screen/statements.asm HOME TEXT GR NORMAL INVERSE FLASH COLOR= PLOT HLIN VLIN HTAB VTAB, one file each
+   statements/hires/statements.asm  the hi-res statements, one file each (HGR HGR2 HCOLOR= ROT= SCALE= HPLOT DRAW XDRAW), HFNS
+   statements/print.statement.asm   PRINT
+   statements/let.statement.asm     LET
+   statements/def.statement.asm     DEF FN and the FN call
+   statements/list.statement.asm    LIST
+   core/vars.asm                    the variable banks
+   core/heap.asm                    the string heap and its collector
+   core/arrays.asm                  arrays: DIM, the elements, the blocks
+   expressions/expr.asm             expressions (operator priority on a stack), the functions
+   expressions/ops.asm              the operators: integers, or the floats
+   expressions/sysfn.asm            PEEK USR PDL POS SCRN(
+   expressions/strings.asm          strings: LET, +, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE
+   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
+   float/numout.asm                 integers to text
+   float/mathfn.asm                 ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
+   core/tokens.asm                  the keywords' names (LIST)
+   core/errors.asm                  the error messages
+   core/dispatch.asm                the token -> handler tables
+*/
 
     .include "core/defs.asm"
     .include "float/defs.asm"
@@ -80,4 +82,4 @@
     .include "core/dispatch.asm"
 
     .assert .pc <= LC_END, "the runtime does not fit the card ($D000-$F7FF)"
-    .ds LC_END-.pc      ; (the card's whole 10K: the installer copies it in whole pages)
+RUNTIMEEND:

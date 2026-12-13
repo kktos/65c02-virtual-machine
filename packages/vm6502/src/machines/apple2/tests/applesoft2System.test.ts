@@ -7,12 +7,10 @@ import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 import {
 	boot,
 	buildRuntime,
-	execFileSync,
+	systemFile,
 	hasTsasm,
 	KEYIN_LOOP,
 	pc,
-	project,
-	readFileSync,
 	runUntil,
 	screenOutput,
 	STUB,
@@ -30,7 +28,7 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
-const CMDLINE = 0xa000;
+const CMDLINE = 0xac00;
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -148,10 +146,7 @@ const newFiles = (): Files => ({ files: new Map(), prefix: "/VOL/", quit: false 
 describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	beforeAll(() => {
 		runtime = buildRuntime();
-		execFileSync("tsasm", ["lister.yaml"], { cwd: `${project}lister`, stdio: "ignore" });
-		execFileSync("tsasm", ["cli.yaml"], { cwd: `${project}cli`, stdio: "ignore" });
-		execFileSync("tsasm", ["asoft2.yaml"], { cwd: project, stdio: "ignore" });
-		system = new Uint8Array(readFileSync(`${project}build/ASOFT2.SYSTEM`));
+		system = systemFile;
 	});
 
 	it("installs the runtime in the aux card and the stub under ProDOS, then shows the prompt", () => {
