@@ -28,7 +28,7 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
-const CMDLINE = 0xaa00;
+const CMDLINE = 0xa900;
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -253,7 +253,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			'30 PRINT "B";CHR$(4);"CATALOG";',
 			'35 PRINT ""',
 			'40 PRINT CHR$(4);"BRUN CODE"',
-			'50 PRINT CHR$(4);"RUN CODE"',
+			'50 PRINT CHR$(4);"LOAD CODE"',
 			'60 PRINT CHR$(4);"NOPE"',
 			'70 PRINT "Z"',
 		].join("\n");
@@ -275,6 +275,35 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(MARK)).toBe(MARKER);
 		expect(pc(m)).toBe(GETLN);
 		expect(m.bus.read(CSW + 1)).not.toBe(CMDLINE >> 8); // the hook is off at the prompt
+	});
+
+	it('chains: PRINT CHR$(4);"RUN NEXT" leaves the program for the other, which runs flat', () => {
+		const files = newFiles();
+		const put = (name: string, lines: string[]) => {
+			const std = tokenizeApplesoft(lines.join("\n"));
+			files.files.set(name, {
+				type: TYPE_BIN,
+				aux: PROGRAM,
+				data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
+			});
+		};
+		put("PROG", [
+			'10 PRINT "ONE"',
+			"20 FOR I = 1 TO 2: GOSUB 100: NEXT",
+			'30 PRINT CHR$(4);"RUN NEXT"',
+			'40 PRINT "NEVER"',
+			'100 PRINT "SUB";: RETURN',
+		]);
+		put("NEXT", ['10 PRINT "TWO"', '20 PRINT CHR$(4);"RUN NOPE"', '30 PRINT "STILL"']);
+		const m = start(files);
+		const out = type(m, files, "RUN PROG");
+		expect(out).toContain("ONE");
+		expect(out).toContain("TWO");
+		expect(out).not.toContain("NEVER");
+		expect(out).toContain("FILE NOT FOUND"); // a RUN that fails: the program goes on
+		expect(out).toContain("STILL");
+		expect(pc(m)).toBe(GETLN);
+		expect(m.bus.read(CSW + 1)).not.toBe(CMDLINE >> 8);
 	});
 
 	it('gives the prefix to the INPUT after PRINT CHR$(4);"PREFIX", as BASIC.SYSTEM does', () => {

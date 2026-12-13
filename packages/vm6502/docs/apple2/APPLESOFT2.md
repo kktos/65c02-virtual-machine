@@ -265,9 +265,9 @@ the test puts it on a ProDOS disk (`send_file`, type
 headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.
 
 **Step 2, done** (`cli/cli.asm`; tests in `applesoft2System.test.ts`): the command line. The loader copies it
-to `$AA00` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and jumps to it. A `]` prompt (the monitor's
+to `$A900` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and jumps to it. A `]` prompt (the monitor's
 `GETLN`, the line upper-cased) with `RUN "path"`, `CATALOG`/`CAT [path]`, `PREFIX [path]`, `HELP`, `QUIT`, through the MLI,
-ProDOS' 1K buffer at `$B800`; the command line, the lister, the buffers and the stub are packed one under the other up to `$BDFF`, programs get the memory below `$AA00`.
+ProDOS' 1K buffer at `$B800`; the command line, the lister, the buffers and the stub are packed one under the other up to `$BDFF`, programs get the memory below `$A900`.
 
 - `RUN` loads a **fast-form file** (what `pnpm bas2tok --fast` writes: ProDOS type `$06`, aux type = the address the
   program was compiled for) at that address, checks the magic (`$A2 $01`), and calls the stub. A program lives in
@@ -276,12 +276,15 @@ ProDOS' 1K buffer at `$B800`; the command line, the lister, the buffers and the 
 - Also `LOAD "path"` (a fast-form file into memory), `RUN` alone (the loaded program), `LIST [range]` (the loaded program, listed
   back from the fast form by the runtime's own `LIST`: see `lister/lister.asm`) and `PR# slot`.
 - `BLOAD "path"[,A addr]` reads a binary file (ProDOS type `$06`) at its aux type address, or at `addr` (`$hex` or decimal, `A=` too),
-  anywhere in `$0300` up to the command line (`$AA00`); `BRUN` does the same then `JSR`s to it.
+  anywhere in `$0300` up to the command line (`$A900`); `BRUN` does the same then `JSR`s to it.
 - **Commands from a program**, the DOS way: `PRINT CHR$(4);"BLOAD X,A$6000"`. While a program runs, `CSW` points at the command line's
   `HOOK`: output goes through to the real one, except a CTRL-D and what follows up to the CR, which is a command. It runs in
   the main world (`CALLMAIN`: the stub's way out and in again: main zero page, stack and ROM, the monitor's zero page copied both
-  ways), so the MLI works; the command's own output goes through the hook. Only `BLOAD`, `BRUN`, `CATALOG`/`CAT`, `PREFIX` and `PR#`
-  (the hook keeps up with the new output) are taken; `RUN`, `LOAD`, `LIST`, `HELP`, `QUIT` say `NOT FROM A PROGRAM`.
+  ways), so the MLI works; the command's own output goes through the hook. Only `BLOAD`, `BRUN`, `RUN`, `CATALOG`/`CAT`, `PREFIX` and `PR#`
+  (the hook keeps up with the new output) are taken; `LOAD`, `LIST`, `HELP`, `QUIT` say `NOT FROM A PROGRAM`.
+  `RUN X` from a program is a chain: it loads `X` and flags `CHAIN`; the hook then drops the runtime's stack to `SP0` (an error's way out)
+  and the command line's RUN loop starts `X` (variables are cleared, as a RUN does). The runtimes never nest. If `X` cannot be loaded the
+  message is printed and the program goes on.
 - Not yet: typing a program (lines, `LIST`, `NEW`) and `RUN` of it: both wait for the on-machine compiler. The file
   statements (`LOAD`, `SAVE`, `OPEN`...) through the stub: the runtime still has no MLI.
 
@@ -299,8 +302,6 @@ machine, later.
   at TXTTAB..PRGEND, then re-enters Applesoft. **(verify)** from the DOS 3.3 and BASIC.SYSTEM sources which ROM entry
   points they call and which flags they test ($D6 "running" flag, the warm start $3D0, `DOSWRM`): we provide those,
   and the runtime treats "DOS returned" as "the standard program may have changed": recompile before the next `RUN`.
-- **`PRINT CHR$(4);"RUN X"` inside a running program** replaces the program: the runtime must drop its fast form and
-  start the new one (`CHAIN` semantics: variables kept or not as DOS's command asks).
 
 ## Tests
 
