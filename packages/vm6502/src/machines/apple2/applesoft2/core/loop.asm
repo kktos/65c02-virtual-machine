@@ -17,6 +17,14 @@ START:
     stz ONERRF          ; (the ROM's RUN clears them too)
     stz ERRLP+1
     stz CONTLP+1
+    lda #<HIMEM         ; the defaults: HIMEM: and LOMEM: last until the next RUN
+    sta HIMEMV
+    lda #>HIMEM
+    sta HIMEMV+1
+    lda #<BANKS
+    sta BANKSV
+    lda #>BANKS
+    sta BANKSV+1
     ldy #2              ; header: the first line's address
     lda (LP),y
     tax

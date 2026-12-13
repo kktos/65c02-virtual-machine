@@ -11,9 +11,9 @@
 ; The values in flight (V and the strings in ESTK) are not owners: the collector fixes them as it moves the blocks.
 
 INITHEAP:               ; empty, from HIMEM
-    lda #<HIMEM
+    lda HIMEMV
     sta FRETOP
-    lda #>HIMEM
+    lda HIMEMV+1
     sta FRETOP+1
     rts
 
@@ -145,10 +145,10 @@ GC:
     tax
     bra :roots
 :go
-    lda #<HIMEM         ; GP: the end of the block looked at; DT: where the live ones end up
+    lda HIMEMV          ; GP: the end of the block looked at; DT: where the live ones end up
     sta GP
     sta DT
-    lda #>HIMEM
+    lda HIMEMV+1
     sta GP+1
     sta DT+1
 :block

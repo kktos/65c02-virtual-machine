@@ -96,6 +96,7 @@ Built from the standard form's token stream, so the tokenizer's quirks (spaces d
 | 6      | 2    | Address of the variable declaration table                     |
 | 8      | 6    | Counts: REAL, INT, STR slots, arrays by type (REAL, INT, STR) |
 | 14     | 1    | Count of FN slots                                             |
+| 15     | 2    | Address of the fast form's end (LOMEM: stays out of it)       |
 
 ### The variable declaration table (the "stub")
 
@@ -451,9 +452,9 @@ line are a few thousand). A dedicated square root:
            `GOSUB`), `?RETURN WITHOUT GOSUB`, `?OUT OF MEMORY` (control stack full, banks against the heap),
            `?SYNTAX ERROR` of a statement written wrong, `?UNDEF'D STATEMENT` for `RUN n`; the known differences of
            steps 7-9 (`IF "A" THEN`, `GET` into a number, `DEF FN A$`). One test per message, against the ROM.
-        4. The remaining statements: `HIMEM:`, `LOMEM:`, `CLEAR`, `SPEED=`, `TRACE`/`NOTRACE`, `NEW`, `RUN`, `LOAD`/`SAVE`
-           hooks (the (verify) items stay for stage 4), `SHLOAD` (an error: no tape). `HIMEM:` and `LOMEM:` move the
-           heap's top and the banks' base, so they come after 5.
+        4. _Done_: `HIMEM:`, `LOMEM:`, `CLEAR` (each clears the variables, as the ROM's; the defaults come back at each `RUN`). Left:
+           `SPEED=`, `TRACE`/`NOTRACE`, `NEW`, `RUN`, `LOAD`/`SAVE`
+           hooks (the (verify) items stay for stage 4), `SHLOAD` (an error: no tape).
         5. The memory layout: the variable banks after the fast form (not at `$8000`), `HIMEM` and `SBUF` no longer
            fixed addresses (the header gives them), the tests' placements (`$4000`, hi-res page 2) no longer needed.
         6. _Done_: the runtime in the language card (bank 1, assembled at `$D000`, START first; the monitor copied under

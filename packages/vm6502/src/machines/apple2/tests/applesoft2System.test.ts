@@ -277,6 +277,22 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(CSW + 1)).not.toBe(CMDLINE >> 8); // the hook is off at the prompt
 	});
 
+	it('gives the prefix to the INPUT after PRINT CHR$(4);"PREFIX", as BASIC.SYSTEM does', () => {
+		const files = newFiles();
+		const source = ["10 D$ = CHR$(4)", '20 PRINT D$"PREFIX": INPUT P$', '30 PRINT "[" P$ "]"'].join("\n");
+		const std = tokenizeApplesoft(source);
+		files.files.set("PROG", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
+		});
+		const m = start(files);
+		const out = type(m, files, "RUN PROG");
+		expect(out).toContain("[/VOL/]");
+		expect(out).not.toContain("?");
+		expect(pc(m)).toBe(GETLN);
+	});
+
 	it("lists a directory, and shows and sets the prefix", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });

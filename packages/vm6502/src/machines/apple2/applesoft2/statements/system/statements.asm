@@ -7,3 +7,4 @@
     .include "amp.statement.asm"
     .include "prnum.statement.asm"
     .include "innum.statement.asm"
+    .include "memory.statement.asm"

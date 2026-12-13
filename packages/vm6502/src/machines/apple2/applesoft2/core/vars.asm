@@ -19,10 +19,10 @@ INITVARS:               ; the banks' addresses from the header's counts (REAL 5 
 :a
     clc
     lda TMP
-    adc #<BANKS
+    adc BANKSV
     sta INTB
     lda TMP+1
-    adc #>BANKS
+    adc BANKSV+1
     sta INTB+1
     ldy #9
     lda (HDR),y         ; INT slots * 2
@@ -58,9 +58,9 @@ INITVARS:               ; the banks' addresses from the header's counts (REAL 5 
     adc STRB+1
     sta ARRB+1
     jsr ARRFNBANKS      ; then the FN slots: TMP = the banks' end
-    lda #<BANKS         ; clear BANKS .. the end
+    lda BANKSV         ; clear BANKS .. the end
     sta PTR
-    lda #>BANKS
+    lda BANKSV+1
     sta PTR+1
 :clear
     lda PTR
@@ -133,10 +133,10 @@ VARADR:                 ; A = slot, X = marker ($EE real, $EF integer, $F0 strin
     sta TMP+1
     clc
     lda TMP
-    adc #<BANKS
+    adc BANKSV
     sta PTR
     lda TMP+1
-    adc #>BANKS
+    adc BANKSV+1
     sta PTR+1
     rts
 
