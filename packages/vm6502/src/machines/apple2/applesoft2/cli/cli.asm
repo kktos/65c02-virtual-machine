@@ -3,6 +3,8 @@
  * runtime is installed. Main RAM, the ROM mapped, ProDOS through the MLI; the runtime is entered through the stub.
  *
  *   LOAD "path"     loads a fast-form file (bas2tok --fast: ProDOS type $06, aux type = its load address)
+ *   BLOAD "path"[,A addr]  a binary file (ProDOS type $06) at its own address, or at addr ($hex or decimal)
+ *   BRUN "path"[,A addr]   the same, then JSR to it
  *   RUN ["path"]    runs the program: loaded from the path, or the one LOAD (or an earlier RUN) left
  *   LIST [n[-|,][m]] the lines of the loaded program, listed back from the fast form (the lister, main RAM, through the runtime)
  *   PR# slot        the output goes to the card in that slot (0: the screen)
@@ -11,7 +13,7 @@
  *   HELP            the list
  *   QUIT            back to ProDOS
  *
- * It sits at CMDLINE ($AC00, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
+ * It sits at CMDLINE ($AA00, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 
@@ -23,6 +25,7 @@ PATHMAX    .equ 64
 MLI        .equ $BF00
 LIMIT      .equ $8000         ; a program ends below the variable banks
 FIRSTADDR  .equ $0801         ; and starts above the standard program's start
+BINFIRST   .equ $0300         ; BLOAD: above the zero page, the stack and the input line
 MAGIC0     .equ $A2           ; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1     .equ $01
 FT_BIN     .equ $06           ; the file type of a program
@@ -43,6 +46,11 @@ ERR_NOFILE .equ $46
 CR         .equ $0D
 SPACE      .equ $20
 QUOTE      .equ $22
+COMMA      .equ ','
+DOLLAR     .equ '$'
+HEX_DIGITS .equ 6             ; A-F
+HEX_A      .equ 10
+NIBBLE_BITS .equ 4
 HIGHBIT    .equ $80
 LOWER_A    .equ 'a'
 LOWER_Z    .equ 'z'
@@ -220,6 +228,8 @@ GETPATH:
     beq :done
     cmp #QUOTE
     beq :done
+    cmp #COMMA          ; (a pathname has none: BLOAD's ,A follows)
+    beq :done
     cpy #PATHMAX
     bcs :done
     iny
@@ -227,6 +237,7 @@ GETPATH:
     inx
     bra :copy
 :done
+    stx AFTER
 :trim
     cpy #0
     beq :end
@@ -282,9 +293,21 @@ LOAD:
     rts
 :named
     stz LOADED          ; (what was there is gone, even if this fails)
+    stz ADDRSET
+    stz BINMODE
+    lda #>FIRSTADDR
+    sta LOWPAGE
+    lda #<LIMIT
+    sta LIMITW
+    lda #>LIMIT
+    sta LIMITW+1
     lda #FT_BIN
     jsr LOADFILE
     bcs :out
+    lda DEST            ; the program's address, for RUN and LIST
+    sta LOADAT
+    lda DEST+1
+    sta LOADAT+1
     ldy #0
     lda (PTR),y
     cmp #MAGIC0
@@ -298,6 +321,133 @@ LOAD:
     rts
 :notprog
     say MSGNOTPROG
+    rts
+
+/* BLOAD "path"[,A addr]: a binary file into memory, at its own address or at addr (DEST); C set if it failed */
+BLOAD:
+    jsr GETPATH
+    bne :named
+    say MSGSYNTAX
+    sec
+    rts
+:named
+    jsr GETADDR
+    bcs :out
+    lda #1
+    sta BINMODE
+    lda #>BINFIRST
+    sta LOWPAGE
+    stz LIMITW          ; up to the command line
+    lda #>CMDLINE
+    sta LIMITW+1
+    lda #FT_BIN
+    jmp LOADFILE
+:out
+    rts
+
+/* BRUN "path"[,A addr]: BLOAD, then a JSR to where it went; what returns finds the ROM mapped again */
+BRUN:
+    jsr BLOAD
+    bcs :out
+    jsr :call
+    bit ROMRD
+:out
+    rts
+:call
+    jmp (DEST)
+
+/* The ,A addr after a path (X from GETPATH: AFTER): ADDRSET and USERADDR; C set (after the message) if it is not that */
+GETADDR:
+    stz ADDRSET
+    ldx AFTER
+    lda IBUF,x
+    cmp #QUOTE
+    bne :tail
+    inx
+:tail
+    jsr SPACES
+    lda IBUF,x
+    cmp #CR
+    beq :ok             ; none
+    cmp #COMMA
+    bne :bad
+    inx
+    jsr SPACES
+    lda IBUF,x
+    cmp #'A'
+    bne :bad
+    inx
+    jsr SPACES
+    lda IBUF,x
+    cmp #'='
+    bne :value
+    inx
+    jsr SPACES
+:value
+    jsr ADDRNUM
+    bcc :bad
+    jsr SPACES
+    lda IBUF,x
+    cmp #CR
+    bne :bad
+    lda NUM
+    sta USERADDR
+    lda NUM+1
+    sta USERADDR+1
+    lda #1
+    sta ADDRSET
+:ok
+    clc
+    rts
+:bad
+    say MSGSYNTAX
+    sec
+    rts
+
+/* X = in IBUF: $hex or decimal into NUM, C set; C clear if there is none */
+ADDRNUM:
+    lda IBUF,x
+    cmp #DOLLAR
+    beq :hex
+    jmp NUMBER
+:hex
+    inx
+    stz NUM
+    stz NUM+1
+    stz DIGITS          ; the digits seen
+:digit
+    lda IBUF,x
+    sec
+    sbc #DIGIT_0
+    cmp #RADIX
+    bcc :got
+    sbc #'A'-DIGIT_0    ; (C is set)
+    bcc :end
+    cmp #HEX_DIGITS
+    bcs :end
+    clc
+    adc #HEX_A
+:got
+    pha
+    ldy #NIBBLE_BITS
+:shift
+    asl NUM
+    rol NUM+1
+    dey
+    bne :shift
+    pla
+    ora NUM
+    sta NUM
+    inc DIGITS
+    inx
+    bra :digit
+:end
+    lda DIGITS
+    beq :none
+    sec
+    rts
+:none
+    clc
     rts
 
 /* RUN ["path"]: the program (loaded now from the path, else the one LOAD left) through the runtime */
@@ -325,8 +475,8 @@ RUN:
 :out
     rts
 
-/* The file named in PATHBUF, of the type in A, read at its own load address: C clear, PTR = LOADAT = its first byte; or the
-   message is printed and C is set */
+/* The file named in PATHBUF, of the type in A, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
+   LIMITW: C clear, PTR = DEST = its first byte; or the message is printed and C is set */
 LOADFILE:
     sta WANTTYPE
     callmli GET_FILE_INFO, INFOPARMS
@@ -338,25 +488,36 @@ LOADFILE:
     beq :isbin
     jmp :notprog
 :isbin
-    lda INFOPARMS+5
-    sta LOADAT
-    sta READPARMS+2
+    lda ADDRSET
+    bne :given
+    lda INFOPARMS+5     ; its own address: the aux type
+    sta DEST
     lda INFOPARMS+6
-    sta LOADAT+1
+    sta DEST+1
+    bra :placed
+:given
+    lda USERADDR
+    sta DEST
+    lda USERADDR+1
+    sta DEST+1
+:placed
+    lda DEST
+    sta READPARMS+2
+    lda DEST+1
     sta READPARMS+3
-    cmp #>FIRSTADDR
+    cmp LOWPAGE
     bcc :far
-    cmp #>LIMIT
+    cmp LIMITW+1
     bcc :inrange
 :far
     jmp :badaddr
 :inrange
     sec                 ; what the file may take: up to LIMIT
-    lda #<LIMIT
-    sbc LOADAT
+    lda LIMITW
+    sbc DEST
     sta READPARMS+4
-    lda #>LIMIT
-    sbc LOADAT+1
+    lda LIMITW+1
+    sbc DEST+1
     sta READPARMS+5
     callmli OPEN, OPENPARMS
     bcc :opened
@@ -388,9 +549,9 @@ LOADFILE:
 :failed
     jmp :fail
 :loaded
-    lda LOADAT
+    lda DEST
     sta PTR
-    lda LOADAT+1
+    lda DEST+1
     sta PTR+1
     clc
     rts
@@ -399,7 +560,13 @@ LOADFILE:
     sec
     rts
 :notprog
+    lda BINMODE
+    bne :notbin
     say MSGNOTPROG
+    sec
+    rts
+:notbin
+    say MSGNOTBIN
     sec
     rts
 :badaddr
@@ -684,6 +851,10 @@ COMMANDS:
     .dw LOAD
     .db "LIST", 0
     .dw LIST
+    .db "BLOAD", 0
+    .dw BLOAD
+    .db "BRUN", 0
+    .dw BRUN
     .db "PR#", 0
     .dw PRNUM
     .db "CATALOG", 0
@@ -699,7 +870,7 @@ COMMANDS:
     .db 0
 
 MSGBANNER:  .db "APPLESOFT2", CR, "HELP FOR THE COMMANDS", CR, 0
-MSGHELP:    .db "LOAD ", QUOTE, "PATH", QUOTE, CR, "RUN [", QUOTE, "PATH", QUOTE, "]", CR, "LIST [FIRST-LAST]", CR, "PR# SLOT", CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, 0
+MSGHELP:    .db "LOAD ", QUOTE, "PATH", QUOTE, CR, "RUN [", QUOTE, "PATH", QUOTE, "]", CR, "LIST [FIRST-LAST]", CR, "BLOAD ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "BRUN ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "PR# SLOT", CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, 0
 MSGSYNTAX:  .db "?SYNTAX ERROR", CR, 0
 MSGBADPATH: .db "BAD PATHNAME", CR, 0
 MSGNOPATH:  .db "PATH NOT FOUND", CR, 0
@@ -707,6 +878,7 @@ MSGNOFILE:  .db "FILE NOT FOUND", CR, 0
 MSGERROR:   .db "ERROR $", 0
 MSGNOPROG:  .db "NO PROGRAM", CR, 0
 MSGNOTPROG: .db "NOT AN APPLESOFT2 PROGRAM", CR, 0
+MSGNOTBIN:  .db "NOT A BINARY FILE", CR, 0
 MSGBADADDR: .db "LOADS OUTSIDE $0801-$7FFF", CR, 0
 MSGTOOBIG:  .db "PROGRAM TOO BIG", CR, 0
 
@@ -731,7 +903,15 @@ PATHPARMS:  .db 1
             .dw PATHBUF
 PREFIXPARMS: .db 1
             .dw PATHBUF
-LOADAT:     .dw 0
+LOADAT:     .dw 0                   ; the program's address (LOAD)
+DEST:       .dw 0                   ; where the last file went (LOAD, BLOAD)
+USERADDR:   .dw 0                   ; the ,A addr
+ADDRSET:    .db 0
+BINMODE:    .db 0                   ; BLOAD's messages
+LOWPAGE:    .db 0                   ; the first page a file may take
+DIGITS:     .db 0                   ; hex digits read
+LIMITW:     .dw 0                   ; and the end of what it may take
+AFTER:      .db 0                   ; where GETPATH stopped in IBUF
 READERR:    .db 0
 HEADER:     .db 0
 WANTTYPE:   .db 0
