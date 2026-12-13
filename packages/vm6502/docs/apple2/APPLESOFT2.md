@@ -205,8 +205,8 @@ below is parked (it matters again if we ever sit under BASIC.SYSTEM). What we sh
 
 What it holds and does:
 
-- **The image**: the loader (this file's code, at `$2000`), then the payloads it installs: the runtime (10,240 bytes,
-  `build/runtime.bin`), the stub (`build/stub.bin`, at `STUB`), later the on-machine compiler and editor. One file, the
+- **The image**: the loader (this file's code, at `$2000`), then the payloads it installs: the runtime (the `RUNTIME`
+  segment), the stub (the `STUB` segment), the command line and the lister, later the on-machine compiler and editor. One file, the
   payloads as segments linked in it (tsAsm segments, a linker script if the origins and the file layout differ).
 - **Start**: checks the machine (an enhanced //e or //c with 128K), installs the stub and the payloads (below), sets the
   ProDOS pieces it relies on (the `$BF00` global page: `MACHID`, `BITMAP`, the interrupt and quit vectors), then asks
@@ -256,14 +256,17 @@ main card (both banks of `$D000`, `$E000-$FFFF`: kernel, drivers, interrupt hand
 - Not yet: running a program (prompt, `RUN`), the MLI through the stub (an MLI call with `ALTZP` on reaches the aux
   card: every file statement goes through a stub entry), interrupts (masked while the runtime runs), `$3F5` `&`.
 
-Build and test: `tsasm asoft2.yaml` writes `build/ASOFT2.SYSTEM`; the test puts it on a ProDOS disk (`send_file`, type
+Build and test: `tsasm asoft2.yaml` writes `build/ASOFT2.SYSTEM`. One project, the model of tsAsm's `examples/asoft2`: `asoft2.asm`
+defines the segments (`LOADER`, `CLI`, `LISTER`, `STUB`, `RUNTIME`, each assembled at its run address, in a namespace) and
+includes the parts; `asoft2.linker.asm` writes the file and each image's address in the loader's table (`t_*`);
+the test puts it on a ProDOS disk (`send_file`, type
 `$FF`, `NAME#ff2000`) and boots it in the emulator (the `vm6502` MCP tools), then runs the corpus through it. The
 headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.
 
-**Step 2, done** (`cli/cli.asm`, `cli/cli.yaml`; tests in `applesoft2System.test.ts`): the command line. The loader copies it
-to `$A000` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and jumps to it. A `]` prompt (the monitor's
+**Step 2, done** (`cli/cli.asm`; tests in `applesoft2System.test.ts`): the command line. The loader copies it
+to `$AC00` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and jumps to it. A `]` prompt (the monitor's
 `GETLN`, the line upper-cased) with `RUN "path"`, `CATALOG`/`CAT [path]`, `PREFIX [path]`, `HELP`, `QUIT`, through the MLI,
-ProDOS' 1K buffer at `$B800`.
+ProDOS' 1K buffer at `$B800`; the command line, the lister, the buffers and the stub are packed one under the other up to `$BDFF`, programs get the memory below `$AC00`.
 
 - `RUN` loads a **fast-form file** (what `pnpm bas2tok --fast` writes: ProDOS type `$06`, aux type = the address the
   program was compiled for) at that address, checks the magic (`$A2 $01`), and calls the stub. A program lives in
@@ -309,7 +312,7 @@ Cycles are the emulator's counter between two points, `elapsed_cycles` of two `r
 
 - **Method.** Boot the disk (`tokenize` with `pnpm bas2tok --fast`, `send_file` the `NAME#fc0801` and the `NAME.fast#06ADDR`).
   ROM: from the first `NEWSTT` (`$D7D2`, TXTPTR `$0800`) to the next `GETLN` (`$FD6A`). Fast: from the stub's entry (`$BD00`)
-  to the instruction after the command line's `JSR STUB` (`$A1FD`, in `build/cli.lst`). Per section: `bench2.bas` has a
+  to the instruction after the command line's `JSR STUB` (`$A1FD`, in `build/asoft2.lst`). Per section: `bench2.bas` has a
   `CALL 768` (an `RTS` poked there) between the sections and a breakpoint at `$0300` times each. The two programs must
   run on both: ROM Applesoft has no integer `FOR` variable (`FOR I% =` is `?SYNTAX ERROR`), so the samples use real ones.
 - **`rttest.bas`** (the runtime's smoke test, 48 lines, mostly `PRINT`): ROM 1,205,168 cycles (1.18 s), fast 786,469
@@ -447,7 +450,7 @@ line are a few thousand). A dedicated square root:
         5. The memory layout: the variable banks after the fast form (not at `$8000`), `HIMEM` and `SBUF` no longer
            fixed addresses (the header gives them), the tests' placements (`$4000`, hi-res page 2) no longer needed.
         6. _Done_: the runtime in the language card (bank 1, assembled at `$D000`, START first; the monitor copied under
-           it at `$F800`) and the **ROM thunks**. The stub (`stub/stub.asm`, built apart: `tsasm stub/stub.yaml`; main
+           it at `$F800`) and the **ROM thunks**. The stub (`stub/stub.asm`, the STUB segment of `asoft2.asm`; main
            RAM at `$BE00`, visible whichever of the ROM and card is mapped): `LCENTER` (`JSR $BE00`, A/X = the fast program:
            `bit $C08B` twice, `JSR START`, `bit $C082`, RTS: the caller finds its ROM back), `ROMGET`/`ROMGETOD` (A = the
            ROM's byte at `(SA),y` / `(OD),y`), and one thunk per ROM routine: `bit $C082` / `JSR rom` / `jmp LCBACK` (the card

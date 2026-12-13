@@ -1,3 +1,4 @@
+.once
 ; The keywords' count, by token ($80 END ... $EA MID$): 7-bit text, the last character with its high bit set, as the ROM keeps them.
 ; LIST prints them. Order: the tokenizer's (TOKENS in src/lib/disk/applesoft.utils.ts).
 .macro kw name

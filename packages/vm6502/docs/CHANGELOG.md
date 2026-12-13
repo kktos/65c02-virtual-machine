@@ -2,6 +2,17 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-13
+
+- **CHANGED** Applesoft2 is one tsAsm project, as tsAsm's `examples/asoft2`: `asoft2.yaml`, `asoft2.asm` (the segments `LOADER`,
+  `CLI`, `LISTER`, `STUB`, `RUNTIME`, each in a namespace) and a linker script, `asoft2.linker.asm`, which writes
+  `build/ASOFT2.SYSTEM` and the images' addresses in the loader's table. No more `.incbin` of four separately built files
+  (`cli.yaml`, `lister.yaml`, `stub.yaml`, `applesoft2.yaml` are gone: one `tsasm asoft2.yaml`). The runtime is no longer padded
+  to the card's 10K; the loader copies the pages it takes. The tests cut the images out of the system file.
+- **CHANGED** Applesoft2's main RAM is packed down from the stub: the stub's variables are a `STUBDATA` segment (reserved,
+  not in the file), then the command line's path page, ProDOS' buffer, the directory block, the lister (`$B300`) and the
+  command line (`$AC00`, was `$A000`): programs get the memory up to `$ABFF`. Asserts fail the build if a piece outgrows its slot.
+
 ### 2026-12-11
 
 - **CHANGED** Applesoft2 `LIST` lists the fast form (the runtime's statement and the command line's): there is no standard

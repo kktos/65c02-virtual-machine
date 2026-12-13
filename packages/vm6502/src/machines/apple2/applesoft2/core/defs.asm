@@ -1,3 +1,4 @@
+.once
 ; Applesoft2's runtime: the names (the monitor's entries, the zero page, the tokens). Included first by runtime.asm.
 ;
 ; THE ZERO PAGE, as of step 8 (keep it up to date: a new byte is taken from "free" and moved here).

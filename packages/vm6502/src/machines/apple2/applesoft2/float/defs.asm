@@ -1,3 +1,4 @@
+.once
 ; The float library's names: the ROM's zero page (FAC, ARG...) and its constants.
 
 FAC    .equ $9D

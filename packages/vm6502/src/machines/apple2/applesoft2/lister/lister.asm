@@ -4,15 +4,12 @@
  * stays dropped: a REM's text, a variable's characters past the second, how a number was typed (1.5E3 is 1500), and THEN GOTO n
  * lists as THEN n.
  *
- * It lives in main RAM, at LISTER (built apart: tsasm lister/lister.yaml, installed beside the command line by ASOFT2.SYSTEM):
+ * It lives in main RAM, at LISTER (the LISTER segment of asoft2.asm, installed beside the command line by the loader):
  * the runtime's card is full. The runtime's LIST statement and the command line's LIST call it with the aux zero page in
  * place (ALTZP: the stub's), so it reads the runtime's own: HDR (the program), LSTART and LEND (the range of lines).
  * Lines are printed as the ROM prints them: a space, the number, a space, the text; a keyword with a space each side, a
  * string as it is; a line wraps at column LIST_WRAP, indented by LIST_INDENT.
  */
-    .include "../core/defs.asm"
-    .include "../float/defs.asm"
-    .include "../core/tokens.asm"
 
 LIST_WRAP   .equ 33
 LIST_INDENT .equ 5
@@ -40,7 +37,6 @@ LCLASS      .equ L              ; the variable being named: its class, its slot
 LSLOT       .equ L+1
 TOKNO       .equ TMP            ; the keyword, the length of a text
 
-    .org LISTER
 LISTSTART:
     ldy #HDR_LINES      ; the first line
     lda (HDR),y

@@ -24,6 +24,7 @@ export const { readFileSync } = process.getBuiltinModule("node:fs");
 export const { execFileSync } = process.getBuiltinModule("node:child_process");
 export const project = new URL("../applesoft2/", import.meta.url).pathname;
 export const RUNTIME = 0xd000; // in the aux language card, bank 1 (START)
+const RUNTIME_ORG = RUNTIME;
 const TXTTAB = 0x67; // the standard program's start: the runtime's own zero page (aux) has to be told
 const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the ROM's cold start in the main zero page
 const RNDSEED_END = 0xcd;
@@ -79,15 +80,49 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 
 let stubBytes: Uint8Array;
 let listerBytes: Uint8Array;
-export const LISTER = 0xac00; // main RAM: the lister (LIST), beside the command line
-/** Builds the runtime, its stub and the lister (tsasm) and returns the runtime's bytes (`installRuntime` puts both in the machine). */
+export const LISTER = 0xb300; // main RAM: the lister (LIST), beside the command line
+const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
+const PAGE = 0x100;
+
+/** The symbol file's sections (a namespace each: GLOBAL's names are in `global`), as name to value. */
+const symbolSections = (): Record<string, Record<string, number>> => {
+	const text = new TextDecoder().decode(readFileSync(`${project}build/asoft2.sym`));
+	const sections: Record<string, Record<string, number>> = {};
+	let section: Record<string, number> = {};
+	for (const line of text.split("\n")) {
+		const header = /^(\w+):$/.exec(line);
+		if (header) {
+			section = sections[header[1]!] = {};
+			continue;
+		}
+		const symbol = /^\s+(\w+): (?:label|const) number = \$([0-9A-F]+)/.exec(line);
+		if (symbol) section[symbol[1]!] = Number.parseInt(symbol[2]!, 16);
+	}
+	return sections;
+};
+
+/** The image the loader's table `table` points at (SYSTEM's `t_*`, upper-cased in the symbol file, set by the linker script): `pages` pages of the file. */
+const image = (file: Uint8Array, table: string, pages: number): Uint8Array => {
+	const at = symbolSections().SYSTEM![table.toUpperCase()]! - SYSTEM_ORG;
+	const start = (file[at]! | (file[at + 1]! << 8)) - SYSTEM_ORG;
+	return file.slice(start, start + pages * PAGE);
+};
+const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
+
+/**
+ * Builds ASOFT2.SYSTEM (tsasm: the loader, the command line, the lister, the stub and the runtime in one file) and cuts
+ * the stub, the lister and the runtime out of it, as the loader copies them. Returns the runtime's bytes, whole pages
+ * (`installRuntime` puts the stub and the lister in the machine); `systemFile` has the file.
+ */
+export let systemFile: Uint8Array;
 export const buildRuntime = (): Uint8Array => {
-	execFileSync("tsasm", ["stub.yaml"], { cwd: `${project}stub`, stdio: "ignore" });
-	execFileSync("tsasm", ["applesoft2.yaml"], { cwd: project, stdio: "ignore" });
-	execFileSync("tsasm", ["lister.yaml"], { cwd: `${project}lister`, stdio: "ignore" });
-	listerBytes = new Uint8Array(readFileSync(`${project}build/lister.bin`));
-	stubBytes = new Uint8Array(readFileSync(`${project}build/stub.bin`));
-	return new Uint8Array(readFileSync(`${project}build/runtime.bin`));
+	execFileSync("tsasm", ["asoft2.yaml"], { cwd: project, stdio: "ignore" });
+	systemFile = new Uint8Array(readFileSync(`${project}build/ASOFT2.SYSTEM`));
+	const sections = symbolSections();
+	const { RUNTIME, LISTER: lister, STUB: stub } = sections;
+	stubBytes = image(systemFile, "t_stub", pagesOf(STUB, stub!.STUBEND!));
+	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
+	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));
 };
 
 const LC_ROM_ON = 0xc082; // read the ROM, the card write-protected
@@ -126,13 +161,10 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	listerBytes.forEach((byte, i) => m.bus.write(LISTER + i, byte));
 };
 
-/** The runtime's labels, from its symbol file. */
+/** The runtime's labels, from its symbol file: its own and the global ones (the zero page, the monitor's entries). */
 export const runtimeSymbols = (): Record<string, number> => {
-	const text = new TextDecoder().decode(readFileSync(`${project}build/runtime.sym`));
-	const symbols: Record<string, number> = {};
-	for (const m of text.matchAll(/^\s+(\w+): (?:label|const) number = \$([0-9A-F]+)/gm))
-		symbols[m[1]!] = Number.parseInt(m[2]!, 16);
-	return symbols;
+	const { global, RUNTIME } = symbolSections();
+	return { ...global, ...RUNTIME };
 };
 
 /** The text screen without its banner, the prompt before the output (and the one after it, if `prompt`). */

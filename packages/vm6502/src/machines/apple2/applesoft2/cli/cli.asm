@@ -11,16 +11,14 @@
  *   HELP            the list
  *   QUIT            back to ProDOS
  *
- * It sits at CMDLINE ($A000, above what a program can take and under the stub): the system file's own place, $2000, is
- * the hi-res page 1 and the first `HGR` would wipe it. Built apart (tsasm cli/cli.yaml), included by the system file.
+ * It sits at CMDLINE ($AC00, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
+ * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
-    .include "../core/romthunks.asm"
 
-CMDLINE    .equ $A000         ; the origin (this file's first byte is the entry)
-IOBUF      .equ $B800         ; ProDOS' buffer for the open file: 1K, on a page boundary
-BSS        .equ $A800         ; what is not in the file: the directory's block, the path
-DIRBUF     .equ BSS           ; one directory block, 512 bytes
-PATHBUF    .equ BSS+$200      ; a pathname, its length first
+/* what is not in the file, packed down from the stub (STUB, $BD00): the path's page, ProDOS' buffer, the directory's block, then the lister, then this */
+PATHBUF    .equ STUB-$100     ; a pathname, its length first (a page of its own: the last before the stub)
+IOBUF      .equ PATHBUF-$400  ; ProDOS' buffer for the open file: 1K, on a page boundary ($B800)
+DIRBUF     .equ IOBUF-$200    ; one directory block, 512 bytes
 PATHMAX    .equ 64
 MLI        .equ $BF00
 LIMIT      .equ $8000         ; a program ends below the variable banks
@@ -86,7 +84,6 @@ CLOSE      .equ $CC
     jsr PRINT
 .end
 
-    .org CMDLINE
 START:
     cld
     ldx #$FF
@@ -744,4 +741,4 @@ TEN:        .dw 0
 QUOTED:     .db 0
 NAMELEN:    .db 0
 CLIEND:
-    .assert CLIEND <= BSS, "the command line runs into its buffers"
+    .assert CLIEND <= LISTER, "the command line runs into the lister"
