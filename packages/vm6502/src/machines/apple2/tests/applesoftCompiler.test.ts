@@ -37,6 +37,7 @@ describe("Applesoft2 compiler", () => {
 		expect(w(6)).toBe(0x1000 + HEADER_SIZE);
 		expect(fast.slots).toEqual([2, 1, 1, 1, 0, 0, 1]); // A and X; B%; C$; D(; -; -; F
 		expect([...b.subarray(8, 15)]).toEqual(fast.slots);
+		expect(w(15)).toBe(0x1000 + fast.bytes.length); // the end of the fast form
 	});
 
 	it("puts constants in binary", () => {

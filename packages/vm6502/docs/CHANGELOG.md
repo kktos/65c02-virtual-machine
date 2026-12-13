@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-13
 
+- **ADDED** Applesoft2 `HIMEM:`, `LOMEM:` and `CLEAR` (step 11.4): each clears the variables, arrays, strings and the `FOR`/`GOSUB`
+  stack, as the ROM's. `HIMEM:` moves the string heap's top (at most `$9C00`, the runtime's scratch above it; `?OUT OF MEMORY` if it is
+  not above the banks), `LOMEM:` the variable banks' base (an address inside the fast form puts them at its end; `?OUT OF MEMORY` if the
+  heap is not above them). Both are back to their defaults at each `RUN` (`HIMEMV`, `BANKSV`: `$9D7C`/`$9D7E`). The fast form's header
+  has its end address (offset 15, `HEADER_SIZE` 17: **recompile the `.fast` files**).
 - **ADDED** Applesoft2 `PRINT CHR$(4);"command"` from a program: while it runs, `CSW` is the command line's hook, which takes a CTRL-D and
   the text up to the CR as a command and runs it in the main world (`CALLMAIN`), so `BLOAD`, `BRUN`, `CATALOG`, `PREFIX`, `PR#` work
   from BASIC; `RUN`/`LOAD`/`LIST`/`QUIT` are refused there.

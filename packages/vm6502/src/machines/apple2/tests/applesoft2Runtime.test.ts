@@ -107,7 +107,27 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("a statement not written yet: ?SYNTAX ERROR", () => {
-		expect(run("10 HIMEM: 20000")).toContain("?SYNTAX ERROR");
+		expect(run("10 SHLOAD")).toContain("?SYNTAX ERROR");
+	});
+
+	it("CLEAR: the variables, the arrays and the strings back to nothing", () => {
+		const program = '10 A=5: B%=7: C$="HI": DIM D(3): D(1)=9\n20 CLEAR\n30 PRINT A;B%;"[";C$;"]";D(1)';
+		expect(run(program)).toContain("00[]0");
+		expect(run(program)).toBe(runRom(program));
+	});
+
+	it("HIMEM: the heap's top moves, the variables are cleared; too high or too low: ?OUT OF MEMORY", () => {
+		const program = '10 HIMEM: 39000\n20 A$="HELLO": B$=A$+" WORLD"\n30 PRINT B$;" ";PEEK(52)*256+PEEK(51)<=39000';
+		expect(run(program)).toContain("HELLO WORLD");
+		expect(run('10 HIMEM: 39000: A$="X": PRINT FRE(0)<39000')).toContain("1");
+		expect(run("10 HIMEM: 50000")).toContain("?OUT OF MEMORY ERROR");
+		expect(run("10 HIMEM: 100")).toContain("?OUT OF MEMORY ERROR");
+	});
+
+	it("LOMEM: the variables start there, never inside the program", () => {
+		const program = '10 LOMEM: 30000: A=1.5: B%=7: C$="HI"\n20 PRINT A;B%;C$';
+		expect(run(program)).toContain("1.57HI");
+		expect(run("10 LOMEM: 39500: HIMEM: 39000")).toContain("?OUT OF MEMORY ERROR"); // the banks above the heap's top
 	});
 
 	it("+ - * / with the priorities, parentheses and the unary minus", () => {

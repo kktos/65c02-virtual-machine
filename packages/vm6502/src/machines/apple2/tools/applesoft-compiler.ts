@@ -45,7 +45,8 @@ const MAX_BYTE = 0xff;
 const MAX_WORD = 0xffff;
 
 export const MAGIC = [0xa2, 0x01];
-export const HEADER_SIZE = 15;
+export const HEADER_SIZE = 17;
+const END_OFFSET = 15; // in the header: the address of the fast form's end (the runtime's LOMEM: never goes below it)
 
 /** The fast form's marker tokens */
 export const FAST = {
@@ -339,6 +340,7 @@ export function compileApplesoft(program: Uint8Array, address = 0x0801, base = a
 	word(dataAt);
 	word(tableAt);
 	out.push(...slots);
+	word(0); // the end: known once the body is in
 	for (const t of table) out.push(t.cls, t.name.charCodeAt(0), t.name.charCodeAt(1) || 0, t.slot);
 	out.push(TABLE_END);
 	const dataAddrs: number[] = [];
@@ -367,5 +369,8 @@ export function compileApplesoft(program: Uint8Array, address = 0x0801, base = a
 	for (const a of dataAddrs) word(a);
 	word(0);
 	out.push(...body);
+	const end = base + out.length;
+	out[END_OFFSET] = end & 0xff;
+	out[END_OFFSET + 1] = (end >> 8) & 0xff;
 	return { bytes: Uint8Array.from(out), address: base, lines: source.length, slots, dataItems };
 }

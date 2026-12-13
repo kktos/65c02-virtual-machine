@@ -81,9 +81,12 @@ ALN    .equ $8F            ; ALLOC's length
 OFF    .equ $91            ; where a substring starts
 TOKF   .equ $90            ; the function being read (LEFT$, RIGHT$, MID$)
 
-HIMEM  .equ $9C00          ; the heap's top, for now; SBUF above it, 256 bytes: VAL's text, the collector's roots
+HIMEM  .equ $9C00          ; the heap's highest top (HIMEM: lowers it); SBUF above it, 256 bytes: VAL's text, the collector's roots
 SBUF   .equ $9C00
-BANKS  .equ $8000          ; where the variable banks sit, for now (the spec puts them after the fast form)
+BANKS  .equ $8000          ; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
+HIMEMV .equ $9D7C          ; the heap's top now (2), and the banks' base (2): both back to the defaults at each RUN
+BANKSV .equ $9D7E
+H_END  .equ 15             ; the fast form's header: the address of its end (2)
 EQ     .equ $D0            ; the '=' token
 L      .equ $F2            ; an operand (the left one), 16 bits
 ES     .equ $F4            ; the expression stack's top (an index in ESTK)

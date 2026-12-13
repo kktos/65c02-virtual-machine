@@ -11,9 +11,9 @@ ASSIGNSTR:              ; the string in V into the variable DST (a descriptor)
     sbc FRETOP+1
     bcc :plain
     lda V1
-    cmp #<HIMEM
+    cmp HIMEMV
     lda V2
-    sbc #>HIMEM
+    sbc HIMEMV+1
     bcs :plain
     sec                 ; its block
     lda V1
