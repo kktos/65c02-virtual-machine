@@ -7,6 +7,9 @@
 //   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare $B2 stays.
 //   - DATA: `$83, length, text` (the text up to the ':' outside quotes), its address in the DATA table.
 //   - THEN n: THEN, GOTO, the target (the runtime cannot tell an address from a statement)
+//   - DEFINT (`DEF INT A-Z`, the tokenizer reads DEFINT as DEF and INT): from there on in the source, a name without a suffix
+//     whose first letter is in the ranges is an integer variable, as `A%`; the statement stays in the fast form (LIST shows
+//     it) and the runtime skips it. The parameter of a DEF FN stays real (its body names it, and the runtime wants a real).
 //   - '&': the rest of the statement is left as the tokenizer made it (the machine code parses it with CHRGET).
 //   - a class holds 256 slots at most (the open question's "error" side): more is a CompileError.
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
@@ -23,6 +26,8 @@ const THEN = tokenOf("THEN");
 const RUN = tokenOf("RUN");
 const ON = tokenOf("ON");
 const FN = tokenOf("FN");
+const DEF = tokenOf("DEF");
+const INT = tokenOf("INT");
 const PLUS = tokenOf("+");
 const MINUS = tokenOf("-");
 const AMPERSAND = tokenOf("&");
@@ -116,9 +121,11 @@ function scanLine(
 	body: number[],
 	uses: Map<string, number>,
 	key: (cls: VarClass, name: string) => void,
+	defint: boolean[],
 ): Item[] {
 	const items: Item[] = [];
 	let i = 0;
+	let realName = ""; // the parameter of the DEF FN being scanned: real, whatever DEFINT says
 	let onList = false;
 	let statementStart = true;
 	const target = (): boolean => {
@@ -144,6 +151,7 @@ function scanLine(
 		switch (b) {
 			case COLON:
 				onList = false;
+				realName = "";
 				items.push(b);
 				i++;
 				break;
@@ -172,6 +180,18 @@ function scanLine(
 				i = end;
 				break;
 			}
+			case DEF:
+				if (body[i + 1] === INT) {
+					const end = statementEnd(i);
+					scanDefint(number, body.slice(i + 2, end), defint);
+					items.push(...body.slice(i, end));
+					i = end;
+				} else {
+					items.push(b);
+					i++;
+					if (body[i] === FN) realName = fnParameter(body, i + 1);
+				}
+				break;
 			case ON:
 				onList = true;
 				items.push(b);
@@ -199,7 +219,7 @@ function scanLine(
 				break;
 			default:
 				if (isDigit(b) || b === DOT) i = scanNumber(number, body, i, items);
-				else if (isLetter(b)) i = scanName(body, i, uses, key, items);
+				else if (isLetter(b)) i = scanName(body, i, uses, key, items, defint, realName);
 				else {
 					items.push(b);
 					i++;
@@ -209,6 +229,38 @@ function scanLine(
 	return items;
 }
 
+/** The letters of a DEFINT's ranges (`A-Z`, `I,K-N`): their flags set */
+function scanDefint(line: number, text: number[], defint: boolean[]) {
+	let at = 0;
+	const letter = (): number => {
+		const b = text[at++];
+		if (!isLetter(b)) throw new CompileError("DEFINT wants letters", line);
+		return (b as number) - CHAR_A;
+	};
+	for (;;) {
+		const from = letter();
+		let to = from;
+		if (text[at] === MINUS) {
+			at++;
+			to = letter();
+		}
+		if (to < from) throw new CompileError("DEFINT: the range is backwards", line);
+		for (let c = from; c <= to; c++) defint[c] = true;
+		if (at >= text.length) return;
+		if (text[at++] !== COMMA) throw new CompileError("DEFINT wants letters", line);
+	}
+}
+
+/** The name of the parameter of `DEF FN name(param)`, `at` the name's first letter ("" if there is none) */
+function fnParameter(body: number[], at: number): string {
+	let j = at;
+	while (isLetter(body[j]) || isDigit(body[j])) j++;
+	if (body[j] !== LPAREN || !isLetter(body[j + 1])) return "";
+	let k = j + 2;
+	while (isLetter(body[k]) || isDigit(body[k])) k++;
+	return String.fromCharCode(...body.slice(j + 1, k)).slice(0, 2);
+}
+
 /** A variable, array or FN name at `i`: counted, and an item for its slot; returns the index after it */
 function scanName(
 	body: number[],
@@ -216,6 +268,8 @@ function scanName(
 	uses: Map<string, number>,
 	key: (cls: VarClass, name: string) => void,
 	items: Item[],
+	defint: boolean[],
+	realName: string,
 ): number {
 	let j = i + 1;
 	while (isLetter(body[j]) || isDigit(body[j])) j++;
@@ -229,6 +283,7 @@ function scanName(
 		cls = VarClass.Int;
 		j++;
 	}
+	if (cls === VarClass.Real && defint[(body[i] as number) - CHAR_A] && name !== realName) cls = VarClass.Int;
 	if (cls !== VarClass.Fn && body[j] === LPAREN) cls += 3;
 	const k = `${cls}:${name}`;
 	uses.set(k, (uses.get(k) ?? 0) + 1);
@@ -286,9 +341,10 @@ function scanNumber(line: number, body: number[], start: number, items: Item[]):
 export function compileApplesoft(program: Uint8Array, address = 0x0801, base = address + program.length): FastProgram {
 	const uses = new Map<string, number>();
 	const names = new Map<string, { cls: VarClass; name: string }>();
+	const defint: boolean[] = Array.from({ length: 26 }, () => false);
 	const source: SourceLine[] = readLines(program, address).map((l) => ({
 		number: l.number,
-		items: scanLine(l.number, l.body, uses, (cls, name) => names.set(`${cls}:${name}`, { cls, name })),
+		items: scanLine(l.number, l.body, uses, (cls, name) => names.set(`${cls}:${name}`, { cls, name }), defint),
 	}));
 
 	// Slots: by decreasing use, in each class; a tie keeps the order of first appearance

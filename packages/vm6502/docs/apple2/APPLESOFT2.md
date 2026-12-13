@@ -118,6 +118,18 @@ every variable is known. The table also is what `RUN` and `CLEAR` reset from.
   first, `DEF` typed at the prompt is `?ILLEGAL DIRECT`. A call saves the parameter's slot, sets it, evaluates the
   body (the other variables it names are the program's), restores it.
 
+### DEFINT
+
+`DEFINT A-C,X` (the tokenizer reads it as `DEF` `INT`): from there on in the source (not in the order it runs), a name
+without a suffix whose first letter is in the ranges is an integer variable, as if it were written `A%`: one slot,
+`A` and `A%` are the same variable, arrays too (`DIM K(3)` is `K%(3)`). The compiler does it: the statement stays in
+the fast form (`LIST` shows it) and the runtime skips it. A `DEF FN` parameter stays real (the body names it, the
+runtime wants a real). `LIST` shows the variables with their suffix (`A%`): it names a slot by its class.
+
+Later: the ROM's Applesoft has no `DEFINT` (`?SYNTAX ERROR`), so a program that must run on both needs a fallback,
+as a C preprocessor reads its directives: a `REM` that Applesoft2's compiler reads as a directive (`REM DEFINT A-Z`),
+and the ROM ignores. To do, with `DIM I AS INTEGER` (a declaration by name) if wanted.
+
 ### A line
 
 | Size |                                                     |

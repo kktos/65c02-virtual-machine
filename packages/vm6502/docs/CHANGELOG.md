@@ -4,6 +4,11 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-13
 
+- **ADDED** Applesoft2 `DEFINT A-C,X`: the names without a suffix whose first letter is in the ranges are integer variables from there on (as
+  `A%`, arrays too), so a program can run on integers without a `%` everywhere. The compiler does it (`tools/applesoft-compiler.ts`), the
+  statement stays in the fast form for `LIST`, the runtime skips it (`DEF` + `INT`). A `DEF FN` parameter stays real. `DEF FN`'s
+  `INCTP` / `LDA (TP)` pairs became a `NEXTTP` call to make room (the runtime had 1 byte left).
+
 - **FIXED** Applesoft2's output hook survives a `PR#n`: the card's first character sets CSW to `$Cn07`, which dropped the hook, so a program's
   `PRINT CHR$(4);"..."` was printed instead of run (DEMO's menu: `Error 0 running COLOURS.80`). The hook takes the new CSW as the output and comes back, as DOS does.
 

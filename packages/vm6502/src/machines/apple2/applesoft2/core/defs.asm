@@ -140,6 +140,7 @@ TOK_GOSUB .equ $B0
 TOK_TAB   .equ $C0
 TOK_TO    .equ $C1
 TOK_FN    .equ $C2
+TOK_INT   .equ $D3
 TOK_SPC   .equ $C3
 TOK_THEN  .equ $C4
 TOK_NOT   .equ $C6
