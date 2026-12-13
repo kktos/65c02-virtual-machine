@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-13
 
+- **FIXED** Applesoft2's output hook survives a `PR#n`: the card's first character sets CSW to `$Cn07`, which dropped the hook, so a program's
+  `PRINT CHR$(4);"..."` was printed instead of run (DEMO's menu: `Error 0 running COLOURS.80`). The hook takes the new CSW as the output and comes back, as DOS does.
+
 - **ADDED** Applesoft2 chaining: `PRINT CHR$(4);"RUN NEXT"` from a program loads `NEXT` and runs it in place of the program. The hook leaves the
   runtime as an error does (back to `SP0`) and the command line's RUN loop starts the next program: the runtimes do not nest, a chain can be
   as long as it likes. A RUN that fails (no file, not a program) says why and the program goes on. `LOAD` stays prompt-only. The command line
