@@ -494,7 +494,28 @@ HOOK:
     beq :begin
 :pass
     lda HOOKA
-    jmp (ORIGCSW)       ; (returns to the printer)
+    jsr :out
+    pha
+    lda CSW             ; the output routine may point CSW elsewhere: PR#n's first character goes to $Cn00, which sets CSW to $Cn07
+    cmp #<HOOK          ; (as DOS does, it is taken as the new output and the hook comes back)
+    bne :moved
+    lda CSW+1
+    cmp #>HOOK
+    beq :same
+:moved
+    lda CSW
+    sta ORIGCSW
+    lda CSW+1
+    sta ORIGCSW+1
+    lda #<HOOK
+    sta CSW
+    lda #>HOOK
+    sta CSW+1
+:same
+    pla
+    rts
+:out
+    jmp (ORIGCSW)       ; (returns to :pass)
 :begin
     lda #HS_COLLECT
     sta HSTATE
