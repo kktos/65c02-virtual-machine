@@ -54,11 +54,17 @@ NIBBLE_BITS .equ 4
 HIGHBIT    .equ $80
 LOWER_A    .equ 'a'
 LOWER_Z    .equ 'z'
+CTRL_D     .equ $04           ; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
+CMDMAX     .equ $7F           ; the longest command taken (what is left over is dropped)
+HS_IDLE    .equ 0             ; the hook's states: output goes through
+HS_COLLECT .equ 1             ; after a CTRL-D: the command's characters are taken, not printed
+HS_EXEC    .equ 2             ; the command runs: its own output goes through
 CASE_MASK  .equ $5F           ; lower case to upper
 ASCII_MASK .equ $7F
 PROMPT_CH  .equ $DD           ; ']'
 PROMPT     .equ $33           ; the monitor's prompt character
 CH         .equ $24           ; the cursor's column
+CSW        .equ $36           ; the output's hook (COUT jumps through it): ours while a program runs, so that PRINT CHR$(4);"cmd" gets here
 IBUF       .equ $0200
 GETLN      .equ $FD6A
 COUT       .equ $FDED
@@ -103,6 +109,11 @@ LOOP:
     lda #PROMPT_CH
     sta PROMPT
     jsr GETLN
+    jsr EXEC
+    jmp LOOP
+
+/* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
+EXEC:
     /* upper case, the high bit off: the line ends with CR */
     ldx #0
 :norm
@@ -127,7 +138,9 @@ LOOP:
     bra :blank
 :word
     cmp #CR
-    beq LOOP
+    bne :lookup
+    rts
+:lookup
     /* the command: each name of the table against the line, ended by a space, a quote or the end */
     lda #<COMMANDS
     sta PTR
@@ -178,19 +191,31 @@ LOOP:
     bra :next
 :hit
     stx LS
+    lda HSTATE          ; from a program, only the commands before RESTRICTED: the others would pull the program from under it
+    cmp #HS_EXEC
+    bne :allowed
+    lda PTR+1
+    cmp #>RESTRICTED
+    bcc :allowed
+    bne :refuse
+    lda PTR
+    cmp #<RESTRICTED
+    bcc :allowed
+:refuse
+    say MSGNOTHERE
+    rts
+:allowed
     iny                 ; past the name's 0
     lda (PTR),y
     sta VEC
     iny
     lda (PTR),y
     sta VEC+1
-    jsr :call
-    jmp LOOP
-:call
-    jmp (VEC)
+    jmp (VEC)           ; (it returns to EXEC's caller)
 :unknown
     say MSGSYNTAX
-    jmp LOOP
+:done
+    rts
 
 /* A/X = a message, ended by 0, printed through COUT */
 PRINT:
@@ -450,6 +475,136 @@ ADDRNUM:
     clc
     rts
 
+/* The output hook while a program runs (CSW points here): what is printed goes to ORIGCSW, except a CTRL-D and what follows it up
+   to the CR: that is a command, run by EXEC in the main world (CALLMAIN). Called from the runtime's world, so: absolute
+   variables only (the zero page is the aux one), X and Y kept. */
+HOOK:
+    sta HOOKA
+    lda HSTATE
+    bne :busy
+    lda HOOKA
+    and #ASCII_MASK
+    cmp #CTRL_D
+    beq :begin
+:pass
+    lda HOOKA
+    jmp (ORIGCSW)       ; (returns to the printer)
+:begin
+    lda #HS_COLLECT
+    sta HSTATE
+    stz CMDLEN
+    lda HOOKA
+    rts
+:busy
+    cmp #HS_EXEC
+    beq :pass
+    lda HOOKA
+    and #ASCII_MASK
+    cmp #CR
+    beq :run
+    ldx CMDLEN
+    cpx #CMDMAX
+    bcs :taken
+    cmp #LOWER_A
+    bcc :store
+    cmp #LOWER_Z+1
+    bcs :store
+    and #CASE_MASK
+:store
+    sta IBUF,x
+    inc CMDLEN
+:taken
+    lda HOOKA
+    rts
+:run
+    phx
+    phy
+    ldx CMDLEN
+    lda #CR
+    sta IBUF,x
+    lda #HS_EXEC
+    sta HSTATE
+    lda #<EXEC
+    ldx #>EXEC
+    jsr CALLMAIN
+    stz HSTATE
+    ply
+    plx
+    lda HOOKA
+    rts
+
+/* A/X = a routine of this file, called in the main world (the main zero page and stack, the ROM) from the runtime's, and back:
+   LCENTER's way out and in again (stub/stub.asm). The monitor's zero page goes both ways ($20-$39: a PR# changes CSW). */
+CALLMAIN:
+    sta CALLVEC
+    stx CALLVEC+1
+    tsx
+    stx stub::AUXS
+    ldx #ZP_LEN-1
+:save
+    lda ZP_FIRST,x
+    sta stub::ZBUF,x
+    dex
+    bpl :save
+    bit ROMRD
+    sta CLRALTZP
+    ldx #ZP_LEN-1
+:main
+    lda stub::ZBUF,x
+    sta ZP_FIRST,x
+    dex
+    bpl :main
+    ldx stub::MAINS
+    txs
+    jsr :call
+    ldx #ZP_LEN-1
+:back
+    lda ZP_FIRST,x
+    sta stub::ZBUF,x
+    dex
+    bpl :back
+    sta SETALTZP
+    ldx #ZP_LEN-1
+:aux
+    lda stub::ZBUF,x
+    sta ZP_FIRST,x
+    dex
+    bpl :aux
+    ldx stub::AUXS
+    txs
+    bit LCON
+    bit LCON
+    rts
+:call
+    jmp (CALLVEC)
+
+/* the output through HOOK (what it passes on: the output as it is now) */
+HOOKON:
+    lda CSW
+    sta ORIGCSW
+    lda CSW+1
+    sta ORIGCSW+1
+    lda #<HOOK
+    sta CSW
+    lda #>HOOK
+    sta CSW+1
+    rts
+
+/* the output as it was, unless the program changed it */
+HOOKOFF:
+    lda CSW
+    cmp #<HOOK
+    bne :out
+    lda CSW+1
+    cmp #>HOOK
+    bne :out
+    lda ORIGCSW
+    sta CSW
+    lda ORIGCSW+1
+    sta CSW+1
+:out
+    rts
+
 /* RUN ["path"]: the program (loaded now from the path, else the one LOAD left) through the runtime */
 RUN:
     jsr GETPATH
@@ -465,9 +620,12 @@ RUN:
     rts
 :run
     stz DIRECT          ; a run, not a LIST
+    stz HSTATE
+    jsr HOOKON
     lda LOADAT
     ldx LOADAT+1
     jsr STUB
+    jsr HOOKOFF
     jsr SETTXT          ; a program may leave the hi-res on
     lda CH
     beq :out
@@ -734,7 +892,13 @@ PRNUM:
     rts
 :ok
     pla
-    jmp OUTPORT
+    jsr OUTPORT
+    lda HSTATE
+    cmp #HS_EXEC
+    bne :end
+    jmp HOOKON          ; from a program: the hook stays, what it passes on is the new output
+:end
+    rts
 
 /* PREFIX [path] */
 PREFIX:
@@ -844,13 +1008,8 @@ CATALOG:
     callmli CLOSE, CLOSEPARMS
     rts
 
+/* the first ones can be given from a program (PRINT CHR$(4);"..."), the ones after RESTRICTED only at the prompt */
 COMMANDS:
-    .db "RUN", 0
-    .dw RUN
-    .db "LOAD", 0
-    .dw LOAD
-    .db "LIST", 0
-    .dw LIST
     .db "BLOAD", 0
     .dw BLOAD
     .db "BRUN", 0
@@ -863,6 +1022,13 @@ COMMANDS:
     .dw CATALOG
     .db "PREFIX", 0
     .dw PREFIX
+RESTRICTED:
+    .db "RUN", 0
+    .dw RUN
+    .db "LOAD", 0
+    .dw LOAD
+    .db "LIST", 0
+    .dw LIST
     .db "HELP", 0
     .dw HELP
     .db "QUIT", 0
@@ -878,6 +1044,7 @@ MSGNOFILE:  .db "FILE NOT FOUND", CR, 0
 MSGERROR:   .db "ERROR $", 0
 MSGNOPROG:  .db "NO PROGRAM", CR, 0
 MSGNOTPROG: .db "NOT AN APPLESOFT2 PROGRAM", CR, 0
+MSGNOTHERE: .db "NOT FROM A PROGRAM", CR, 0
 MSGNOTBIN:  .db "NOT A BINARY FILE", CR, 0
 MSGBADADDR: .db "LOADS OUTSIDE $0801-$7FFF", CR, 0
 MSGTOOBIG:  .db "PROGRAM TOO BIG", CR, 0
@@ -903,6 +1070,11 @@ PATHPARMS:  .db 1
             .dw PATHBUF
 PREFIXPARMS: .db 1
             .dw PATHBUF
+HSTATE:     .db HS_IDLE             ; the hook's
+CMDLEN:     .db 0                   ; the command taken so far (in IBUF)
+HOOKA:      .db 0                   ; the character being printed
+ORIGCSW:    .dw 0                   ; the output the hook passes to
+CALLVEC:    .dw 0                   ; the routine CALLMAIN calls
 LOADAT:     .dw 0                   ; the program's address (LOAD)
 DEST:       .dw 0                   ; where the last file went (LOAD, BLOAD)
 USERADDR:   .dw 0                   ; the ,A addr

@@ -276,6 +276,11 @@ ProDOS' 1K buffer at `$B800`; the command line, the lister, the buffers and the 
   back from the fast form by the runtime's own `LIST`: see `lister/lister.asm`) and `PR# slot`.
 - `BLOAD "path"[,A addr]` reads a binary file (ProDOS type `$06`) at its aux type address, or at `addr` (`$hex` or decimal, `A=` too),
   anywhere in `$0300` up to the command line (`$AA00`); `BRUN` does the same then `JSR`s to it.
+- **Commands from a program**, the DOS way: `PRINT CHR$(4);"BLOAD X,A$6000"`. While a program runs, `CSW` points at the command line's
+  `HOOK`: output goes through to the real one, except a CTRL-D and what follows up to the CR, which is a command. It runs in
+  the main world (`CALLMAIN`: the stub's way out and in again: main zero page, stack and ROM, the monitor's zero page copied both
+  ways), so the MLI works; the command's own output goes through the hook. Only `BLOAD`, `BRUN`, `CATALOG`/`CAT`, `PREFIX` and `PR#`
+  (the hook keeps up with the new output) are taken; `RUN`, `LOAD`, `LIST`, `HELP`, `QUIT` say `NOT FROM A PROGRAM`.
 - Not yet: typing a program (lines, `LIST`, `NEW`) and `RUN` of it: both wait for the on-machine compiler. The file
   statements (`LOAD`, `SAVE`, `OPEN`...) through the stub: the runtime still has no MLI.
 

@@ -239,6 +239,44 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
 	});
 
+	it('takes a command from a program: PRINT CHR$(4);"BLOAD ..."', () => {
+		const files = newFiles();
+		const MARK = 0x6100;
+		const BIN_AT = 0x6000;
+		const MARKER = 0x42;
+		const code = new Uint8Array([0xa9, MARKER, 0x8d, MARK & 0xff, MARK >> 8, 0x60]); // LDA #$42 / STA $6100 / RTS
+		files.files.set("CODE", { type: TYPE_BIN, aux: BIN_AT, data: code });
+		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "CODE"]) });
+		const source = [
+			'10 PRINT "A";',
+			'20 PRINT CHR$(4);"bload code"',
+			'30 PRINT "B";CHR$(4);"CATALOG";',
+			'35 PRINT ""',
+			'40 PRINT CHR$(4);"BRUN CODE"',
+			'50 PRINT CHR$(4);"RUN CODE"',
+			'60 PRINT CHR$(4);"NOPE"',
+			'70 PRINT "Z"',
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		files.files.set("PROG", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
+		});
+		const m = start(files);
+		const out = type(m, files, "RUN PROG");
+		expect(out).toContain("AB");
+		expect(out).toContain("HELLO"); // the command's own output is printed
+		expect(out).toContain("NOT FROM A PROGRAM");
+		expect(out).toContain("?SYNTAX ERROR");
+		expect(out).toContain("Z"); // and the program went on
+		expect(out).not.toContain("\u0004");
+		for (let i = 0; i < code.length; i++) expect(m.bus.read(BIN_AT + i)).toBe(code[i]);
+		expect(m.bus.read(MARK)).toBe(MARKER);
+		expect(pc(m)).toBe(GETLN);
+		expect(m.bus.read(CSW + 1)).not.toBe(CMDLINE >> 8); // the hook is off at the prompt
+	});
+
 	it("lists a directory, and shows and sets the prefix", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });

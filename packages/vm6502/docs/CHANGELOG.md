@@ -4,6 +4,9 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-13
 
+- **ADDED** Applesoft2 `PRINT CHR$(4);"command"` from a program: while it runs, `CSW` is the command line's hook, which takes a CTRL-D and
+  the text up to the CR as a command and runs it in the main world (`CALLMAIN`), so `BLOAD`, `BRUN`, `CATALOG`, `PREFIX`, `PR#` work
+  from BASIC; `RUN`/`LOAD`/`LIST`/`QUIT` are refused there.
 - **ADDED** Applesoft2 command line `BLOAD "path"[,A addr]` and `BRUN "path"[,A addr]`: a binary file (type `$06`) at its own address or at `addr`
   (`$hex` or decimal), between `$0300` and the command line; `BRUN` then calls it. The command line moved down to `$AA00` (was `$AC00`) for the room.
 - **CHANGED** Applesoft2 is one tsAsm project, as tsAsm's `examples/asoft2`: `asoft2.yaml`, `asoft2.asm` (the segments `LOADER`,
