@@ -79,7 +79,7 @@ when `HGR` clears hi-res page 1.
 | `$F800-$FFFF` | 2,048 | Monitor copy from ROM, including vectors                   |
 
 The **12,319-byte initialized footprint** includes 10,240 bytes of runtime pages, 2,048 bytes of monitor copy,
-and 31 bytes of zero-page initialization. The runtime image runs through `$F7EE`.
+and 31 bytes of zero-page initialization. The runtime image runs through `$F7FF`.
 At `$D000-$DFFF`, the installer writes only to language card bank 1. During execution, the runtime also uses AUX
 zero-page workspace and the AUX hardware stack at `$0100-$01FF`. The stub copies the monitor's zero-page state
 at `$0020-$0039` between MAIN and AUX on entry and exit.
@@ -501,7 +501,8 @@ line are a few thousand). A dedicated square root:
            trapped by `ONERR`), `CONT` (the entry `CONTINUE`, once per `STOP`; `?CAN'T CONTINUE ERROR`). Tested against
            the ROM.
         2. _Done_: `Ctrl-C` polls `$C000` before each statement and clears the strobe at `$C010` only for Ctrl-C.
-           The check takes 8 cycles per statement when execution continues, measured in the emulator. `ONERR`
+           A `GET` already waiting for a key also breaks on Ctrl-C. The statement check takes 8 cycles when
+           execution continues, measured in the emulator. `ONERR`
            receives `ERRNUM` 255 and the interrupted line, and `RESUME` executes the pending statement. Otherwise,
            the runtime prints `BREAK IN n` and `CONT` at the prompt starts at that statement. `CONT` is also available
            after `STOP`, where it starts at the following statement. Run `CONT` before executing other immediate

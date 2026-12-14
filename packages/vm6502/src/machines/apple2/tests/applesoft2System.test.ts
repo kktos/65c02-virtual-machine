@@ -222,6 +222,24 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		}
 	});
 
+	it("breaks while GET is waiting for a key and retries it on CONT", () => {
+		const files = newFiles();
+		const std = tokenizeApplesoft('10 GET A$: PRINT "KEY=";A$');
+		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
+		const m = start(files);
+		typeKeys(m, "RUN DEMO\n");
+		const get = runtimeSymbols().S_GET;
+		go(m, files, () => m.bus.altZp && pc(m) === get);
+		runUntil(m, () => pc(m) === KEYIN_LOOP);
+		m.bus.keyboard?.pressKey("c", "KeyC", true);
+		go(m, files, () => pc(m) === GETLN);
+		const output = screenOutput(m).join("\n");
+		expect(output).toContain("BREAK IN 10");
+		expect(output).not.toContain("KEY=");
+		expect(type(m, files, "CONT\nX")).toContain("KEY=X");
+	});
+
 	it("executes BASIC statements entered at the prompt", () => {
 		const files = newFiles();
 		const m = start(files);
@@ -269,7 +287,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
 	});
 
-	it("runs the fast-form demo from disk and draws its menu with MENU.FX and typed DATA", () => {
+	it.each([
+		{ key: "Escape", label: "Esc" },
+		{ key: "c", code: "KeyC", ctrl: true, label: "Ctrl-C" },
+	])("runs the fast-form demo from disk, draws its menu, and quits on $label", ({ key, code, ctrl }) => {
 		const demo = 0x0801;
 		const data = readFileSync(new URL("demo.fast%23060801", examples));
 		const files = newFiles();
@@ -290,9 +311,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		go(m, files, () => m.bus.altZp && pc(m) === get);
 		m.bus.keyboard?.releaseKey("ArrowDown");
 		expect(screenOutput(m).join("\n")).toContain("A WATERFALL, A LAKE, LAVA AND STARS:");
-		m.bus.keyboard?.pressKey("Escape");
+		runUntil(m, () => pc(m) === KEYIN_LOOP);
+		m.bus.keyboard?.pressKey(key, code, ctrl);
 		go(m, files, () => pc(m) === GETLN);
 		expect(m.bus.read(975)).toBe(2);
+		expect(screenOutput(m).join("\n")).not.toContain("Error 255");
 	});
 
 	it("says what is wrong with a file", () => {

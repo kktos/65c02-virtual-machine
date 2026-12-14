@@ -2,7 +2,8 @@
 
 KBD				.equ	$C000			; bit 7 is set while the key is pending
 KBDSTRB			.equ	$C010
-CTRL_C_PENDING	.equ	$83
+CTRL_C			.equ	$03
+CTRL_C_PENDING	.equ	CTRL_C | $80
 
 START:
 				sta		HDR
@@ -123,6 +124,11 @@ STMT:
 				bra		STMT
 :break
 				bit		KBDSTRB			; leave other keys pending for INPUT or GET
+BREAKKEY:
+				lda		STMTP			; CONT retries the interrupted statement
+				sta		TP
+				lda		STMTP+1
+				sta		TP+1
 				ldx		#ERR_BREAK
 				jmp		ERROR
 
