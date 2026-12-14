@@ -20,8 +20,7 @@ S_INPUT:
 				lda		(TP)
 				cmp		#M_LIT
 				bne		:var
-				jsr		INCTP			; the prompt string: length, text, then the ';'
-				lda		(TP)
+				jsr		NEXTTP			; the prompt string: length, text, then the ';'
 				tax
 				jsr		INCTP
 :prompt

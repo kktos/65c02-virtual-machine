@@ -4,8 +4,7 @@ S_ONERR:								; ONERR GOTO n: an error goes to line n, nothing printed (ERRNUM
 				beq		:go
 				jmp		E_SYNTAX
 :go
-				jsr		INCTP
-				lda		(TP)			; the line's address: 0 = a line that does not exist
+				jsr		NEXTTP			; the line's address: 0 = a line that does not exist
 				tax
 				ldy		#1
 				lda		(TP),y

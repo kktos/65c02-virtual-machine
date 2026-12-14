@@ -318,8 +318,7 @@ F_FRE:									; the heap collected, the free bytes: an integer, or a real above
 ; LEFT$ RIGHT$ MID$ (token in A): ( string , n [, n] ). The string waits in an ESTK entry while the numbers are read.
 FUNCS:
 				pha
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				cmp		#'('
 				beq		:open
 				jmp		E_SYNTAX

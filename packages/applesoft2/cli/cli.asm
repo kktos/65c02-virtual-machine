@@ -799,11 +799,11 @@ LIST:
 				sayandleave	MSGNOPROG
 :loaded
 				ldx		LS
-				stz		DIRECT+1		; from the first line, to the last one
-				stz		DIRECT+2
-				lda		#$FF
-				sta		DIRECT+3
-				sta		DIRECT+4
+				stz		DIRECT_FIRST	; from the first line, to the last one
+				stz		DIRECT_FIRST+1
+				lda		#LIST_END_FILL
+				sta		DIRECT_LAST
+				sta		DIRECT_LAST+1
 				jsr		NUMBER			; a number alone is that line
 				bcc		:nofirst
 				jsr		:first
@@ -823,23 +823,23 @@ LIST:
 				jmp		:go
 :first
 				lda		NUM
-				sta		DIRECT+1
-				sta		DIRECT+3
+				sta		DIRECT_FIRST
+				sta		DIRECT_LAST
 				lda		NUM+1
-				sta		DIRECT+2
-				sta		DIRECT+4
+				sta		DIRECT_FIRST+1
+				sta		DIRECT_LAST+1
 				rts
 :range
 				inx						; to the end, or to the number that follows
-				lda		#$FF
-				sta		DIRECT+3
-				sta		DIRECT+4
+				lda		#LIST_END_FILL
+				sta		DIRECT_LAST
+				sta		DIRECT_LAST+1
 				jsr		NUMBER
 				bcc		:go
 				lda		NUM
-				sta		DIRECT+3
+				sta		DIRECT_LAST
 				lda		NUM+1
-				sta		DIRECT+4
+				sta		DIRECT_LAST+1
 :go
 				jsr		SPACES
 				lda		IBUF,x

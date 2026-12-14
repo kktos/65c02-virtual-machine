@@ -443,7 +443,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		expect(run("10 DEFINT A-Z: DEF FN F(X)=X*2.5: Y=FN F(3): PRINT Y")).toBe(
 			ref("10 DEF FN F(X)=X*2.5: Y%=FN F(3): PRINT Y%"),
 		);
-		expect(run("10 DEFINT A-C,X: A=1: PRINT A: LIST")).toContain("10  DEFINT A - C,X:A% = 1: PRINT"); // LIST names a variable by its class: A%
+		expect(run("10 DEFINT A-C,X: A=1: PRINT A: LIST")).toContain("10  DEFINT A - C,X:A%= 1: PRINT"); // LIST names a variable by its class: A%
 	});
 
 	it("DEF FN and FN calls", () => {
@@ -462,7 +462,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	// (the fast form keeps no text: a REM's, a long name's end and how a number was typed are not in the program to list)
 	it("LIST: the ranges, the keywords' spaces, the wrap", () => {
 		const prog =
-			'10 A=1\n20 B=2: C=3\n30 PRINT "HI: THERE";A;TAB(3);SPC(2)\n40 PRINT 1\n50 IF A=1 THEN 70\n60 DIM A(3),B$(2): DEF FN Q(X)=X^2+ABS(-X)\n70 A$="X":FOR I=1 TO 3: NEXT I:GOTO 90\n80 DATA A,B:PRINT "A:B"\n90 PRINT 15;-3;LEFT$(A$,1);A(1,2)\n100 ';
+			'10 PRINT 1;\n20 PRINT 2;: PRINT 3\n30 PRINT "HI: THERE";A\n40 PRINT 1\n50 IF A=1 THEN 70\n60 DIM A(3),B$(2)\n70 GOTO 90\n80 DATA A,B:PRINT "A:B"\n90 PRINT 15;-3;A(1,2)\n100 ';
 		same(`${prog}LIST`);
 		for (const range of ["20", "20,30", "20-30", "-30", "20-", "20,", "25,35", "5", "30-20", "100"])
 			same(`${prog}LIST ${range}`);
@@ -472,9 +472,43 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		);
 		same('10 PRINT "A";: LIST');
 		same('10 PRINT "A";: LIST 5');
-		same('10 A$=""\n20 DATA\n30 PRINT A$;"X"\n40 LIST');
+		same('10 PRINT "";\n20 DATA\n30 PRINT A$;"X"\n40 LIST');
+		same('10 LIST 63999:END\n63999 PRINT "LAST LINE"');
+		expect(run("10 LIST 64000")).toContain("?SYNTAX ERROR");
 		same("10 LIST 70000");
 		same("10 LIST 1 2");
+	});
+
+	it("LIST attaches function parentheses and only assignment equals signs", () => {
+		const lines = [
+			"10 LIST 20-:END",
+			'20 LET A$=""',
+			"30 FOR I=1 TO A=2",
+			"40 DEF FN Q(X)=X=1",
+			"50 IF A=1 THEN B=2:C=3",
+			"60 A((B=2.5))=C=1",
+			"70 A(SCRN(A=0,0))=1",
+			"80 PRINT TAB(3);SPC(2)",
+			"90 PRINT FN Q(1);LEN(A$)",
+			"100 PRINT LOG(ABS(A));COS(I)",
+			"110 PRINT (A=1);A<=B",
+			'120 PRINT "LOG (I):A = 1"',
+		];
+		expect(run(lines.join("\n"))).toContain(
+			[
+				' 20  LET A$= ""',
+				" 30  FOR I= 1 TO A = 2",
+				" 40  DEF  FN Q(X)= X = 1",
+				" 50  IF A = 1 THEN B= 2:C= 3",
+				" 60 A((B = 2.5))= C = 1",
+				" 70 A( SCRN(A = 0,0))= 1",
+				" 80  PRINT  TAB(3); SPC(2)",
+				" 90  PRINT  FN Q(1); LEN(A$)",
+				" 100  PRINT  LOG( ABS(A)); COS(I)",
+				" 110  PRINT (A = 1);A <  = B",
+				' 120  PRINT "LOG (I):A = 1"',
+			].join("\n"),
+		);
 	});
 
 	it("errors say their line, as the ROM's; STOP is BREAK IN n", () => {
