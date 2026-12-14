@@ -1,6 +1,6 @@
 /*
 GET var[,var...]: a key, no echo, no Return. A string variable gets the character; a number reads it as a number
-(?SYNTAX ERROR for a letter).
+(?SYNTAX ERROR for a letter). Ctrl-C interrupts a GET already waiting for a key.
 */
 
 S_GET:
@@ -8,6 +8,10 @@ S_GET:
 				jsr		VARTARGET
 				jsr		RDKEY
 				and		#$7F
+				cmp		#CTRL_C
+				bne		:key
+				jmp		BREAKKEY		; RDKEY has already cleared the strobe
+:key
 				sta		IBUF
 				stz		IBUF+1
 				lda		DCLS
