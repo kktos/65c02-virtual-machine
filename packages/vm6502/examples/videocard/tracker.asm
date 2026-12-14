@@ -1943,7 +1943,7 @@ asm $2000
  .DB 0
 ;
 ; Pixelon's glyphs, $20-$7F, 8 rows each (bit 7 the left dot): "Pixelon" by StudioAKTYPE (2024, freeware,
-; non-commercial: https://www.fontspace.com/pixelon-font-f114977), as examples/videocard-font-pixelon.asm has it
+; non-commercial: https://www.fontspace.com/pixelon-font-f114977), as examples/videocard/font-pixelon.asm has it
 :GLYPHS
  .DB %00000000,%00000000,%00000000,%00000000,%00000000,%00000000,%00000000,%00000000 ; $20 space
  .DB %00010000,%00010000,%00010000,%00010000,%00010000,%00000000,%00010000,%00000000 ; $21 !

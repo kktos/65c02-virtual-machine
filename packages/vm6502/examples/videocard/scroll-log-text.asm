@@ -1,7 +1,7 @@
 asm $6000
 ; Video card example: DISPLAY in the //e's text (40 or 80 columns, the card drawing it), a log
 ; scrolling up a dot at a time as its lines arrive, as a terminal's window does (see
-; docs/apple2/VIDEOCARD.md). The bitmap's version: videocard-scroll-log.asm.
+; docs/apple2/VIDEOCARD.md). The bitmap's version: scroll-log.asm.
 ;
 ; The text has no rows off screen: DISPLAY's lines wrap at 192, the 24 rows all shown. Scrolled
 ; by j dots (1-7), the top row is cut in two: its lines j-7 at the screen's top, its lines 0 to

@@ -78,7 +78,7 @@ long runs.
 ## The mini-assembler
 
 The console's `ASM <address>` (`src/commands/asm.cmd.ts`, `src/lib/mini-assembler/`, expressions in
-`src/lib/expressionParser/`). A listing (`examples/*.asm`) is console input: `asm $6000`, the lines, then `.` alone
+`src/lib/expressionParser/`). A listing (`examples/**/*.asm`) is console input: `asm $6000`, the lines, then `.` alone
 to end it. Dropped on the app or pasted in the console, it assembles in two passes and writes the bytes.
 
 - **Labels**: `:NAME` is local (not saved as a symbol), `NAME:` global (saved). A global label starts a new scope

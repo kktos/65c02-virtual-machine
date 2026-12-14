@@ -15,7 +15,7 @@ asm $4000
 ; does the rest.
 ;
 ; The letters are "Return of the Boss" by GameDevDan (FontStruct, 2019, free for non-commercial use,
-; examples/videocard-font.asm's glyphs $20-$5F): each 8x8 glyph doubled by the 6502 (a nibble's
+; examples/videocard/font.asm's glyphs $20-$5F): each 8x8 glyph doubled by the 6502 (a nibble's
 ; table), 16x16, then EXPANDed a row at a time to VRAM (0-255, 200-263), the row's colour the
 ; gradient's entry. The logo's dots are FILLs of the same glyphs, 5 dots a dot.
 ;

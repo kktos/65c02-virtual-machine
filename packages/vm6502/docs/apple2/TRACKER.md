@@ -3,14 +3,14 @@
 A MOD's viewer on the video card's 320x200x8 (`docs/apple2/VIDEOCARD.md`), following the sound card's MOD player
 (MODPLAYER, `docs/apple2/SOUNDCARD.md`) as it plays: its patterns scrolling, its channels' samples and levels.
 A viewer first; editing later. Notes from the design discussion of 2026-12-04; done the same day
-(`examples/videocard-tracker.asm`).
+(`examples/videocard/tracker.asm`).
 
 ## Two programs, in the aux memory
 
 - **MODPLAYER, the library** (`examples/soundcard-mod.asm`): plays the song, says where it is (STATUS); PAUSE,
   RESUME, STEP, SETPOS, MUTE for the viewer's keys ([Its API](SOUNDCARD.md#its-api)). It knows nothing of the tracker: a
   game, a demo or the BASIC menu use it the same way.
-- **TRACKER, the viewer** (`examples/videocard-tracker.asm`): a BIN at $2000, BRUN once (its installer copies it
+- **TRACKER, the viewer** (`examples/videocard/tracker.asm`): a BIN at $2000, BRUN once (its installer copies it
   to aux $4000-$5363, then $2000 is free again), run by the library's XCALL $4000. No song loaded, its
   [browser](#the-browser) first. Back on ESC (A 0, C clear), the song still playing (if one is); $F9 no video card.
   It reads the song from the sound card's RAM (its header, patterns, samples), the player's state from STATUS; it
@@ -29,7 +29,7 @@ with HIRES). It uses the zero page's $06-$07 (BASIC's free bytes; the main one, 
 
 ## The screen
 
-320x200x8, the text in Pixelon (`examples/videocard-font-pixelon.asm`'s 5x7 glyphs, written to the card's font 7,
+320x200x8, the text in Pixelon (`examples/videocard/font-pixelon.asm`'s 5x7 glyphs, written to the card's font 7,
 glyphs $A0-$FF: TEXT's ASCII), 6 dots a character. A pattern's row is 38 characters: its number, then 4 channels of
 `C-2 0E C20` (the note, the sample, the effect and its parameter; `---`, `--` empty), 276 dots from x 22.
 

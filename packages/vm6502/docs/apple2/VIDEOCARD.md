@@ -388,19 +388,19 @@ hardware scrolling, page flipping (see [The display](#the-display)).
 The //e's text, the card drawing it (40 and 80 columns), scrolls by it too: its lines from the row's, wrapping at
 the text's own height (its rows * 8: 192, the 4 lines above and below not moving), each line from the column's,
 wrapping at 320 (a column two of the 640's pixels: a 40-column dot, two 80-column ones). The text page's cells stay
-where they are in the //e's memory; only the picture moves (`examples/videocard-scroll-text.asm`: the text page
+where they are in the //e's memory; only the picture moves (`examples/videocard/scroll-text.asm`: the text page
 moved by the arrows, polling the VBL, no IRQ).
 
 The wrap is what scrolls a window with new content, as a terminal does, at no cost: the VRAM a ring, the screen 200
 rows of it, a new line drawn just below the screen (off it), then the display start moved down until it shows; the
 rows that left at the top reused, much later, for the lines arriving. A line of 9 rows never straddles the ring's
-seam (819 = 9 * 91): one rect. `examples/videocard-scroll-log.asm`: a log, its lines arriving at random, scrolled
+seam (819 = 9 * 91): one rect. `examples/videocard/scroll-log.asm`: a log, its lines arriving at random, scrolled
 in with an ease-out (the distance / 8 + 1 rows a frame).
 
 Horizontally there is no such room: the rows are the screen's 320, so the column leaving at one edge is the one
 coming in at the other, and the screen is drawn from the VRAM at any time, not at the VBL. A sprite masking a few
 columns at an edge makes the room, as the NES's left 8: the VRAM's columns under it are redrawn there, ahead of the
-scroll. `examples/videocard-platformer.asm`: a level 8 screens wide, the VRAM a ring of its columns (world x at
+scroll. `examples/videocard/platformer.asm`: a level 8 screens wide, the VRAM a ring of its columns (world x at
 x mod 320), a 16-wide black sprite at the screen's left, the columns passing under it redrawn with the world's 320
 further on (going right) or their own (going left), a TILE a run of the same tile down a column (TILE's anchor
 makes a slice of a tile column right at any x); the enemies SCROLLS sprites, at their world x mod 320.
@@ -409,7 +409,7 @@ The //e's text has no rows off screen: its 192 lines are all shown, so scrolled 
 both ends, its last lines at the top, its first ones at the bottom. A new line written there would show at the top
 too. The way out is soft characters: while it scrolls, that row gets glyphs of its own in a RAM font, one a
 column, their first lines the new line's characters', the others the old one's; each frame, a line more turns new.
-`examples/videocard-scroll-log-text.asm` (40 or 80 columns): the glyphs made by the card, a COPY a column (a glyph
+`examples/videocard/scroll-log-text.asm` (40 or 80 columns): the glyphs made by the card, a COPY a column (a glyph
 is an 8x1 rect of the font's 8 rows), the 6502 patching their widths. Two fonts, the one not shown written, then
 DISPLAY and FONT sent in one list: a glyph changes at once and a display start only at the VBL, so a font written
 while shown would be one frame ahead of its display start. Both taken at the same VBL, they change together.
@@ -480,10 +480,10 @@ list    .db 10             ; FONT: the ROM's glyphs loaded in font 0, shown
 
 The program then changes glyphs: `$3F5C0 + glyph * 8` for font 0, through ADDR / DATA, or UPLOAD (a 320-wide rect of
 8 rows, the whole font from the //e's memory). RESET puts the ROM's back; the VRAM keeps the font. A whole font of
-the program's (`examples/videocard-font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over
+the program's (`examples/videocard/font.asm`): FONT with LOAD_ROM (the mouse text kept), then its glyphs written over
 the codes that show them, inverted for the inverse ones ($00-$3F, the alt's $60-$7F), as they are for the flashing
-and the normal ones; a key, FONT 0 or $FF. `examples/videocard-font-pixelon.asm`: the same program, another font
-(Pixelon, a 5x7 pixel font). `examples/videocard-fonts.asm`: both, and the debug bar's, in fonts 0-2, a key switching
+and the normal ones; a key, FONT 0 or $FF. `examples/videocard/font-pixelon.asm`: the same program, another font
+(Pixelon, a 5x7 pixel font). `examples/videocard/fonts.asm`: both, and the debug bar's, in fonts 0-2, a key switching
 between them and the ROM's. Errors: FLAGS, an unknown flag, or LOAD_ROM with $FF; FONT, a number neither 0-7 nor $FF.
 
 ```asm
@@ -586,7 +586,7 @@ score   .str "SCORE 001200"
 icons   .db $40, $41, $42      ; the alt charset's: closed and open apples, a pointer
 ```
 
-`examples/videocard-expand.asm`, `-collisions`, `-scroll-log` and `-invaders`: their texts, a TEXT a string.
+In `examples/videocard/`, `expand.asm`, `collisions.asm`, `scroll-log.asm` and `invaders.asm` print strings with TEXT.
 
 ### CURSOR ($0D)
 
@@ -624,7 +624,7 @@ The card's own regions, at the VRAM's end, fixed: a program finds them where the
 | 755-818 | $3AFC0  | the fonts, 7 down to 0, 8 rows each: font n at 811 - 8n |
 
 Only a convention: a region the program doesn't use is its own (a font not used, its 8 rows), and the commands go
-anywhere. The ring of `examples/videocard-scroll-log.asm` is the whole VRAM, the fonts' rows too: it draws in the
+anywhere. The ring of `examples/videocard/scroll-log.asm` is the whole VRAM, the fonts' rows too: it draws in the
 ROM's font.
 
 ## The display
@@ -706,7 +706,7 @@ both sides). A level's blocks, coins, enemies standing still: set once, they fol
 mirrors the image, FLIP_V turns it upside down (both: a half turn): one image for a character facing either way.
 
 An animation is a sheet of frames in VRAM, UPLOADed once: the program changes the entry's image (its x, y in VRAM) as
-it changes its position, and SPRITES sends both at the VBL (`examples/videocard-walk.asm`: a character walking, an
+it changes its position, and SPRITES sends both at the VBL (`examples/videocard/walk.asm`: a character walking, an
 8-pose cycle, the next pose every 3 VBLs, FLIP_H for the other way, BEHIND a tree and a rock). A frame bigger than
 255x255, or parts animated apart (a character's arm), takes several sprites moved together.
 
@@ -886,7 +886,7 @@ PR#1
 PRINT CHR$(6)"C"CHR$(2)"6"" LIGHT GREEN ON MEDIUM BLUE "CHR$(6)"F"CHR$(2)"0"
 ```
 
-`examples/videocard-colours-40.bas` and `examples/videocard-colours-80.bas` (dropped on the emulator, typed at the
+`examples/videocard/colours-40.bas` and `examples/videocard/colours-80.bas` (dropped on the emulator, typed at the
 prompt, then run): the 16 pens, a pen a character, a background a cell, inverse, then the screen scrolled, the colours
 with it; in 80 columns, the 256 pairs of a foreground and a background. Each finds the card's slot ("VC" and its
 version at $CnF0), then PR#n (80 columns: PR#3 first), through `CHR$(4)` under ProDOS.
@@ -1009,7 +1009,7 @@ picture to the card's bytes, a byte a pixel through one palette. A PNG, or anoth
   most used first. The key's entry gets the background's colour.
 - **Its output**: a listing for the mini-assembler and tsAsm, its palette table (`.DB entry, red, green, blue`) and
   its images. `ascii`: a `.STR` a row, a letter a colour (its code the palette entry), `.` the key, as
-  `examples/videocard-invaders.asm`'s images; `hex`: `.DB` rows, the entries from `--first`; `bin`: the bytes, the
+  `examples/videocard/invaders.asm`'s images; `hex`: `.DB` rows, the entries from `--first`; `bin`: the bytes, the
   palette's listing beside them. The UPLOADs that put the images off screen, side by side, in comments. `--org`: a
   listing to drop on the emulator (`asm` first, `.` last). `--preview`: the result as a PNG.
 

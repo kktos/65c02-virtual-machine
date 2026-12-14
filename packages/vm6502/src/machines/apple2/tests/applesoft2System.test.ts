@@ -210,8 +210,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(screen).toContain("DEMOSCENE INTRO");
 		expect(screen).toContain("A LOGO, RAINBOWS AND LETTERS COLOURED");
 		expect(files.prefix).toBe("EXAMPLES/");
+		m.bus.keyboard?.pressKey("ArrowDown");
+		runUntil(m, () => pc(m) !== get);
+		go(m, files, () => m.bus.altZp && pc(m) === get);
+		m.bus.keyboard?.releaseKey("ArrowDown");
+		expect(screenOutput(m).join("\n")).toContain("A WATERFALL, A LAKE, LAVA AND STARS:");
 		m.bus.keyboard?.pressKey("Escape");
 		go(m, files, () => pc(m) === GETLN);
+		expect(m.bus.read(975)).toBe(2);
 	});
 
 	it("says what is wrong with a file", () => {
