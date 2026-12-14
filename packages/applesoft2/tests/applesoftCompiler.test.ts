@@ -31,6 +31,15 @@ describe("Applesoft float constants", () => {
 });
 
 describe("Applesoft2 compiler", () => {
+	it("defaults to $0801 even when the standard program was tokenized elsewhere", () => {
+		const std = tokenizeApplesoft("10 GOTO 20\n20 DATA 1", 0x2000);
+		const fast = compileApplesoft(std.bytes, std.address);
+		expect(fast.address).toBe(0x0801);
+		expect(new DataView(fast.bytes.buffer, fast.bytes.byteOffset).getUint16(15, true)).toBe(
+			0x0801 + fast.bytes.length,
+		);
+	});
+
 	it("makes the header: magic, addresses, counts", () => {
 		const { fast, b, w } = compile('10 A=1:B%=2:C$="x":DIM D(3):DEF FN F(X)=X');
 		expect([b[0], b[1]]).toEqual([0xa2, 0x03]);

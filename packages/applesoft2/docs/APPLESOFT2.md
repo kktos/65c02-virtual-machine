@@ -328,8 +328,9 @@ to `$A900` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and j
 using the ProDOS file I/O buffer at `$B800`. See the [installed memory map](#installed-memory-map) for the resident
 code and buffers.
 
-- `RUN` loads a **fast-form file** (what `pnpm bas2tok --fast` writes: ProDOS type `$06`, aux type = the address the
-  program was compiled for) at that address, checks the magic (`$A2 $03`), and calls the stub. A program lives in
+- `RUN` loads a **fast-form file** at the address in its ProDOS auxiliary type, checks the magic (`$A2 $03`), and calls
+  the stub. `pnpm bas2tok --fast` defaults to `NAME.fast#060801` (ProDOS type `$06`, auxiliary type `$0801`).
+  Use `--fast-address` to set a different address. A program lives in
   `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
   prompt the text mode is restored.
 - Also `LOAD "path"` (a fast-form file into memory), `RUN` alone (the loaded program), `LIST [range]` (the loaded program, listed
@@ -378,7 +379,7 @@ ROM Applesoft (under BASIC.SYSTEM, `RUN NAME`) against the fast form (`RUN "NAME
 listing, measured in the emulator (2026-12-11, runtime of stage 4 step 2). Programs in `samples/`.
 Cycles are the emulator's counter between two points, `elapsed_cycles` of two `run_until`s; the time is at 1.02 MHz.
 
-- **Method.** Boot the disk (`tokenize` with `pnpm bas2tok --fast`, `send_file` the `NAME#fc0801` and the `NAME.fast#06ADDR`).
+- **Method.** Boot the disk (`tokenize` with `pnpm bas2tok --fast`, `send_file` the `NAME#fc0801` and the `NAME.fast#060801`).
   ROM: from the first `NEWSTT` (`$D7D2`, TXTPTR `$0800`) to the next `GETLN` (`$FD6A`). Fast: from the stub's entry (`$BD00`)
   to the instruction after the command line's `JSR STUB` (`$A1FD`, in `build/asoft2.lst`). Per section: `bench2.bas` has a
   `CALL 768` (an `RTS` poked there) between the sections and a breakpoint at `$0300` times each. The two programs must

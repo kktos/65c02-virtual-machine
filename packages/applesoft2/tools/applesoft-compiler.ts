@@ -17,6 +17,7 @@
 import fastFormat from "../fast-format.json" with { type: "json" };
 import { TOKENS } from "./applesoft.utils.ts";
 import { FloatOverflowError, packApplesoftFloat, readDataFloat } from "./applesoft-float.ts";
+import { TXTTAB } from "./applesoft-tokenizer.ts";
 
 const tokenOf = (word: string) => 0x80 + TOKENS.indexOf(word);
 const DATA = tokenOf("DATA");
@@ -399,10 +400,9 @@ function scanNumber(line: number, body: number[], start: number, items: Item[]):
 }
 
 /**
- * The fast form of a standard tokenized program (`program`, loaded at `address`), to sit at `base` (default: where
- * VARTAB is, the standard program's end).
+ * The fast form of a standard tokenized program (`program`, loaded at `address`), to sit at `base` (default: $0801).
  */
-export function compileApplesoft(program: Uint8Array, address = 0x0801, base = address + program.length): FastProgram {
+export function compileApplesoft(program: Uint8Array, address = TXTTAB, base = TXTTAB): FastProgram {
 	const uses = new Map<string, number>();
 	const names = new Map<string, { cls: VarClass; name: string }>();
 	const defint: boolean[] = Array.from({ length: 26 }, () => false);

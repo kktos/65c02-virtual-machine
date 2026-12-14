@@ -5,13 +5,18 @@ import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import {
+	assembleMenuFx,
 	boot,
 	buildRuntime,
+	examples,
 	systemFile,
 	hasTsasm,
 	KEYIN_LOOP,
+	MENU_FX,
 	pc,
+	readFileSync,
 	runUntil,
+	runtimeSymbols,
 	screenOutput,
 	STUB,
 	typeKeys,
@@ -187,6 +192,26 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).toContain("1A2A3A1.414213562");
 		expect(pc(m)).toBe(GETLN); // the prompt again
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
+	});
+
+	it("runs the fast-form demo from disk and draws its menu with MENU.FX and typed DATA", () => {
+		const demo = 0x0801;
+		const data = readFileSync(new URL("demo.fast%23060801", examples));
+		const files = newFiles();
+		files.files.set("DEMO.FAST", { type: TYPE_BIN, aux: demo, data });
+		files.files.set("MENU.FX", { type: TYPE_BIN, aux: MENU_FX, data: assembleMenuFx() });
+		const m = start(files);
+		typeKeys(m, "RUN DEMO.FAST\n");
+		runUntil(m, () => pc(m) !== GETLN);
+		const get = runtimeSymbols().S_GET;
+		go(m, files, () => pc(m) === GETLN || (m.bus.altZp && pc(m) === get));
+		const screen = screenOutput(m).join("\n");
+		expect(screen).toContain("VM6502 //E: THE EXAMPLES");
+		expect(screen).toContain("DEMOSCENE INTRO");
+		expect(screen).toContain("A LOGO, RAINBOWS AND LETTERS COLOURED");
+		expect(files.prefix).toBe("EXAMPLES/");
+		m.bus.keyboard?.pressKey("Escape");
+		go(m, files, () => pc(m) === GETLN);
 	});
 
 	it("says what is wrong with a file", () => {
