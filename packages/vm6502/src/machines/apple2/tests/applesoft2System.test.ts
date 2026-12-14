@@ -2,8 +2,8 @@
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
-import { compileApplesoft } from "../tools/applesoft-compiler";
-import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
+import { compileApplesoft } from "applesoft2/compiler";
+import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import {
 	boot,
 	buildRuntime,

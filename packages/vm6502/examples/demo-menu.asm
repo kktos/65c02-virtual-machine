@@ -84,7 +84,7 @@ asm $2400
 :WH1      EQU 16
 ;
 :SLOTHI .DB 0
-; Which Applesoft runs (the ROM's or Applesoft2, docs/apple2/APPLESOFT2.md): Applesoft2 runs its runtime in the aux zero page
+; Which Applesoft runs (the ROM's or Applesoft2, ../../applesoft2/docs/APPLESOFT2.md): Applesoft2 runs its runtime in the aux zero page
 ; and card ($C016, bit 7: ALTZP), where the ROM's routines (GETBYT, FRMEVL...) are not: the :X... entries below do
 ; their work on the & text themselves (:A2...: a number, a simple variable or a string for an expression: all the arguments
 ; here are), its variables found in the fast form's declaration table. An error: the code in AMPERRF, and back to Applesoft2.

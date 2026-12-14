@@ -14,8 +14,8 @@ folder, loaded when working there; the examples and demos in `examples/CLAUDE.md
 
 ## Applesoft programs: tokenize, don't type
 
-To get a `.bas` into the //e (or onto a disk), tokenize it on the host with `pnpm bas2tok <file.bas>` (package
-`vm6502`; `src/machines/apple2/tools/`) rather than dropping it with `open_file` (typed at the prompt: slow, needs
+To get a `.bas` into the //e (or onto a disk), tokenize it on the host with `pnpm bas2tok <file.bas>` (available in
+`vm6502` and `applesoft2`) rather than dropping it with `open_file` (typed at the prompt: slow, needs
 the machine at its prompt and running).
 
 - Into memory: `load_binary` the `NAME#fc0801` file at $0801, then write the pointers it prints (TXTTAB $67,
@@ -24,5 +24,5 @@ the machine at its prompt and running).
   overwrite). The writer is the disk format's (ProDOS today), the file saved to the library, the drive's disk
   updated at once. The disk in the drive may be the user's: use a copy or ask before writing to it.
 - Programs above LOMEM or with a different TXTTAB: `--address`, the lines' links depend on it.
-- The tokenizer is `tools/applesoft-tokenizer.ts` (no DOM, no `@/` import); its table is `TOKENS` in
-  `src/lib/disk/applesoft.utils.ts`, shared with the lister.
+- The tokenizer lives in `packages/applesoft2/tools/applesoft-tokenizer.ts`. It shares the `TOKENS` table in
+  `packages/applesoft2/tools/applesoft.utils.ts` with the lister.

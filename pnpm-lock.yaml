@@ -229,6 +229,12 @@ importers:
         specifier: ^18.0.0
         version: 18.2.0
 
+  packages/applesoft2:
+    devDependencies:
+      vitest:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/node@26.6.6)(vite@8.3.6(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0))
+
   packages/vm6502:
     dependencies:
       '@codemirror/commands':
@@ -258,6 +264,9 @@ importers:
       '@vueuse/core':
         specifier: ^15.0.0
         version: 15.0.0(vue@3.5.45(typescript@6.0.3))
+      applesoft2:
+        specifier: workspace:*
+        version: link:../applesoft2
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

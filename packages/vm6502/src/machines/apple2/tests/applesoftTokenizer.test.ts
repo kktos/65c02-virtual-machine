@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import demoIntro from "../../../../examples/demo-intro.bas?raw";
 import { lineText, listApplesoft } from "@/lib/disk/applesoft.utils";
-import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
+import { tokenizeApplesoft } from "applesoft2/tokenizer";
 
 const bytesOf = (source: string) => [...tokenizeApplesoft(source).bytes];
 
