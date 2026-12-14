@@ -13,7 +13,7 @@
  * Then it moves the lister (the LISTER segment, lister/lister.asm: LIST, which the runtime's card has no room for) to LISTER and
  * the command line (the CLI segment, cli/cli.asm) to CMDLINE, and jumps to it.
  *
- * The loader is the LOADER segment. Build: `tsasm asoft2.yaml`: asoft2.asm assembles every part in its segment, asoft2.linker.asm
+ * The loader is the LOADER segment. With `pnpm build`, asoft2.asm assembles every part in its segment, asoft2.linker.asm
  * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
  */
 MLI				.equ	$BF00			; ProDOS' entry

@@ -52,7 +52,7 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 	requireFormat(bytes.length >= HEADER_SIZE, "truncated Applesoft2 header");
 	requireFormat(
 		MAGIC.every((value, i) => bytes[i] === value),
-		"expected Applesoft2 fast-form magic/version A2 03",
+		`expected Applesoft2 fast-form magic/version ${MAGIC.map((byte) => hex(byte, 2)).join(" ")}`,
 	);
 	const endAddress = word(bytes, 15);
 	const base = loadAddress ?? endAddress - bytes.length;
