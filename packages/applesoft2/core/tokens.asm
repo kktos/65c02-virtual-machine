@@ -32,6 +32,7 @@ STMT_TOKEN_END	.equ	fastToken("DEFINT")+1
 FN_TOKEN_END	.equ	fastToken("MID$")+1
 TOK_GOTO		.equ	fastToken("GOTO")
 TOK_GOSUB		.equ	fastToken("GOSUB")
+TOK_CONT		.equ	fastToken("CONT")
 TOK_TAB			.equ	fastToken("TAB(")
 TOK_TO			.equ	fastToken("TO")
 TOK_FN			.equ	fastToken("FN")

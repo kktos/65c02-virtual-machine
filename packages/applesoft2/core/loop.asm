@@ -1,5 +1,9 @@
 ; The statement loop: START, a line, a statement (dispatch on its first byte), the end of a line.
 
+KBD				.equ	$C000			; bit 7 is set while the key is pending
+KBDSTRB			.equ	$C010
+CTRL_C_PENDING	.equ	$83
+
 START:
 				sta		HDR
 				stx		HDR+1
@@ -55,6 +59,19 @@ INITRUN:
 :done
 				rts
 
+DIRECTLINE:
+				lda		cli::BASICBODY
+				cmp		#TOK_CONT
+				bne		:statement
+				lda		cli::BASICBODY+1
+				bne		:syntax
+				jmp		CONTINUE
+:syntax
+				jmp		E_SYNTAX
+:statement
+				stz		CS
+				stz		CONTLP+1		; immediate BASIC reuses the control stack
+
 LINE:
 				ldy		#2
 				lda		(LP),y
@@ -79,6 +96,9 @@ STMT:
 				beq		EOL
 				cmp		#':'
 				beq		:colon
+				ldx		KBD
+				cpx		#CTRL_C_PENDING
+				beq		:break
 				cmp		#TOKEN_BASE
 				bcc		:bad
 				cmp		#STMT_TOKEN_END
@@ -101,6 +121,10 @@ STMT:
 :colon
 				jsr		INCTP
 				bra		STMT
+:break
+				bit		KBDSTRB			; leave other keys pending for INPUT or GET
+				ldx		#ERR_BREAK
+				jmp		ERROR
 
 EOL:									; the next line, or the end of the program
 				lda		(LP)

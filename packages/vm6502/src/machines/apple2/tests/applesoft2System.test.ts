@@ -194,6 +194,34 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
 	});
 
+	it.each([
+		{ handler: "", output: "BREAK IN 30", trapped: false },
+		{ handler: "5 ONERR GOTO 100\n", output: "TRAPPED 255/30\nRESUMED", trapped: true },
+	])("handles Ctrl-C during a running program ($output)", ({ handler, output, trapped }) => {
+		const files = newFiles();
+		const call = 0x2400;
+		const source =
+			handler +
+			"10 FOR I%=1 TO 1: GOSUB 30: NEXT: END\n" +
+			`30 CALL ${call}: PRINT "RESUMED": RETURN\n` +
+			'100 PRINT "TRAPPED ";PEEK(222);"/";PEEK(218)+256*PEEK(219): RESUME';
+		const std = tokenizeApplesoft(source);
+		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
+		const m = start(files);
+		m.bus.write(call, 0x60); // RTS
+		typeKeys(m, "RUN DEMO\n");
+		go(m, files, () => pc(m) === call);
+		m.bus.keyboard?.pressKey("c", "KeyC", true);
+		go(m, files, () => pc(m) === GETLN);
+		expect(screenOutput(m).join("\n")).toContain(output);
+		if (!trapped) {
+			expect(screenOutput(m)).not.toContain("RESUMED");
+			expect(type(m, files, "CONT")).toMatch(/\nRESUMED$/);
+			expect(type(m, files, "CONT")).toContain("?CAN'T CONTINUE ERROR");
+		}
+	});
+
 	it("executes BASIC statements entered at the prompt", () => {
 		const files = newFiles();
 		const m = start(files);

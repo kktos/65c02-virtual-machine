@@ -79,7 +79,7 @@ when `HGR` clears hi-res page 1.
 | `$F800-$FFFF` | 2,048 | Monitor copy from ROM, including vectors                   |
 
 The **12,319-byte initialized footprint** includes 10,240 bytes of runtime pages, 2,048 bytes of monitor copy,
-and 31 bytes of zero-page initialization. The runtime image runs through `$F7C1`.
+and 31 bytes of zero-page initialization. The runtime image runs through `$F7EE`.
 At `$D000-$DFFF`, the installer writes only to language card bank 1. During execution, the runtime also uses AUX
 zero-page workspace and the AUX hardware stack at `$0100-$01FF`. The stub copies the monitor's zero-page state
 at `$0020-$0039` between MAIN and AUX on entry and exit.
@@ -500,8 +500,12 @@ line are a few thousand). A dedicated square root:
            skips the rest of its line, as the ROM), `RESUME` (the failed statement again), `STOP` (`BREAK IN n`, not
            trapped by `ONERR`), `CONT` (the entry `CONTINUE`, once per `STOP`; `?CAN'T CONTINUE ERROR`). Tested against
            the ROM.
-        2. `Ctrl-C`: polled in the statement loop (the keyboard strobe, `$C000`/`$C010`), `BREAK IN n`, trapped by
-           `ONERR` with `ERRNUM` 255, `CONT` after it. A cheap test per statement: measure its cost.
+        2. _Done_: `Ctrl-C` polls `$C000` before each statement and clears the strobe at `$C010` only for Ctrl-C.
+           The check takes 8 cycles per statement when execution continues, measured in the emulator. `ONERR`
+           receives `ERRNUM` 255 and the interrupted line, and `RESUME` executes the pending statement. Otherwise,
+           the runtime prints `BREAK IN n` and `CONT` at the prompt starts at that statement. `CONT` is also available
+           after `STOP`, where it starts at the following statement. Run `CONT` before executing other immediate
+           BASIC statements, which reset the control stack.
         3. The ROM's errors not raised yet: `?NEXT WITHOUT FOR` in every case (a `NEXT` of another variable, inside a
            `GOSUB`), `?RETURN WITHOUT GOSUB`, `?OUT OF MEMORY` (control stack full, banks against the heap),
            `?SYNTAX ERROR` of a statement written wrong, `?UNDEF'D STATEMENT` for `RUN n`; the known differences of

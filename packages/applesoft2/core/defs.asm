@@ -137,7 +137,7 @@ ONERRH			.equ	$9D70			; ONERR GOTO: the handler's line (its address in the fast 
 ERRTP			.equ	$9D72			; the statement that failed (2), for RESUME,
 ERRLP			.equ	$9D74			; and its line (2; 0 = no error yet),
 STMTP			.equ	$9D76			; the statement being run (2: the loop sets it, an error keeps it),
-CONTTP			.equ	$9D78			; where CONT goes on after STOP (2),
+CONTTP			.equ	$9D78			; where CONT goes on after STOP or Ctrl-C (2),
 CONTLP			.equ	$9D7A			; and its line (2; 0 = nothing to continue)
 M_LIT			.equ	$F5				; a string literal in the fast form: length, bytes
 
