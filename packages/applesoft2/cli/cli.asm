@@ -26,8 +26,9 @@ MLI				.equ	$BF00
 LIMIT			.equ	$8000			; a program ends below the variable banks
 FIRSTADDR		.equ	$0801			; and starts above the standard program's start
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
+				.define	fastFormat as JSON from "../fast-format.json"
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
-MAGIC1			.equ	$03
+MAGIC1			.equ	fastFormat.version
 FT_BIN			.equ	$06				; the file type of a program
 SLOT_MAX		.equ	7
 DIGIT_0			.equ	'0'
@@ -1099,7 +1100,7 @@ RESTRICTED:
 				.dw		QUITCMD
 				.db		0
 
-MSGBANNER:		.db		"APPLESOFT2", CR, "HELP FOR THE COMMANDS", CR, 0
+MSGBANNER:		.db		"APPLESOFT2 ", .str(MAGIC1), ".", .str(BUILD_SUBVERSION), CR, "HELP FOR THE COMMANDS", CR, 0
 MSGHELP:		.db		"LOAD ", QUOTE, "PATH", QUOTE, CR, "RUN [", QUOTE, "PATH", QUOTE, "]", CR, "LIST [FIRST-LAST]", CR, "BLOAD ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "BRUN ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "PR# SLOT", CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, 0
 MSGSYNTAX:		.db		"?SYNTAX ERROR", CR, 0
 MSGBADPATH:		.db		"BAD PATHNAME", CR, 0

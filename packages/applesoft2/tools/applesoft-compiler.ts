@@ -14,6 +14,7 @@
 //   - a class holds 256 slots at most (the open question's "error" side): more is a CompileError.
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
 // No DOM, no `@/` import: the CLI imports it as it is.
+import fastFormat from "../fast-format.json" with { type: "json" };
 import { TOKENS } from "./applesoft.utils.ts";
 import { FloatOverflowError, packApplesoftFloat, readDataFloat } from "./applesoft-float.ts";
 
@@ -49,7 +50,7 @@ const TABLE_END = 0xff;
 const MAX_BYTE = 0xff;
 const MAX_WORD = 0xffff;
 
-export const MAGIC = [0xa2, 0x03];
+export const MAGIC = [0xa2, fastFormat.version];
 export const HEADER_SIZE = 17;
 const END_OFFSET = 15; // in the header: the address of the fast form's end (the runtime's LOMEM: never goes below it)
 

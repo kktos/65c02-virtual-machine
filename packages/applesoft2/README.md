@@ -12,6 +12,10 @@ pnpm --filter applesoft2 test
 
 The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. The conversion command writes standard tokenized BASIC and a fast-form file beside the source. Copy the fast-form file to ProDOS as a binary file, preserving the load address encoded in its filename. Start `ASOFT2.SYSTEM` and use `RUN "PROGRAM.FAST"`.
 
+The startup banner shows the fast-form file version and a local build subversion, for example `APPLESOFT2 3.0`.
+Each successful `pnpm build` increments the subversion. The first build after a format version change or after
+deleting the `build/` directory starts at 0.
+
 The compiler tests run in this package. The headless Apple IIe integration tests run through `vm6502` and use `tsasm` to build the system file.
 
 ## Inspect a fast-form program

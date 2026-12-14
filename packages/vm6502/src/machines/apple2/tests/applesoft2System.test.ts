@@ -2,7 +2,7 @@
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
-import { compileApplesoft } from "applesoft2/compiler";
+import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import {
 	boot,
@@ -151,7 +151,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("installs the runtime in the aux card and the stub under ProDOS, then shows the prompt", () => {
 		const m = start(newFiles());
-		expect(screenOutput(m).join("\n")).toContain("APPLESOFT2");
+		expect(screenOutput(m)).toContain(`APPLESOFT2 ${MAGIC[1]}.0`);
 		expect(m.bus.read(STUB_MAP_BYTE) & STUB_PAGE_BITS).toBe(STUB_PAGE_BITS);
 		m.bus.altZp = true;
 		m.bus.read(LC_RAM_ON);

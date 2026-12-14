@@ -136,7 +136,7 @@ export const buildRuntime = (): Uint8Array => {
 			recursive: true,
 			filter: (source) => !["build", "node_modules"].includes(basename(source)),
 		});
-		execFileSync("tsasm", ["asoft2.yaml"], { cwd: scratch, stdio: "pipe" });
+		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 	} finally {

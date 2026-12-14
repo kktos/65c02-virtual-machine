@@ -17,7 +17,7 @@
 		"./math-traps": "./tools/applesoft.traps.ts"
 	},
 	"scripts": {
-		"build": "tsasm asoft2.yaml",
+		"build": "node tools/build.mjs",
 		"lint:ci": "tsasm fmt --check asoft2.yaml",
 		"lint": "tsasm fmt asoft2.yaml",
 		"bas2md": "node tools/bas2md.mjs",

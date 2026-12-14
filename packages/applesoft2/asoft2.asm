@@ -10,7 +10,7 @@
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
  *
- * Build: `tsasm asoft2.yaml` in this folder writes build/ASOFT2.SYSTEM.
+ * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.
  */
 				.include	"core/romthunks.asm"
 				.include	"core/defs.asm"
