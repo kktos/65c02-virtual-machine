@@ -59,15 +59,15 @@ APPLY:									; reduce the top entry of ESTK with the value as its right operan
 				beq		:add
 				cmp		#TOK_MINUS
 				beq		:sub
-				cmp		#$CA
+				cmp		#TOK_MUL
 				bne		:n1
 				jmp		:mul
 :n1
-				cmp		#$CB
+				cmp		#TOK_DIV
 				bne		:n2
 				jmp		:div
 :n2
-				cmp		#$CC
+				cmp		#TOK_POW
 				bne		:n3
 				jmp		FAPPLY			; ^: the floats
 :n3
@@ -302,7 +302,7 @@ FAPPLY:									; a real among the operands (or an integer operation that gave u
 :left
 				ldx		ES
 				lda		ESTK-8,x
-				cmp		#$C8
+				cmp		#TOK_PLUS
 				bcs		:arith
 				lda		ES				; a comparison
 				sec
@@ -333,11 +333,11 @@ FAPPLY:									; a real among the operands (or an integer operation that gave u
 				beq		:fadd
 				cmp		#TOK_MINUS
 				beq		:fsub
-				cmp		#$CA
+				cmp		#TOK_MUL
 				beq		:fmul
-				cmp		#$CB
+				cmp		#TOK_DIV
 				beq		:fdiv
-				cmp		#$CC
+				cmp		#TOK_POW
 				beq		:fpwr
 				jmp		E_SYNTAX
 :fpwr

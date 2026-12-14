@@ -4,7 +4,7 @@
 //
 // It reads the token stream the ROM's tokenizer made (tools/applesoft-tokenizer.ts, or a program DOS loaded), never
 // source text. What is not in the spec's text and is decided here:
-//   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare $B2 stays.
+//   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare REM token stays.
 //   - DATA: typed items in the line, indexed by the DATA table.
 //   - THEN n: THEN, GOTO, the target (the runtime cannot tell an address from a statement)
 //   - DEFINT: the standard DEF and INT tokens become a single fast-form token. A name without a suffix whose first
@@ -13,12 +13,19 @@
 //   - a class holds 256 slots at most (the open question's "error" side): more is a CompileError.
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
 // No DOM, no `@/` import: the CLI imports it as it is.
+import fastKeywords from "../core/fast-keywords.json" with { type: "json" };
 import fastFormat from "../fast-format.json" with { type: "json" };
 import { TOKENS } from "./applesoft.utils.ts";
 import { FloatOverflowError, packApplesoftFloat, readDataFloat } from "./applesoft-float.ts";
 import { TXTTAB } from "./applesoft-tokenizer.ts";
 
-const tokenOf = (word: string) => 0x80 + TOKENS.indexOf(word);
+export const FAST_KEYWORDS: readonly string[] = fastKeywords;
+export const TOKEN_BASE = 0x80;
+export const fastToken = (word: string) => TOKEN_BASE + FAST_KEYWORDS.indexOf(word);
+
+const tokenOf = (word: string) => TOKEN_BASE + TOKENS.indexOf(word);
+const romToFast = TOKENS.map(fastToken);
+const translate = (byte: number) => romToFast[byte - TOKEN_BASE] ?? byte;
 const DATA = tokenOf("DATA");
 const REM = tokenOf("REM");
 const GOTO = tokenOf("GOTO");
@@ -56,7 +63,7 @@ const END_OFFSET = 15; // in the header: the address of the fast form's end (the
 
 /** The fast form's marker tokens */
 export const FAST = {
-	INT8: 0xeb,
+	INT8: 0xf7,
 	INT16: 0xec,
 	REAL: 0xed,
 	VAR: [0xee, 0xef, 0xf0],
@@ -64,7 +71,7 @@ export const FAST = {
 	ESCAPE: 0xf4,
 	STRING: 0xf5,
 	FN: 0xf6,
-	DEFINT: 0xf7,
+	DEFINT: fastToken("DEFINT"),
 } as const;
 export const DATA_RECORD = {
 	END: 0,
@@ -72,7 +79,7 @@ export const DATA_RECORD = {
 	TEXT: 2,
 	OVERFLOW: 3,
 	INVALID: 4,
-	BYTE: FAST.INT8,
+	BYTE: 0xeb,
 	REAL: FAST.REAL,
 	STRING: FAST.STRING,
 } as const;
@@ -177,7 +184,7 @@ function scanLine(
 			case REM:
 				if (wasStart) {
 					if (items[items.length - 1] === COLON) items.pop();
-				} else items.push(REM);
+				} else items.push(fastToken("REM"));
 				break scan;
 			case DATA: {
 				const end = statementEnd(i + 1);
@@ -190,7 +197,7 @@ function scanLine(
 			case AMPERSAND: {
 				// the machine code's: from here to the statement's end as it is
 				const end = statementEnd(i);
-				items.push(...body.slice(i, end));
+				items.push(fastToken("&"), ...body.slice(i + 1, end));
 				i = end;
 				break;
 			}
@@ -199,30 +206,30 @@ function scanLine(
 					const end = statementEnd(i);
 					const ranges = body.slice(i + 2, end);
 					scanDefint(number, ranges, defint);
-					items.push(FAST.DEFINT, ...ranges);
+					items.push(FAST.DEFINT, ...ranges.map(translate));
 					i = end;
 				} else {
-					items.push(b);
+					items.push(translate(b));
 					i++;
 					if (body[i] === FN) realName = fnParameter(body, i + 1);
 				}
 				break;
 			case ON:
 				onList = true;
-				items.push(b);
+				items.push(translate(b));
 				i++;
 				break;
 			case THEN:
 				// THEN n is GOTO n: the runtime cannot tell an address from a statement by its first byte
-				items.push(b);
+				items.push(translate(b));
 				i++;
-				if (isDigit(body[i])) items.push(GOTO);
+				if (isDigit(body[i])) items.push(fastToken("GOTO"));
 				target();
 				break;
 			case GOTO:
 			case GOSUB:
 			case RUN:
-				items.push(b);
+				items.push(translate(b));
 				i++;
 				if (target() && onList && (b === GOTO || b === GOSUB)) {
 					while (body[i] === COMMA) {
@@ -236,7 +243,7 @@ function scanLine(
 				if (isDigit(b) || b === DOT) i = scanNumber(number, body, i, items);
 				else if (isLetter(b)) i = scanName(body, i, uses, key, items, defint, realName);
 				else {
-					items.push(b);
+					items.push(translate(b));
 					i++;
 				}
 		}
@@ -491,7 +498,7 @@ export function compileApplesoft(program: Uint8Array, address = TXTTAB, base = T
 				const end = start + it.records.length;
 				word(start);
 				word(l.number);
-				body.push(DATA, end & MAX_BYTE, end >> 8, ...it.records);
+				body.push(fastToken("DATA"), end & MAX_BYTE, end >> 8, ...it.records);
 			}
 		}
 		body.push(0);

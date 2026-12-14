@@ -14,14 +14,8 @@ NAME_ENTRY		.equ	4				; class, 2 characters, slot
 NAME_END		.equ	$FF
 FN_CLASS		.equ	6
 STANDALONE_SLOTS	.equ	24			; maximum distinct names before a program is loaded
-DIRECT_BYTES	.equ	$300
+DIRECT_BYTES	.equ	$2D0			; room for three bytes per source character plus the terminator
 PACKED_REAL_BYTES	.equ	5
-
-TK_DATA			.equ	$83
-TK_AMP			.equ	$AF
-TK_REM			.equ	$B2
-TK_ON			.equ	$B4
-TK_DEF			.equ	$B8
 
 BASIC:
 				lda		#MODE_DIRECT
@@ -74,20 +68,21 @@ EXECBASIC:
 :scan
 				lda		IBUF,x
 				beq		:finish
-				cmp		#TK_REM
+				bpl		:ascii
+				tay
+				lda		ROM_TO_FAST-TOKEN_BASE,y
+				cmp		#TOK_REM
 				beq		:finish
-				cmp		#TK_DEF
+				cmp		#TOK_DEF
 				beq		:syntax			; DEF requires a stored program line
-				cmp		#TK_DATA
+				cmp		#TOK_DATA
 				bne		:tryamp
 				jmp		:data
 :tryamp
-				cmp		#TK_AMP
-				bne		:trystring
+				cmp		#TOK_AMP
+				bne		:keyword
 				jmp		:amp
-:trystring
-				cmp		#QUOTE
-				beq		:string
+:keyword
 				cmp		#TOK_THEN
 				beq		:then
 				cmp		#TOK_GOTO
@@ -96,10 +91,13 @@ EXECBASIC:
 				beq		:branch
 				cmp		#TOK_FN
 				beq		:fn
-				cmp		#TK_ON
-				bne		:colon
+				cmp		#TOK_ON
+				bne		:copy
 				inc		ONLIST
-:colon
+				bra		:copy
+:ascii
+				cmp		#QUOTE
+				beq		:string
 				cmp		#':'
 				bne		:class
 				stz		ONLIST
@@ -178,17 +176,19 @@ EXECBASIC:
 				jsr		EMIT
 				bra		:again
 :amp
+				jsr		EMIT
+				inx
 				phx
 				jsr		RAWEND
 				stx		SOURCEEND
 				plx
 :raw
+				cpx		SOURCEEND
+				beq		:again
 				lda		IBUF,x
 				jsr		EMIT
 				inx
-				cpx		SOURCEEND
-				bne		:raw
-				bra		:again
+				bra		:raw
 
 ISLETTER:								; carry clear for an ASCII letter in A
 				cmp		#'A'
@@ -539,6 +539,44 @@ FINDSLOT:
 				sta		(TMP),y
 				pla
 				rts
+
+/* LIST reads ROM tokens after &. This routine shares the CLI segment with the ROM token map. */
+LISTAMP:
+				stz.b	lister::LSLOT	; quote state
+:next
+				lda		(DA)
+				beq		:done
+				cmp		#':'
+				bne		:read
+				ldx.b	lister::LSLOT
+				beq		:done
+:read
+				jsr		lister::GETDA
+				cmp		#'"'
+				bne		:token
+				pha
+				lda.b	lister::LSLOT
+				eor		#1
+				sta.b	lister::LSLOT
+				pla
+:token
+				ldx.b	lister::LSLOT
+				bne		:char
+				cmp		#TOKEN_BASE
+				bcc		:char
+				cmp		#TOKEN_BASE+.len(romKeywords)
+				bcs		:char
+				jsr		lister::PRROMTOKEN
+				bra		:next
+:char
+				ora		#TOKEN_BASE
+				jsr		lister::PUTCH
+				bra		:next
+:done
+				rts
+
+ROM_TO_FAST:
+				.db		... .map(romKeywords, fastToken)
 
 EMPTY_PROGRAM:	.db		MAGIC0, MAGIC1
 				.dw		0, EMPTY_DATA, EMPTY_NAMES

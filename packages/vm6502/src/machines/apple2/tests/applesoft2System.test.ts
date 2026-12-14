@@ -206,6 +206,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "help")).toContain("CATALOG [PATH]");
 	});
 
+	it("LIST decodes ROM tokens in ampersand arguments through the next statement separator", () => {
+		const files = newFiles();
+		const std = tokenizeApplesoft('10 &A,1-2,"X:Y":PRINT 1');
+		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+		const m = start(files);
+		type(m, files, "LOAD DEMO");
+		expect(type(m, files, "LIST").replaceAll(/\s/g, "")).toContain('10&A,1-2,"X:Y":PRINT1');
+	});
+
 	it("branches directly into a loaded program using its current variables", () => {
 		const files = newFiles();
 		const std = tokenizeApplesoft("10 A%=11: END\n100 A%=A%+1: PRINT A%\n200 END");
@@ -220,11 +230,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "goto 20000")).toContain("?UNDEF'D STATEMENT ERROR");
 	});
 
-	it("rejects a version 3 fast file", () => {
+	it("rejects a version 4 fast file", () => {
 		const files = newFiles();
 		const std = tokenizeApplesoft("10 PRINT 42");
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
-		bytes[1] = 3;
+		bytes[1] = 4;
 		files.files.set("OLD", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
 		const m = start(files);
 		expect(type(m, files, "LOAD OLD")).toContain("NOT AN APPLESOFT2 PROGRAM");

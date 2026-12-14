@@ -1,8 +1,5 @@
 ; The statement loop: START, a line, a statement (dispatch on its first byte), the end of a line.
 
-STMT_TOKEN_BASE	.equ	$80				; END, the first statement token
-STMT_TOKEN_END	.equ	STMT_TOKEN_BASE+JHI-JLO	; first token after the statement tables
-
 START:
 				sta		HDR
 				stx		HDR+1
@@ -14,8 +11,10 @@ START:
 				stz		BASE
 				lda		DIRECT
 				beq		:run
+
 				cmp		#MODE_LIST
 				beq		:list
+
 				jmp		cli::EXECBASIC
 :list
 				jmp		S_LIST
@@ -80,29 +79,23 @@ STMT:
 				beq		EOL
 				cmp		#':'
 				beq		:colon
-				cmp		#STMT_TOKEN_BASE
-				bcc		:bad			; below $80: not written yet
-				cmp		#$EB
-				bcc		:token
-				cmp		#$EE			; $EB-$ED: a constant starts no statement
+				cmp		#TOKEN_BASE
 				bcc		:bad
-				cmp		#$F4			; a variable or an array element
+				cmp		#STMT_TOKEN_END
+				bcc		:token
+				sbc		#M_REAL			; carry set after the statement range check
+				cmp		#M_ASTR-M_REAL+1
 				bcc		:let
-				cmp		#M_DEFINT
-				bne		:bad
-				jmp		S_DEFINT
 :bad
 				jmp		E_SYNTAX
 :let
 				jmp		LETVAR			; a variable: LET without its keyword
 :token
 				tax
-				jsr		INCTP			; past the token
-				cmp		#STMT_TOKEN_END
-				bcs		:bad
-				lda		JLO-STMT_TOKEN_BASE,x
+				jsr		INCTP
+				lda		JLO-TOKEN_BASE,x
 				sta		VEC
-				lda		JHI-STMT_TOKEN_BASE,x
+				lda		JHI-TOKEN_BASE,x
 				sta		VEC+1
 				jmp		(VEC)
 :colon

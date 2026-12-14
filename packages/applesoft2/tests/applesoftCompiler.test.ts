@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileApplesoft, DATA_RECORD, FAST, HEADER_SIZE } from "../tools/applesoft-compiler";
+import { compileApplesoft, DATA_RECORD, FAST, fastToken, HEADER_SIZE } from "../tools/applesoft-compiler";
 import { packApplesoftFloat } from "../tools/applesoft-float";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 
@@ -42,7 +42,7 @@ describe("Applesoft2 compiler", () => {
 
 	it("makes the header: magic, addresses, counts", () => {
 		const { fast, b, w } = compile('10 A=1:B%=2:C$="x":DIM D(3):DEF FN F(X)=X');
-		expect([b[0], b[1]]).toEqual([0xa2, 0x04]);
+		expect([b[0], b[1]]).toEqual([0xa2, 0x05]);
 		expect(w(6)).toBe(0x1000 + HEADER_SIZE);
 		expect(fast.slots).toEqual([2, 1, 1, 1, 0, 0, 1]); // A and X; B%; C$; D(; -; -; F
 		expect([...b.subarray(8, 15)]).toEqual(fast.slots);
@@ -52,20 +52,20 @@ describe("Applesoft2 compiler", () => {
 	it("puts constants in binary", () => {
 		const { lines } = compile("10 PRINT 7:PRINT 300:PRINT 70000:PRINT .5");
 		expect(lines[0]?.body).toEqual([
-			0xba,
+			fastToken("PRINT"),
 			FAST.INT8,
 			7,
 			0x3a,
-			0xba,
+			fastToken("PRINT"),
 			FAST.INT16,
 			44,
 			1,
 			0x3a,
-			0xba,
+			fastToken("PRINT"),
 			FAST.REAL,
 			...packApplesoftFloat("70000"),
 			0x3a,
-			0xba,
+			fastToken("PRINT"),
 			FAST.REAL,
 			...packApplesoftFloat(".5"),
 		]);
@@ -73,7 +73,7 @@ describe("Applesoft2 compiler", () => {
 
 	it("reads a signed exponent (the tokenizer made + and - tokens)", () => {
 		const { lines } = compile("10 PRINT 1E-2");
-		expect(lines[0]?.body).toEqual([0xba, FAST.REAL, ...packApplesoftFloat("1E-2")]);
+		expect(lines[0]?.body).toEqual([fastToken("PRINT"), FAST.REAL, ...packApplesoftFloat("1E-2")]);
 	});
 
 	it("gives a slot per name, the most used first, two letters significant", () => {
@@ -98,24 +98,24 @@ describe("Applesoft2 compiler", () => {
 		const { lines } = compile("10 GOTO 30\n20 ON A GOTO 10,30,99\n30 IF B THEN 10");
 		const [l10, l20, l30] = lines;
 		const t = (at: number, n: number) => [at & 0xff, at >> 8, n, 0];
-		expect(l10?.body).toEqual([0xab, ...t(l30?.at as number, 30)]);
+		expect(l10?.body).toEqual([fastToken("GOTO"), ...t(l30?.at as number, 30)]);
 		expect(l20?.body).toEqual([
-			0xb4,
+			fastToken("ON"),
 			FAST.VAR[0],
 			0,
-			0xab,
+			fastToken("GOTO"),
 			...t(l10?.at as number, 10),
 			0x2c,
 			...t(l30?.at as number, 30),
 			0x2c,
 			...t(0, 99),
 		]);
-		expect(l30?.body.slice(-5)).toEqual([0xab, ...t(l10?.at as number, 10)]); // THEN n: THEN, GOTO, target
+		expect(l30?.body.slice(-5)).toEqual([fastToken("GOTO"), ...t(l10?.at as number, 10)]); // THEN n: THEN, GOTO, target
 	});
 
 	it("keeps THEN's statement as a statement", () => {
 		const { lines } = compile("10 IF B THEN PRINT 1");
-		expect(lines[0]?.body.slice(-3)).toEqual([0xba, FAST.INT8, 1]);
+		expect(lines[0]?.body.slice(-3)).toEqual([fastToken("PRINT"), FAST.INT8, 1]);
 	});
 
 	it("links the lines by absolute address, the last to 0", () => {
@@ -128,8 +128,8 @@ describe("Applesoft2 compiler", () => {
 	it("drops a REM's text, keeps its line", () => {
 		const { lines } = compile("10 REM hello\n20 A=1:REM x\n30 IF B THEN REM y");
 		expect(lines[0]?.body).toEqual([]);
-		expect(lines[1]?.body).toEqual([FAST.VAR[0], 0, 0xd0, FAST.INT8, 1]);
-		expect(lines[2]?.body.at(-1)).toBe(0xb2);
+		expect(lines[1]?.body).toEqual([FAST.VAR[0], 0, fastToken("="), FAST.INT8, 1]);
+		expect(lines[2]?.body.at(-1)).toBe(fastToken("REM"));
 	});
 
 	it("stores DATA values once, inline in their binary or string form", () => {
@@ -141,8 +141,8 @@ describe("Applesoft2 compiler", () => {
 		expect(w(dataAt + 2)).toBe(10);
 		expect(w(dataAt + 6)).toBe(20);
 		expect(w(dataAt + 8)).toBe(0);
-		expect(b[first - 3]).toBe(0x83);
-		expect(b[second - 3]).toBe(0x83);
+		expect(b[first - 3]).toBe(fastToken("DATA"));
+		expect(b[second - 3]).toBe(fastToken("DATA"));
 		expect([...b.subarray(first, end(first))]).toEqual([
 			DATA_RECORD.BYTE,
 			12,
@@ -166,14 +166,14 @@ describe("Applesoft2 compiler", () => {
 			0x39,
 			DATA_RECORD.END,
 		]);
-		expect(lines[0]?.body.at(-1)).toBe(0xba);
+		expect(lines[0]?.body.at(-1)).toBe(fastToken("PRINT"));
 	});
 
 	it("gives FN names their own slots and DEF FN's parameter a REAL slot", () => {
 		const { lines, fast } = compile("10 DEF FN A(X)=X*2\n20 Y=FN A(3)");
 		expect(fast.slots[6]).toBe(1);
 		const def = lines[0]?.body as number[];
-		expect(def.slice(0, 3)).toEqual([0xb8, 0xc2, FAST.FN]);
+		expect(def.slice(0, 3)).toEqual([fastToken("DEF"), fastToken("FN"), FAST.FN]);
 		expect(lines[1]?.body.filter((x) => x === FAST.FN)).toHaveLength(1);
 	});
 
@@ -183,7 +183,7 @@ describe("Applesoft2 compiler", () => {
 		const body = lines[0]?.body as number[];
 		const at = body.indexOf(FAST.DEFINT);
 		expect(at).toBeGreaterThan(0);
-		expect(body.slice(at, at + 7)).toEqual([FAST.DEFINT, 0x41, 0xc9, 0x43, 0x2c, 0x58, 0x3a]);
+		expect(body.slice(at, at + 7)).toEqual([FAST.DEFINT, 0x41, fastToken("-"), 0x43, 0x2c, 0x58, 0x3a]);
 		expect(lines[1]?.body.slice(0, 3)).toEqual([FAST.DEFINT, 0x44, 0x3a]);
 	});
 
@@ -194,10 +194,10 @@ describe("Applesoft2 compiler", () => {
 		expect(() => compile("10 DEFINT 5")).toThrow(/letters/);
 	});
 
-	it("leaves & and its arguments as they are", () => {
-		const { lines } = compile('10 &A,12;"X":PRINT 1');
-		expect(lines[0]?.body.slice(0, 6)).toEqual([0xaf, 0x41, 0x2c, 0x31, 0x32, 0x3b]);
-		expect(lines[0]?.body.at(-3)).toBe(0xba);
+	it("translates & and preserves the ROM tokens in its arguments", () => {
+		const { lines } = compile('10 &A,1-2;"X":PRINT 1');
+		expect(lines[0]?.body.slice(0, 7)).toEqual([fastToken("&"), 0x41, 0x2c, 0x31, 0xc9, 0x32, 0x3b]);
+		expect(lines[0]?.body.at(-3)).toBe(fastToken("PRINT"));
 	});
 
 	it("is empty for no program", () => {

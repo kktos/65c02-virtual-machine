@@ -387,6 +387,15 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		);
 	}, 120_000);
 
+	it("allocates and collects blocks for strings from 251 to 255 bytes", () => {
+		const screen = run(
+			`10 A$="${"X".repeat(125)}": A$=A$+A$
+20 FOR I=1 TO 5: B$="": F=FRE(0): B$=A$+LEFT$("12345",I)
+30 PRINT F-FRE(0)=254+I;: NEXT`,
+		);
+		expect(screen).toBe("11111");
+	});
+
 	it("FRE collects and gives a number", () => {
 		const screen = run('10 A$="X": FOR I=1 TO 300: B$=STR$(I)+A$: NEXT: F=FRE(0): PRINT F>0;F<65536;B$');
 		expect(screen).toContain("11300X");

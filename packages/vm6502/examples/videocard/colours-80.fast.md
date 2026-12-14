@@ -6,7 +6,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 
 | File offset | Address | Bytes   | Field                      | Value     |
 | ----------- | ------- | ------- | -------------------------- | --------- |
-| `$0000`     | `$0801` | `A2 04` | Magic / version            | `$A2` / 4 |
+| `$0000`     | `$0801` | `A2 05` | Magic / version            | `$A2` / 5 |
 | `$0002`     | `$0803` | `71 08` | First line                 | `$0871`   |
 | `$0004`     | `$0805` | `63 08` | DATA table                 | `$0863`   |
 | `$0006`     | `$0807` | `12 08` | Variable declaration table | `$0812`   |
@@ -62,11 +62,11 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------- | --------------- | -------- |
 | `$0070`     | `$0871` | `82 08` | Next line       | `$0882`  |
 | `$0072`     | `$0873` | `05 00` | Line number     | 5        |
-| `$0074`     | `$0875` | `F7`    | Keyword         | `DEFINT` |
+| `$0074`     | `$0875` | `B4`    | Keyword         | `DEFINT` |
 | `$0075`     | `$0876` | `43`    | Character       | `"C"`    |
 | `$0076`     | `$0877` | `2C`    | Character       | `","`    |
 | `$0077`     | `$0878` | `49`    | Character       | `"I"`    |
-| `$0078`     | `$0879` | `C9`    | Keyword         | `-`      |
+| `$0078`     | `$0879` | `BE`    | Keyword         | `-`      |
 | `$0079`     | `$087A` | `4B`    | Character       | `"K"`    |
 | `$007A`     | `$087B` | `2C`    | Character       | `","`    |
 | `$007B`     | `$087C` | `52`    | Character       | `"R"`    |
@@ -114,7 +114,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------------- | --------------- | ------------------- |
 | `$0095`     | `$0896` | `A0 08`       | Next line       | `$08A0`             |
 | `$0097`     | `$0898` | `32 00`       | Line number     | 50                  |
-| `$0099`     | `$089A` | `B0`          | Keyword         | `GOSUB`             |
+| `$0099`     | `$089A` | `A8`          | Keyword         | `GOSUB`             |
 | `$009A`     | `$089B` | `A2 0C E8 03` | Line target     | Line 1000 → `$0CA2` |
 | `$009E`     | `$089F` | `00`          | Line terminator | `$00`               |
 
@@ -124,7 +124,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------------- | --------------- | ------------------- |
 | `$009F`     | `$08A0` | `AA 08`       | Next line       | `$08AA`             |
 | `$00A1`     | `$08A2` | `3C 00`       | Line number     | 60                  |
-| `$00A3`     | `$08A4` | `B0`          | Keyword         | `GOSUB`             |
+| `$00A3`     | `$08A4` | `A8`          | Keyword         | `GOSUB`             |
 | `$00A4`     | `$08A5` | `3E 0D 4C 04` | Line target     | Line 1100 → `$0D3E` |
 | `$00A8`     | `$08A9` | `00`          | Line terminator | `$00`               |
 
@@ -134,18 +134,18 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------- | ------------------- | ----------------------- |
 | `$00A9`     | `$08AA` | `BF 08` | Next line           | `$08BF`                 |
 | `$00AB`     | `$08AC` | `64 00` | Line number         | 100                     |
-| `$00AD`     | `$08AE` | `BA`    | Keyword             | `PRINT`                 |
+| `$00AD`     | `$08AE` | `B0`    | Keyword             | `PRINT`                 |
 | `$00AE`     | `$08AF` | `F3 01` | Variable reference  | STR array slot 1 (`F$`) |
 | `$00B0`     | `$08B1` | `28`    | Character           | `"("`                   |
-| `$00B1`     | `$08B2` | `EB 0F` | 8-bit integer       | 15                      |
+| `$00B1`     | `$08B2` | `F7 0F` | 8-bit integer       | 15                      |
 | `$00B3`     | `$08B4` | `29`    | Character           | `")"`                   |
 | `$00B4`     | `$08B5` | `F3 00` | Variable reference  | STR array slot 0 (`B$`) |
 | `$00B6`     | `$08B7` | `28`    | Character           | `"("`                   |
-| `$00B7`     | `$08B8` | `EB 00` | 8-bit integer       | 0                       |
+| `$00B7`     | `$08B8` | `F7 00` | 8-bit integer       | 0                       |
 | `$00B9`     | `$08BA` | `29`    | Character           | `")"`                   |
 | `$00BA`     | `$08BB` | `3B`    | Character           | `";"`                   |
 | `$00BB`     | `$08BC` | `3A`    | Statement separator | `:`                     |
-| `$00BC`     | `$08BD` | `97`    | Keyword             | `HOME`                  |
+| `$00BC`     | `$08BD` | `96`    | Keyword             | `HOME`                  |
 | `$00BD`     | `$08BE` | `00`    | Line terminator     | `$00`                   |
 
 ### Line 110
@@ -154,26 +154,26 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------- |
 | `$00BE`     | `$08BF` | `16 09`                                                                                                                                                       | Next line           | `$0916`                                                          |
 | `$00C0`     | `$08C1` | `6E 00`                                                                                                                                                       | Line number         | 110                                                              |
-| `$00C2`     | `$08C3` | `BA`                                                                                                                                                          | Keyword             | `PRINT`                                                          |
+| `$00C2`     | `$08C3` | `B0`                                                                                                                                                          | Keyword             | `PRINT`                                                          |
 | `$00C3`     | `$08C4` | `F3 01`                                                                                                                                                       | Variable reference  | STR array slot 1 (`F$`)                                          |
 | `$00C5`     | `$08C6` | `28`                                                                                                                                                          | Character           | `"("`                                                            |
-| `$00C6`     | `$08C7` | `EB 0F`                                                                                                                                                       | 8-bit integer       | 15                                                               |
+| `$00C6`     | `$08C7` | `F7 0F`                                                                                                                                                       | 8-bit integer       | 15                                                               |
 | `$00C8`     | `$08C9` | `29`                                                                                                                                                          | Character           | `")"`                                                            |
 | `$00C9`     | `$08CA` | `F3 00`                                                                                                                                                       | Variable reference  | STR array slot 0 (`B$`)                                          |
 | `$00CB`     | `$08CC` | `28`                                                                                                                                                          | Character           | `"("`                                                            |
-| `$00CC`     | `$08CD` | `EB 02`                                                                                                                                                       | 8-bit integer       | 2                                                                |
+| `$00CC`     | `$08CD` | `F7 02`                                                                                                                                                       | 8-bit integer       | 2                                                                |
 | `$00CE`     | `$08CF` | `29`                                                                                                                                                          | Character           | `")"`                                                            |
 | `$00CF`     | `$08D0` | `3B`                                                                                                                                                          | Character           | `";"`                                                            |
 | `$00D0`     | `$08D1` | `3A`                                                                                                                                                          | Statement separator | `:`                                                              |
 | `$00D1`     | `$08D2` | `F0 00`                                                                                                                                                       | Variable reference  | STR slot 0 (`T$`)                                                |
-| `$00D3`     | `$08D4` | `D0`                                                                                                                                                          | Keyword             | `=`                                                              |
+| `$00D3`     | `$08D4` | `C5`                                                                                                                                                          | Keyword             | `=`                                                              |
 | `$00D4`     | `$08D5` | `F5 32 20 56 69 64 65 6F 20 63 61 72 64 3A 20 74 68 65 20 2F 2F 65 27 73 20 74 65 78 74 20 69 6E 20 63 6F 6C 6F 75 72 73 2C 20 38 30 20 63 6F 6C 75 6D 6E 73` | String literal      | 50 bytes, `" Video card: the //e's text in colours, 80 columns"` |
 | `$0108`     | `$0909` | `3A`                                                                                                                                                          | Statement separator | `:`                                                              |
 | `$0109`     | `$090A` | `EF 03`                                                                                                                                                       | Variable reference  | INT slot 3 (`W%`)                                                |
-| `$010B`     | `$090C` | `D0`                                                                                                                                                          | Keyword             | `=`                                                              |
-| `$010C`     | `$090D` | `EB 50`                                                                                                                                                       | 8-bit integer       | 80                                                               |
+| `$010B`     | `$090C` | `C5`                                                                                                                                                          | Keyword             | `=`                                                              |
+| `$010C`     | `$090D` | `F7 50`                                                                                                                                                       | 8-bit integer       | 80                                                               |
 | `$010E`     | `$090F` | `3A`                                                                                                                                                          | Statement separator | `:`                                                              |
-| `$010F`     | `$0910` | `B0`                                                                                                                                                          | Keyword             | `GOSUB`                                                          |
+| `$010F`     | `$0910` | `A8`                                                                                                                                                          | Keyword             | `GOSUB`                                                          |
 | `$0110`     | `$0911` | `F6 0E B0 04`                                                                                                                                                 | Line target         | Line 1200 → `$0EF6`                                              |
 | `$0114`     | `$0915` | `00`                                                                                                                                                          | Line terminator     | `$00`                                                            |
 
@@ -183,10 +183,10 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------- | ------------------ | ----------------------- |
 | `$0115`     | `$0916` | `22 09` | Next line          | `$0922`                 |
 | `$0117`     | `$0918` | `78 00` | Line number        | 120                     |
-| `$0119`     | `$091A` | `BA`    | Keyword            | `PRINT`                 |
+| `$0119`     | `$091A` | `B0`    | Keyword            | `PRINT`                 |
 | `$011A`     | `$091B` | `F3 00` | Variable reference | STR array slot 0 (`B$`) |
 | `$011C`     | `$091D` | `28`    | Character          | `"("`                   |
-| `$011D`     | `$091E` | `EB 00` | 8-bit integer      | 0                       |
+| `$011D`     | `$091E` | `F7 00` | 8-bit integer      | 0                       |
 | `$011F`     | `$0920` | `29`    | Character          | `")"`                   |
 | `$0120`     | `$0921` | `00`    | Line terminator    | `$00`                   |
 
@@ -198,27 +198,27 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$0123`     | `$0924` | `82 00`       | Line number         | 130                 |
 | `$0125`     | `$0926` | `81`          | Keyword             | `FOR`               |
 | `$0126`     | `$0927` | `EF 00`       | Variable reference  | INT slot 0 (`I%`)   |
-| `$0128`     | `$0929` | `D0`          | Keyword             | `=`                 |
-| `$0129`     | `$092A` | `EB 00`       | 8-bit integer       | 0                   |
-| `$012B`     | `$092C` | `C1`          | Keyword             | `TO`                |
-| `$012C`     | `$092D` | `EB 03`       | 8-bit integer       | 3                   |
+| `$0128`     | `$0929` | `C5`          | Keyword             | `=`                 |
+| `$0129`     | `$092A` | `F7 00`       | 8-bit integer       | 0                   |
+| `$012B`     | `$092C` | `B6`          | Keyword             | `TO`                |
+| `$012C`     | `$092D` | `F7 03`       | 8-bit integer       | 3                   |
 | `$012E`     | `$092F` | `3A`          | Statement separator | `:`                 |
 | `$012F`     | `$0930` | `81`          | Keyword             | `FOR`               |
 | `$0130`     | `$0931` | `EF 01`       | Variable reference  | INT slot 1 (`J%`)   |
-| `$0132`     | `$0933` | `D0`          | Keyword             | `=`                 |
-| `$0133`     | `$0934` | `EB 00`       | 8-bit integer       | 0                   |
-| `$0135`     | `$0936` | `C1`          | Keyword             | `TO`                |
-| `$0136`     | `$0937` | `EB 0C`       | 8-bit integer       | 12                  |
-| `$0138`     | `$0939` | `C7`          | Keyword             | `STEP`              |
-| `$0139`     | `$093A` | `EB 04`       | 8-bit integer       | 4                   |
+| `$0132`     | `$0933` | `C5`          | Keyword             | `=`                 |
+| `$0133`     | `$0934` | `F7 00`       | 8-bit integer       | 0                   |
+| `$0135`     | `$0936` | `B6`          | Keyword             | `TO`                |
+| `$0136`     | `$0937` | `F7 0C`       | 8-bit integer       | 12                  |
+| `$0138`     | `$0939` | `BC`          | Keyword             | `STEP`              |
+| `$0139`     | `$093A` | `F7 04`       | 8-bit integer       | 4                   |
 | `$013B`     | `$093C` | `3A`          | Statement separator | `:`                 |
 | `$013C`     | `$093D` | `EF 02`       | Variable reference  | INT slot 2 (`K%`)   |
-| `$013E`     | `$093F` | `D0`          | Keyword             | `=`                 |
+| `$013E`     | `$093F` | `C5`          | Keyword             | `=`                 |
 | `$013F`     | `$0940` | `EF 00`       | Variable reference  | INT slot 0 (`I%`)   |
-| `$0141`     | `$0942` | `C8`          | Keyword             | `+`                 |
+| `$0141`     | `$0942` | `BD`          | Keyword             | `+`                 |
 | `$0142`     | `$0943` | `EF 01`       | Variable reference  | INT slot 1 (`J%`)   |
 | `$0144`     | `$0945` | `3A`          | Statement separator | `:`                 |
-| `$0145`     | `$0946` | `B0`          | Keyword             | `GOSUB`             |
+| `$0145`     | `$0946` | `A8`          | Keyword             | `GOSUB`             |
 | `$0146`     | `$0947` | `21 0F 14 05` | Line target         | Line 1300 → `$0F21` |
 | `$014A`     | `$094B` | `3A`          | Statement separator | `:`                 |
 | `$014B`     | `$094C` | `82`          | Keyword             | `NEXT`              |
@@ -232,14 +232,14 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------- |
 | `$014F`     | `$0950` | `A5 09`                                                                                                                                                                                                    | Next line          | `$09A5`                                                                         |
 | `$0151`     | `$0952` | `8C 00`                                                                                                                                                                                                    | Line number        | 140                                                                             |
-| `$0153`     | `$0954` | `BA`                                                                                                                                                                                                       | Keyword            | `PRINT`                                                                         |
+| `$0153`     | `$0954` | `B0`                                                                                                                                                                                                       | Keyword            | `PRINT`                                                                         |
 | `$0154`     | `$0955` | `F3 01`                                                                                                                                                                                                    | Variable reference | STR array slot 1 (`F$`)                                                         |
 | `$0156`     | `$0957` | `28`                                                                                                                                                                                                       | Character          | `"("`                                                                           |
-| `$0157`     | `$0958` | `EB 0A`                                                                                                                                                                                                    | 8-bit integer      | 10                                                                              |
+| `$0157`     | `$0958` | `F7 0A`                                                                                                                                                                                                    | 8-bit integer      | 10                                                                              |
 | `$0159`     | `$095A` | `29`                                                                                                                                                                                                       | Character          | `")"`                                                                           |
 | `$015A`     | `$095B` | `F3 00`                                                                                                                                                                                                    | Variable reference | STR array slot 0 (`B$`)                                                         |
 | `$015C`     | `$095D` | `28`                                                                                                                                                                                                       | Character          | `"("`                                                                           |
-| `$015D`     | `$095E` | `EB 00`                                                                                                                                                                                                    | 8-bit integer      | 0                                                                               |
+| `$015D`     | `$095E` | `F7 00`                                                                                                                                                                                                    | 8-bit integer      | 0                                                                               |
 | `$015F`     | `$0960` | `29`                                                                                                                                                                                                       | Character          | `")"`                                                                           |
 | `$0160`     | `$0961` | `F5 41 54 68 65 20 32 35 36 20 70 61 69 72 73 3A 20 74 68 65 20 66 6F 72 65 67 72 6F 75 6E 64 20 61 63 72 6F 73 73 2C 20 74 68 65 20 62 61 63 6B 67 72 6F 75 6E 64 20 64 6F 77 6E 20 28 66 67 2F 62 67 29` | String literal     | 65 bytes, `"The 256 pairs: the foreground across, the background down (fg/bg)"` |
 | `$01A3`     | `$09A4` | `00`                                                                                                                                                                                                       | Line terminator    | `$00`                                                                           |
@@ -260,37 +260,37 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$01AB`     | `$09AC` | `96 00`    | Line number         | 150                     |
 | `$01AD`     | `$09AE` | `81`       | Keyword             | `FOR`                   |
 | `$01AE`     | `$09AF` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
-| `$01B0`     | `$09B1` | `D0`       | Keyword             | `=`                     |
-| `$01B1`     | `$09B2` | `EB 00`    | 8-bit integer       | 0                       |
-| `$01B3`     | `$09B4` | `C1`       | Keyword             | `TO`                    |
-| `$01B4`     | `$09B5` | `EB 0F`    | 8-bit integer       | 15                      |
+| `$01B0`     | `$09B1` | `C5`       | Keyword             | `=`                     |
+| `$01B1`     | `$09B2` | `F7 00`    | 8-bit integer       | 0                       |
+| `$01B3`     | `$09B4` | `B6`       | Keyword             | `TO`                    |
+| `$01B4`     | `$09B5` | `F7 0F`    | 8-bit integer       | 15                      |
 | `$01B6`     | `$09B7` | `3A`       | Statement separator | `:`                     |
 | `$01B7`     | `$09B8` | `F0 02`    | Variable reference  | STR slot 2 (`C$`)       |
-| `$01B9`     | `$09BA` | `D0`       | Keyword             | `=`                     |
+| `$01B9`     | `$09BA` | `C5`       | Keyword             | `=`                     |
 | `$01BA`     | `$09BB` | `F3 00`    | Variable reference  | STR array slot 0 (`B$`) |
 | `$01BC`     | `$09BD` | `28`       | Character           | `"("`                   |
 | `$01BD`     | `$09BE` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
 | `$01BF`     | `$09C0` | `29`       | Character           | `")"`                   |
 | `$01C0`     | `$09C1` | `3A`       | Statement separator | `:`                     |
 | `$01C1`     | `$09C2` | `F0 03`    | Variable reference  | STR slot 3 (`S$`)       |
-| `$01C3`     | `$09C4` | `D0`       | Keyword             | `=`                     |
+| `$01C3`     | `$09C4` | `C5`       | Keyword             | `=`                     |
 | `$01C4`     | `$09C5` | `F5 01 2F` | String literal      | 1 bytes, `"/"`          |
-| `$01C7`     | `$09C8` | `C8`       | Keyword             | `+`                     |
+| `$01C7`     | `$09C8` | `BD`       | Keyword             | `+`                     |
 | `$01C8`     | `$09C9` | `F3 02`    | Variable reference  | STR array slot 2 (`D$`) |
 | `$01CA`     | `$09CB` | `28`       | Character           | `"("`                   |
 | `$01CB`     | `$09CC` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
 | `$01CD`     | `$09CE` | `29`       | Character           | `")"`                   |
-| `$01CE`     | `$09CF` | `C8`       | Keyword             | `+`                     |
+| `$01CE`     | `$09CF` | `BD`       | Keyword             | `+`                     |
 | `$01CF`     | `$09D0` | `F5 01 20` | String literal      | 1 bytes, `" "`          |
 | `$01D2`     | `$09D3` | `3A`       | Statement separator | `:`                     |
 | `$01D3`     | `$09D4` | `81`       | Keyword             | `FOR`                   |
 | `$01D4`     | `$09D5` | `EF 01`    | Variable reference  | INT slot 1 (`J%`)       |
-| `$01D6`     | `$09D7` | `D0`       | Keyword             | `=`                     |
-| `$01D7`     | `$09D8` | `EB 00`    | 8-bit integer       | 0                       |
-| `$01D9`     | `$09DA` | `C1`       | Keyword             | `TO`                    |
-| `$01DA`     | `$09DB` | `EB 0F`    | 8-bit integer       | 15                      |
+| `$01D6`     | `$09D7` | `C5`       | Keyword             | `=`                     |
+| `$01D7`     | `$09D8` | `F7 00`    | 8-bit integer       | 0                       |
+| `$01D9`     | `$09DA` | `B6`       | Keyword             | `TO`                    |
+| `$01DA`     | `$09DB` | `F7 0F`    | 8-bit integer       | 15                      |
 | `$01DC`     | `$09DD` | `3A`       | Statement separator | `:`                     |
-| `$01DD`     | `$09DE` | `BA`       | Keyword             | `PRINT`                 |
+| `$01DD`     | `$09DE` | `B0`       | Keyword             | `PRINT`                 |
 | `$01DE`     | `$09DF` | `F3 01`    | Variable reference  | STR array slot 1 (`F$`) |
 | `$01E0`     | `$09E1` | `28`       | Character           | `"("`                   |
 | `$01E1`     | `$09E2` | `EF 01`    | Variable reference  | INT slot 1 (`J%`)       |
@@ -315,61 +315,61 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$01F4`     | `$09F5` | `4F 0A`          | Next line           | `$0A4F`                 |
 | `$01F6`     | `$09F7` | `9B 00`          | Line number         | 155                     |
 | `$01F8`     | `$09F9` | `F0 01`          | Variable reference  | STR slot 1 (`L$`)       |
-| `$01FA`     | `$09FB` | `D0`             | Keyword             | `=`                     |
+| `$01FA`     | `$09FB` | `C5`             | Keyword             | `=`                     |
 | `$01FB`     | `$09FC` | `F5 00`          | String literal      | 0 bytes, `""`           |
 | `$01FD`     | `$09FE` | `3A`             | Statement separator | `:`                     |
 | `$01FE`     | `$09FF` | `81`             | Keyword             | `FOR`                   |
 | `$01FF`     | `$0A00` | `EF 01`          | Variable reference  | INT slot 1 (`J%`)       |
-| `$0201`     | `$0A02` | `D0`             | Keyword             | `=`                     |
-| `$0202`     | `$0A03` | `EB 00`          | 8-bit integer       | 0                       |
-| `$0204`     | `$0A05` | `C1`             | Keyword             | `TO`                    |
-| `$0205`     | `$0A06` | `EB 28`          | 8-bit integer       | 40                      |
+| `$0201`     | `$0A02` | `C5`             | Keyword             | `=`                     |
+| `$0202`     | `$0A03` | `F7 00`          | 8-bit integer       | 0                       |
+| `$0204`     | `$0A05` | `B6`             | Keyword             | `TO`                    |
+| `$0205`     | `$0A06` | `F7 28`          | 8-bit integer       | 40                      |
 | `$0207`     | `$0A08` | `3A`             | Statement separator | `:`                     |
 | `$0208`     | `$0A09` | `F0 01`          | Variable reference  | STR slot 1 (`L$`)       |
-| `$020A`     | `$0A0B` | `D0`             | Keyword             | `=`                     |
+| `$020A`     | `$0A0B` | `C5`             | Keyword             | `=`                     |
 | `$020B`     | `$0A0C` | `F0 01`          | Variable reference  | STR slot 1 (`L$`)       |
-| `$020D`     | `$0A0E` | `C8`             | Keyword             | `+`                     |
+| `$020D`     | `$0A0E` | `BD`             | Keyword             | `+`                     |
 | `$020E`     | `$0A0F` | `F3 00`          | Variable reference  | STR array slot 0 (`B$`) |
 | `$0210`     | `$0A11` | `28`             | Character           | `"("`                   |
 | `$0211`     | `$0A12` | `EF 01`          | Variable reference  | INT slot 1 (`J%`)       |
-| `$0213`     | `$0A14` | `C9`             | Keyword             | `-`                     |
-| `$0214`     | `$0A15` | `D3`             | Keyword             | `INT`                   |
+| `$0213`     | `$0A14` | `BE`             | Keyword             | `-`                     |
+| `$0214`     | `$0A15` | `C8`             | Keyword             | `INT`                   |
 | `$0215`     | `$0A16` | `28`             | Character           | `"("`                   |
 | `$0216`     | `$0A17` | `EF 01`          | Variable reference  | INT slot 1 (`J%`)       |
-| `$0218`     | `$0A19` | `CB`             | Keyword             | `/`                     |
-| `$0219`     | `$0A1A` | `EB 10`          | 8-bit integer       | 16                      |
+| `$0218`     | `$0A19` | `C0`             | Keyword             | `/`                     |
+| `$0219`     | `$0A1A` | `F7 10`          | 8-bit integer       | 16                      |
 | `$021B`     | `$0A1C` | `29`             | Character           | `")"`                   |
-| `$021C`     | `$0A1D` | `CA`             | Keyword             | `*`                     |
-| `$021D`     | `$0A1E` | `EB 10`          | 8-bit integer       | 16                      |
+| `$021C`     | `$0A1D` | `BF`             | Keyword             | `*`                     |
+| `$021D`     | `$0A1E` | `F7 10`          | 8-bit integer       | 16                      |
 | `$021F`     | `$0A20` | `29`             | Character           | `")"`                   |
-| `$0220`     | `$0A21` | `C8`             | Keyword             | `+`                     |
+| `$0220`     | `$0A21` | `BD`             | Keyword             | `+`                     |
 | `$0221`     | `$0A22` | `F5 03 20 20 20` | String literal      | 3 bytes, `"   "`        |
 | `$0226`     | `$0A27` | `3A`             | Statement separator | `:`                     |
 | `$0227`     | `$0A28` | `82`             | Keyword             | `NEXT`                  |
 | `$0228`     | `$0A29` | `3A`             | Statement separator | `:`                     |
 | `$0229`     | `$0A2A` | `81`             | Keyword             | `FOR`                   |
 | `$022A`     | `$0A2B` | `EF 00`          | Variable reference  | INT slot 0 (`I%`)       |
-| `$022C`     | `$0A2D` | `D0`             | Keyword             | `=`                     |
-| `$022D`     | `$0A2E` | `EB 00`          | 8-bit integer       | 0                       |
-| `$022F`     | `$0A30` | `C1`             | Keyword             | `TO`                    |
-| `$0230`     | `$0A31` | `EB 0F`          | 8-bit integer       | 15                      |
+| `$022C`     | `$0A2D` | `C5`             | Keyword             | `=`                     |
+| `$022D`     | `$0A2E` | `F7 00`          | 8-bit integer       | 0                       |
+| `$022F`     | `$0A30` | `B6`             | Keyword             | `TO`                    |
+| `$0230`     | `$0A31` | `F7 0F`          | 8-bit integer       | 15                      |
 | `$0232`     | `$0A33` | `3A`             | Statement separator | `:`                     |
 | `$0233`     | `$0A34` | `F3 04`          | Variable reference  | STR array slot 4 (`R$`) |
 | `$0235`     | `$0A36` | `28`             | Character           | `"("`                   |
 | `$0236`     | `$0A37` | `EF 00`          | Variable reference  | INT slot 0 (`I%`)       |
 | `$0238`     | `$0A39` | `29`             | Character           | `")"`                   |
-| `$0239`     | `$0A3A` | `D0`             | Keyword             | `=`                     |
-| `$023A`     | `$0A3B` | `EA`             | Keyword             | `MID$`                  |
+| `$0239`     | `$0A3A` | `C5`             | Keyword             | `=`                     |
+| `$023A`     | `$0A3B` | `DF`             | Keyword             | `MID$`                  |
 | `$023B`     | `$0A3C` | `28`             | Character           | `"("`                   |
 | `$023C`     | `$0A3D` | `F0 01`          | Variable reference  | STR slot 1 (`L$`)       |
 | `$023E`     | `$0A3F` | `2C`             | Character           | `","`                   |
 | `$023F`     | `$0A40` | `EF 00`          | Variable reference  | INT slot 0 (`I%`)       |
-| `$0241`     | `$0A42` | `CA`             | Keyword             | `*`                     |
-| `$0242`     | `$0A43` | `EB 05`          | 8-bit integer       | 5                       |
-| `$0244`     | `$0A45` | `C8`             | Keyword             | `+`                     |
-| `$0245`     | `$0A46` | `EB 01`          | 8-bit integer       | 1                       |
+| `$0241`     | `$0A42` | `BF`             | Keyword             | `*`                     |
+| `$0242`     | `$0A43` | `F7 05`          | 8-bit integer       | 5                       |
+| `$0244`     | `$0A45` | `BD`             | Keyword             | `+`                     |
+| `$0245`     | `$0A46` | `F7 01`          | 8-bit integer       | 1                       |
 | `$0247`     | `$0A48` | `2C`             | Character           | `","`                   |
-| `$0248`     | `$0A49` | `EB 82`          | 8-bit integer       | 130                     |
+| `$0248`     | `$0A49` | `F7 82`          | 8-bit integer       | 130                     |
 | `$024A`     | `$0A4B` | `29`             | Character           | `")"`                   |
 | `$024B`     | `$0A4C` | `3A`             | Statement separator | `:`                     |
 | `$024C`     | `$0A4D` | `82`             | Keyword             | `NEXT`                  |
@@ -381,22 +381,22 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------- |
 | `$024E`     | `$0A4F` | `97 0A`                                                                                                                                        | Next line           | `$0A97`                                                     |
 | `$0250`     | `$0A51` | `A0 00`                                                                                                                                        | Line number         | 160                                                         |
-| `$0252`     | `$0A53` | `BA`                                                                                                                                           | Keyword             | `PRINT`                                                     |
+| `$0252`     | `$0A53` | `B0`                                                                                                                                           | Keyword             | `PRINT`                                                     |
 | `$0253`     | `$0A54` | `F3 01`                                                                                                                                        | Variable reference  | STR array slot 1 (`F$`)                                     |
 | `$0255`     | `$0A56` | `28`                                                                                                                                           | Character           | `"("`                                                       |
-| `$0256`     | `$0A57` | `EB 07`                                                                                                                                        | 8-bit integer       | 7                                                           |
+| `$0256`     | `$0A57` | `F7 07`                                                                                                                                        | 8-bit integer       | 7                                                           |
 | `$0258`     | `$0A59` | `29`                                                                                                                                           | Character           | `")"`                                                       |
 | `$0259`     | `$0A5A` | `F3 00`                                                                                                                                        | Variable reference  | STR array slot 0 (`B$`)                                     |
 | `$025B`     | `$0A5C` | `28`                                                                                                                                           | Character           | `"("`                                                       |
-| `$025C`     | `$0A5D` | `EB 00`                                                                                                                                        | 8-bit integer       | 0                                                           |
+| `$025C`     | `$0A5D` | `F7 00`                                                                                                                                        | 8-bit integer       | 0                                                           |
 | `$025E`     | `$0A5F` | `29`                                                                                                                                           | Character           | `")"`                                                       |
 | `$025F`     | `$0A60` | `F5 2D 50 72 65 73 73 20 61 20 6B 65 79 3A 20 74 68 65 20 63 6F 6C 6F 75 72 73 20 73 63 72 6F 6C 6C 20 77 69 74 68 20 74 68 65 20 74 65 78 74` | String literal      | 45 bytes, `"Press a key: the colours scroll with the text"` |
 | `$028E`     | `$0A8F` | `3B`                                                                                                                                           | Character           | `";"`                                                       |
 | `$028F`     | `$0A90` | `3A`                                                                                                                                           | Statement separator | `:`                                                         |
-| `$0290`     | `$0A91` | `BE`                                                                                                                                           | Keyword             | `GET`                                                       |
+| `$0290`     | `$0A91` | `B3`                                                                                                                                           | Keyword             | `GET`                                                       |
 | `$0291`     | `$0A92` | `F0 05`                                                                                                                                        | Variable reference  | STR slot 5 (`A$`)                                           |
 | `$0293`     | `$0A94` | `3A`                                                                                                                                           | Statement separator | `:`                                                         |
-| `$0294`     | `$0A95` | `BA`                                                                                                                                           | Keyword             | `PRINT`                                                     |
+| `$0294`     | `$0A95` | `B0`                                                                                                                                           | Keyword             | `PRINT`                                                     |
 | `$0295`     | `$0A96` | `00`                                                                                                                                           | Line terminator     | `$00`                                                       |
 
 ### Line 170
@@ -407,28 +407,28 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$0298`     | `$0A99` | `AA 00` | Line number         | 170                     |
 | `$029A`     | `$0A9B` | `81`    | Keyword             | `FOR`                   |
 | `$029B`     | `$0A9C` | `EF 00` | Variable reference  | INT slot 0 (`I%`)       |
-| `$029D`     | `$0A9E` | `D0`    | Keyword             | `=`                     |
-| `$029E`     | `$0A9F` | `EB 00` | 8-bit integer       | 0                       |
-| `$02A0`     | `$0AA1` | `C1`    | Keyword             | `TO`                    |
-| `$02A1`     | `$0AA2` | `EB 27` | 8-bit integer       | 39                      |
+| `$029D`     | `$0A9E` | `C5`    | Keyword             | `=`                     |
+| `$029E`     | `$0A9F` | `F7 00` | 8-bit integer       | 0                       |
+| `$02A0`     | `$0AA1` | `B6`    | Keyword             | `TO`                    |
+| `$02A1`     | `$0AA2` | `F7 27` | 8-bit integer       | 39                      |
 | `$02A3`     | `$0AA4` | `3A`    | Statement separator | `:`                     |
-| `$02A4`     | `$0AA5` | `BA`    | Keyword             | `PRINT`                 |
+| `$02A4`     | `$0AA5` | `B0`    | Keyword             | `PRINT`                 |
 | `$02A5`     | `$0AA6` | `F3 04` | Variable reference  | STR array slot 4 (`R$`) |
 | `$02A7`     | `$0AA8` | `28`    | Character           | `"("`                   |
 | `$02A8`     | `$0AA9` | `EF 00` | Variable reference  | INT slot 0 (`I%`)       |
-| `$02AA`     | `$0AAB` | `C9`    | Keyword             | `-`                     |
-| `$02AB`     | `$0AAC` | `D3`    | Keyword             | `INT`                   |
+| `$02AA`     | `$0AAB` | `BE`    | Keyword             | `-`                     |
+| `$02AB`     | `$0AAC` | `C8`    | Keyword             | `INT`                   |
 | `$02AC`     | `$0AAD` | `28`    | Character           | `"("`                   |
 | `$02AD`     | `$0AAE` | `EF 00` | Variable reference  | INT slot 0 (`I%`)       |
-| `$02AF`     | `$0AB0` | `CB`    | Keyword             | `/`                     |
-| `$02B0`     | `$0AB1` | `EB 10` | 8-bit integer       | 16                      |
+| `$02AF`     | `$0AB0` | `C0`    | Keyword             | `/`                     |
+| `$02B0`     | `$0AB1` | `F7 10` | 8-bit integer       | 16                      |
 | `$02B2`     | `$0AB3` | `29`    | Character           | `")"`                   |
-| `$02B3`     | `$0AB4` | `CA`    | Keyword             | `*`                     |
-| `$02B4`     | `$0AB5` | `EB 10` | 8-bit integer       | 16                      |
+| `$02B3`     | `$0AB4` | `BF`    | Keyword             | `*`                     |
+| `$02B4`     | `$0AB5` | `F7 10` | 8-bit integer       | 16                      |
 | `$02B6`     | `$0AB7` | `29`    | Character           | `")"`                   |
 | `$02B7`     | `$0AB8` | `F3 00` | Variable reference  | STR array slot 0 (`B$`) |
 | `$02B9`     | `$0ABA` | `28`    | Character           | `"("`                   |
-| `$02BA`     | `$0ABB` | `EB 00` | 8-bit integer       | 0                       |
+| `$02BA`     | `$0ABB` | `F7 00` | 8-bit integer       | 0                       |
 | `$02BC`     | `$0ABD` | `29`    | Character           | `")"`                   |
 | `$02BD`     | `$0ABE` | `3A`    | Statement separator | `:`                     |
 | `$02BE`     | `$0ABF` | `82`    | Keyword             | `NEXT`                  |
@@ -440,10 +440,10 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------------------------------------------------------------------- | ------------------ | ---------------------------------- |
 | `$02C0`     | `$0AC1` | `E3 0A`                                                             | Next line          | `$0AE3`                            |
 | `$02C2`     | `$0AC3` | `B4 00`                                                             | Line number        | 180                                |
-| `$02C4`     | `$0AC5` | `BA`                                                                | Keyword            | `PRINT`                            |
+| `$02C4`     | `$0AC5` | `B0`                                                                | Keyword            | `PRINT`                            |
 | `$02C5`     | `$0AC6` | `F3 01`                                                             | Variable reference | STR array slot 1 (`F$`)            |
 | `$02C7`     | `$0AC8` | `28`                                                                | Character          | `"("`                              |
-| `$02C8`     | `$0AC9` | `EB 0A`                                                             | 8-bit integer      | 10                                 |
+| `$02C8`     | `$0AC9` | `F7 0A`                                                             | 8-bit integer      | 10                                 |
 | `$02CA`     | `$0ACB` | `29`                                                                | Character          | `")"`                              |
 | `$02CB`     | `$0ACC` | `F5 14 41 20 70 65 6E 20 70 65 72 20 63 68 61 72 61 63 74 65 72 3A` | String literal     | 20 bytes, `"A pen per character:"` |
 | `$02E1`     | `$0AE2` | `00`                                                                | Line terminator    | `$00`                              |
@@ -455,49 +455,49 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$02E2`     | `$0AE3` | `5F 0B`                                                                                                                                                                                        | Next line           | `$0B5F`                                                                     |
 | `$02E4`     | `$0AE5` | `BE 00`                                                                                                                                                                                        | Line number         | 190                                                                         |
 | `$02E6`     | `$0AE7` | `F0 00`                                                                                                                                                                                        | Variable reference  | STR slot 0 (`T$`)                                                           |
-| `$02E8`     | `$0AE9` | `D0`                                                                                                                                                                                           | Keyword             | `=`                                                                         |
+| `$02E8`     | `$0AE9` | `C5`                                                                                                                                                                                           | Keyword             | `=`                                                                         |
 | `$02E9`     | `$0AEA` | `F5 3D 53 69 78 74 65 65 6E 20 70 65 6E 73 2C 20 61 6E 79 20 63 68 61 72 61 63 74 65 72 2C 20 61 6E 79 20 63 65 6C 6C 2C 20 69 6E 20 38 30 20 63 6F 6C 75 6D 6E 73 20 61 73 20 69 6E 20 34 30` | String literal      | 61 bytes, `"Sixteen pens, any character, any cell, in 80 columns as in 40"` |
 | `$0328`     | `$0B29` | `3A`                                                                                                                                                                                           | Statement separator | `:`                                                                         |
 | `$0329`     | `$0B2A` | `81`                                                                                                                                                                                           | Keyword             | `FOR`                                                                       |
 | `$032A`     | `$0B2B` | `EF 00`                                                                                                                                                                                        | Variable reference  | INT slot 0 (`I%`)                                                           |
-| `$032C`     | `$0B2D` | `D0`                                                                                                                                                                                           | Keyword             | `=`                                                                         |
-| `$032D`     | `$0B2E` | `EB 01`                                                                                                                                                                                        | 8-bit integer       | 1                                                                           |
-| `$032F`     | `$0B30` | `C1`                                                                                                                                                                                           | Keyword             | `TO`                                                                        |
-| `$0330`     | `$0B31` | `E3`                                                                                                                                                                                           | Keyword             | `LEN`                                                                       |
+| `$032C`     | `$0B2D` | `C5`                                                                                                                                                                                           | Keyword             | `=`                                                                         |
+| `$032D`     | `$0B2E` | `F7 01`                                                                                                                                                                                        | 8-bit integer       | 1                                                                           |
+| `$032F`     | `$0B30` | `B6`                                                                                                                                                                                           | Keyword             | `TO`                                                                        |
+| `$0330`     | `$0B31` | `D7`                                                                                                                                                                                           | Keyword             | `LEN`                                                                       |
 | `$0331`     | `$0B32` | `28`                                                                                                                                                                                           | Character           | `"("`                                                                       |
 | `$0332`     | `$0B33` | `F0 00`                                                                                                                                                                                        | Variable reference  | STR slot 0 (`T$`)                                                           |
 | `$0334`     | `$0B35` | `29`                                                                                                                                                                                           | Character           | `")"`                                                                       |
 | `$0335`     | `$0B36` | `3A`                                                                                                                                                                                           | Statement separator | `:`                                                                         |
-| `$0336`     | `$0B37` | `BA`                                                                                                                                                                                           | Keyword             | `PRINT`                                                                     |
+| `$0336`     | `$0B37` | `B0`                                                                                                                                                                                           | Keyword             | `PRINT`                                                                     |
 | `$0337`     | `$0B38` | `F3 01`                                                                                                                                                                                        | Variable reference  | STR array slot 1 (`F$`)                                                     |
 | `$0339`     | `$0B3A` | `28`                                                                                                                                                                                           | Character           | `"("`                                                                       |
 | `$033A`     | `$0B3B` | `F2 00`                                                                                                                                                                                        | Variable reference  | INT array slot 0 (`R%`)                                                     |
 | `$033C`     | `$0B3D` | `28`                                                                                                                                                                                           | Character           | `"("`                                                                       |
 | `$033D`     | `$0B3E` | `EF 00`                                                                                                                                                                                        | Variable reference  | INT slot 0 (`I%`)                                                           |
-| `$033F`     | `$0B40` | `C9`                                                                                                                                                                                           | Keyword             | `-`                                                                         |
-| `$0340`     | `$0B41` | `D3`                                                                                                                                                                                           | Keyword             | `INT`                                                                       |
+| `$033F`     | `$0B40` | `BE`                                                                                                                                                                                           | Keyword             | `-`                                                                         |
+| `$0340`     | `$0B41` | `C8`                                                                                                                                                                                           | Keyword             | `INT`                                                                       |
 | `$0341`     | `$0B42` | `28`                                                                                                                                                                                           | Character           | `"("`                                                                       |
 | `$0342`     | `$0B43` | `EF 00`                                                                                                                                                                                        | Variable reference  | INT slot 0 (`I%`)                                                           |
-| `$0344`     | `$0B45` | `CB`                                                                                                                                                                                           | Keyword             | `/`                                                                         |
-| `$0345`     | `$0B46` | `EB 08`                                                                                                                                                                                        | 8-bit integer       | 8                                                                           |
+| `$0344`     | `$0B45` | `C0`                                                                                                                                                                                           | Keyword             | `/`                                                                         |
+| `$0345`     | `$0B46` | `F7 08`                                                                                                                                                                                        | 8-bit integer       | 8                                                                           |
 | `$0347`     | `$0B48` | `29`                                                                                                                                                                                           | Character           | `")"`                                                                       |
-| `$0348`     | `$0B49` | `CA`                                                                                                                                                                                           | Keyword             | `*`                                                                         |
-| `$0349`     | `$0B4A` | `EB 08`                                                                                                                                                                                        | 8-bit integer       | 8                                                                           |
+| `$0348`     | `$0B49` | `BF`                                                                                                                                                                                           | Keyword             | `*`                                                                         |
+| `$0349`     | `$0B4A` | `F7 08`                                                                                                                                                                                        | 8-bit integer       | 8                                                                           |
 | `$034B`     | `$0B4C` | `29`                                                                                                                                                                                           | Character           | `")"`                                                                       |
 | `$034C`     | `$0B4D` | `29`                                                                                                                                                                                           | Character           | `")"`                                                                       |
-| `$034D`     | `$0B4E` | `EA`                                                                                                                                                                                           | Keyword             | `MID$`                                                                      |
+| `$034D`     | `$0B4E` | `DF`                                                                                                                                                                                           | Keyword             | `MID$`                                                                      |
 | `$034E`     | `$0B4F` | `28`                                                                                                                                                                                           | Character           | `"("`                                                                       |
 | `$034F`     | `$0B50` | `F0 00`                                                                                                                                                                                        | Variable reference  | STR slot 0 (`T$`)                                                           |
 | `$0351`     | `$0B52` | `2C`                                                                                                                                                                                           | Character           | `","`                                                                       |
 | `$0352`     | `$0B53` | `EF 00`                                                                                                                                                                                        | Variable reference  | INT slot 0 (`I%`)                                                           |
 | `$0354`     | `$0B55` | `2C`                                                                                                                                                                                           | Character           | `","`                                                                       |
-| `$0355`     | `$0B56` | `EB 01`                                                                                                                                                                                        | 8-bit integer       | 1                                                                           |
+| `$0355`     | `$0B56` | `F7 01`                                                                                                                                                                                        | 8-bit integer       | 1                                                                           |
 | `$0357`     | `$0B58` | `29`                                                                                                                                                                                           | Character           | `")"`                                                                       |
 | `$0358`     | `$0B59` | `3B`                                                                                                                                                                                           | Character           | `";"`                                                                       |
 | `$0359`     | `$0B5A` | `3A`                                                                                                                                                                                           | Statement separator | `:`                                                                         |
 | `$035A`     | `$0B5B` | `82`                                                                                                                                                                                           | Keyword             | `NEXT`                                                                      |
 | `$035B`     | `$0B5C` | `3A`                                                                                                                                                                                           | Statement separator | `:`                                                                         |
-| `$035C`     | `$0B5D` | `BA`                                                                                                                                                                                           | Keyword             | `PRINT`                                                                     |
+| `$035C`     | `$0B5D` | `B0`                                                                                                                                                                                           | Keyword             | `PRINT`                                                                     |
 | `$035D`     | `$0B5E` | `00`                                                                                                                                                                                           | Line terminator     | `$00`                                                                       |
 
 ### Line 200
@@ -506,12 +506,12 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------- |
 | `$035E`     | `$0B5F` | `9C 0B`                                                                                                                                        | Next line           | `$0B9C`                                                     |
 | `$0360`     | `$0B61` | `C8 00`                                                                                                                                        | Line number         | 200                                                         |
-| `$0362`     | `$0B63` | `BA`                                                                                                                                           | Keyword             | `PRINT`                                                     |
+| `$0362`     | `$0B63` | `B0`                                                                                                                                           | Keyword             | `PRINT`                                                     |
 | `$0363`     | `$0B64` | `3A`                                                                                                                                           | Statement separator | `:`                                                         |
-| `$0364`     | `$0B65` | `BA`                                                                                                                                           | Keyword             | `PRINT`                                                     |
+| `$0364`     | `$0B65` | `B0`                                                                                                                                           | Keyword             | `PRINT`                                                     |
 | `$0365`     | `$0B66` | `F3 01`                                                                                                                                        | Variable reference  | STR array slot 1 (`F$`)                                     |
 | `$0367`     | `$0B68` | `28`                                                                                                                                           | Character           | `"("`                                                       |
-| `$0368`     | `$0B69` | `EB 0A`                                                                                                                                        | 8-bit integer       | 10                                                          |
+| `$0368`     | `$0B69` | `F7 0A`                                                                                                                                        | 8-bit integer       | 10                                                          |
 | `$036A`     | `$0B6B` | `29`                                                                                                                                           | Character           | `")"`                                                       |
 | `$036B`     | `$0B6C` | `F5 2D 41 20 62 61 63 6B 67 72 6F 75 6E 64 20 70 65 72 20 63 65 6C 6C 2C 20 69 6E 76 65 72 73 65 20 73 77 61 70 70 69 6E 67 20 74 68 65 6D 3A` | String literal      | 45 bytes, `"A background per cell, inverse swapping them:"` |
 | `$039A`     | `$0B9B` | `00`                                                                                                                                           | Line terminator     | `$00`                                                       |
@@ -522,61 +522,61 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------------------------- | ------------------ | ----------------------- |
 | `$039B`     | `$0B9C` | `19 0C`                   | Next line          | `$0C19`                 |
 | `$039D`     | `$0B9E` | `D2 00`                   | Line number        | 210                     |
-| `$039F`     | `$0BA0` | `BA`                      | Keyword            | `PRINT`                 |
+| `$039F`     | `$0BA0` | `B0`                      | Keyword            | `PRINT`                 |
 | `$03A0`     | `$0BA1` | `F3 01`                   | Variable reference | STR array slot 1 (`F$`) |
 | `$03A2`     | `$0BA3` | `28`                      | Character          | `"("`                   |
-| `$03A3`     | `$0BA4` | `EB 0F`                   | 8-bit integer      | 15                      |
+| `$03A3`     | `$0BA4` | `F7 0F`                   | 8-bit integer      | 15                      |
 | `$03A5`     | `$0BA6` | `29`                      | Character          | `")"`                   |
 | `$03A6`     | `$0BA7` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$03A8`     | `$0BA9` | `28`                      | Character          | `"("`                   |
-| `$03A9`     | `$0BAA` | `EB 04`                   | 8-bit integer      | 4                       |
+| `$03A9`     | `$0BAA` | `F7 04`                   | 8-bit integer      | 4                       |
 | `$03AB`     | `$0BAC` | `29`                      | Character          | `")"`                   |
 | `$03AC`     | `$0BAD` | `F5 06 20 50 41 53 53 20` | String literal     | 6 bytes, `" PASS "`     |
 | `$03B4`     | `$0BB5` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$03B6`     | `$0BB7` | `28`                      | Character          | `"("`                   |
-| `$03B7`     | `$0BB8` | `EB 00`                   | 8-bit integer      | 0                       |
+| `$03B7`     | `$0BB8` | `F7 00`                   | 8-bit integer      | 0                       |
 | `$03B9`     | `$0BBA` | `29`                      | Character          | `")"`                   |
 | `$03BA`     | `$0BBB` | `F5 01 20`                | String literal     | 1 bytes, `" "`          |
 | `$03BD`     | `$0BBE` | `F3 01`                   | Variable reference | STR array slot 1 (`F$`) |
 | `$03BF`     | `$0BC0` | `28`                      | Character          | `"("`                   |
-| `$03C0`     | `$0BC1` | `EB 00`                   | 8-bit integer      | 0                       |
+| `$03C0`     | `$0BC1` | `F7 00`                   | 8-bit integer      | 0                       |
 | `$03C2`     | `$0BC3` | `29`                      | Character          | `")"`                   |
 | `$03C3`     | `$0BC4` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$03C5`     | `$0BC6` | `28`                      | Character          | `"("`                   |
-| `$03C6`     | `$0BC7` | `EB 0D`                   | 8-bit integer      | 13                      |
+| `$03C6`     | `$0BC7` | `F7 0D`                   | 8-bit integer      | 13                      |
 | `$03C8`     | `$0BC9` | `29`                      | Character          | `")"`                   |
 | `$03C9`     | `$0BCA` | `F5 06 20 57 41 52 4E 20` | String literal     | 6 bytes, `" WARN "`     |
 | `$03D1`     | `$0BD2` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$03D3`     | `$0BD4` | `28`                      | Character          | `"("`                   |
-| `$03D4`     | `$0BD5` | `EB 00`                   | 8-bit integer      | 0                       |
+| `$03D4`     | `$0BD5` | `F7 00`                   | 8-bit integer      | 0                       |
 | `$03D6`     | `$0BD7` | `29`                      | Character          | `")"`                   |
 | `$03D7`     | `$0BD8` | `F5 01 20`                | String literal     | 1 bytes, `" "`          |
 | `$03DA`     | `$0BDB` | `F3 01`                   | Variable reference | STR array slot 1 (`F$`) |
 | `$03DC`     | `$0BDD` | `28`                      | Character          | `"("`                   |
-| `$03DD`     | `$0BDE` | `EB 0F`                   | 8-bit integer      | 15                      |
+| `$03DD`     | `$0BDE` | `F7 0F`                   | 8-bit integer      | 15                      |
 | `$03DF`     | `$0BE0` | `29`                      | Character          | `")"`                   |
 | `$03E0`     | `$0BE1` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$03E2`     | `$0BE3` | `28`                      | Character          | `"("`                   |
-| `$03E3`     | `$0BE4` | `EB 01`                   | 8-bit integer      | 1                       |
+| `$03E3`     | `$0BE4` | `F7 01`                   | 8-bit integer      | 1                       |
 | `$03E5`     | `$0BE6` | `29`                      | Character          | `")"`                   |
 | `$03E6`     | `$0BE7` | `F5 06 20 46 41 49 4C 20` | String literal     | 6 bytes, `" FAIL "`     |
 | `$03EE`     | `$0BEF` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$03F0`     | `$0BF1` | `28`                      | Character          | `"("`                   |
-| `$03F1`     | `$0BF2` | `EB 00`                   | 8-bit integer      | 0                       |
+| `$03F1`     | `$0BF2` | `F7 00`                   | 8-bit integer      | 0                       |
 | `$03F3`     | `$0BF4` | `29`                      | Character          | `")"`                   |
 | `$03F4`     | `$0BF5` | `F5 01 20`                | String literal     | 1 bytes, `" "`          |
 | `$03F7`     | `$0BF8` | `F3 01`                   | Variable reference | STR array slot 1 (`F$`) |
 | `$03F9`     | `$0BFA` | `28`                      | Character          | `"("`                   |
-| `$03FA`     | `$0BFB` | `EB 0F`                   | 8-bit integer      | 15                      |
+| `$03FA`     | `$0BFB` | `F7 0F`                   | 8-bit integer      | 15                      |
 | `$03FC`     | `$0BFD` | `29`                      | Character          | `")"`                   |
 | `$03FD`     | `$0BFE` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$03FF`     | `$0C00` | `28`                      | Character          | `"("`                   |
-| `$0400`     | `$0C01` | `EB 06`                   | 8-bit integer      | 6                       |
+| `$0400`     | `$0C01` | `F7 06`                   | 8-bit integer      | 6                       |
 | `$0402`     | `$0C03` | `29`                      | Character          | `")"`                   |
 | `$0403`     | `$0C04` | `F5 06 20 49 4E 46 4F 20` | String literal     | 6 bytes, `" INFO "`     |
 | `$040B`     | `$0C0C` | `F3 00`                   | Variable reference | STR array slot 0 (`B$`) |
 | `$040D`     | `$0C0E` | `28`                      | Character          | `"("`                   |
-| `$040E`     | `$0C0F` | `EB 00`                   | 8-bit integer      | 0                       |
+| `$040E`     | `$0C0F` | `F7 00`                   | 8-bit integer      | 0                       |
 | `$0410`     | `$0C11` | `29`                      | Character          | `")"`                   |
 | `$0411`     | `$0C12` | `F5 03 20 20 20`          | String literal     | 3 bytes, `"   "`        |
 | `$0416`     | `$0C17` | `3B`                      | Character          | `";"`                   |
@@ -588,34 +588,34 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ---------------------------------- | ------------------- | ----------------------- |
 | `$0418`     | `$0C19` | `56 0C`                            | Next line           | `$0C56`                 |
 | `$041A`     | `$0C1B` | `DC 00`                            | Line number         | 220                     |
-| `$041C`     | `$0C1D` | `BA`                               | Keyword             | `PRINT`                 |
+| `$041C`     | `$0C1D` | `B0`                               | Keyword             | `PRINT`                 |
 | `$041D`     | `$0C1E` | `F3 01`                            | Variable reference  | STR array slot 1 (`F$`) |
 | `$041F`     | `$0C20` | `28`                               | Character           | `"("`                   |
-| `$0420`     | `$0C21` | `EB 0D`                            | 8-bit integer       | 13                      |
+| `$0420`     | `$0C21` | `F7 0D`                            | 8-bit integer       | 13                      |
 | `$0422`     | `$0C23` | `29`                               | Character           | `")"`                   |
 | `$0423`     | `$0C24` | `F3 00`                            | Variable reference  | STR array slot 0 (`B$`) |
 | `$0425`     | `$0C26` | `28`                               | Character           | `"("`                   |
-| `$0426`     | `$0C27` | `EB 02`                            | 8-bit integer       | 2                       |
+| `$0426`     | `$0C27` | `F7 02`                            | 8-bit integer       | 2                       |
 | `$0428`     | `$0C29` | `29`                               | Character           | `")"`                   |
 | `$0429`     | `$0C2A` | `F5 08 20 6E 6F 72 6D 61 6C 20`    | String literal      | 8 bytes, `" normal "`   |
 | `$0433`     | `$0C34` | `3B`                               | Character           | `";"`                   |
 | `$0434`     | `$0C35` | `3A`                               | Statement separator | `:`                     |
-| `$0435`     | `$0C36` | `9E`                               | Keyword             | `INVERSE`               |
+| `$0435`     | `$0C36` | `9A`                               | Keyword             | `INVERSE`               |
 | `$0436`     | `$0C37` | `3A`                               | Statement separator | `:`                     |
-| `$0437`     | `$0C38` | `BA`                               | Keyword             | `PRINT`                 |
+| `$0437`     | `$0C38` | `B0`                               | Keyword             | `PRINT`                 |
 | `$0438`     | `$0C39` | `F5 09 20 69 6E 76 65 72 73 65 20` | String literal      | 9 bytes, `" inverse "`  |
 | `$0443`     | `$0C44` | `3B`                               | Character           | `";"`                   |
 | `$0444`     | `$0C45` | `3A`                               | Statement separator | `:`                     |
-| `$0445`     | `$0C46` | `9D`                               | Keyword             | `NORMAL`                |
+| `$0445`     | `$0C46` | `99`                               | Keyword             | `NORMAL`                |
 | `$0446`     | `$0C47` | `3A`                               | Statement separator | `:`                     |
-| `$0447`     | `$0C48` | `BA`                               | Keyword             | `PRINT`                 |
+| `$0447`     | `$0C48` | `B0`                               | Keyword             | `PRINT`                 |
 | `$0448`     | `$0C49` | `F3 01`                            | Variable reference  | STR array slot 1 (`F$`) |
 | `$044A`     | `$0C4B` | `28`                               | Character           | `"("`                   |
-| `$044B`     | `$0C4C` | `EB 0F`                            | 8-bit integer       | 15                      |
+| `$044B`     | `$0C4C` | `F7 0F`                            | 8-bit integer       | 15                      |
 | `$044D`     | `$0C4E` | `29`                               | Character           | `")"`                   |
 | `$044E`     | `$0C4F` | `F3 00`                            | Variable reference  | STR array slot 0 (`B$`) |
 | `$0450`     | `$0C51` | `28`                               | Character           | `"("`                   |
-| `$0451`     | `$0C52` | `EB 00`                            | 8-bit integer       | 0                       |
+| `$0451`     | `$0C52` | `F7 00`                            | 8-bit integer       | 0                       |
 | `$0453`     | `$0C54` | `29`                               | Character           | `")"`                   |
 | `$0454`     | `$0C55` | `00`                               | Line terminator     | `$00`                   |
 
@@ -625,26 +625,26 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ---------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------- |
 | `$0455`     | `$0C56` | `9C 0C`                                                                                                          | Next line           | `$0C9C`                                           |
 | `$0457`     | `$0C58` | `E6 00`                                                                                                          | Line number         | 230                                               |
-| `$0459`     | `$0C5A` | `BA`                                                                                                             | Keyword             | `PRINT`                                           |
+| `$0459`     | `$0C5A` | `B0`                                                                                                             | Keyword             | `PRINT`                                           |
 | `$045A`     | `$0C5B` | `3A`                                                                                                             | Statement separator | `:`                                               |
-| `$045B`     | `$0C5C` | `BA`                                                                                                             | Keyword             | `PRINT`                                           |
+| `$045B`     | `$0C5C` | `B0`                                                                                                             | Keyword             | `PRINT`                                           |
 | `$045C`     | `$0C5D` | `F3 01`                                                                                                          | Variable reference  | STR array slot 1 (`F$`)                           |
 | `$045E`     | `$0C5F` | `28`                                                                                                             | Character           | `"("`                                             |
-| `$045F`     | `$0C60` | `EB 0C`                                                                                                          | 8-bit integer       | 12                                                |
+| `$045F`     | `$0C60` | `F7 0C`                                                                                                          | 8-bit integer       | 12                                                |
 | `$0461`     | `$0C62` | `29`                                                                                                             | Character           | `")"`                                             |
 | `$0462`     | `$0C63` | `F5 23 54 68 65 20 63 6F 6E 73 6F 6C 65 20 73 74 61 79 73 20 6F 6E 3A 20 50 52 49 4E 54 20 43 48 52 24 28 36 29` | String literal      | 35 bytes, `"The console stays on: PRINT CHR$(6)"` |
-| `$0487`     | `$0C88` | `E7`                                                                                                             | Keyword             | `CHR$`                                            |
+| `$0487`     | `$0C88` | `DB`                                                                                                             | Keyword             | `CHR$`                                            |
 | `$0488`     | `$0C89` | `28`                                                                                                             | Character           | `"("`                                             |
-| `$0489`     | `$0C8A` | `EB 22`                                                                                                          | 8-bit integer       | 34                                                |
+| `$0489`     | `$0C8A` | `F7 22`                                                                                                          | 8-bit integer       | 34                                                |
 | `$048B`     | `$0C8C` | `29`                                                                                                             | Character           | `")"`                                             |
 | `$048C`     | `$0C8D` | `F5 01 44`                                                                                                       | String literal      | 1 bytes, `"D"`                                    |
-| `$048F`     | `$0C90` | `E7`                                                                                                             | Keyword             | `CHR$`                                            |
+| `$048F`     | `$0C90` | `DB`                                                                                                             | Keyword             | `CHR$`                                            |
 | `$0490`     | `$0C91` | `28`                                                                                                             | Character           | `"("`                                             |
-| `$0491`     | `$0C92` | `EB 22`                                                                                                          | 8-bit integer       | 34                                                |
+| `$0491`     | `$0C92` | `F7 22`                                                                                                          | 8-bit integer       | 34                                                |
 | `$0493`     | `$0C94` | `29`                                                                                                             | Character           | `")"`                                             |
 | `$0494`     | `$0C95` | `F3 01`                                                                                                          | Variable reference  | STR array slot 1 (`F$`)                           |
 | `$0496`     | `$0C97` | `28`                                                                                                             | Character           | `"("`                                             |
-| `$0497`     | `$0C98` | `EB 0F`                                                                                                          | 8-bit integer       | 15                                                |
+| `$0497`     | `$0C98` | `F7 0F`                                                                                                          | 8-bit integer       | 15                                                |
 | `$0499`     | `$0C9A` | `29`                                                                                                             | Character           | `")"`                                             |
 | `$049A`     | `$0C9B` | `00`                                                                                                             | Line terminator     | `$00`                                             |
 
@@ -671,60 +671,60 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ---------- | ------------------- | ------------------ |
 | `$04A6`     | `$0CA7` | `FC 0C`    | Next line           | `$0CFC`            |
 | `$04A8`     | `$0CA9` | `F2 03`    | Line number         | 1010               |
-| `$04AA`     | `$0CAB` | `B9`       | Keyword             | `POKE`             |
+| `$04AA`     | `$0CAB` | `AF`       | Keyword             | `POKE`             |
 | `$04AB`     | `$0CAC` | `EC 06 C0` | 16-bit integer      | 49158              |
 | `$04AE`     | `$0CAF` | `2C`       | Character           | `","`              |
-| `$04AF`     | `$0CB0` | `EB 00`    | 8-bit integer       | 0                  |
+| `$04AF`     | `$0CB0` | `F7 00`    | 8-bit integer       | 0                  |
 | `$04B1`     | `$0CB2` | `3A`       | Statement separator | `:`                |
 | `$04B2`     | `$0CB3` | `EF 04`    | Variable reference  | INT slot 4 (`SL%`) |
-| `$04B4`     | `$0CB5` | `D0`       | Keyword             | `=`                |
-| `$04B5`     | `$0CB6` | `EB 00`    | 8-bit integer       | 0                  |
+| `$04B4`     | `$0CB5` | `C5`       | Keyword             | `=`                |
+| `$04B5`     | `$0CB6` | `F7 00`    | 8-bit integer       | 0                  |
 | `$04B7`     | `$0CB8` | `3A`       | Statement separator | `:`                |
 | `$04B8`     | `$0CB9` | `81`       | Keyword             | `FOR`              |
 | `$04B9`     | `$0CBA` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)  |
-| `$04BB`     | `$0CBC` | `D0`       | Keyword             | `=`                |
-| `$04BC`     | `$0CBD` | `EB 01`    | 8-bit integer       | 1                  |
-| `$04BE`     | `$0CBF` | `C1`       | Keyword             | `TO`               |
-| `$04BF`     | `$0CC0` | `EB 07`    | 8-bit integer       | 7                  |
+| `$04BB`     | `$0CBC` | `C5`       | Keyword             | `=`                |
+| `$04BC`     | `$0CBD` | `F7 01`    | 8-bit integer       | 1                  |
+| `$04BE`     | `$0CBF` | `B6`       | Keyword             | `TO`               |
+| `$04BF`     | `$0CC0` | `F7 07`    | 8-bit integer       | 7                  |
 | `$04C1`     | `$0CC2` | `3A`       | Statement separator | `:`                |
 | `$04C2`     | `$0CC3` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
-| `$04C4`     | `$0CC5` | `D0`       | Keyword             | `=`                |
+| `$04C4`     | `$0CC5` | `C5`       | Keyword             | `=`                |
 | `$04C5`     | `$0CC6` | `EC 00 C0` | 16-bit integer      | 49152              |
-| `$04C8`     | `$0CC9` | `C8`       | Keyword             | `+`                |
+| `$04C8`     | `$0CC9` | `BD`       | Keyword             | `+`                |
 | `$04C9`     | `$0CCA` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)  |
-| `$04CB`     | `$0CCC` | `CA`       | Keyword             | `*`                |
+| `$04CB`     | `$0CCC` | `BF`       | Keyword             | `*`                |
 | `$04CC`     | `$0CCD` | `EC 00 01` | 16-bit integer      | 256                |
 | `$04CF`     | `$0CD0` | `3A`       | Statement separator | `:`                |
-| `$04D0`     | `$0CD1` | `AD`       | Keyword             | `IF`               |
-| `$04D1`     | `$0CD2` | `E2`       | Keyword             | `PEEK`             |
+| `$04D0`     | `$0CD1` | `A5`       | Keyword             | `IF`               |
+| `$04D1`     | `$0CD2` | `D6`       | Keyword             | `PEEK`             |
 | `$04D2`     | `$0CD3` | `28`       | Character           | `"("`              |
 | `$04D3`     | `$0CD4` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
-| `$04D5`     | `$0CD6` | `C8`       | Keyword             | `+`                |
-| `$04D6`     | `$0CD7` | `EB F0`    | 8-bit integer       | 240                |
+| `$04D5`     | `$0CD6` | `BD`       | Keyword             | `+`                |
+| `$04D6`     | `$0CD7` | `F7 F0`    | 8-bit integer       | 240                |
 | `$04D8`     | `$0CD9` | `29`       | Character           | `")"`              |
-| `$04D9`     | `$0CDA` | `D0`       | Keyword             | `=`                |
-| `$04DA`     | `$0CDB` | `EB 56`    | 8-bit integer       | 86                 |
-| `$04DC`     | `$0CDD` | `CD`       | Keyword             | `AND`              |
-| `$04DD`     | `$0CDE` | `E2`       | Keyword             | `PEEK`             |
+| `$04D9`     | `$0CDA` | `C5`       | Keyword             | `=`                |
+| `$04DA`     | `$0CDB` | `F7 56`    | 8-bit integer       | 86                 |
+| `$04DC`     | `$0CDD` | `C2`       | Keyword             | `AND`              |
+| `$04DD`     | `$0CDE` | `D6`       | Keyword             | `PEEK`             |
 | `$04DE`     | `$0CDF` | `28`       | Character           | `"("`              |
 | `$04DF`     | `$0CE0` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
-| `$04E1`     | `$0CE2` | `C8`       | Keyword             | `+`                |
-| `$04E2`     | `$0CE3` | `EB F1`    | 8-bit integer       | 241                |
+| `$04E1`     | `$0CE2` | `BD`       | Keyword             | `+`                |
+| `$04E2`     | `$0CE3` | `F7 F1`    | 8-bit integer       | 241                |
 | `$04E4`     | `$0CE5` | `29`       | Character           | `")"`              |
-| `$04E5`     | `$0CE6` | `D0`       | Keyword             | `=`                |
-| `$04E6`     | `$0CE7` | `EB 43`    | 8-bit integer       | 67                 |
-| `$04E8`     | `$0CE9` | `CD`       | Keyword             | `AND`              |
-| `$04E9`     | `$0CEA` | `E2`       | Keyword             | `PEEK`             |
+| `$04E5`     | `$0CE6` | `C5`       | Keyword             | `=`                |
+| `$04E6`     | `$0CE7` | `F7 43`    | 8-bit integer       | 67                 |
+| `$04E8`     | `$0CE9` | `C2`       | Keyword             | `AND`              |
+| `$04E9`     | `$0CEA` | `D6`       | Keyword             | `PEEK`             |
 | `$04EA`     | `$0CEB` | `28`       | Character           | `"("`              |
 | `$04EB`     | `$0CEC` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
-| `$04ED`     | `$0CEE` | `C8`       | Keyword             | `+`                |
-| `$04EE`     | `$0CEF` | `EB F2`    | 8-bit integer       | 242                |
+| `$04ED`     | `$0CEE` | `BD`       | Keyword             | `+`                |
+| `$04EE`     | `$0CEF` | `F7 F2`    | 8-bit integer       | 242                |
 | `$04F0`     | `$0CF1` | `29`       | Character           | `")"`              |
-| `$04F1`     | `$0CF2` | `CF`       | Keyword             | `>`                |
-| `$04F2`     | `$0CF3` | `EB 03`    | 8-bit integer       | 3                  |
-| `$04F4`     | `$0CF5` | `C4`       | Keyword             | `THEN`             |
+| `$04F1`     | `$0CF2` | `C4`       | Keyword             | `>`                |
+| `$04F2`     | `$0CF3` | `F7 03`    | 8-bit integer       | 3                  |
+| `$04F4`     | `$0CF5` | `B9`       | Keyword             | `THEN`             |
 | `$04F5`     | `$0CF6` | `EF 04`    | Variable reference  | INT slot 4 (`SL%`) |
-| `$04F7`     | `$0CF8` | `D0`       | Keyword             | `=`                |
+| `$04F7`     | `$0CF8` | `C5`       | Keyword             | `=`                |
 | `$04F8`     | `$0CF9` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)  |
 | `$04FA`     | `$0CFB` | `00`       | Line terminator     | `$00`              |
 
@@ -736,10 +736,10 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$04FD`     | `$0CFE` | `FC 03` | Line number         | 1020               |
 | `$04FF`     | `$0D00` | `82`    | Keyword             | `NEXT`             |
 | `$0500`     | `$0D01` | `3A`    | Statement separator | `:`                |
-| `$0501`     | `$0D02` | `AD`    | Keyword             | `IF`               |
+| `$0501`     | `$0D02` | `A5`    | Keyword             | `IF`               |
 | `$0502`     | `$0D03` | `EF 04` | Variable reference  | INT slot 4 (`SL%`) |
-| `$0504`     | `$0D05` | `C4`    | Keyword             | `THEN`             |
-| `$0505`     | `$0D06` | `B1`    | Keyword             | `RETURN`           |
+| `$0504`     | `$0D05` | `B9`    | Keyword             | `THEN`             |
+| `$0505`     | `$0D06` | `A9`    | Keyword             | `RETURN`           |
 | `$0506`     | `$0D07` | `00`    | Line terminator     | `$00`              |
 
 ### Line 1030
@@ -748,7 +748,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------- |
 | `$0507`     | `$0D08` | `3E 0D`                                                                                                                                     | Next line           | `$0D3E`                                                    |
 | `$0509`     | `$0D0A` | `06 04`                                                                                                                                     | Line number         | 1030                                                       |
-| `$050B`     | `$0D0C` | `BA`                                                                                                                                        | Keyword             | `PRINT`                                                    |
+| `$050B`     | `$0D0C` | `B0`                                                                                                                                        | Keyword             | `PRINT`                                                    |
 | `$050C`     | `$0D0D` | `F5 2C 4E 4F 20 56 49 44 45 4F 20 43 41 52 44 20 28 56 45 52 53 49 4F 4E 20 34 20 4F 52 20 4C 41 54 45 52 29 20 49 4E 20 41 20 53 4C 4F 54` | String literal      | 44 bytes, `"NO VIDEO CARD (VERSION 4 OR LATER) IN A SLOT"` |
 | `$053A`     | `$0D3B` | `3A`                                                                                                                                        | Statement separator | `:`                                                        |
 | `$053B`     | `$0D3C` | `80`                                                                                                                                        | Keyword             | `END`                                                      |
@@ -760,19 +760,19 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------------------- | ------------------- | ------------------ |
 | `$053D`     | `$0D3E` | `60 0D`             | Next line           | `$0D60`            |
 | `$053F`     | `$0D40` | `4C 04`             | Line number         | 1100               |
-| `$0541`     | `$0D42` | `BA`                | Keyword             | `PRINT`            |
-| `$0542`     | `$0D43` | `E7`                | Keyword             | `CHR$`             |
+| `$0541`     | `$0D42` | `B0`                | Keyword             | `PRINT`            |
+| `$0542`     | `$0D43` | `DB`                | Keyword             | `CHR$`             |
 | `$0543`     | `$0D44` | `28`                | Character           | `"("`              |
-| `$0544`     | `$0D45` | `EB 04`             | 8-bit integer       | 4                  |
+| `$0544`     | `$0D45` | `F7 04`             | 8-bit integer       | 4                  |
 | `$0546`     | `$0D47` | `29`                | Character           | `")"`              |
 | `$0547`     | `$0D48` | `F5 04 50 52 23 33` | String literal      | 4 bytes, `"PR#3"`  |
 | `$054D`     | `$0D4E` | `3A`                | Statement separator | `:`                |
-| `$054E`     | `$0D4F` | `BA`                | Keyword             | `PRINT`            |
+| `$054E`     | `$0D4F` | `B0`                | Keyword             | `PRINT`            |
 | `$054F`     | `$0D50` | `3A`                | Statement separator | `:`                |
-| `$0550`     | `$0D51` | `BA`                | Keyword             | `PRINT`            |
-| `$0551`     | `$0D52` | `E7`                | Keyword             | `CHR$`             |
+| `$0550`     | `$0D51` | `B0`                | Keyword             | `PRINT`            |
+| `$0551`     | `$0D52` | `DB`                | Keyword             | `CHR$`             |
 | `$0552`     | `$0D53` | `28`                | Character           | `"("`              |
-| `$0553`     | `$0D54` | `EB 04`             | 8-bit integer       | 4                  |
+| `$0553`     | `$0D54` | `F7 04`             | 8-bit integer       | 4                  |
 | `$0555`     | `$0D56` | `29`                | Character           | `")"`              |
 | `$0556`     | `$0D57` | `F5 03 50 52 23`    | String literal      | 3 bytes, `"PR#"`   |
 | `$055B`     | `$0D5C` | `EF 04`             | Variable reference  | INT slot 4 (`SL%`) |
@@ -786,43 +786,43 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$055F`     | `$0D60` | `AC 0D`                                                 | Next line           | `$0DAC`                        |
 | `$0561`     | `$0D62` | `6A 04`                                                 | Line number         | 1130                           |
 | `$0563`     | `$0D64` | `F0 04`                                                 | Variable reference  | STR slot 4 (`H$`)              |
-| `$0565`     | `$0D66` | `D0`                                                    | Keyword             | `=`                            |
+| `$0565`     | `$0D66` | `C5`                                                    | Keyword             | `=`                            |
 | `$0566`     | `$0D67` | `F5 10 30 31 32 33 34 35 36 37 38 39 41 42 43 44 45 46` | String literal      | 16 bytes, `"0123456789ABCDEF"` |
 | `$0578`     | `$0D79` | `3A`                                                    | Statement separator | `:`                            |
-| `$0579`     | `$0D7A` | `86`                                                    | Keyword             | `DIM`                          |
+| `$0579`     | `$0D7A` | `85`                                                    | Keyword             | `DIM`                          |
 | `$057A`     | `$0D7B` | `F3 01`                                                 | Variable reference  | STR array slot 1 (`F$`)        |
 | `$057C`     | `$0D7D` | `28`                                                    | Character           | `"("`                          |
-| `$057D`     | `$0D7E` | `EB 0F`                                                 | 8-bit integer       | 15                             |
+| `$057D`     | `$0D7E` | `F7 0F`                                                 | 8-bit integer       | 15                             |
 | `$057F`     | `$0D80` | `29`                                                    | Character           | `")"`                          |
 | `$0580`     | `$0D81` | `2C`                                                    | Character           | `","`                          |
 | `$0581`     | `$0D82` | `F3 00`                                                 | Variable reference  | STR array slot 0 (`B$`)        |
 | `$0583`     | `$0D84` | `28`                                                    | Character           | `"("`                          |
-| `$0584`     | `$0D85` | `EB 0F`                                                 | 8-bit integer       | 15                             |
+| `$0584`     | `$0D85` | `F7 0F`                                                 | 8-bit integer       | 15                             |
 | `$0586`     | `$0D87` | `29`                                                    | Character           | `")"`                          |
 | `$0587`     | `$0D88` | `2C`                                                    | Character           | `","`                          |
 | `$0588`     | `$0D89` | `F3 05`                                                 | Variable reference  | STR array slot 5 (`N$`)        |
 | `$058A`     | `$0D8B` | `28`                                                    | Character           | `"("`                          |
-| `$058B`     | `$0D8C` | `EB 0F`                                                 | 8-bit integer       | 15                             |
+| `$058B`     | `$0D8C` | `F7 0F`                                                 | 8-bit integer       | 15                             |
 | `$058D`     | `$0D8E` | `29`                                                    | Character           | `")"`                          |
 | `$058E`     | `$0D8F` | `2C`                                                    | Character           | `","`                          |
 | `$058F`     | `$0D90` | `F2 00`                                                 | Variable reference  | INT array slot 0 (`R%`)        |
 | `$0591`     | `$0D92` | `28`                                                    | Character           | `"("`                          |
-| `$0592`     | `$0D93` | `EB 07`                                                 | 8-bit integer       | 7                              |
+| `$0592`     | `$0D93` | `F7 07`                                                 | 8-bit integer       | 7                              |
 | `$0594`     | `$0D95` | `29`                                                    | Character           | `")"`                          |
 | `$0595`     | `$0D96` | `2C`                                                    | Character           | `","`                          |
 | `$0596`     | `$0D97` | `F3 02`                                                 | Variable reference  | STR array slot 2 (`D$`)        |
 | `$0598`     | `$0D99` | `28`                                                    | Character           | `"("`                          |
-| `$0599`     | `$0D9A` | `EB 0F`                                                 | 8-bit integer       | 15                             |
+| `$0599`     | `$0D9A` | `F7 0F`                                                 | 8-bit integer       | 15                             |
 | `$059B`     | `$0D9C` | `29`                                                    | Character           | `")"`                          |
 | `$059C`     | `$0D9D` | `2C`                                                    | Character           | `","`                          |
 | `$059D`     | `$0D9E` | `F3 03`                                                 | Variable reference  | STR array slot 3 (`E$`)        |
 | `$059F`     | `$0DA0` | `28`                                                    | Character           | `"("`                          |
-| `$05A0`     | `$0DA1` | `EB 0F`                                                 | 8-bit integer       | 15                             |
+| `$05A0`     | `$0DA1` | `F7 0F`                                                 | 8-bit integer       | 15                             |
 | `$05A2`     | `$0DA3` | `29`                                                    | Character           | `")"`                          |
 | `$05A3`     | `$0DA4` | `2C`                                                    | Character           | `","`                          |
 | `$05A4`     | `$0DA5` | `F3 04`                                                 | Variable reference  | STR array slot 4 (`R$`)        |
 | `$05A6`     | `$0DA7` | `28`                                                    | Character           | `"("`                          |
-| `$05A7`     | `$0DA8` | `EB 0F`                                                 | 8-bit integer       | 15                             |
+| `$05A7`     | `$0DA8` | `F7 0F`                                                 | 8-bit integer       | 15                             |
 | `$05A9`     | `$0DAA` | `29`                                                    | Character           | `")"`                          |
 | `$05AA`     | `$0DAB` | `00`                                                    | Line terminator     | `$00`                          |
 
@@ -834,34 +834,34 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$05AD`     | `$0DAE` | `74 04`    | Line number         | 1140                    |
 | `$05AF`     | `$0DB0` | `81`       | Keyword             | `FOR`                   |
 | `$05B0`     | `$0DB1` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
-| `$05B2`     | `$0DB3` | `D0`       | Keyword             | `=`                     |
-| `$05B3`     | `$0DB4` | `EB 00`    | 8-bit integer       | 0                       |
-| `$05B5`     | `$0DB6` | `C1`       | Keyword             | `TO`                    |
-| `$05B6`     | `$0DB7` | `EB 0F`    | 8-bit integer       | 15                      |
+| `$05B2`     | `$0DB3` | `C5`       | Keyword             | `=`                     |
+| `$05B3`     | `$0DB4` | `F7 00`    | 8-bit integer       | 0                       |
+| `$05B5`     | `$0DB6` | `B6`       | Keyword             | `TO`                    |
+| `$05B6`     | `$0DB7` | `F7 0F`    | 8-bit integer       | 15                      |
 | `$05B8`     | `$0DB9` | `3A`       | Statement separator | `:`                     |
 | `$05B9`     | `$0DBA` | `F3 02`    | Variable reference  | STR array slot 2 (`D$`) |
 | `$05BB`     | `$0DBC` | `28`       | Character           | `"("`                   |
 | `$05BC`     | `$0DBD` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
 | `$05BE`     | `$0DBF` | `29`       | Character           | `")"`                   |
-| `$05BF`     | `$0DC0` | `D0`       | Keyword             | `=`                     |
-| `$05C0`     | `$0DC1` | `EA`       | Keyword             | `MID$`                  |
+| `$05BF`     | `$0DC0` | `C5`       | Keyword             | `=`                     |
+| `$05C0`     | `$0DC1` | `DF`       | Keyword             | `MID$`                  |
 | `$05C1`     | `$0DC2` | `28`       | Character           | `"("`                   |
 | `$05C2`     | `$0DC3` | `F0 04`    | Variable reference  | STR slot 4 (`H$`)       |
 | `$05C4`     | `$0DC5` | `2C`       | Character           | `","`                   |
 | `$05C5`     | `$0DC6` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
-| `$05C7`     | `$0DC8` | `C8`       | Keyword             | `+`                     |
-| `$05C8`     | `$0DC9` | `EB 01`    | 8-bit integer       | 1                       |
+| `$05C7`     | `$0DC8` | `BD`       | Keyword             | `+`                     |
+| `$05C8`     | `$0DC9` | `F7 01`    | 8-bit integer       | 1                       |
 | `$05CA`     | `$0DCB` | `2C`       | Character           | `","`                   |
-| `$05CB`     | `$0DCC` | `EB 01`    | 8-bit integer       | 1                       |
+| `$05CB`     | `$0DCC` | `F7 01`    | 8-bit integer       | 1                       |
 | `$05CD`     | `$0DCE` | `29`       | Character           | `")"`                   |
 | `$05CE`     | `$0DCF` | `3A`       | Statement separator | `:`                     |
 | `$05CF`     | `$0DD0` | `F3 03`    | Variable reference  | STR array slot 3 (`E$`) |
 | `$05D1`     | `$0DD2` | `28`       | Character           | `"("`                   |
 | `$05D2`     | `$0DD3` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
 | `$05D4`     | `$0DD5` | `29`       | Character           | `")"`                   |
-| `$05D5`     | `$0DD6` | `D0`       | Keyword             | `=`                     |
+| `$05D5`     | `$0DD6` | `C5`       | Keyword             | `=`                     |
 | `$05D6`     | `$0DD7` | `F5 01 20` | String literal      | 1 bytes, `" "`          |
-| `$05D9`     | `$0DDA` | `C8`       | Keyword             | `+`                     |
+| `$05D9`     | `$0DDA` | `BD`       | Keyword             | `+`                     |
 | `$05DA`     | `$0DDB` | `F3 02`    | Variable reference  | STR array slot 2 (`D$`) |
 | `$05DC`     | `$0DDD` | `28`       | Character           | `"("`                   |
 | `$05DD`     | `$0DDE` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
@@ -871,12 +871,12 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$05E3`     | `$0DE4` | `28`       | Character           | `"("`                   |
 | `$05E4`     | `$0DE5` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
 | `$05E6`     | `$0DE7` | `29`       | Character           | `")"`                   |
-| `$05E7`     | `$0DE8` | `D0`       | Keyword             | `=`                     |
-| `$05E8`     | `$0DE9` | `E7`       | Keyword             | `CHR$`                  |
+| `$05E7`     | `$0DE8` | `C5`       | Keyword             | `=`                     |
+| `$05E8`     | `$0DE9` | `DB`       | Keyword             | `CHR$`                  |
 | `$05E9`     | `$0DEA` | `28`       | Character           | `"("`                   |
-| `$05EA`     | `$0DEB` | `EB 06`    | 8-bit integer       | 6                       |
+| `$05EA`     | `$0DEB` | `F7 06`    | 8-bit integer       | 6                       |
 | `$05EC`     | `$0DED` | `29`       | Character           | `")"`                   |
-| `$05ED`     | `$0DEE` | `C8`       | Keyword             | `+`                     |
+| `$05ED`     | `$0DEE` | `BD`       | Keyword             | `+`                     |
 | `$05EE`     | `$0DEF` | `F3 02`    | Variable reference  | STR array slot 2 (`D$`) |
 | `$05F0`     | `$0DF1` | `28`       | Character           | `"("`                   |
 | `$05F1`     | `$0DF2` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
@@ -886,18 +886,18 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$05F7`     | `$0DF8` | `28`       | Character           | `"("`                   |
 | `$05F8`     | `$0DF9` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
 | `$05FA`     | `$0DFB` | `29`       | Character           | `")"`                   |
-| `$05FB`     | `$0DFC` | `D0`       | Keyword             | `=`                     |
-| `$05FC`     | `$0DFD` | `E7`       | Keyword             | `CHR$`                  |
+| `$05FB`     | `$0DFC` | `C5`       | Keyword             | `=`                     |
+| `$05FC`     | `$0DFD` | `DB`       | Keyword             | `CHR$`                  |
 | `$05FD`     | `$0DFE` | `28`       | Character           | `"("`                   |
-| `$05FE`     | `$0DFF` | `EB 02`    | 8-bit integer       | 2                       |
+| `$05FE`     | `$0DFF` | `F7 02`    | 8-bit integer       | 2                       |
 | `$0600`     | `$0E01` | `29`       | Character           | `")"`                   |
-| `$0601`     | `$0E02` | `C8`       | Keyword             | `+`                     |
+| `$0601`     | `$0E02` | `BD`       | Keyword             | `+`                     |
 | `$0602`     | `$0E03` | `F3 02`    | Variable reference  | STR array slot 2 (`D$`) |
 | `$0604`     | `$0E05` | `28`       | Character           | `"("`                   |
 | `$0605`     | `$0E06` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
 | `$0607`     | `$0E08` | `29`       | Character           | `")"`                   |
 | `$0608`     | `$0E09` | `3A`       | Statement separator | `:`                     |
-| `$0609`     | `$0E0A` | `87`       | Keyword             | `READ`                  |
+| `$0609`     | `$0E0A` | `86`       | Keyword             | `READ`                  |
 | `$060A`     | `$0E0B` | `F3 05`    | Variable reference  | STR array slot 5 (`N$`) |
 | `$060C`     | `$0E0D` | `28`       | Character           | `"("`                   |
 | `$060D`     | `$0E0E` | `EF 00`    | Variable reference  | INT slot 0 (`I%`)       |
@@ -914,12 +914,12 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$0615`     | `$0E16` | `7E 04` | Line number         | 1150                    |
 | `$0617`     | `$0E18` | `81`    | Keyword             | `FOR`                   |
 | `$0618`     | `$0E19` | `EF 00` | Variable reference  | INT slot 0 (`I%`)       |
-| `$061A`     | `$0E1B` | `D0`    | Keyword             | `=`                     |
-| `$061B`     | `$0E1C` | `EB 00` | 8-bit integer       | 0                       |
-| `$061D`     | `$0E1E` | `C1`    | Keyword             | `TO`                    |
-| `$061E`     | `$0E1F` | `EB 07` | 8-bit integer       | 7                       |
+| `$061A`     | `$0E1B` | `C5`    | Keyword             | `=`                     |
+| `$061B`     | `$0E1C` | `F7 00` | 8-bit integer       | 0                       |
+| `$061D`     | `$0E1E` | `B6`    | Keyword             | `TO`                    |
+| `$061E`     | `$0E1F` | `F7 07` | 8-bit integer       | 7                       |
 | `$0620`     | `$0E21` | `3A`    | Statement separator | `:`                     |
-| `$0621`     | `$0E22` | `87`    | Keyword             | `READ`                  |
+| `$0621`     | `$0E22` | `86`    | Keyword             | `READ`                  |
 | `$0622`     | `$0E23` | `F2 00` | Variable reference  | INT array slot 0 (`R%`) |
 | `$0624`     | `$0E25` | `28`    | Character           | `"("`                   |
 | `$0625`     | `$0E26` | `EF 00` | Variable reference  | INT slot 0 (`I%`)       |
@@ -927,7 +927,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$0628`     | `$0E29` | `3A`    | Statement separator | `:`                     |
 | `$0629`     | `$0E2A` | `82`    | Keyword             | `NEXT`                  |
 | `$062A`     | `$0E2B` | `3A`    | Statement separator | `:`                     |
-| `$062B`     | `$0E2C` | `B1`    | Keyword             | `RETURN`                |
+| `$062B`     | `$0E2C` | `A9`    | Keyword             | `RETURN`                |
 | `$062C`     | `$0E2D` | `00`    | Line terminator     | `$00`                   |
 
 ### Line 1160
@@ -998,23 +998,23 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------- | ------------------- | ----------------- |
 | `$06FA`     | `$0EFB` | `1B 0F` | Next line           | `$0F1B`           |
 | `$06FC`     | `$0EFD` | `BA 04` | Line number         | 1210              |
-| `$06FE`     | `$0EFF` | `BA`    | Keyword             | `PRINT`           |
+| `$06FE`     | `$0EFF` | `B0`    | Keyword             | `PRINT`           |
 | `$06FF`     | `$0F00` | `F0 00` | Variable reference  | STR slot 0 (`T$`) |
 | `$0701`     | `$0F02` | `3B`    | Character           | `";"`             |
 | `$0702`     | `$0F03` | `3A`    | Statement separator | `:`               |
-| `$0703`     | `$0F04` | `AD`    | Keyword             | `IF`              |
-| `$0704`     | `$0F05` | `E3`    | Keyword             | `LEN`             |
+| `$0703`     | `$0F04` | `A5`    | Keyword             | `IF`              |
+| `$0704`     | `$0F05` | `D7`    | Keyword             | `LEN`             |
 | `$0705`     | `$0F06` | `28`    | Character           | `"("`             |
 | `$0706`     | `$0F07` | `F0 00` | Variable reference  | STR slot 0 (`T$`) |
 | `$0708`     | `$0F09` | `29`    | Character           | `")"`             |
-| `$0709`     | `$0F0A` | `D1`    | Keyword             | `<`               |
+| `$0709`     | `$0F0A` | `C6`    | Keyword             | `<`               |
 | `$070A`     | `$0F0B` | `EF 03` | Variable reference  | INT slot 3 (`W%`) |
-| `$070C`     | `$0F0D` | `C4`    | Keyword             | `THEN`            |
-| `$070D`     | `$0F0E` | `BA`    | Keyword             | `PRINT`           |
-| `$070E`     | `$0F0F` | `C3`    | Keyword             | `SPC(`            |
+| `$070C`     | `$0F0D` | `B9`    | Keyword             | `THEN`            |
+| `$070D`     | `$0F0E` | `B0`    | Keyword             | `PRINT`           |
+| `$070E`     | `$0F0F` | `B8`    | Keyword             | `SPC(`            |
 | `$070F`     | `$0F10` | `EF 03` | Variable reference  | INT slot 3 (`W%`) |
-| `$0711`     | `$0F12` | `C9`    | Keyword             | `-`               |
-| `$0712`     | `$0F13` | `E3`    | Keyword             | `LEN`             |
+| `$0711`     | `$0F12` | `BE`    | Keyword             | `-`               |
+| `$0712`     | `$0F13` | `D7`    | Keyword             | `LEN`             |
 | `$0713`     | `$0F14` | `28`    | Character           | `"("`             |
 | `$0714`     | `$0F15` | `F0 00` | Variable reference  | STR slot 0 (`T$`) |
 | `$0716`     | `$0F17` | `29`    | Character           | `")"`             |
@@ -1028,7 +1028,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ------- | --------------- | -------- |
 | `$071A`     | `$0F1B` | `21 0F` | Next line       | `$0F21`  |
 | `$071C`     | `$0F1D` | `C4 04` | Line number     | 1220     |
-| `$071E`     | `$0F1F` | `B1`    | Keyword         | `RETURN` |
+| `$071E`     | `$0F1F` | `A9`    | Keyword         | `RETURN` |
 | `$071F`     | `$0F20` | `00`    | Line terminator | `$00`    |
 
 ### Line 1300
@@ -1046,21 +1046,21 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$0725`     | `$0F26` | `43 0F` | Next line           | `$0F43`           |
 | `$0727`     | `$0F28` | `1E 05` | Line number         | 1310              |
 | `$0729`     | `$0F2A` | `EF 05` | Variable reference  | INT slot 5 (`C%`) |
-| `$072B`     | `$0F2C` | `D0`    | Keyword             | `=`               |
-| `$072C`     | `$0F2D` | `EB 0F` | 8-bit integer       | 15                |
+| `$072B`     | `$0F2C` | `C5`    | Keyword             | `=`               |
+| `$072C`     | `$0F2D` | `F7 0F` | 8-bit integer       | 15                |
 | `$072E`     | `$0F2F` | `3A`    | Statement separator | `:`               |
-| `$072F`     | `$0F30` | `AD`    | Keyword             | `IF`              |
+| `$072F`     | `$0F30` | `A5`    | Keyword             | `IF`              |
 | `$0730`     | `$0F31` | `EF 02` | Variable reference  | INT slot 2 (`K%`) |
-| `$0732`     | `$0F33` | `D0`    | Keyword             | `=`               |
-| `$0733`     | `$0F34` | `EB 07` | 8-bit integer       | 7                 |
-| `$0735`     | `$0F36` | `CE`    | Keyword             | `OR`              |
+| `$0732`     | `$0F33` | `C5`    | Keyword             | `=`               |
+| `$0733`     | `$0F34` | `F7 07` | 8-bit integer       | 7                 |
+| `$0735`     | `$0F36` | `C3`    | Keyword             | `OR`              |
 | `$0736`     | `$0F37` | `EF 02` | Variable reference  | INT slot 2 (`K%`) |
-| `$0738`     | `$0F39` | `CF`    | Keyword             | `>`               |
-| `$0739`     | `$0F3A` | `EB 08` | 8-bit integer       | 8                 |
-| `$073B`     | `$0F3C` | `C4`    | Keyword             | `THEN`            |
+| `$0738`     | `$0F39` | `C4`    | Keyword             | `>`               |
+| `$0739`     | `$0F3A` | `F7 08` | 8-bit integer       | 8                 |
+| `$073B`     | `$0F3C` | `B9`    | Keyword             | `THEN`            |
 | `$073C`     | `$0F3D` | `EF 05` | Variable reference  | INT slot 5 (`C%`) |
-| `$073E`     | `$0F3F` | `D0`    | Keyword             | `=`               |
-| `$073F`     | `$0F40` | `EB 00` | 8-bit integer       | 0                 |
+| `$073E`     | `$0F3F` | `C5`    | Keyword             | `=`               |
+| `$073F`     | `$0F40` | `F7 00` | 8-bit integer       | 0                 |
 | `$0741`     | `$0F42` | `00`    | Line terminator     | `$00`             |
 
 ### Line 1320
@@ -1069,7 +1069,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | ----------- | ------- | ---------- | ------------------- | ----------------------- |
 | `$0742`     | `$0F43` | `7B 0F`    | Next line           | `$0F7B`                 |
 | `$0744`     | `$0F45` | `28 05`    | Line number         | 1320                    |
-| `$0746`     | `$0F47` | `BA`       | Keyword             | `PRINT`                 |
+| `$0746`     | `$0F47` | `B0`       | Keyword             | `PRINT`                 |
 | `$0747`     | `$0F48` | `F3 01`    | Variable reference  | STR array slot 1 (`F$`) |
 | `$0749`     | `$0F4A` | `28`       | Character           | `"("`                   |
 | `$074A`     | `$0F4B` | `EF 05`    | Variable reference  | INT slot 5 (`C%`)       |
@@ -1089,19 +1089,19 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$0761`     | `$0F62` | `29`       | Character           | `")"`                   |
 | `$0762`     | `$0F63` | `F3 00`    | Variable reference  | STR array slot 0 (`B$`) |
 | `$0764`     | `$0F65` | `28`       | Character           | `"("`                   |
-| `$0765`     | `$0F66` | `EB 00`    | 8-bit integer       | 0                       |
+| `$0765`     | `$0F66` | `F7 00`    | 8-bit integer       | 0                       |
 | `$0767`     | `$0F68` | `29`       | Character           | `")"`                   |
 | `$0768`     | `$0F69` | `3B`       | Character           | `";"`                   |
 | `$0769`     | `$0F6A` | `3A`       | Statement separator | `:`                     |
-| `$076A`     | `$0F6B` | `AD`       | Keyword             | `IF`                    |
+| `$076A`     | `$0F6B` | `A5`       | Keyword             | `IF`                    |
 | `$076B`     | `$0F6C` | `EF 02`    | Variable reference  | INT slot 2 (`K%`)       |
-| `$076D`     | `$0F6E` | `D0`       | Keyword             | `=`                     |
-| `$076E`     | `$0F6F` | `EB 00`    | 8-bit integer       | 0                       |
-| `$0770`     | `$0F71` | `C4`       | Keyword             | `THEN`                  |
-| `$0771`     | `$0F72` | `BA`       | Keyword             | `PRINT`                 |
+| `$076D`     | `$0F6E` | `C5`       | Keyword             | `=`                     |
+| `$076E`     | `$0F6F` | `F7 00`    | 8-bit integer       | 0                       |
+| `$0770`     | `$0F71` | `B9`       | Keyword             | `THEN`                  |
+| `$0771`     | `$0F72` | `B0`       | Keyword             | `PRINT`                 |
 | `$0772`     | `$0F73` | `F3 00`    | Variable reference  | STR array slot 0 (`B$`) |
 | `$0774`     | `$0F75` | `28`       | Character           | `"("`                   |
-| `$0775`     | `$0F76` | `EB 05`    | 8-bit integer       | 5                       |
+| `$0775`     | `$0F76` | `F7 05`    | 8-bit integer       | 5                       |
 | `$0777`     | `$0F78` | `29`       | Character           | `")"`                   |
 | `$0778`     | `$0F79` | `3B`       | Character           | `";"`                   |
 | `$0779`     | `$0F7A` | `00`       | Line terminator     | `$00`                   |
@@ -1113,20 +1113,20 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 | `$077A`     | `$0F7B` | `00 00`       | Next line           | `$0000` (last line)     |
 | `$077C`     | `$0F7D` | `32 05`       | Line number         | 1330                    |
 | `$077E`     | `$0F7F` | `F0 00`       | Variable reference  | STR slot 0 (`T$`)       |
-| `$0780`     | `$0F81` | `D0`          | Keyword             | `=`                     |
+| `$0780`     | `$0F81` | `C5`          | Keyword             | `=`                     |
 | `$0781`     | `$0F82` | `F5 01 20`    | String literal      | 1 bytes, `" "`          |
-| `$0784`     | `$0F85` | `C8`          | Keyword             | `+`                     |
+| `$0784`     | `$0F85` | `BD`          | Keyword             | `+`                     |
 | `$0785`     | `$0F86` | `F3 05`       | Variable reference  | STR array slot 5 (`N$`) |
 | `$0787`     | `$0F88` | `28`          | Character           | `"("`                   |
 | `$0788`     | `$0F89` | `EF 02`       | Variable reference  | INT slot 2 (`K%`)       |
 | `$078A`     | `$0F8B` | `29`          | Character           | `")"`                   |
 | `$078B`     | `$0F8C` | `3A`          | Statement separator | `:`                     |
 | `$078C`     | `$0F8D` | `EF 03`       | Variable reference  | INT slot 3 (`W%`)       |
-| `$078E`     | `$0F8F` | `D0`          | Keyword             | `=`                     |
-| `$078F`     | `$0F90` | `EB 11`       | 8-bit integer       | 17                      |
+| `$078E`     | `$0F8F` | `C5`          | Keyword             | `=`                     |
+| `$078F`     | `$0F90` | `F7 11`       | 8-bit integer       | 17                      |
 | `$0791`     | `$0F92` | `3A`          | Statement separator | `:`                     |
-| `$0792`     | `$0F93` | `B0`          | Keyword             | `GOSUB`                 |
+| `$0792`     | `$0F93` | `A8`          | Keyword             | `GOSUB`                 |
 | `$0793`     | `$0F94` | `F6 0E B0 04` | Line target         | Line 1200 → `$0EF6`     |
 | `$0797`     | `$0F98` | `3A`          | Statement separator | `:`                     |
-| `$0798`     | `$0F99` | `B1`          | Keyword             | `RETURN`                |
+| `$0798`     | `$0F99` | `A9`          | Keyword             | `RETURN`                |
 | `$0799`     | `$0F9A` | `00`          | Line terminator     | `$00`                   |

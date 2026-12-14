@@ -778,11 +778,11 @@ FIN:
 				bne		:scale
 				jsr		CHRGET
 				bcc		:exp
-				cmp		#TOK_MINUS		; the tokens - and +, or the characters
+				cmp		#ROM_MINUS		; a ROM token from CRUNCH, or an ASCII sign
 				beq		:eneg
 				cmp		#'-'
 				beq		:eneg
-				cmp		#TOK_PLUS
+				cmp		#ROM_PLUS
 				beq		:esign
 				cmp		#'+'
 				beq		:esign
