@@ -1,5 +1,5 @@
 ; LIST [first][-|,][last]: the lines of the program in the range, listed back from the fast form, as the ROM prints them
-; (the lister, lister/lister.asm, in main RAM: this card is full). It holds no text: see the lister for what a listing loses.
+; (the lister, lister/lister.asm, in main RAM: this card is full). See the lister for what a listing loses.
 ; LIST n is the line n alone, LIST n- (or n,) from n on, LIST -n up to n. The program goes on after it (the ROM does).
 ; The command line's LIST (START jumps here when DIRECT is set) lists the program it loaded, in the range it was given.
 

@@ -5,7 +5,7 @@
 // It reads the token stream the ROM's tokenizer made (tools/applesoft-tokenizer.ts, or a program DOS loaded), never
 // source text. What is not in the spec's text and is decided here:
 //   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare $B2 stays.
-//   - DATA: `$83, length, text` (the text up to the ':' outside quotes), its address in the DATA table.
+//   - DATA: typed items in the line, indexed by the DATA table.
 //   - THEN n: THEN, GOTO, the target (the runtime cannot tell an address from a statement)
 //   - DEFINT (`DEF INT A-Z`, the tokenizer reads DEFINT as DEF and INT): from there on in the source, a name without a suffix
 //     whose first letter is in the ranges is an integer variable, as `A%`; the statement stays in the fast form (LIST shows
@@ -15,7 +15,7 @@
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
 // No DOM, no `@/` import: the CLI imports it as it is.
 import { TOKENS } from "./applesoft.utils.ts";
-import { FloatOverflowError, packApplesoftFloat } from "./applesoft-float.ts";
+import { FloatOverflowError, packApplesoftFloat, readDataFloat } from "./applesoft-float.ts";
 
 const tokenOf = (word: string) => 0x80 + TOKENS.indexOf(word);
 const DATA = tokenOf("DATA");
@@ -49,7 +49,7 @@ const TABLE_END = 0xff;
 const MAX_BYTE = 0xff;
 const MAX_WORD = 0xffff;
 
-export const MAGIC = [0xa2, 0x01];
+export const MAGIC = [0xa2, 0x03];
 export const HEADER_SIZE = 17;
 const END_OFFSET = 15; // in the header: the address of the fast form's end (the runtime's LOMEM: never goes below it)
 
@@ -63,6 +63,16 @@ export const FAST = {
 	ESCAPE: 0xf4,
 	STRING: 0xf5,
 	FN: 0xf6,
+} as const;
+export const DATA_RECORD = {
+	END: 0,
+	EMPTY: 1,
+	TEXT: 2,
+	OVERFLOW: 3,
+	INVALID: 4,
+	BYTE: FAST.INT8,
+	REAL: FAST.REAL,
+	STRING: FAST.STRING,
 } as const;
 
 /** Variable classes: simple REAL, INT, STR, then the arrays of each, then the FN names */
@@ -92,7 +102,7 @@ type Item =
 	| number
 	| { kind: "var"; cls: VarClass; key: string }
 	| { kind: "target"; number: number }
-	| { kind: "data" };
+	| { kind: "data"; records: number[] };
 
 type SourceLine = { number: number; items: Item[] };
 
@@ -169,7 +179,9 @@ function scanLine(
 				break scan;
 			case DATA: {
 				const end = statementEnd(i + 1);
-				items.push(DATA, { kind: "data" }, end - i - 1, ...body.slice(i + 1, end));
+				const text = body.slice(i + 1, end);
+				if (text.length > MAX_BYTE) throw new CompileError("DATA text too long", number);
+				items.push({ kind: "data", records: compileData(String.fromCharCode(...text)) });
 				i = end;
 				break;
 			}
@@ -227,6 +239,57 @@ function scanLine(
 		}
 	}
 	return items;
+}
+
+function compileData(text: string): number[] {
+	const records: number[] = [];
+	const appendText = (kind: number, start: number, end: number) => {
+		records.push(kind, end - start);
+		for (let i = start; i < end; i++) records.push(text.charCodeAt(i));
+	};
+	let at = 0;
+	for (;;) {
+		while (text[at] === " ") at++;
+		if (text[at] === '"') {
+			const start = at + 1;
+			const close = text.indexOf('"', start);
+			const end = close < 0 ? text.length : close;
+			at = close < 0 ? end : end + 1;
+			while (text[at] === " ") at++;
+			if (at < text.length && text[at] !== ",") {
+				appendText(DATA_RECORD.INVALID, start - 1, text.length);
+				break;
+			}
+			appendText(DATA_RECORD.STRING, start, end);
+		} else {
+			const start = at;
+			while (at < text.length && text[at] !== ",") at++;
+			const numeric = text
+				.slice(start, at)
+				.replaceAll(" ", "")
+				.replaceAll(String.fromCharCode(EXPONENT_E, PLUS), "E+")
+				.replaceAll(String.fromCharCode(EXPONENT_E, MINUS), "E-");
+			const small = /^\+?0*\d{1,3}$/.test(numeric) ? Number(numeric) : Infinity;
+			if (!numeric) {
+				records.push(DATA_RECORD.EMPTY);
+			} else if (small <= MAX_BYTE) {
+				records.push(DATA_RECORD.BYTE, small);
+			} else {
+				try {
+					const value = readDataFloat(numeric);
+					if (value) records.push(DATA_RECORD.REAL, ...value);
+					else appendText(DATA_RECORD.TEXT, start, at);
+				} catch (e) {
+					if (!(e instanceof FloatOverflowError)) throw e;
+					appendText(DATA_RECORD.OVERFLOW, start, at);
+				}
+			}
+		}
+		if (at === text.length) break;
+		at++; // A comma starts another field, even at the end of DATA.
+	}
+	records.push(DATA_RECORD.END);
+	return records;
 }
 
 /** The letters of a DEFINT's ranges (`A-Z`, `I,K-N`): their flags set */
@@ -365,7 +428,7 @@ export function compileApplesoft(program: Uint8Array, address = 0x0801, base = a
 		slots[cls] = ranked.length;
 	}
 
-	// Layout: header, the declaration table, the DATA table, the lines
+	// Layout: header, declarations, the DATA table, then the lines.
 	const tableSize = table.length * 4 + 1;
 	let dataItems = 0;
 	const sizes = source.map((l) => {
@@ -374,18 +437,22 @@ export function compileApplesoft(program: Uint8Array, address = 0x0801, base = a
 			if (typeof it === "number") size++;
 			else if (it.kind === "var") size += 2;
 			else if (it.kind === "target") size += 4;
-			else dataItems++;
+			else {
+				dataItems++;
+				size += 3 + it.records.length; // DATA, address after the items (2), items
+			}
 		}
 		return size;
 	});
 	const tableAt = base + HEADER_SIZE;
 	const dataAt = tableAt + tableSize;
-	const linesAt = dataAt + (dataItems + 1) * 2;
+	const linesAt = dataAt + dataItems * 4 + 2;
 	const lineAt: number[] = [];
 	let at = linesAt;
-	for (const size of sizes) {
+	for (const [i, size] of sizes.entries()) {
 		lineAt.push(at);
 		at += size;
+		if (at > MAX_WORD) throw new CompileError("fast program exceeds the 16-bit address space", source[i]!.number);
 	}
 	const addressOf = new Map(source.map((l, i) => [l.number, lineAt[i] as number]));
 
@@ -399,7 +466,6 @@ export function compileApplesoft(program: Uint8Array, address = 0x0801, base = a
 	word(0); // the end: known once the body is in
 	for (const t of table) out.push(t.cls, t.name.charCodeAt(0), t.name.charCodeAt(1) || 0, t.slot);
 	out.push(TABLE_END);
-	const dataAddrs: number[] = [];
 	const body: number[] = [];
 	source.forEach((l, n) => {
 		const next = n + 1 < source.length ? (lineAt[n + 1] as number) : 0;
@@ -418,11 +484,16 @@ export function compileApplesoft(program: Uint8Array, address = 0x0801, base = a
 			} else if (it.kind === "target") {
 				const to = it.number <= 63999 ? (addressOf.get(it.number) ?? 0) : 0;
 				body.push(to & 0xff, to >> 8, it.number & 0xff, (it.number >> 8) & 0xff);
-			} else dataAddrs.push(base + HEADER_SIZE + tableSize + (dataItems + 1) * 2 + body.length - 1);
+			} else {
+				const start = linesAt + body.length + 3;
+				const end = start + it.records.length;
+				word(start);
+				word(l.number);
+				body.push(DATA, end & MAX_BYTE, end >> 8, ...it.records);
+			}
 		}
 		body.push(0);
 	});
-	for (const a of dataAddrs) word(a);
 	word(0);
 	out.push(...body);
 	const end = base + out.length;

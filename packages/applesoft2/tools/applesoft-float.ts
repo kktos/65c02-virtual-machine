@@ -5,6 +5,9 @@ import { APPLESOFT_MATH_ENTRIES, applesoftMathTraps } from "./applesoft.traps.ts
 
 const ERROR = 0xd412;
 const PACK = 0x0300;
+const FAC = 0x9d;
+const FACS = 0xa2;
+const FACEXT = 0xac;
 
 export class FloatOverflowError extends Error {}
 
@@ -37,9 +40,23 @@ const isDigit = (c: string | undefined) => c !== undefined && c >= "0" && c <= "
  * as `+`/`-`. Throws FloatOverflowError where the ROM would give ?OVERFLOW.
  */
 export function packApplesoftFloat(text: string): Uint8Array {
+	const { mem } = readNumber(text, false);
+	run(mem, "MOVMF", 0, PACK & 0xff, PACK >> 8);
+	return mem.slice(PACK, PACK + 5);
+}
+
+/** FIN's unrounded value for DATA, including the guard byte used when READ stores it. */
+export function readDataFloat(text: string): number[] | undefined {
+	const { mem, end } = readNumber(text, true);
+	if (end !== text.length) return undefined;
+	return [mem[FAC], (mem[FAC + 1] & 0x7f) | (mem[FACS] & 0x80), ...mem.slice(FAC + 2, FACS), mem[FACEXT]];
+}
+
+function readNumber(text: string, data: boolean): { mem: Uint8Array; end: number } {
 	const mem = new Uint8Array(0x10000);
 	mem.set([0x84, 0x20, 0, 0, 0], 0xea50); // DIV10 divides by the 10 the ROM keeps here
-	let i = 0;
+	const signed = data && (text[0] === "+" || text[0] === "-");
+	let i = signed ? 1 : 0;
 	let dp = false;
 	let decimals = 0;
 	for (; i < text.length; i++) {
@@ -62,13 +79,14 @@ export function packApplesoftFloat(text: string): Uint8Array {
 			i++;
 		} else if (text[i] === "+") i++;
 		for (; isDigit(text[i]); i++) {
-			// the ROM: from 10 on, the exponent saturates to 100 (overflow, or underflow to 0)
+			if (data && exponent >= 10 && !negative) throw new FloatOverflowError("?OVERFLOW");
 			exponent = exponent >= 10 ? 100 : exponent * 10 + (text.charCodeAt(i) - 0x30);
 		}
 	}
 	let total = (negative ? -exponent : exponent) - decimals;
+	if (data) total = ((total + 128) & 0xff) - 128; // FIN scales with an 8-bit signed counter
 	for (; total > 0; total--) run(mem, "MUL10");
 	for (; total < 0; total++) run(mem, "DIV10");
-	run(mem, "MOVMF", 0, PACK & 0xff, PACK >> 8);
-	return mem.slice(PACK, PACK + 5);
+	if (signed && text[0] === "-" && mem[FAC]) mem[FACS] ^= 0xff;
+	return { mem, end: i };
 }

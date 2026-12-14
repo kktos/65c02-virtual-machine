@@ -27,7 +27,7 @@ LIMIT			.equ	$8000			; a program ends below the variable banks
 FIRSTADDR		.equ	$0801			; and starts above the standard program's start
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
-MAGIC1			.equ	$01
+MAGIC1			.equ	$03
 FT_BIN			.equ	$06				; the file type of a program
 SLOT_MAX		.equ	7
 DIGIT_0			.equ	'0'

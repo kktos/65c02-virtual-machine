@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileApplesoft, FAST, HEADER_SIZE } from "../tools/applesoft-compiler";
+import { compileApplesoft, DATA_RECORD, FAST, HEADER_SIZE } from "../tools/applesoft-compiler";
 import { packApplesoftFloat } from "../tools/applesoft-float";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 
@@ -33,7 +33,7 @@ describe("Applesoft float constants", () => {
 describe("Applesoft2 compiler", () => {
 	it("makes the header: magic, addresses, counts", () => {
 		const { fast, b, w } = compile('10 A=1:B%=2:C$="x":DIM D(3):DEF FN F(X)=X');
-		expect([b[0], b[1]]).toEqual([0xa2, 0x01]);
+		expect([b[0], b[1]]).toEqual([0xa2, 0x03]);
 		expect(w(6)).toBe(0x1000 + HEADER_SIZE);
 		expect(fast.slots).toEqual([2, 1, 1, 1, 0, 0, 1]); // A and X; B%; C$; D(; -; -; F
 		expect([...b.subarray(8, 15)]).toEqual(fast.slots);
@@ -123,15 +123,40 @@ describe("Applesoft2 compiler", () => {
 		expect(lines[2]?.body.at(-1)).toBe(0xb2);
 	});
 
-	it("keeps DATA as length-prefixed text, with a table of their addresses", () => {
-		const { lines, b, w } = compile('10 DATA 1, "A:B" :PRINT\n20 DATA x');
+	it("stores DATA values once, inline in their binary or string form", () => {
+		const { lines, b, w } = compile('10 DATA 0012, "A:B" :PRINT\n20 DATA x,1E999');
 		const dataAt = w(4) - 0x1000;
-		const first = w(dataAt);
-		const second = w(dataAt + 2);
-		expect(w(dataAt + 4)).toBe(0);
-		expect(b[first - 0x1000]).toBe(0x83);
-		expect(b[first - 0x1000 + 1]).toBe(lines[0]?.body[1]);
-		expect(String.fromCharCode(...b.subarray(second - 0x1000 + 2, second - 0x1000 + 4))).toBe(" x");
+		const first = w(dataAt) - 0x1000;
+		const second = w(dataAt + 4) - 0x1000;
+		const end = (record: number) => w(record - 2) - 0x1000;
+		expect(w(dataAt + 2)).toBe(10);
+		expect(w(dataAt + 6)).toBe(20);
+		expect(w(dataAt + 8)).toBe(0);
+		expect(b[first - 3]).toBe(0x83);
+		expect(b[second - 3]).toBe(0x83);
+		expect([...b.subarray(first, end(first))]).toEqual([
+			DATA_RECORD.BYTE,
+			12,
+			DATA_RECORD.STRING,
+			3,
+			0x41,
+			0x3a,
+			0x42,
+			DATA_RECORD.END,
+		]);
+		expect([...b.subarray(second, end(second))]).toEqual([
+			DATA_RECORD.TEXT,
+			1,
+			0x78,
+			DATA_RECORD.OVERFLOW,
+			5,
+			0x31,
+			0x45,
+			0x39,
+			0x39,
+			0x39,
+			DATA_RECORD.END,
+		]);
 		expect(lines[0]?.body.at(-1)).toBe(0xba);
 	});
 

@@ -4,7 +4,9 @@
 	"private": true,
 	"description": "Applesoft2 runtime and host compiler for the Apple IIe",
 	"bin": {
-		"bas2tok": "./tools/bas2tok.mjs"
+		"bas2md": "./tools/bas2md.mjs",
+		"bas2tok": "./tools/bas2tok.mjs",
+		"tok2md": "./tools/tok2md.mjs"
 	},
 	"type": "module",
 	"exports": {
@@ -18,7 +20,9 @@
 		"build": "tsasm asoft2.yaml",
 		"lint:ci": "tsasm fmt --check asoft2.yaml",
 		"lint": "tsasm fmt asoft2.yaml",
+		"bas2md": "node tools/bas2md.mjs",
 		"bas2tok": "node tools/bas2tok.mjs",
+		"tok2md": "node tools/tok2md.mjs",
 		"test": "vitest run"
 	},
 	"devDependencies": {

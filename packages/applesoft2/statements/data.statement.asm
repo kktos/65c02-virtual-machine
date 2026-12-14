@@ -1,17 +1,20 @@
 /*
-DATA, READ, RESTORE. A DATA statement is `$83, length, text` in the fast form; the header's DATA table lists their
-addresses (the DATA tokens), ended by 0. READ takes the table's next entry when a statement's items are used up.
-PARSEITEM, which reads one item (a number or a string) out of text, is shared with INPUT and GET.
+DATA, READ, RESTORE. The DATA table indexes typed item streams in the program lines.
+INPUT and GET use PARSEITEM to read text from the keyboard.
 */
 
-S_DATA:									; run: skipped, TP at the length
+DATA_ENTRY_SIZE	.equ	4
+DR_PAYLOAD		.equ	1
+DR_TEXT_BYTES	.equ	2
+DR_FLOAT_GUARD	.equ	DR_PAYLOAD+5
+
+S_DATA:									; TP at the address after the item stream
+				ldy		#1
+				lda		(TP),y
+				tax
 				lda		(TP)
-				sec						; TP + length + 1: past the text
-				adc		TP
 				sta		TP
-				bcc		:done
-				inc		TP+1
-:done
+				stx		TP+1
 				jmp		STMT
 
 S_RESTORE:
@@ -42,98 +45,147 @@ S_READ:
 				jsr		ENDCHK
 				jmp		STMT
 
-DATALINE:								; CURLIN = the line holding the DATA at (DA): the last line that starts at or before it
-				ldy		#2				; the header's first line
-				lda		(HDR),y
-				sta		ACC
-				iny
-				lda		(HDR),y
-				sta		ACC+1
-:next
-				lda		(ACC)			; the line after this one: past DA, or none, and this is it
-				ldy		#1
-				ora		(ACC),y
-				beq		:found
-				lda		(ACC),y
-				cmp		DA+1
-				bcc		:go
-				bne		:found
-				lda		(ACC)
-				cmp		DA
-				bcs		:found
-:go
-				lda		(ACC)			; on to the next line
-				pha
-				lda		(ACC),y
-				sta		ACC+1
-				pla
-				sta		ACC
-				bra		:next
-:found
-				ldy		#2
-				lda		(ACC),y
-				sta		CURLIN
-				iny
-				lda		(ACC),y
-				sta		CURLIN+1
-				rts
-
-READITEM:								; the next DATA item as the value of a variable of class DCLS: ?OUT OF DATA when there is none
+READITEM:
 				lda		RDMORE
+				beq		:next
+				lda		RDREC
+				sta		SA
+				lda		RDREC+1
+				sta		SA+1
+				lda		(SA)
 				bne		:item
-				lda		RDTAB			; the next DATA statement
+:next
+				lda		RDTAB
 				sta		SA
 				lda		RDTAB+1
 				sta		SA+1
 				lda		(SA)
-				sta		DA
+				sta		RDREC
 				ldy		#1
 				lda		(SA),y
-				sta		DA+1
-				ora		DA
+				sta		RDREC+1
+				ora		RDREC
 				bne		:found
 				jmp		E_DATA
 :found
+				iny
+				lda		(SA),y
+				sta		RDLINE
+				iny
+				lda		(SA),y
+				sta		RDLINE+1
 				clc
 				lda		RDTAB
-				adc		#2
+				adc		#DATA_ENTRY_SIZE
 				sta		RDTAB
-				bcc		:text
+				bcc		:table
 				inc		RDTAB+1
-:text									; (DA): the DATA token, its length, its text
-				clc
-				lda		DA
-				adc		#2
-				sta		RDPTR
-				lda		DA+1
-				adc		#0
-				sta		RDPTR+1
-				clc
-				lda		RDPTR
-				adc		(DA),y			; (Y is 1: the length)
-				sta		RDEND
-				lda		RDPTR+1
-				adc		#0
-				sta		RDEND+1
+:table
+				lda		RDREC
+				sta		SA
+				lda		RDREC+1
+				sta		SA+1
+				lda		#1
+				sta		RDMORE
+				lda		(SA)
 :item
-				lda		RDEND
-				sta		PEND
-				lda		RDEND+1
-				sta		PEND+1
-				lda		RDPTR
-				ldx		RDPTR+1
-				jsr		TXFROM
-				jsr		PARSEITEM
-				bcc		:ok
-				jsr		DATALINE		; the error is reported at the DATA's line, as the ROM
-				jmp		E_SYNTAX		; something else than ',' after the item
-:ok
-				jsr		ITEMEND
-				sta		RDMORE			; (a ',' at the end leaves an empty item, as the ROM)
-				lda		TXTPTR
-				sta		RDPTR
-				lda		TXTPTR+1
-				sta		RDPTR+1
+				cmp		#DR_BYTE
+				beq		:byte
+				cmp		#DR_REAL
+				beq		:real
+				cmp		#DR_EMPTY
+				beq		:empty
+				cmp		#DR_INVALID
+				beq		:syntax
+				ldx		DCLS
+				cpx		#M_STR
+				beq		:text
+				cmp		#DR_OVERFLOW
+				bne		:syntax
+				jmp		E_OVER
+:syntax
+				lda		RDLINE
+				sta		CURLIN
+				lda		RDLINE+1
+				sta		CURLIN+1
+				jmp		E_SYNTAX
+:text
+				ldy		#DR_PAYLOAD
+				lda		(SA),y
+				sta		V0
+				clc
+				lda		SA
+				adc		#DR_TEXT_BYTES
+				sta		V1
+				lda		SA+1
+				adc		#0
+				sta		V2
+				clc
+				lda		V1
+				adc		V0
+				sta		RDREC
+				lda		V2
+				adc		#0
+				sta		RDREC+1
+				lda		#T_STR
+				sta		TYPE
+				rts
+:empty
+				stz		V0
+				stz		V1
+				stz		TYPE
+				lda		#DR_PAYLOAD
+				jsr		:advance
+				lda		DCLS
+				cmp		#M_STR
+				bne		:done
+				lda		#T_STR
+				sta		TYPE
+				rts
+:byte
+				stz		TYPE
+				ldy		#DR_PAYLOAD
+				lda		(SA),y
+				sta		V0
+				stz		V1
+				lda		#DR_PAYLOAD+1
+				bra		:number
+:real
+				clc
+				lda		SA
+				adc		#DR_PAYLOAD
+				ldy		SA+1
+				bcc		:load
+				iny
+:load
+				jsr		MOVFM
+				ldy		#DR_FLOAT_GUARD
+				lda		(SA),y
+				sta		FACEXT
+				lda		#T_REAL
+				sta		TYPE
+				lda		#DR_FLOAT_GUARD+1
+:number
+				jsr		:advance
+				lda		DCLS
+				cmp		#M_STR
+				bne		:done
+				jsr		TOFAC
+				jsr		FOUT
+				ldx		#0
+				lda		STACK
+				cmp		#' '
+				bne		:format
+				inx
+:format
+				jmp		FSTRCOPY
+:advance
+				clc
+				adc		RDREC
+				sta		RDREC
+				bcc		:done
+				inc		RDREC+1
+:done
 				rts
 
 TXFROM:									; TXTPTR = A/X - 1: the character before the item, CHRGET reads the one after it

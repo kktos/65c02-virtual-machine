@@ -237,15 +237,19 @@ F_STR:									; the number as FOUT prints it
 				jsr		TOFAC
 				jsr		FOUT
 				ldx		#0
+FSTRCOPY:								; copy the formatted number from STACK+X to a temporary
+				phx
+				ldy		#0
 :len
 				lda		STACK,x
 				beq		:got
 				inx
+				iny
 				bra		:len
 :got
-				txa
+				tya
 				jsr		ALLOC			; (no string is in flight)
-				ldx		#0
+				plx
 				ldy		#0
 :cp
 				lda		STACK,x
@@ -255,7 +259,7 @@ F_STR:									; the number as FOUT prints it
 				iny
 				bra		:cp
 :end
-				stx		V0
+				sty		V0
 				lda		DA
 				sta		V1
 				lda		DA+1

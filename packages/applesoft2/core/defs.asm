@@ -114,9 +114,16 @@ PROMPT_Q		.equ	$BF				; '?'
 
 ; DATA/READ and INPUT's state, in the page of the scratch values (RTMP, SUBB, DIMB are before it)
 RDTAB			.equ	$9D50			; READ: the next entry of the DATA table (2),
-RDEND			.equ	$9D52			; the end of the DATA text being read (2),
-RDPTR			.equ	$9D54			; where its next item starts (2),
-RDMORE			.equ	$9D56			; and 1 when an item remains in it
+RDREC			.equ	$9D52			; the next compiled item record (2),
+RDLINE			.equ	$9D54			; the current DATA statement's line number (2),
+RDMORE			.equ	$9D56			; and 1 when its records are loaded
+
+DR_EMPTY		.equ	1				; DATA item kinds shared with LIST
+DR_OVERFLOW		.equ	3
+DR_INVALID		.equ	4
+DR_BYTE			.equ	$EB
+DR_REAL			.equ	$ED
+DR_STRING		.equ	$F5
 PEND			.equ	$9D57			; PARSEITEM: the end of the text it reads (2)
 IFIRST			.equ	$9D59			; its first character (INPUT: an empty number is ?REENTER)
 IPTR			.equ	$9D5A			; INPUT: where the next item starts in the line (2),
