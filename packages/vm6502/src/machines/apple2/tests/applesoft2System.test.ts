@@ -194,6 +194,19 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
 	});
 
+	it("keeps the loaded program and its CONT state when RUN cannot find a file", () => {
+		const files = newFiles();
+		const std = tokenizeApplesoft('10 STOP\n20 PRINT "RESUMED"');
+		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+		const m = start(files);
+		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
+		expect(type(m, files, "RUN NOPE")).toContain("FILE NOT FOUND");
+		expect(type(m, files, "LIST")).toContain(" 10  STOP");
+		expect(type(m, files, "CONT")).toMatch(/\nRESUMED$/);
+		expect(type(m, files, "RUN")).toMatch(/\nBREAK IN 10$/);
+	});
+
 	it.each([
 		{ handler: "", output: "BREAK IN 30", trapped: false },
 		{ handler: "5 ONERR GOTO 100\n", output: "TRAPPED 255/30\nRESUMED", trapped: true },
@@ -262,6 +275,31 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "LIST").replaceAll(/\s/g, "")).toContain('10&A,1-2,"X:Y":PRINT1');
 	});
 
+	it.each(["LIST", "RUN"])("interrupts a listing started by %s with Ctrl-C", (command) => {
+		const files = newFiles();
+		const std = tokenizeApplesoft('10 LIST 100-: PRINT "DONE": END\n100 REM\n110 PRINT "LAST LINE"');
+		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+		const m = start(files);
+		type(m, files, "LOAD DEMO");
+		typeKeys(m, `${command}\n`);
+		const { LISTER, COUT } = runtimeSymbols();
+		go(m, files, () => pc(m) === LISTER);
+		go(m, files, () => pc(m) === COUT);
+		m.bus.keyboard?.pressKey("c", "KeyC", true);
+		go(m, files, () => pc(m) === GETLN);
+		const out = screenOutput(m).join("\n");
+		expect(out).not.toContain("LAST LINE");
+		if (command === "RUN") {
+			expect(out).toContain("BREAK IN 10");
+			expect(out).not.toContain("DONE");
+			expect(type(m, files, "CONT")).toMatch(/\nDONE$/);
+		} else {
+			expect(out).not.toContain("BREAK");
+			expect(type(m, files, "LIST 110")).toContain("LAST LINE");
+		}
+	});
+
 	it("branches directly into a loaded program using its current variables", () => {
 		const files = newFiles();
 		const std = tokenizeApplesoft("10 A%=11: END\n100 A%=A%+1: PRINT A%\n200 END");
@@ -315,7 +353,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.keyboard?.pressKey(key, code, ctrl);
 		go(m, files, () => pc(m) === GETLN);
 		expect(m.bus.read(975)).toBe(2);
-		expect(screenOutput(m).join("\n")).not.toContain("Error 255");
+		const output = screenOutput(m).join("\n");
+		expect(output).not.toContain("Error 255");
+		expect(output).not.toContain("BREAK");
 	});
 
 	it("says what is wrong with a file", () => {

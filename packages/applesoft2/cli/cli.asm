@@ -351,12 +351,10 @@ QUITCMD:
 /* LOAD "path": a fast-form program into memory, at its own address (the one RUN and LIST use after it) */
 LOAD:
 				jsr		GETPATH
-				bne		:named
+				bne		LOADNAMED
 				sayandleave	MSGSYNTAX
 
-:named
-				stz		LOADED			; (what was there is gone, even if this fails)
-				stz		READY
+LOADNAMED:								; PATHBUF is set, C set on failure
 				stz		ADDRSET
 				stz		BINMODE
 				lda		#>FIRSTADDR
@@ -365,14 +363,9 @@ LOAD:
 				sta		LIMITW
 				lda		#>LIMIT
 				sta		LIMITW+1
-				lda		#FT_BIN
 				jsr		LOADFILE
 				bcs		:out
 
-				lda		DEST			; the program's address, for RUN and LIST
-				sta		LOADAT
-				lda		DEST+1
-				sta		LOADAT+1
 				lda		(PTR)
 				cmp		#MAGIC0
 				bne		:notprog
@@ -382,11 +375,18 @@ LOAD:
 				cmp		#MAGIC1
 				bne		:notprog
 
+				lda		DEST			; the program's address, for RUN and LIST
+				sta		LOADAT
+				lda		DEST+1
+				sta		LOADAT+1
 				inc		LOADED
+				clc
 :out
 				rts
 :notprog
-				sayandleave	MSGNOTPROG
+				say		MSGNOTPROG
+				sec
+				rts
 
 /* BLOAD "path"[,A addr]: a binary file into memory, at its own address or at addr (DEST); C set if it failed */
 BLOAD:
@@ -405,7 +405,6 @@ BLOAD:
 				stz		LIMITW			; up to the command line
 				lda		#>CMDLINE
 				sta		LIMITW+1
-				lda		#FT_BIN
 				jmp		LOADFILE
 :out
 				rts
@@ -683,9 +682,8 @@ HOOKOFF:
 RUN:
 				jsr		GETPATH
 				beq		:loaded
-				jsr		LOAD
-				lda		LOADED
-				bne		:run
+				jsr		LOADNAMED
+				bcc		:run
 				rts						; (LOAD said why)
 :loaded
 				lda		LOADED
@@ -730,16 +728,15 @@ ENTERBASIC:
 				jsr		STUB
 				jmp		HOOKOFF
 
-/* The file named in PATHBUF, of the type in A, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
+/* The binary file named in PATHBUF, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
    LIMITW: C clear, PTR = DEST = its first byte; or the message is printed and C is set */
 LOADFILE:
-				sta		WANTTYPE
 				callmli	GET_FILE_INFO, INFOPARMS
 				bcc		:info
 				jmp		:fail
 :info
 				lda		INFOPARMS+4
-				cmp		WANTTYPE
+				cmp		#FT_BIN
 				beq		:isbin
 				jmp		:notprog
 :isbin
@@ -772,6 +769,11 @@ LOADFILE:
 				lda		OPENPARMS+5
 				sta		READPARMS+1
 				sta		CLOSEPARMS+1
+				lda		BINMODE
+				bne		:readfile
+				stz		LOADED			; the read can now overwrite the current program
+				stz		READY
+:readfile
 				callmli	READ, READPARMS
 				stz		READERR
 				bcc		:read
@@ -1186,7 +1188,6 @@ LIMITW:			.dw		0				; and the end of what it may take
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
 HEADER:			.db		0
-WANTTYPE:		.db		0
 LOADED:			.db		0				; a program is loaded (at LOADAT)
 NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0

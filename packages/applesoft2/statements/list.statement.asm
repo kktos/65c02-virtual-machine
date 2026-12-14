@@ -17,8 +17,7 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 					sta		LEND
 					lda		DIRECT_LAST+1
 					sta		LEND+1
-					jsr		LISTER
-					jmp		S_END
+					jmp		LISTER
 args0:
 					stz		LSTART
 					stz		LSTART+1
@@ -34,14 +33,6 @@ args0:
 					lda		V1
 					sta		LSTART+1
 					sta		LEND+1
-					lda		(TP)
-					cmp		#TOK_MINUS
-					beq		range
-
-					cmp		#','
-					beq		range
-
-					bra		args
 nofirst:
 					lda		(TP)
 					cmp		#TOK_MINUS
@@ -69,6 +60,9 @@ syntax:
 					jmp		E_SYNTAX
 go:
 					jsr		LISTER
+					bcc		finished
+					jmp		BREAKKEY
+finished:
 					jmp		STMT
 number:									; a line number constant at TP: C set and V0/V1 = it, TP past it
 					lda		(TP)

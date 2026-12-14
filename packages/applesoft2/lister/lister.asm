@@ -37,7 +37,7 @@ LSLOT			.equ	L+1
 TOKNO			.equ	TMP				; the keyword, the length of a text
 ASSIGN			.equ	PTR				; 0 statement start, $FF other, 1 + depth in an assignment target
 
-LISTSTART:
+LISTSTART:								; C set if interrupted by Ctrl-C
 				ldy		#HDR_LINES		; the first line
 				lda		(HDR),y
 				sta		LPT
@@ -64,6 +64,9 @@ LISTSTART:
 				bcc		:next
 				jsr		LISTLINE
 :next
+				lda		runtime::KBD
+				cmp		#runtime::CTRL_C_PENDING
+				beq		:break
 				lda		(LPT)
 				tax
 				ldy		#1
@@ -73,6 +76,11 @@ LISTSTART:
 				stx		LPT
 				bra		:each
 :done
+				clc
+				rts
+:break
+				bit		runtime::KBDSTRB
+				sec
 				rts
 
 /* the line at LPT (V0/V1 = its number) */
@@ -96,14 +104,7 @@ LISTLINE:
 				sta		DA+1
 				stz		ASSIGN
 :body
-				lda		CH
-				cmp		#LIST_WRAP
-				bcc		:fits
-				lda		#CR
-				jsr		COUT
-				lda		#LIST_INDENT
-				sta		CH
-:fits
+				jsr		WRAP
 				jsr		GETDA
 				cmp		#0
 				beq		:end
@@ -334,6 +335,11 @@ PRTEXT:
    character at a time (it breaks a string or a number where the column falls) */
 PUTCH:
 				pha
+				jsr		WRAP
+				pla
+				jmp		COUT
+
+WRAP:
 				lda		CH
 				cmp		#LIST_WRAP
 				bcc		:ok
@@ -342,8 +348,7 @@ PUTCH:
 				lda		#LIST_INDENT
 				sta		CH
 :ok
-				pla
-				jmp		COUT
+				rts
 
 /* A = the byte at DA, DA moved on */
 GETDA:
