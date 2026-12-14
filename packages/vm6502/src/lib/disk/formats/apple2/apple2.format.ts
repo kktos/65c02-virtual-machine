@@ -72,6 +72,7 @@ import {
 	formatVolume,
 	MAX_NAME_LENGTH,
 	prodosName,
+	replaceFile,
 	renameEntry,
 	renameVolume,
 	reorderEntry,
@@ -450,13 +451,15 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		return list;
 	};
 
-	const addFiles = (dirId: string, files: DiskFileCopy[]): DiskCopyResult[] => {
+	const addFiles = (dirId: string, files: DiskFileCopy[], replaceNames: readonly string[] = []): DiskCopyResult[] => {
 		const dir = findDir(dirId);
 		const now = new Date();
+		const replacements = new Set(replaceNames);
 		return files.map((file) => {
 			if (!dir) return { from: file.name, error: `No directory ${dirId}` };
 			try {
-				return { from: file.name, to: `${dirId}/${addFile(image, dir.keyBlock, file, now)}` };
+				const write = replacements.delete(prodosName(file.name)) ? replaceFile : addFile;
+				return { from: file.name, to: `${dirId}/${write(image, dir.keyBlock, file, now)}` };
 			} catch (e) {
 				return { from: file.name, error: (e as Error).message };
 			}

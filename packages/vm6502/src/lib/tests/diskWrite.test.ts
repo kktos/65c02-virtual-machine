@@ -190,6 +190,33 @@ describe("apple2 format: new disks, copying", () => {
 		expect(entry?.data).toEqual(song);
 	});
 
+	it("replaces a confirmed name only once in a batch", () => {
+		const disk = formatVolume(280, "HD");
+		const open = () => apple2Format.open(disk, "hd.po", null)!;
+		const target = open().target!;
+		target.addFiles("/HD", [file("GAME", 10)]);
+
+		expect(target.addFiles("/HD", [file("game", 100), file("GAME", 200)], ["GAME"])).toEqual([
+			{ from: "game", to: "/HD/GAME" },
+			{ from: "GAME", error: "GAME is already in the directory" },
+		]);
+		expect(open().readFile("/HD/GAME")?.data).toEqual(bytes(100));
+	});
+
+	it("preserves the original image when a replacement fails", () => {
+		const image = new DiskImage(formatVolume(280, "HD"), "prodos");
+		addSubdirectory(image);
+		addFile(image, 2, file("GAME", 10));
+		addFile(image, 2, { ...file("LOCKED", 10), locked: true });
+		const target = apple2Format.open(image.data, "hd.po", null)!.target!;
+		const before = image.data.slice();
+
+		expect(target.addFiles("/HD", [file("GAME", 200 * 1024)], ["GAME"])[0]?.error).toMatch(/blocks needed/);
+		expect(target.addFiles("/HD", [file("LOCKED", 100)], ["LOCKED"])[0]?.error).toMatch(/locked/);
+		expect(target.addFiles("/HD", [file("SUB", 100)], ["SUB"])[0]?.error).toMatch(/isn't a file/);
+		expect(image.data).toEqual(before);
+	});
+
 	it("a DOS 3.3 disk is read only", () => {
 		const blank = apple2Format.open(new Uint8Array(FLOPPY_SIZE), "x.dsk", null)!;
 		expect(blank.target).toBeUndefined();

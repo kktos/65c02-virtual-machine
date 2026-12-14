@@ -304,6 +304,15 @@ export function deleteFile(image: DiskImage, keyBlock: number, name: string) {
 	]);
 }
 
+/** Reclaim the old file's blocks, committing the replacement only if it can be written. */
+export function replaceFile(image: DiskImage, keyBlock: number, file: ProdosNewFile, now: Date) {
+	const draft = new DiskImage(image.data.slice(), image.order);
+	deleteFile(draft, keyBlock, prodosName(file.name));
+	const name = addFile(draft, keyBlock, file, now);
+	image.data.set(draft.data);
+	return name;
+}
+
 /**
  * Deletes a subdirectory of the directory whose key block is `keyBlock` (ProDOS's DESTROY): its blocks freed, its
  * entry emptied. `withContents`: what it holds deleted first, once nothing in it is found locked (or unreadable):

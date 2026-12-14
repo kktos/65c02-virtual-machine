@@ -121,7 +121,8 @@ export type DiskCopyResult = { from: string; to?: string; error?: string };
 /** A disk files can be written to: where they can go, writing them (on the bytes given to `DiskFormat.open`) */
 export type DiskTarget = {
 	dirs(): { id: string; label: string }[];
-	addFiles(dirId: string, files: DiskFileCopy[]): DiskCopyResult[];
+	/** Names already on disk that may be replaced once in this batch. */
+	addFiles(dirId: string, files: DiskFileCopy[], replaceNames?: readonly string[]): DiskCopyResult[];
 	/** A file from the computer (imported): the name it would get, as `addFiles` makes it */
 	fileName(name: string): string;
 	/** The types a file imported can be given (`fileType` values), named */
