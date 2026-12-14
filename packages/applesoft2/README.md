@@ -14,7 +14,8 @@ The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a Pr
 
 Both formats default to `$0801`. Use `--address` to change the standard program's address or `--fast-address` with `--fast` to change the fast program's address.
 
-The startup banner shows the fast-form file version and a local build subversion, for example `APPLESOFT2 3.0`.
+The startup banner shows the fast-form file version and a local build subversion, for example `APPLESOFT2 4.0`.
+Recompile version 3 fast files from their BASIC source for use with this build.
 Each successful `pnpm build` increments the subversion. The first build after a format version change or after
 deleting the `build/` directory starts at 0.
 

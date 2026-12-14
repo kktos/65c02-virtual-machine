@@ -31,7 +31,6 @@
 ; Shared by name, not by use: LIST works with LSTART = ACC, LEND = AMUL (the line range), LPT = SA (its pointer in the
 ; standard program) and QF = GF (the quote flag); MUL16's product is RES.
 
-ROMTOKS			.equ	$D0D0			; the ROM's keyword table: the names from END ($80) on, 7-bit, the last character with its high bit
 COUT			.equ	$FDED			; the monitor's, through CSW (what DOS hooks)
 CURLIN			.equ	$75				; the line running, as programs read it (Level 2)
 ONERRF			.equ	$D8				; ONERR GOTO is active (Level 2: programs POKE 216,0 to turn it off)
@@ -147,7 +146,6 @@ TOK_GOSUB		.equ	$B0
 TOK_TAB			.equ	$C0
 TOK_TO			.equ	$C1
 TOK_FN			.equ	$C2
-TOK_INT			.equ	$D3
 TOK_SPC			.equ	$C3
 TOK_THEN		.equ	$C4
 TOK_NOT			.equ	$C6
@@ -174,6 +172,7 @@ M_AREAL			.equ	$F1				; the arrays' markers: real, integer, string
 M_AINT			.equ	$F2
 M_ASTR			.equ	$F3
 M_FN			.equ	$F6				; an FN's name
+M_DEFINT		.equ	$F7				; DEFINT followed by its letter ranges
 TOK_GT			.equ	$CF				; the comparison tokens: > = <
 TOK_FIRSTFN		.equ	$D2				; SGN, the first function
 TOK_LEFT		.equ	$E8				; LEFT$ RIGHT$ MID$: the functions of more than one argument

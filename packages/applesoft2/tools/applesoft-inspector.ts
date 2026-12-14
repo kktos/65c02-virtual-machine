@@ -166,7 +166,7 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 		while (cursor < limit) {
 			const start = take(1);
 			const marker = bytes[start];
-			const keyword = TOKENS[marker - TOKEN_BASE];
+			const keyword = marker === FAST.DEFINT ? "DEFINT" : TOKENS[marker - TOKEN_BASE];
 			if (marker === DATA) {
 				const end = word(bytes, take(2)) - base;
 				requireFormat(end > cursor && end <= limit, `invalid DATA end on line ${number}`);

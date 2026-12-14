@@ -109,7 +109,7 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 let stubBytes: Uint8Array;
 let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
-export const LISTER = 0xb300; // main RAM: the lister (LIST), beside the command line
+const LISTER = 0xb100; // main RAM: the lister (LIST), beside the command line
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 

@@ -78,6 +78,9 @@ STMT:
 				bcc		:bad
 				cmp		#$F4			; a variable or an array element
 				bcc		:let
+				cmp		#M_DEFINT
+				bne		:bad
+				jmp		S_DEFINT
 :bad
 				jmp		E_SYNTAX
 :let

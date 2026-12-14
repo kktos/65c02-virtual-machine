@@ -1,6 +1,6 @@
 				.once
-; The keywords' count, by token ($80 END ... $EA MID$): 7-bit text, the last character with its high bit set, as the ROM keeps them.
-; LIST prints them. Order: the tokenizer's (TOKENS in src/lib/disk/applesoft.utils.ts).
+; LIST's standard keywords in token order ($80 END ... $EA MID$).
+; kw emits 7-bit text with the high bit set on the last character.
 				.macro	kw name
 chars				=		.split(name, "")
 last				=		.len(name) - 1

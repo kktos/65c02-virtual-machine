@@ -14,6 +14,15 @@ NEXTTP:									; TP on, A = the byte there (a call here is 3 bytes: INCTP, LDA 
 				lda		(TP)
 				rts
 
+S_DEFINT:
+:next
+				jsr		NEXTTP			; the compiler already applied the ranges
+				beq		:done
+				cmp		#':'
+				bne		:next
+:done
+				jmp		STMT
+
 				.proc	S_DEF
 M_K8				.equ	$EB			; a constant in the fast form: 8 bits, 16 bits, real (the markers below $EE)
 M_K16				.equ	$EC
@@ -28,9 +37,6 @@ LEN_LIT				.equ	2			; a string literal's marker and length byte: the bytes follo
 M_LIT_LEN			.equ	1			; where its length byte is
 
 					lda		(TP)
-					cmp		#TOK_INT	; DEFINT: the compiler used it, nothing to do here: its token is a 1 byte step
-					beq		skip2
-
 					cmp		#TOK_FN
 					bne		syntax
 
@@ -98,7 +104,6 @@ two:
 					cmp		#M_FN
 					beq		step
 
-skip2:
 					ldx		#LEN_TOKEN
 					bra		step
 

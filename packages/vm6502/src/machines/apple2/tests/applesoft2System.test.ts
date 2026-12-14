@@ -33,7 +33,7 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
-const CMDLINE = 0xa900;
+const CMDLINE = 0xa800;
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -192,6 +192,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).toContain("1A2A3A1.414213562");
 		expect(pc(m)).toBe(GETLN); // the prompt again
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
+	});
+
+	it("rejects a version 3 fast file", () => {
+		const files = newFiles();
+		const std = tokenizeApplesoft("10 PRINT 42");
+		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+		bytes[1] = 3;
+		files.files.set("OLD", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+		const m = start(files);
+		expect(type(m, files, "LOAD OLD")).toContain("NOT AN APPLESOFT2 PROGRAM");
+		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
 	});
 
 	it("runs the fast-form demo from disk and draws its menu with MENU.FX and typed DATA", () => {
@@ -384,6 +395,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			'60 DATA 1,"X",A',
 			"65 DEF FN SQ(X)=X*X",
 			"70 PRINT FN SQ(I): RETURN",
+			"80 DEFINT J-L",
 		].join("\n");
 		const std = tokenizeApplesoft(source);
 		files.files.set("FAST", {
@@ -415,6 +427,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			' 60  DATA  1,"X",A\n',
 			" 65  DEF  FN SQ(X) = X * X\n",
 			" 70  PRINT  FN SQ(I): RETURN",
+			" 80  DEFINT J - L",
 		])
 			expect(all).toContain(line);
 		const last = (command: string) => {
