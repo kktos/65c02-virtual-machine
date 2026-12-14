@@ -5,8 +5,8 @@ import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft } from "applesoft2/compiler";
 import { TOKENS } from "../../../lib/disk/applesoft.utils";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
-import { assembleListing } from "../../../lib/mini-assembler/listing";
 import {
+	assembleMenuFx,
 	boot,
 	memoryHash,
 	probe,
@@ -20,6 +20,7 @@ import {
 	project,
 	readFileSync,
 	KEYIN_LOOP,
+	MENU_FX,
 	pc,
 	PROGRAM,
 	RUNTIME,
@@ -110,17 +111,9 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("& runs MENU.FX (examples/demo-menu.asm), its arguments read by its own code: numbers, variables, strings, arrays", () => {
-		const MENU = 0x2400; // where the demo BLOADs it; SLOTHI, its first byte, is 0 (no video card, no colours), the & entry follows
-		const HEX = [..."0123456789ABCDEF"].map((c) => c.charCodeAt(0)).join(",");
-		const listing = new TextDecoder()
-			.decode(readFileSync(new URL("../../../../examples/demo-menu.asm", import.meta.url).pathname))
-			.replace(/\.STR "0123456789ABCDEF"/, `.DB ${HEX}`) // (the listing assembler of the tests has no strings)
-			.split("\n")
-			.filter((line) => !/^asm /i.test(line) && line.trim() !== ".")
-			.join("\n");
-		const code = assembleListing(MENU, listing);
-		const load = (m: Machine) => code.forEach((byte, i) => m.bus.write(MENU + i, byte));
-		const vector = `POKE 1013,76: POKE 1014,${(MENU + 1) & 0xff}: POKE 1015,${(MENU + 1) >> 8}`;
+		const code = assembleMenuFx();
+		const load = (m: Machine) => code.forEach((byte, i) => m.bus.write(MENU_FX + i, byte));
+		const vector = `POKE 1013,76: POKE 1014,${(MENU_FX + 1) & 0xff}: POKE 1015,${(MENU_FX + 1) >> 8}`;
 		const cell = (row: number, col: number) => {
 			const base = row < 8 ? 0x400 + 0x80 * row : row < 16 ? 0x428 + 0x80 * (row - 8) : 0x450 + 0x80 * (row - 16);
 			return base + col;

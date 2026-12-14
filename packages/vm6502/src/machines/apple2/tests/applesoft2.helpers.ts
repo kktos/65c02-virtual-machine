@@ -1,6 +1,7 @@
 // Shared by the Applesoft2 runtime's tests: the runtime built with tsasm, a headless //e booted to the BASIC prompt.
 import { vi } from "vitest";
 import { parseHexData } from "@/lib/array.utils";
+import { assembleListing } from "@/lib/mini-assembler/listing";
 import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
 import {
 	MEMORY_OFFSET,
@@ -36,6 +37,20 @@ export const { execFileSync } = process.getBuiltinModule("node:child_process");
 const { tmpdir } = process.getBuiltinModule("node:os");
 const { basename, join } = process.getBuiltinModule("node:path");
 export const project = new URL(".", import.meta.resolve("applesoft2/asoft2.yaml"));
+export const examples = new URL("../../../../examples/", import.meta.url);
+export const MENU_FX = 0x2400;
+
+export const assembleMenuFx = () => {
+	const hex = [..."0123456789ABCDEF"].map((c) => c.charCodeAt(0)).join(",");
+	const listing = new TextDecoder()
+		.decode(readFileSync(new URL("demo-menu.asm", examples)))
+		.replace(/\.STR "0123456789ABCDEF"/, `.DB ${hex}`) // the listing assembler has no strings
+		.split("\n")
+		.filter((line) => !/^asm /i.test(line) && line.trim() !== ".")
+		.join("\n");
+	return assembleListing(MENU_FX, listing);
+};
+
 export const RUNTIME = 0xd000; // in the aux language card, bank 1 (START)
 const RUNTIME_ORG = RUNTIME;
 const TXTTAB = 0x67; // the standard program's start: the runtime's own zero page (aux) has to be told
