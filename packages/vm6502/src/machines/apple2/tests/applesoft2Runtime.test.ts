@@ -555,6 +555,31 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same('10 READ A$,B\n20 DATA "A:B", 12 ,3\n30 PRINT A$;B');
 	});
 
+	it("reads compiled DATA according to the destination and raises conversion errors when read", () => {
+		const output = run(
+			'10 DATA 0012,-2.5E 1,"x,y",1E999\n20 READ A,B:PRINT A;B\n30 RESTORE:READ A$,B$,C$,D$\n40 PRINT A$;"/";B$;"/";C$;"/";D$',
+		);
+		expect(output).toContain("12/-25/x,y/1E999");
+		same("10 DATA 1.9999999999,-1.9999999999\n20 READ A%,B%:PRINT A%;B%\n30 RESTORE:READ A,B:PRINT A;B");
+		same("10 DATA 1,X\n20 READ A,B");
+		same('10 DATA "x"extra\n20 READ A$');
+		same("10 DATA 1E999\n20 READ A");
+	});
+
+	it("LIST reconstructs DATA from binary numbers and string fields", () => {
+		const output = run('10 DATA 0012,-2.5E1,"X,Y",,A:PRINT "OK"\n20 LIST 10');
+		expect(output).toContain("OK");
+		expect(output).toContain('DATA  12,-25,"X,Y",,A');
+	});
+
+	it("skips a compiled DATA stream longer than 255 bytes and reads across its pages", () => {
+		const fields = Array.from({ length: 70 }, () => ".5").join(",");
+		const output = run(
+			`10 DATA ${fields}:PRINT "OK"\n20 FOR I=1 TO 70:READ V:NEXT:PRINT V\n30 RESTORE:READ V$:PRINT V$`,
+		);
+		expect(output).toContain("OK\n.5\n.5");
+	});
+
 	it("INPUT, against the ROM's", () => {
 		same("10 INPUT A\n20 PRINT A", "5\n");
 		same('10 INPUT "X";A\n20 PRINT A', "5\n");

@@ -1,6 +1,6 @@
 /*
- * Applesoft2's lister: LIST, from the fast form (docs/APPLESOFT2.md). The fast form holds no text: the keywords come
- * from the ROM's table, the variables from the header's declaration table, the numbers from the constants. What it dropped
+ * Applesoft2's lister: LIST, from the fast form (docs/APPLESOFT2.md). The keywords come from the ROM's table, the
+ * variables from the header's declaration table, and the numbers from their binary values. What the fast form dropped
  * stays dropped: a REM's text, a variable's characters past the second, how a number was typed (1.5E3 is 1500), and THEN GOTO n
  * lists as THEN n.
  *
@@ -137,17 +137,8 @@ LISTLINE:
 				beq		:jump
 				cmp		#TK_DATA
 				bne		:body
-				jsr		GETDA			; its length, then its text as it was
-				sta		TOKNO
-				lda		TOKNO			; (STA leaves the flags: the length's zero test)
-				beq		:body
-:data
-				jsr		GETDA
-				ora		#HIGHBIT
-				jsr		PUTCH
-				dec		TOKNO
-				bne		:data
-				bra		:body
+				jsr		LISTDATA
+				jmp		:body
 :jump
 				jsr		TARGET
 :more									; ON x GOTO a,b,c: the commas stay, each followed by a target
@@ -162,10 +153,7 @@ LISTLINE:
 :constant
 				cmp		#FM_INT8
 				bne		:notint8
-				jsr		GETDA
-				sta		V0
-				stz		V1
-				jsr		PRINT16
+				jsr		PRINTBYTE
 				jmp		:body
 :notint8
 				cmp		#FM_INT16
@@ -179,26 +167,13 @@ LISTLINE:
 :notint16
 				cmp		#FM_REAL
 				bne		:notreal
+				ldx		#REAL_BYTES
 				jsr		PRREAL
 				jmp		:body
 :notreal
 				cmp		#FM_STRING
 				bne		:notstring
-				lda		#'"'+HIGHBIT
-				jsr		PUTCH
-				jsr		GETDA
-				sta		TOKNO
-				lda		TOKNO
-				beq		:close
-:text
-				jsr		GETDA
-				ora		#HIGHBIT
-				jsr		PUTCH
-				dec		TOKNO
-				bne		:text
-:close
-				lda		#'"'+HIGHBIT
-				jsr		PUTCH
+				jsr		PRSTRING
 				jmp		:body
 :notstring
 				cmp		#FM_FN
@@ -221,6 +196,78 @@ LISTLINE:
 				sta		LSLOT
 				jsr		PRNAME
 				jmp		:body
+
+/* DATA's items follow its two-byte skip address. Print the delimiters as each item is listed. */
+LISTDATA:
+				jsr		GETDA
+				jsr		GETDA
+				lda		(DA)
+				cmp		#DR_EMPTY
+				bne		:space
+				ldy		#1
+				lda		(DA),y
+				beq		:item
+:space
+				lda		#SPACE
+				jsr		PUTCH
+:item
+				jsr		GETDA
+				cmp		#0
+				beq		:done
+				cmp		#DR_EMPTY
+				beq		:more
+				cmp		#DR_BYTE
+				bne		:real
+				jsr		PRINTBYTE
+				bra		:more
+:real
+				cmp		#DR_REAL
+				bne		:string
+				ldx		#REAL_BYTES+1
+				jsr		PRREAL
+				bra		:more
+:string
+				cmp		#DR_STRING
+				bne		:plain
+				jsr		PRSTRING
+				bra		:more
+:plain
+				jsr		PRTEXT
+:more
+				lda		(DA)
+				beq		:item
+				lda		#','+HIGHBIT
+				jsr		PUTCH
+				bra		:item
+:done
+				rts
+
+PRINTBYTE:
+				jsr		GETDA
+				sta		V0
+				stz		V1
+				jmp		PRINT16
+
+PRSTRING:
+				lda		#'"'+HIGHBIT
+				jsr		PUTCH
+				jsr		PRTEXT
+				lda		#'"'+HIGHBIT
+				jmp		PUTCH
+
+PRTEXT:
+				jsr		GETDA
+				sta		TOKNO
+				lda		TOKNO
+				beq		:done
+:text
+				jsr		GETDA
+				ora		#HIGHBIT
+				jsr		PUTCH
+				dec		TOKNO
+				bne		:text
+:done
+				rts
 
 /* A = a character (high bit set) printed, a new line first, indented, when the cursor is at the wrap column: as the ROM, a
    character at a time (it breaks a string or a number where the column falls) */
@@ -294,8 +341,15 @@ PRINT16:
 :end
 				rts
 
-/* the real at DA (5 bytes: the exponent, the mantissa with its sign in the top bit): the FAC, then the ROM's FOUT */
+/* The packed real at DA to the FAC and FOUT. X is its size, including a guard byte for DATA. */
 PRREAL:
+				stz		FACEXT
+				cpx		#REAL_BYTES
+				beq		:unpack
+				ldy		#REAL_BYTES
+				lda		(DA),y
+				sta		FACEXT
+:unpack
 				ldy		#REAL_BYTES-1
 				lda		(DA),y
 				sta		FAC+4
@@ -313,10 +367,9 @@ PRREAL:
 				dey
 				lda		(DA),y
 				sta		FAC
-				stz		FACEXT
+				txa
 				clc
-				lda		DA
-				adc		#REAL_BYTES
+				adc		DA
 				sta		DA
 				bcc		:fout
 				inc		DA+1

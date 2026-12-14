@@ -193,12 +193,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const files = newFiles();
 		files.files.set("TEXT", { type: TYPE_TXT, aux: 0, data: new Uint8Array(4) });
 		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM, data: new Uint8Array(40) });
+		const oldFast = new Uint8Array(40);
+		oldFast.set([0xa2, 0x02]);
+		files.files.set("OLD", { type: TYPE_BIN, aux: PROGRAM, data: oldFast });
 		files.files.set("LOW", { type: TYPE_BIN, aux: 0x0300, data: new Uint8Array(40) });
 		files.files.set("BIG", { type: TYPE_BIN, aux: 0x7f00, data: new Uint8Array(0x400) });
 		const m = start(files);
 		expect(type(m, files, 'RUN "NOPE"')).toContain("FILE NOT FOUND");
 		expect(type(m, files, "RUN TEXT")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "RUN JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
+		expect(type(m, files, "RUN OLD")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "RUN LOW")).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "RUN BIG")).toContain("PROGRAM TOO BIG");
 		expect(type(m, files, "RUN")).toContain("NO PROGRAM");
