@@ -87,10 +87,9 @@ BPOWNER:								; SA = a block: C set and DA = its owner's descriptor if the own
 				lda		SA+1
 				adc		#0
 				sta		OD+1
-				ldy		#0
-				lda		(SA),y
+				lda		(SA)
 				sta		DA
-				iny
+				ldy		#B_OWNER+1
 				lda		(SA),y
 				sta		DA+1
 				ora		DA
@@ -238,10 +237,9 @@ GC:
 				sta		ND+1
 				lda		GF				; its owner, read again from the header (the search above used DA)
 				beq		:roots2
-				ldy		#0
-				lda		(SA),y
+				lda		(SA)
 				sta		DA
-				iny
+				ldy		#B_OWNER+1
 				lda		(SA),y
 				sta		DA+1
 				ldy		#D_ADDR

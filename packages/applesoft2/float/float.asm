@@ -633,9 +633,8 @@ GIVAYF:									; FAC = the signed 16 bits A (high) Y (low)
 FCOMP:									; the packed float at (A,Y) against the FAC: A = 0 (equal), 1 (FAC above) or $FF
 				sta		INDEX2
 				sty		INDEX2+1
-				ldy		#0
-				lda		(INDEX2),y
-				iny
+				lda		(INDEX2)
+				ldy		#1
 				tax
 				bne		:nz
 				jmp		SIGN
@@ -855,8 +854,7 @@ FIN:
 				adc		EXPON
 				asl
 				clc
-				ldy		#0
-				adc		(TXTPTR),y
+				adc		(TXTPTR)
 				sec
 				sbc		#'0'
 :est

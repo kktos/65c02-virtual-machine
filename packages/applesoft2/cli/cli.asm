@@ -346,18 +346,20 @@ LOAD:
 				lda		#FT_BIN
 				jsr		LOADFILE
 				bcs		:out
+
 				lda		DEST			; the program's address, for RUN and LIST
 				sta		LOADAT
 				lda		DEST+1
 				sta		LOADAT+1
-				ldy		#0
-				lda		(PTR),y
+				lda		(PTR)
 				cmp		#MAGIC0
 				bne		:notprog
-				iny
+
+				ldy		#1
 				lda		(PTR),y
 				cmp		#MAGIC1
 				bne		:notprog
+
 				inc		LOADED
 :out
 				rts
@@ -708,28 +710,21 @@ LOADFILE:
 :isbin
 				lda		ADDRSET
 				bne		:given
-				lda		INFOPARMS+5		; its own address: the aux type
-				sta		DEST
+				ldx		INFOPARMS+5		; its own address: the aux type
 				lda		INFOPARMS+6
-				sta		DEST+1
 				bra		:placed
 :given
-				lda		USERADDR
-				sta		DEST
+				ldx		USERADDR
 				lda		USERADDR+1
-				sta		DEST+1
 :placed
-				lda		DEST
-				sta		READPARMS+2
-				lda		DEST+1
+				stx		DEST
+				sta		DEST+1
+				stx		READPARMS+2
 				sta		READPARMS+3
 				cmp		LOWPAGE
-				bcc		:far
+				bcc		:badaddr
 				cmp		LIMITW+1
-				bcc		:inrange
-:far
-				jmp		:badaddr
-:inrange
+				bcs		:badaddr
 				sec						; what the file may take: up to LIMIT
 				lda		LIMITW
 				sbc		DEST
@@ -738,9 +733,7 @@ LOADFILE:
 				sbc		DEST+1
 				sta		READPARMS+5
 				callmli	OPEN, OPENPARMS
-				bcc		:opened
-				jmp		:fail
-:opened
+				bcs		:fail
 				lda		OPENPARMS+5
 				sta		READPARMS+1
 				sta		CLOSEPARMS+1
@@ -751,10 +744,11 @@ LOADFILE:
 :read
 				callmli	CLOSE, CLOSEPARMS
 				lda		READERR
+				beq		:short
 				cmp		#EOF_ERROR
-				beq		:loaded			; nothing left to read
-				cmp		#0
-				bne		:failed
+				bne		:fail
+				bra		:loaded			; nothing left to read
+:short
     /* ProDOS reports a short read with no error: the end of the file is in what fits when fewer bytes came than asked */
 				lda		READPARMS+7
 				cmp		READPARMS+5
@@ -763,9 +757,7 @@ LOADFILE:
 				lda		READPARMS+6
 				cmp		READPARMS+4
 				bcc		:loaded
-				jmp		:toobig			; the whole request came back: the file goes on
-:failed
-				jmp		:fail
+				bra		:toobig			; the whole request came back: the file goes on
 :loaded
 				lda		DEST
 				sta		PTR
@@ -777,22 +769,25 @@ LOADFILE:
 				jsr		FAIL
 				sec
 				rts
+:badaddr
+				lda		#<MSGBADADDR
+				ldx		#>MSGBADADDR
+				bra		:message
 :notprog
 				lda		BINMODE
 				bne		:notbin
-				say		MSGNOTPROG
-				sec
-				rts
+				lda		#<MSGNOTPROG
+				ldx		#>MSGNOTPROG
+				bra		:message
 :notbin
-				say		MSGNOTBIN
-				sec
-				rts
-:badaddr
-				say		MSGBADADDR
-				sec
-				rts
+				lda		#<MSGNOTBIN
+				ldx		#>MSGNOTBIN
+				bra		:message
 :toobig
-				say		MSGTOOBIG
+				lda		#<MSGTOOBIG
+				ldx		#>MSGTOOBIG
+:message
+				jsr		PRINT
 				sec
 				rts
 

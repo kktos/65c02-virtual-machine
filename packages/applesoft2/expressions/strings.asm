@@ -23,14 +23,7 @@ ASSIGNSTR:								; the string in V into the variable DST (a descriptor)
 				sbc		#0
 				sta		SA+1
 				jsr		BPOWNER
-				bcs		:copy			; another variable's: a copy
-				ldy		#0				; a temporary: this variable owns it now
-				lda		DST
-				sta		(SA),y
-				iny
-				lda		DST+1
-				sta		(SA),y
-				bra		:plain
+				bcc		:own			; a temporary: this variable owns it now
 :copy
 				lda		V0
 				jsr		ALLOC			; (V is in flight: if the collector moved its block, V says where)
@@ -56,10 +49,10 @@ ASSIGNSTR:								; the string in V into the variable DST (a descriptor)
 				lda		DA+1
 				sbc		#0
 				sta		SA+1
-				ldy		#0
+:own
 				lda		DST
-				sta		(SA),y
-				iny
+				sta		(SA)
+				ldy		#B_OWNER+1
 				lda		DST+1
 				sta		(SA),y
 :plain
@@ -125,9 +118,8 @@ CONCAT:									; the entry's string then V
 				lda		V0
 				beq		:done
 				sta		GN
-				ldx		#0
 :r
-				lda		(SA,x)
+				lda		(SA)
 				sta		(DA),y
 				inc		SA
 				bne		:s
@@ -178,20 +170,15 @@ STRCMP:									; the entry's string against V: A = 1 (below), 2 (equal), 4 (abo
 :lend
 				cpy		V0
 				beq		:equal
-				lda		#CMP_LT			; the left is the shorter
+:diff
+				bcs		:above
+				lda		#CMP_LT			; the left is the shorter or sorts before the right
 				rts
 :above
 				lda		#CMP_GT
 				rts
 :equal
 				lda		#CMP_EQ
-				rts
-:diff
-				bcc		:below
-				lda		#CMP_GT
-				rts
-:below
-				lda		#CMP_LT
 				rts
 
 STRCHK:									; the value must be a string
@@ -213,9 +200,7 @@ BYTEARG:								; the value as a byte (0-255) in A and V0
 
 F_LEN:
 				jsr		STRCHK
-				stz		V1
-				stz		TYPE
-				rts
+				bra		STRINT
 
 F_ASC:
 				jsr		STRCHK
@@ -225,6 +210,7 @@ F_ASC:
 :ok
 				lda		(V1)
 				sta		V0
+STRINT:
 				stz		V1
 				stz		TYPE
 				rts

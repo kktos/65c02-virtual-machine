@@ -14,8 +14,7 @@ DRAWSHAPE:								; DRAW n [AT x,y]: shape n of the table at HSHAPE (its first b
 				lda		HSHAPE+1
 				sta		SHPTR+1
 				txa
-				ldx		#0
-				cmp		(SHPTR,x)
+				cmp		(SHPTR)
 				beq		:ok
 				bcc		:ok
 				jmp		E_QUANT

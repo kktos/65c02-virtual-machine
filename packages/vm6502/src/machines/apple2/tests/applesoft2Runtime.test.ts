@@ -144,6 +144,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 
 	it("a statement not written yet: ?SYNTAX ERROR", () => {
 		expect(run("10 SHLOAD")).toContain("?SYNTAX ERROR");
+		expect(run("10 NEW")).toContain("?SYNTAX ERROR");
 	});
 
 	it("CLEAR: the variables, the arrays and the strings back to nothing", () => {

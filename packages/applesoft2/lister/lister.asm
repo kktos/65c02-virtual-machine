@@ -44,8 +44,7 @@ LISTSTART:
 				iny
 				lda		(HDR),y
 				sta		LPT+1
-				bne		:each
-				rts						; (a program with no line)
+				beq		:done			; a program with no line
 :each
 				ldy		#2
 				lda		(LPT),y
@@ -65,10 +64,9 @@ LISTSTART:
 				bcc		:next
 				jsr		LISTLINE
 :next
-				ldy		#0
-				lda		(LPT),y
+				lda		(LPT)
 				tax
-				iny
+				ldy		#1
 				lda		(LPT),y
 				beq		:done			; the last line's next is 0
 				sta		LPT+1
