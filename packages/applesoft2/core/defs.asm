@@ -168,8 +168,9 @@ OP_CMP_END		.equ	$18
 CMP_LT			.equ	1				; a comparison's answer: left below, equal, left above (also the operator's bits)
 CMP_EQ			.equ	2
 CMP_GT			.equ	4
-ENTRY			.equ	8				; an ESTK entry: its size,
-ENT_TYPE		.equ	2				; where the left operand's type is,
+ENTRY			.equ	8				; an ESTK entry's size
+ENT_PRI			.equ	1				; its operator's priority,
+ENT_TYPE		.equ	2				; the left operand's type,
 ENT_VAL			.equ	3				; and its value (a string: length, address)
 ESTK_FULL		.equ	248				; the last entry that fits is at 240
 
