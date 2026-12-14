@@ -109,3 +109,4 @@ dist
 .tern-port
 
 /temp
+.DS_Store
