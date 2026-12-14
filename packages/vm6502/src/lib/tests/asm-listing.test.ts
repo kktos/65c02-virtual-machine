@@ -3,7 +3,7 @@ import { isAsmFileName, isAsmListing } from "../asm-listing.utils";
 
 describe("asm listings", () => {
 	it("names: .asm, whatever its case", () => {
-		expect(isAsmFileName("videocard-expand.asm")).toBe(true);
+		expect(isAsmFileName("expand.asm")).toBe(true);
 		expect(isAsmFileName("HELLO.ASM")).toBe(true);
 		expect(isAsmFileName("hello.s")).toBe(false);
 		expect(isAsmFileName("asm.dsk")).toBe(false);

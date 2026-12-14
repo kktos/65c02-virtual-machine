@@ -2,8 +2,8 @@ asm $4000
 ; Video card example: FONT, the //e's text in four fonts, switched by a key (see
 ; docs/apple2/VIDEOCARD.md, FONT and The VRAM's layout). Three RAM fonts, the card's numbered
 ; ones, and the ROM's:
-;   font 0  "Return of the Boss" by GameDevDan (videocard-font.asm's)
-;   font 1  "Pixelon" by StudioAKTYPE (videocard-font-pixelon.asm's)
+;   font 0  "Return of the Boss" by GameDevDan (font.asm's)
+;   font 1  "Pixelon" by StudioAKTYPE (font-pixelon.asm's)
 ;   font 2  the emulator's debug bar's (src/machines/apple2/video/debug/arcade.font.ts): capitals,
 ;           digits, symbols $20-$5A; as on the bar, the lowercase drawn as capitals and the codes
 ;           it hasn't ([ \ ] ^ _ ` { | } ~ DEL) a solid block
@@ -11,7 +11,7 @@ asm $4000
 ; Their 96 glyphs ($20-$7F) are below, 8 bytes each, a byte a row from the top, bit 7 the left
 ; dot. FONT loads the ROM's glyphs in fonts 0-2 first (LOAD_ROM: the mouse text kept), then the
 ; program writes each through ADDR / DATA, with the //e's numbering of the codes (as
-; videocard-font.asm does):
+; font.asm does):
 ;   $00-$3F  inverse @-_ then space-?    the glyphs' dots inverted
 ;   $40-$7F  flashing, the same          normal (the card inverts them every 16 frames)
 ;   $80-$FF  normal @-_, space-?, @-_, `-DEL

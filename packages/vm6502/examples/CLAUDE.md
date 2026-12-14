@@ -5,7 +5,7 @@ or sent by the MCP's `open_file`.
 
 ## Video card
 
-- **Examples**: `examples/videocard-*.asm` (sprites: `walk`, `collisions`, `invaders`; scrolling: `scroll-text`,
+- **Examples**: `examples/videocard/*.asm` (sprites: `walk`, `collisions`, `invaders`; scrolling: `scroll-text`,
   `scroll-log`, `scroll-log-text`, `platformer`, horizontal; fonts: `font`, `font-pixelon`, `fonts`, four of
   them switched); a program's frame waits for the VBL flag, updates its sprite table, runs one list.
 - **Demos**: `docs/apple2/DEMOS.md`, ideas for examples showing both cards; the first, `examples/demo-intro.asm`
@@ -19,4 +19,4 @@ or sent by the MCP's `open_file`.
 ## Sound card
 
 - **MOD player**: `soundcard-mod.asm` (MODPLAYER, aux memory, `JSR $9800`), its menu `soundcard-modplay.bas`, its
-  viewer `videocard-tracker.asm` (TRACKER, `docs/apple2/TRACKER.md`). Details: `src/machines/apple2/slots/soundcard/CLAUDE.md`.
+  viewer `videocard/tracker.asm` (TRACKER, `docs/apple2/TRACKER.md`). Details: `src/machines/apple2/slots/soundcard/CLAUDE.md`.

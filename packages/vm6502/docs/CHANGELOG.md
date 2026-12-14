@@ -4,6 +4,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-14
 
+- **CHANGED** `examples/demo.bas` uses `DEFINT` for the demo menu's numeric variables, with explicit integer
+  suffixes on arguments read by MENU.FX. The slot ROM address `B` stays real.
+
+- **CHANGED** Video card examples and their compiled BASIC files now live in `examples/videocard/`, with the
+  `videocard-` filename prefix removed.
+
 - **CHANGED** The [Applesoft2 workspace package](../../applesoft2) builds the ProDOS system file and provides the host compiler.
   `pnpm bas2tok` remains available from `vm6502`.
 

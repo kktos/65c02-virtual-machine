@@ -41,7 +41,7 @@ are (Node runs `.ts` files). The others go through vite (`scripts/bench-cpu.mjs`
 - **The MCP server** (`../vm6502-mcp`, the tools defined in `src/lib/mcp/tools.ts`): an agent drives the emulator
   running in a tab opened with `?mcp`. Memory, registers, breakpoints, run until, screenshots, the screen's text,
   keys typed or held, disks (`send_file`: a host file written onto the disk in the drive), slots, save states, the console's commands. [MCP_CHANGELOG.md](MCP_CHANGELOG.md)
-- **Examples** (`examples/`): video card programs (`videocard-*.asm`, `videocard-colours-*.bas`), the IMU's timer
+- **Examples** (`examples/`): video card programs (`videocard/*.asm`, `videocard/colours-*.bas`), the IMU's timer
   (`imu-timer.asm`).
 
 ## Elsewhere

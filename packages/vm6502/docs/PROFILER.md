@@ -27,7 +27,7 @@ It costs a little speed while on (an add per instruction, a read of the line wor
   as the machine maps memory when the report is made.
 - **Addresses**: the busiest instructions.
 
-## A case: `examples/videocard-colours-80.bas`
+## A case: `examples/videocard/colours-80.bas`
 
 32.8M cycles from RUN to END, 32 s at 1.023 MHz (the GET's wait apart). By region, 74% in Applesoft's
 interpreting, 8% in BASIC.SYSTEM's output hook, 8-12% in the 80-column firmware: the time is the interpreter's,

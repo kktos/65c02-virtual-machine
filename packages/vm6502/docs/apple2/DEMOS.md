@@ -71,7 +71,7 @@ INTRO.FX's entry points, a JMP each: $4000 the intro, $4003 the loading screen, 
            . .  .   stars behind it all          32 sprites, BEHIND, 3 speeds
 ```
 
-- **Set up once**: the glyphs ($20-$5F of `videocard-font.asm`'s Return of the Boss) doubled by the 6502 into a
+- **Set up once**: the glyphs ($20-$5F of `examples/videocard/font.asm`'s Return of the Boss) doubled by the 6502 into a
   16x16 sheet in its memory, EXPANDed a row at a time to VRAM (0-255, 200-263), each row in the gradient's entry
   (64 + row mod 16): the gradient is in the sheet, the cycling moves it. The logo: the same glyphs, a 4x4 FILL a
   dot, their colour 16 + (column + row) mod 32. The rainbows: 80 FILLs of 4x2 a line.
