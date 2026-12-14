@@ -18,7 +18,7 @@
 				.include	"core/tokens.asm"
 
 SYSTEM_ORG		.equ	$2000			; where ProDOS loads a system file, and jumps
-CMDLINE			.equ	$A900			; the command line's place (cli/cli.asm), out of the hi-res pages a program draws on, under the lister
+CMDLINE			.equ	$A800			; the command line's place (cli/cli.asm), out of the hi-res pages a program draws on, under the lister
 
 				.segment	LOADER { start: SYSTEM_ORG, size: 0 }
 				.segment	CLI { start: CMDLINE, size: 0 }

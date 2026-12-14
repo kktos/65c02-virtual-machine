@@ -36,7 +36,6 @@
    float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
    float/numout.asm                 integers to text
    float/mathfn.asm                 ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
-   core/tokens.asm                  the keywords' names (LIST)
    core/errors.asm                  the error messages
    core/dispatch.asm                the token -> handler tables
 */
@@ -77,7 +76,6 @@
 				.include	"float/float.asm"
 				.include	"float/numout.asm"
 				.include	"float/mathfn.asm"
-				.include	"core/tokens.asm"
 				.include	"core/errors.asm"
 				.include	"core/dispatch.asm"
 

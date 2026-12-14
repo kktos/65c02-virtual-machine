@@ -443,7 +443,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		expect(run("10 DEFINT A-Z: DEF FN F(X)=X*2.5: Y=FN F(3): PRINT Y")).toBe(
 			ref("10 DEF FN F(X)=X*2.5: Y%=FN F(3): PRINT Y%"),
 		);
-		expect(run("10 DEFINT A-C,X: A=1: PRINT A: LIST")).toContain("10  DEF  INT A - C,X:A% = 1: PRINT"); // LIST names a variable by its class: A%
+		expect(run("10 DEFINT A-C,X: A=1: PRINT A: LIST")).toContain("10  DEFINT A - C,X:A% = 1: PRINT"); // LIST names a variable by its class: A%
 	});
 
 	it("DEF FN and FN calls", () => {

@@ -10,7 +10,7 @@
 STUB			.equ	$BD00			; the stub: LCENTER first, 2 pages just under ProDOS' global page $BF00 (this constant and the tests' STUB move it)
 STUBPAGES		.equ	2				; the pages it takes, code then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
 STUBVARS		.equ	STUB+$100		; the variables (stub.asm): not in the file, main RAM
-LISTER			.equ	$B300			; the lister (lister/lister.asm): LIST, in main RAM (the card is full), up to the command line's directory block (DIRBUF)
+LISTER			.equ	$B100			; the lister (lister/lister.asm): LIST, in main RAM (the card is full), up to the command line's directory block (DIRBUF)
 DIRECT			.equ	STUBVARS+$40	; the command line's LIST: 0 for a run, else a LIST: the first and the last line after it (2 + 2). The caller sets it before each JSR STUB
 ZP_FIRST		.equ	$20				; the monitor's zero page (window, cursor, CSW, KSW) shared with the caller: copied in and out
 ZP_LEN			.equ	$1A				; $20-$39
@@ -20,7 +20,7 @@ STACKTOP		.equ	$FF				; the aux stack's start
 LC_ORG			.equ	$D000			; the runtime's origin (START)
 LC_END			.equ	$F800			; the monitor's copy takes $F800-$FFFF
 THUNKLEN		.equ	9				; BIT $C082 / JSR routine / JMP LCBACK
-T_FIRST			.equ	STUB+$70		; the first thunk (after LCENTER, ROMGET, LCBACK and ROMGETOD)
+T_FIRST			.equ	STUB+$70		; the first thunk (after LCENTER, ROMGET and LCBACK)
 T_HGR1			.equ	T_FIRST+0*THUNKLEN
 T_HGR2			.equ	T_FIRST+1*THUNKLEN
 T_HPOSN			.equ	T_FIRST+2*THUNKLEN
@@ -29,7 +29,6 @@ T_HGLIN			.equ	T_FIRST+4*THUNKLEN
 T_DRAW0			.equ	T_FIRST+5*THUNKLEN
 T_XDRAW0		.equ	T_FIRST+6*THUNKLEN
 ROMGET			.equ	STUB+$58		; A = the ROM's byte at (SA),y
-ROMGETOD		.equ	STUB+$68		; A = the ROM's byte at (OD),y
 LCBACK			.equ	STUB+$5D		; maps the card back and returns (the thunks jump here)
 LCON			.equ	$C08B			; the card: bank 1, read and write RAM (read twice to enable the write)
 ROMON			.equ	$C082			; the ROM read, the card write-protected

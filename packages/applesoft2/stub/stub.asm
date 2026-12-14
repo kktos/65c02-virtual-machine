@@ -2,7 +2,7 @@
  * Applesoft2's stub, in main RAM (it stays visible whichever of the ROM and the card is mapped):
  *   LCENTER    JSR LCENTER with A/X = the fast program: switches to the aux zero page, stack and card, runs the runtime,
  *              switches back, RTS. Interrupts are masked while the runtime runs (ProDOS' handler is in the main card).
- *   ROMGET     A = the ROM's byte at (SA),y (the error messages, the keywords)
+ *   ROMGET     A = the ROM's byte at (SA),y (the error messages)
  *   thunks     one per ROM routine the runtime calls (core/romthunks.asm gives their addresses)
  * The monitor's zero page ($20-$39: window, cursor, CSW, KSW) is the caller's: copied to the aux zero page on entry
  * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
@@ -69,12 +69,6 @@ LCENTER:
 				bit		LCON
 				bit		LCON
 				rts
-
-				.assert	.pc <= ROMGETOD
-				.org	ROMGETOD
-				bit		ROMON
-				lda		(OD),y
-				jmp		LCBACK
 
 				.org	T_FIRST
 				.assert	.pc == T_HGR1

@@ -1,5 +1,5 @@
 /*
- * Applesoft2's lister: LIST, from the fast form (docs/APPLESOFT2.md). The keywords come from the ROM's table, the
+ * Applesoft2's lister: LIST, from the fast form (docs/APPLESOFT2.md). The keywords come from its own table, the
  * variables from the header's declaration table, and the numbers from their binary values. What the fast form dropped
  * stays dropped: a REM's text, a variable's characters past the second, how a number was typed (1.5E3 is 1500), and THEN GOTO n
  * lists as THEN n.
@@ -115,11 +115,12 @@ LISTLINE:
 				lda		#CR
 				jmp		COUT
 :marked
+				cmp		#M_DEFINT
+				beq		:keyword
 				cmp		#FM_INT8
 				bcs		:constant
+:keyword
 				sta		TOKNO			; a keyword
-				sec
-				sbc		#HIGHBIT
 				jsr		PRTOKEN
 				lda		TOKNO
 				cmp		#TOK_THEN
@@ -441,12 +442,18 @@ PRNAME:
 SUFFIXES:								; by class: REAL INT STR, their arrays, FN
 				.db		0, '%'+HIGHBIT, '$'+HIGHBIT, 0, '%'+HIGHBIT, '$'+HIGHBIT, 0
 
-/* A = a keyword's number (the token - $80): its name from the ROM's table, a space each side */
+/* A = a keyword token: print its name with a space on each side */
 PRTOKEN:
+				ldx		#TOKEN_COUNT	; DEFINT follows the standard keywords
+				cmp		#M_DEFINT
+				beq		:table
+				sec
+				sbc		#HIGHBIT
 				tax
-				lda		#<ROMTOKS
+:table
+				lda		#<KEYWORD_TEXT
 				sta		OD
-				lda		#>ROMTOKS
+				lda		#>KEYWORD_TEXT
 				sta		OD+1
 :find
 				cpx		#0
@@ -468,13 +475,17 @@ PRTOKEN:
 				bpl		:word
 				lda		#SPACE
 				jmp		COUT
-:next									; the ROM's next byte (N = its bit 7)
-				ldy		#0
-				jsr		ROMGETOD
+:next									; the next byte (N = its bit 7)
+				lda		(OD)
 				inc		OD
 				bne		:ok
 				inc		OD+1
 :ok
 				tay						; (sets N)
 				rts
+KEYWORD_TEXT:
+				.repeat	TOKEN_COUNT AS tokenIndex FROM 0
+					kw		keywords[tokenIndex]
+				.end
+				kw		"DEFINT"
 LISTEREND:

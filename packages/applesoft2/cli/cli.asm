@@ -13,7 +13,7 @@
  *   HELP            the list
  *   QUIT            back to ProDOS
  *
- * It sits at CMDLINE ($A900, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
+ * It sits at CMDLINE ($A800, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 

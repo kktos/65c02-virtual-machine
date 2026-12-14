@@ -7,9 +7,8 @@
 //   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare $B2 stays.
 //   - DATA: typed items in the line, indexed by the DATA table.
 //   - THEN n: THEN, GOTO, the target (the runtime cannot tell an address from a statement)
-//   - DEFINT (`DEF INT A-Z`, the tokenizer reads DEFINT as DEF and INT): from there on in the source, a name without a suffix
-//     whose first letter is in the ranges is an integer variable, as `A%`; the statement stays in the fast form (LIST shows
-//     it) and the runtime skips it. The parameter of a DEF FN stays real (its body names it, and the runtime wants a real).
+//   - DEFINT: the standard DEF and INT tokens become a single fast-form token. A name without a suffix whose first
+//     letter is in the ranges is an integer variable from there on in the source. A DEF FN parameter stays real.
 //   - '&': the rest of the statement is left as the tokenizer made it (the machine code parses it with CHRGET).
 //   - a class holds 256 slots at most (the open question's "error" side): more is a CompileError.
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
@@ -65,6 +64,7 @@ export const FAST = {
 	ESCAPE: 0xf4,
 	STRING: 0xf5,
 	FN: 0xf6,
+	DEFINT: 0xf7,
 } as const;
 export const DATA_RECORD = {
 	END: 0,
@@ -197,8 +197,9 @@ function scanLine(
 			case DEF:
 				if (body[i + 1] === INT) {
 					const end = statementEnd(i);
-					scanDefint(number, body.slice(i + 2, end), defint);
-					items.push(...body.slice(i, end));
+					const ranges = body.slice(i + 2, end);
+					scanDefint(number, ranges, defint);
+					items.push(FAST.DEFINT, ...ranges);
 					i = end;
 				} else {
 					items.push(b);

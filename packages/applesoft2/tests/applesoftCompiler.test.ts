@@ -42,7 +42,7 @@ describe("Applesoft2 compiler", () => {
 
 	it("makes the header: magic, addresses, counts", () => {
 		const { fast, b, w } = compile('10 A=1:B%=2:C$="x":DIM D(3):DEF FN F(X)=X');
-		expect([b[0], b[1]]).toEqual([0xa2, 0x03]);
+		expect([b[0], b[1]]).toEqual([0xa2, 0x04]);
 		expect(w(6)).toBe(0x1000 + HEADER_SIZE);
 		expect(fast.slots).toEqual([2, 1, 1, 1, 0, 0, 1]); // A and X; B%; C$; D(; -; -; F
 		expect([...b.subarray(8, 15)]).toEqual(fast.slots);
@@ -181,7 +181,10 @@ describe("Applesoft2 compiler", () => {
 		const { lines, fast } = compile('10 A=1: DEFINT A-C,X: B=2: D=3: X$="": E%=4\n20 DEFINT D: A=5: D=6');
 		expect(fast.slots.slice(0, 3)).toEqual([2, 4, 1]); // real: the first A and D (before their DEFINT); integer: A, B, E%, D; string: X$
 		const body = lines[0]?.body as number[];
-		expect(body.includes(0xb8) && body.includes(0xd3)).toBe(true);
+		const at = body.indexOf(FAST.DEFINT);
+		expect(at).toBeGreaterThan(0);
+		expect(body.slice(at, at + 7)).toEqual([FAST.DEFINT, 0x41, 0xc9, 0x43, 0x2c, 0x58, 0x3a]);
+		expect(lines[1]?.body.slice(0, 3)).toEqual([FAST.DEFINT, 0x44, 0x3a]);
 	});
 
 	it("DEFINT leaves a DEF FN's parameter real, and a bad range is an error", () => {
