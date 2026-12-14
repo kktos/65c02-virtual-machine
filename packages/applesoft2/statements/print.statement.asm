@@ -45,8 +45,7 @@ S_PRINT:
 :char
 				txa
 				beq		:item
-				ldy		#0
-				lda		(V1),y
+				lda		(V1)
 				ora		#$80
 				phx
 				jsr		COUT

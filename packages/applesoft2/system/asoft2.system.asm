@@ -50,24 +50,10 @@ RUNTIMEPAGES	.equ	(runtime::RUNTIMEEND-LC_ORG+255)>>8	; (the installer copies wh
 CLIPAGES		.equ	(cli::CLIEND-CMDLINE+255)>>8
 LISTERPAGES		.equ	(lister::LISTEREND-LISTER+255)>>8
 
-/* whole pages to `dst`, from the page in A (main RAM or ROM); to the aux card when ALTZP is on */
 				.macro	copypages dst, pages
-					sta		:read+2
-					lda		#>dst
-					sta		:write+2
+					ldy		#>dst
 					ldx		#pages
-:page
-					ldy		#0
-:read
-					lda		$FF00,y
-:write
-					sta		dst,y
-					iny
-					bne		:read
-					inc		:read+2
-					inc		:write+2
-					dex
-					bne		:page
+					jsr		COPY
 				.end
 
 SYSTEM:
@@ -174,6 +160,23 @@ SYSTEM:
 				lda		t_cli+1
 				copypages	CMDLINE, CLIPAGES
 				jmp		CMDLINE
+
+/* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
+COPY:
+				sta		:read+2
+				sty		:write+2
+				ldy		#0
+:read
+				lda		$FF00,y
+:write
+				sta		$FF00,y
+				iny
+				bne		:read
+				inc		:read+2
+				inc		:write+2
+				dex
+				bne		:read
+				rts
 
 /* A/X = a message: shown, then back to ProDOS */
 FAIL:

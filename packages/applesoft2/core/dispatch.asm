@@ -1,4 +1,4 @@
-; The dispatch: a token's handler, $80-$EA, two tables (lo, hi) the statement loop indexes by the token.
+; Statement handlers from END through GET, in two tables (lo, hi). Later tokens have no statement handler.
 ; The tokens' order is the tokenizer's (TOKENS in src/lib/disk/applesoft.utils.ts): END FOR NEXT DATA ...
 handlers		=		[]
 handlers		=		.push(handlers, S_END, S_FOR, S_NEXT, S_DATA, S_INPUT, S_SYNTAX, S_DIM, S_READ)
@@ -8,13 +8,7 @@ handlers		=		.push(handlers, S_ROT, S_SCALE, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_NOR
 handlers		=		.push(handlers, S_COLOR, S_POP, S_VTAB, S_HIMEM, S_LOMEM, S_ONERR, S_RESUME, S_SYNTAX)
 handlers		=		.push(handlers, S_SYNTAX, S_SYNTAX, S_LET, S_GOTO, S_SYNTAX, S_IF, S_RESTORE, S_AMP)
 handlers		=		.push(handlers, S_GOSUB, S_RETURN, S_REM, S_STOP, S_ON, S_WAIT, S_SYNTAX, S_SYNTAX)
-handlers		=		.push(handlers, S_DEF, S_POKE, S_PRINT, S_SYNTAX, S_LIST, S_CLEAR, S_GET, S_SYNTAX)
-handlers		=		.push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX)
-handlers		=		.push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX)
-handlers		=		.push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX)
-handlers		=		.push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX)
-handlers		=		.push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX, S_SYNTAX)
-handlers		=		.push(handlers, S_SYNTAX, S_SYNTAX, S_SYNTAX)
+handlers		=		.push(handlers, S_DEF, S_POKE, S_PRINT, S_SYNTAX, S_LIST, S_CLEAR, S_GET)
 JLO:			.db		... .map(handlers, .lobyte)
 JHI:			.db		... .map(handlers, .hibyte)
 

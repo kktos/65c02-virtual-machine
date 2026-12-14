@@ -1,5 +1,8 @@
 ; The statement loop: START, a line, a statement (dispatch on its first byte), the end of a line.
 
+STMT_TOKEN_BASE	.equ	$80				; END, the first statement token
+STMT_TOKEN_END	.equ	STMT_TOKEN_BASE+JHI-JLO	; first token after the statement tables
+
 START:
 				sta		HDR
 				stx		HDR+1
@@ -67,7 +70,7 @@ STMT:
 				beq		EOL
 				cmp		#':'
 				beq		:colon
-				cmp		#$80
+				cmp		#STMT_TOKEN_BASE
 				bcc		:bad			; below $80: not written yet
 				cmp		#$EB
 				bcc		:token
@@ -82,9 +85,11 @@ STMT:
 :token
 				tax
 				jsr		INCTP			; past the token
-				lda		JLO-$80,x
+				cmp		#STMT_TOKEN_END
+				bcs		:bad
+				lda		JLO-STMT_TOKEN_BASE,x
 				sta		VEC
-				lda		JHI-$80,x
+				lda		JHI-STMT_TOKEN_BASE,x
 				sta		VEC+1
 				jmp		(VEC)
 :colon
@@ -92,15 +97,14 @@ STMT:
 				bra		STMT
 
 EOL:									; the next line, or the end of the program
-				ldy		#0
-				lda		(LP),y
+				lda		(LP)
 				tax
-				iny
+				ldy		#1
 				lda		(LP),y
 				beq		S_END
 				sta		LP+1
 				stx		LP
-				jmp		LINE
+				bra		LINE
 
 INCTP:
 				inc		TP
@@ -111,9 +115,7 @@ INCTP:
 
 ENDCHK:									; the statement must end here (a ':' or the end of the line), or ?SYNTAX ERROR
 				lda		(TP)
-				beq		:ok
+				beq		S_END
 				cmp		#':'
-				beq		:ok
+				beq		S_END
 				jmp		E_SYNTAX
-:ok
-				rts

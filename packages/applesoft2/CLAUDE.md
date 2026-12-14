@@ -12,6 +12,8 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
   `core/defs.asm` (`M_*` markers, `TOK_*` tokens...).
 - **Check a refactor is byte-exact**: build before and after (`git stash`), `cmp build/ASOFT2.SYSTEM`.
 - Multi-line comments: `/* */`.
+- **Zero-page indirect**: use `lda (ptr)` and the other 65C02 `(zp)` forms for offset zero when the index
+  setup is unnecessary. Use indexed addressing for the remaining offsets.
 - **Flags instead of CMP**: `LDA` sets N and Z, so a state variable of up to three values is chosen as `0` (Z: `beq`/`bne`),
   `$80` (N: `bmi`/`bpl`) and `1` (the rest), and tested right after the load with no `cmp #value` (`HSTATE` in
   `cli/cli.asm`: `HS_IDLE`/`HS_COLLECT`/`HS_EXEC`). The flags survive a branch, so a `bne :busy` target can `bmi` at once.
