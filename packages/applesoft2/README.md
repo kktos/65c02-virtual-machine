@@ -12,6 +12,8 @@ pnpm --filter applesoft2 test
 
 The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Start `ASOFT2.SYSTEM` and use `RUN "PROGRAM.FAST"`.
 
+The `]` prompt also accepts immediate BASIC statements. Type `HOME` to clear the screen or `PRINT 6*7` to evaluate an expression. After `LOAD "PROGRAM.FAST"`, type `GOTO 100` to start at line 100.
+
 Both formats default to `$0801`. Use `--address` to change the standard program's address or `--fast-address` with `--fast` to change the fast program's address.
 
 The startup banner shows the fast-form file version and a local build subversion, for example `APPLESOFT2 4.0`.

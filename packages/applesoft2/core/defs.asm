@@ -32,6 +32,7 @@
 ; standard program) and QF = GF (the quote flag); MUL16's product is RES.
 
 COUT			.equ	$FDED			; the monitor's, through CSW (what DOS hooks)
+DIRECT_LINE_HI	.equ	$FF				; above the highest numbered line
 CURLIN			.equ	$75				; the line running, as programs read it (Level 2)
 ONERRF			.equ	$D8				; ONERR GOTO is active (Level 2: programs POKE 216,0 to turn it off)
 ERRLIN			.equ	$DA				; the line of the last error (2, Level 2: PEEK(218)+256*PEEK(219))

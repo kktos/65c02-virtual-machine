@@ -70,6 +70,8 @@ ERROR:									; X = the code: the message's offset in the ROM's table
 				sta		ERRLIN
 				lda		CURLIN+1
 				sta		ERRLIN+1
+				cmp		#DIRECT_LINE_HI
+				beq		:print
 				lda		ONERRF
 				beq		:print
 				jmp		TRAP			; ONERR GOTO is active: the handler's line, nothing printed
@@ -99,6 +101,11 @@ SUFFIXOUT:								; " ERROR"
 				rts
 
 INLINE:									; " IN " and the line number (CURLIN)
+				lda		CURLIN+1
+				cmp		#DIRECT_LINE_HI
+				bne		:number
+				rts
+:number
 				ldx		#0
 :in
 				lda		INTXT,x

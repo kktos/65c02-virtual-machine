@@ -4,6 +4,17 @@
 ASSIGNSTR:								; the string in V into the variable DST (a descriptor)
 				lda		V0
 				beq		:plain
+				lda		V1
+				cmp		#<cli::BASICBODY
+				lda		V2
+				sbc		#>cli::BASICBODY
+				bcc		:heap
+				lda		V1
+				cmp		#<cli::BASICEND
+				lda		V2
+				sbc		#>cli::BASICEND
+				bcc		:copy			; an immediate literal is overwritten at the next prompt
+:heap
 				sec						; in the heap? FRETOP <= address < HIMEM (else a literal, in the program: shared)
 				lda		V1
 				sbc		FRETOP

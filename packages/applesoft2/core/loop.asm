@@ -10,13 +10,21 @@ START:
 				stx		LP+1
 				tsx
 				stx		SP0				; an error comes back here, whatever it was in the middle of
-				stz		CS
 				stz		ES
 				stz		BASE
 				lda		DIRECT
 				beq		:run
-				jmp		S_LIST			; the command line's LIST: no run
+				cmp		#MODE_LIST
+				beq		:list
+				jmp		cli::EXECBASIC
+:list
+				jmp		S_LIST
 :run
+				jsr		INITRUN
+				bra		LINE
+
+INITRUN:
+				stz		CS
 				stz		ONERRF			; (the ROM's RUN clears them too)
 				stz		ERRLP+1
 				stz		CONTLP+1
@@ -38,13 +46,15 @@ START:
 				jsr		INITVARS
 				jsr		DATARESET		; READ starts at the first DATA
 				lda		RNDSEED			; RND's seed: the ROM's, unless a program already seeded it
-				bne		LINE
+				bne		:done
 				ldx		#4
 :seed
 				lda		SEED0,x
 				sta		RNDSEED,x
 				dex
 				bpl		:seed
+:done
+				rts
 
 LINE:
 				ldy		#2

@@ -11,7 +11,9 @@ STUB			.equ	$BD00			; the stub: LCENTER first, 2 pages just under ProDOS' global
 STUBPAGES		.equ	2				; the pages it takes, code then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
 STUBVARS		.equ	STUB+$100		; the variables (stub.asm): not in the file, main RAM
 LISTER			.equ	$B100			; the lister (lister/lister.asm): LIST, in main RAM (the card is full), up to the command line's directory block (DIRBUF)
-DIRECT			.equ	STUBVARS+$40	; the caller sets it before JSR STUB: 0 for RUN, nonzero for LIST
+DIRECT			.equ	STUBVARS+$40	; the caller sets the mode before JSR STUB: 0 for RUN
+MODE_LIST		.equ	1
+MODE_DIRECT		.equ	2
 DIRECT_FIRST	.equ	DIRECT+1		; the command line's LIST range: two 16-bit line numbers
 DIRECT_LAST		.equ	DIRECT_FIRST+2
 ZP_FIRST		.equ	$20				; the monitor's zero page (window, cursor, CSW, KSW) shared with the caller: copied in and out
