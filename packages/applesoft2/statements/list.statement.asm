@@ -6,7 +6,8 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 
 				.proc	S_LIST
 					lda		DIRECT		; the command line's LIST: the range it was given, no arguments
-					beq		args0
+					cmp		#MODE_LIST
+					bne		args0
 
 					lda		DIRECT_FIRST
 					sta		LSTART
@@ -21,7 +22,7 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 args0:
 					stz		LSTART
 					stz		LSTART+1
-					dec		a			; DIRECT was 0, so A wraps to LIST_END_FILL ($FF)
+					lda		#LIST_END_FILL
 					sta		LEND
 					sta		LEND+1
 					jsr		number

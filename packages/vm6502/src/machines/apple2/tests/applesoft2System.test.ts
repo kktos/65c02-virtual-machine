@@ -33,7 +33,7 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
-const CMDLINE = 0xa800;
+const CMDLINE = 0xa000;
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -194,6 +194,32 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
 	});
 
+	it("executes BASIC statements entered at the prompt", () => {
+		const files = newFiles();
+		const m = start(files);
+		expect(type(m, files, 'a$="mixed Case": a%=6')).not.toContain("ERROR");
+		expect(type(m, files, "home: ?a$;a%*7;1.25E-1")).toContain("mixed Case42.125");
+		expect(screenOutput(m).join("\n")).not.toContain("APPLESOFT2");
+		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
+		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
+		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "help")).toContain("CATALOG [PATH]");
+	});
+
+	it("branches directly into a loaded program using its current variables", () => {
+		const files = newFiles();
+		const std = tokenizeApplesoft("10 A%=11: END\n100 A%=A%+1: PRINT A%\n200 END");
+		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
+		const m = start(files);
+		type(m, files, "LOAD DEMO");
+		expect(type(m, files, "goto 100")).toMatch(/\n1$/);
+		type(m, files, "RUN");
+		expect(type(m, files, "if a%=11 then 100")).toMatch(/\n12$/);
+		expect(type(m, files, "on 2 goto 200,100")).toMatch(/\n13$/);
+		expect(type(m, files, "goto 20000")).toContain("?UNDEF'D STATEMENT ERROR");
+	});
+
 	it("rejects a version 3 fast file", () => {
 		const files = newFiles();
 		const std = tokenizeApplesoft("10 PRINT 42");
@@ -300,7 +326,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			'35 PRINT ""',
 			'40 PRINT CHR$(4);"BRUN CODE"',
 			'50 PRINT CHR$(4);"LOAD CODE"',
-			'60 PRINT CHR$(4);"NOPE"',
+			'60 PRINT CHR$(4);"HOME"',
 			'70 PRINT "Z"',
 		].join("\n");
 		const std = tokenizeApplesoft(source);

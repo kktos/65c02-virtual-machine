@@ -13,7 +13,7 @@
  *   HELP            the list
  *   QUIT            back to ProDOS
  *
- * It sits at CMDLINE ($A800, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
+ * It sits at CMDLINE ($A000, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 
@@ -131,17 +131,11 @@ LOOP:
 
 /* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
 EXEC:
-    /* upper case, the high bit off: the line ends with CR */
+    /* Strip the high bit for both dispatch paths. Keep the case for BASIC string literals. */
 				ldx		#0
 :norm
 				lda		IBUF,x
 				and		#ASCII_MASK
-				cmp		#LOWER_A
-				bcc		:keep
-				cmp		#LOWER_Z+1
-				bcs		:keep
-				and		#CASE_MASK
-:keep
 				sta		IBUF,x
 				inx
 				cmp		#CR
@@ -166,13 +160,18 @@ EXEC:
 				stx		LS
 :next
 				lda		(PTR)
-				beq		:unknown
+				bne		:entry
+				jmp		:unknown
+:entry
 				ldx		LS
 				ldy		#0
 :cmp
 				lda		(PTR),y
 				beq		:named
-				cmp		IBUF,x
+				sta		MATCH
+				lda		IBUF,x
+				jsr		UPPER
+				cmp		MATCH
 				bne		:skip
 				inx
 				iny
@@ -228,11 +227,32 @@ EXEC:
 				iny
 				lda		(PTR),y
 				sta		VEC+1
+:args
+				lda		IBUF,x
+				cmp		#CR
+				beq		:dispatch
+				jsr		UPPER
+				sta		IBUF,x
+				inx
+				bra		:args
+:dispatch
 				jmp		(VEC)			; (it returns to EXEC's caller)
 :unknown
+				lda		HSTATE
+				bmi		:syntax			; a DOS command cannot reenter the BASIC runtime
+				jmp		BASIC
+:syntax
 				say		MSGSYNTAX
 
 DONE:									; (a global label: the branches of the routines below use this RTS, as PRINT does)
+				rts
+
+UPPER:
+				cmp		#LOWER_A
+				bcc		DONE
+				cmp		#LOWER_Z+1
+				bcs		DONE
+				and		#CASE_MASK
 				rts
 
 /* A/X = a message, ended by 0, printed through COUT */
@@ -336,6 +356,7 @@ LOAD:
 
 :named
 				stz		LOADED			; (what was there is gone, even if this fails)
+				stz		READY
 				stz		ADDRSET
 				stz		BINMODE
 				lda		#>FIRSTADDR
@@ -672,29 +693,42 @@ RUN:
 				sayandleave	MSGNOPROG
 :run
 				lda		HSTATE
-				bpl		:go
+				bpl		RUNLOADED
 				lda		#CH_RUN
 				sta		CHAIN
 				rts
-:go
-				stz		DIRECT			; a run, not a LIST
-:again
-				stz		HSTATE
-				stz		CHAIN
-				jsr		HOOKON
-				lda		LOADAT
-				ldx		LOADAT+1
-				jsr		STUB
-				jsr		HOOKOFF
-				lda		CHAIN
-				cmp		#CH_RUN
-				beq		:again
+
+RUNLOADED:
+				jsr		RUNLOOP
 				jsr		SETTXT			; a program may leave the hi-res on
 				lda		CH
 				beq		:out
 				jsr		CROUT
 :out
 				rts
+
+RUNLOOP:
+				stz		DIRECT
+				lda		#1
+				sta		READY
+				jsr		ENTERBASIC
+				lda		CHAIN
+				bne		RUNLOOP
+				rts
+
+ENTERBASIC:
+				stz		HSTATE
+				stz		CHAIN
+				jsr		HOOKON
+				lda		LOADAT
+				ldx		LOADAT+1
+				ldy		LOADED
+				bne		:enter
+				lda		#<EMPTY_PROGRAM
+				ldx		#>EMPTY_PROGRAM
+:enter
+				jsr		STUB
+				jmp		HOOKOFF
 
 /* The file named in PATHBUF, of the type in A, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
    LIMITW: C clear, PTR = DEST = its first byte; or the message is printed and C is set */
@@ -847,7 +881,7 @@ LIST:
 				beq		:list
 				sayandleave	MSGSYNTAX	; (something else after the range)
 :list
-				lda		#1
+				lda		#MODE_LIST
 				sta		DIRECT
 				lda		LOADAT
 				ldx		LOADAT+1
@@ -1158,5 +1192,8 @@ NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0
 QUOTED:			.db		0
 NAMELEN:		.db		0
+MATCH:			.ds		1
+READY:			.db		0				; variable banks initialized for the current program
+				.include	"direct.asm"
 CLIEND:
 				.assert	CLIEND <= LISTER, "the command line runs into the lister"
