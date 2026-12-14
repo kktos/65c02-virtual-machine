@@ -26,7 +26,6 @@ MSG_CANT		.equ	210				; its offset for CAN'T CONTINUE
 ONERR_ON		.equ	$80				; the value ONERR leaves in $D8 (the ROM sets the high bit; POKE 216,0 turns it off)
 
 E_SYNTAX:
-S_SYNTAX:
 				ldx		#ERR_SYNTAX
 				bra		ERROR
 E_UNDEF:

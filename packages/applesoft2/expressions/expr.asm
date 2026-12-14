@@ -171,12 +171,12 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				rts
 
 PRIO:									; A = a token: its priority as a binary operator, 0 if it is not one
-				cmp		#$C8
+				cmp		#TOK_PLUS
 				bcc		:no
-				cmp		#$D2
+				cmp		#TOK_FIRSTFN
 				bcs		:no
 				sec
-				sbc		#$C8
+				sbc		#TOK_PLUS
 				tax
 				lda		PRIOS,x
 				rts
@@ -249,9 +249,9 @@ ATOMX:									; the rest of ATOM: FN, an array element, a function
 				bcs		:syn
 				jmp		ARRVAL
 :func
-				cmp		#$D2
+				cmp		#TOK_FIRSTFN
 				bcc		:syn
-				cmp		#$EB
+				cmp		#FN_TOKEN_END
 				bcs		:syn
 				jmp		FUNC
 :syn
@@ -259,11 +259,11 @@ ATOMX:									; the rest of ATOM: FN, an array element, a function
 
 ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP is past it
 				lda		(TP)
-				cmp		#$EB
+				cmp		#M_K8
 				beq		:int8
-				cmp		#$EC
+				cmp		#M_K16
 				beq		:int16
-				cmp		#$ED
+				cmp		#M_KREAL
 				beq		:real
 				cmp		#$EE
 				beq		:rvar
@@ -369,16 +369,10 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				rts
 
 ; The functions: the token, '(' the argument ')'; the handler works on the argument's value (TYPE, V0/V1 or the FAC).
-FUNC:									; A = a function's token ($D2-$EA)
-				cmp		#TOK_SCRN
-				bne		:notscrn
-				jmp		F_SCRN			; its token has the parenthesis, and it takes two arguments
-:notscrn
-				cmp		#TOK_LEFT
-				bcc		:one
-				jmp		FUNCS			; LEFT$ RIGHT$ MID$: more than one argument
-:one
+FUNC:									; A = function token
 				tax
+				cmp		#TOK_SCRN
+				bcs		:dispatch		; SCRN( and string slices parse their own arguments
 				jsr		NEXTTP
 				cmp		#'('
 				beq		:open
@@ -394,14 +388,13 @@ FUNC:									; A = a function's token ($D2-$EA)
 :close
 				jsr		INCTP
 				plx
-				lda		FNLO-$D2,x
+:dispatch
+				lda		FNLO-TOK_FIRSTFN,x
 				sta		VEC
-				lda		FNHI-$D2,x
+				lda		FNHI-TOK_FIRSTFN,x
 				sta		VEC+1
+				txa
 				jmp		(VEC)			; the handler's RTS goes back to ATOM's caller
-
-F_SYNTAX:
-				jmp		E_SYNTAX
 
 F_ABS:
 				jsr		NUMCHK

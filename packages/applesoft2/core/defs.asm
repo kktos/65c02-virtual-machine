@@ -88,7 +88,6 @@ AMPERRF			.equ	$9D80			; & : the error code the machine code leaves (0: none), s
 HIMEMV			.equ	$9D7C			; the heap's top now (2), and the banks' base (2): both back to the defaults at each RUN
 BANKSV			.equ	$9D7E
 H_END			.equ	15				; the fast form's header: the address of its end (2)
-TOK_EQ			.equ	$D0				; the '=' token
 L				.equ	$F2				; an operand (the left one), 16 bits
 ES				.equ	$F4				; the expression stack's top (an index in ESTK)
 CS				.equ	$F5				; the control stack's top (an index in CSTK)
@@ -142,20 +141,6 @@ CONTTP			.equ	$9D78			; where CONT goes on after STOP (2),
 CONTLP			.equ	$9D7A			; and its line (2; 0 = nothing to continue)
 M_LIT			.equ	$F5				; a string literal in the fast form: length, bytes
 
-TOK_GOTO		.equ	$AB
-TOK_GOSUB		.equ	$B0
-TOK_TAB			.equ	$C0
-TOK_TO			.equ	$C1
-TOK_FN			.equ	$C2
-TOK_SPC			.equ	$C3
-TOK_THEN		.equ	$C4
-TOK_NOT			.equ	$C6
-TOK_STEP		.equ	$C7
-TOK_PLUS		.equ	$C8
-TOK_MINUS		.equ	$C9
-TOK_AND			.equ	$CD
-TOK_OR			.equ	$CE
-
 OP_NEG			.equ	$01				; entries of the expression stack that are not a token: the prefix operators,
 OP_NOT			.equ	$02				; a parenthesis, and $10 + the comparison bits (1 <, 2 =, 4 >)
 OP_PAREN		.equ	$03
@@ -163,7 +148,7 @@ TAG_FOR			.equ	$81				; a frame's tag: FOR on an integer (11 bytes: var, limit, 
 TAG_FORR		.equ	$82				; FOR on a real (17: var 2, limit 5, step 5, TP, LP, tag) or GOSUB (5: TP, LP, tag)
 TAG_GOSUB		.equ	$B0
 
-M_K8			.equ	$EB				; a constant in the fast form: 8 bits, 16 bits, real (the markers below $EE)
+M_K8			.equ	$F7				; an 8-bit integer constant
 M_K16			.equ	$EC
 M_KREAL			.equ	$ED
 T_INT			.equ	0				; TYPE: an integer, a string, a real
@@ -176,12 +161,6 @@ M_AREAL			.equ	$F1				; the arrays' markers: real, integer, string
 M_AINT			.equ	$F2
 M_ASTR			.equ	$F3
 M_FN			.equ	$F6				; an FN's name
-M_DEFINT		.equ	$F7				; DEFINT followed by its letter ranges
-TOK_GT			.equ	$CF				; the comparison tokens: > = <
-TOK_FIRSTFN		.equ	$D2				; SGN, the first function
-TOK_LEFT		.equ	$E8				; LEFT$ RIGHT$ MID$: the functions of more than one argument
-TOK_RIGHT		.equ	$E9
-TOK_MID			.equ	$EA
 
 OP_CMP			.equ	$10				; a comparison in ESTK: $10 + its bits
 OP_CMP_FIRST	.equ	$11				; the range of them
@@ -236,8 +215,6 @@ LORES_ROWS		.equ	48
 TEXT_ROWS		.equ	24
 TEXT_COLS		.equ	40				; HTAB's wrap, 80 with an 80-column window
 CR				.equ	$8D
-TOK_AT			.equ	$C5
-TOK_SCRN		.equ	$D7
 
 ; The hi-res statements call the ROM's graphics routines (the ROM is not mapped where the runtime runs: through the
 ; thunks of stub/stub.asm, in main RAM); their state is the ROM's zero page, which the runtime leaves alone

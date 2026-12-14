@@ -11,10 +11,12 @@ FN_PARAM		.equ	2
 
 S_DEFINT:
 :next
-				jsr		NEXTTP			; the compiler already applied the ranges
+				lda		(TP)			; the compiler already applied the ranges
 				beq		:done
 				cmp		#':'
-				bne		:next
+				beq		:done
+				jsr		INCTP
+				bra		:next
 :done
 				jmp		STMT
 
@@ -72,9 +74,8 @@ skip:									; and runs to the end of the statement: not the bytes of a constan
 					beq		done
 
 					ldx		#LEN_TOKEN
-					cmp		#M_K8
+					cmp		#TOKEN_END
 					bcc		step
-					beq		two
 
 					ldx		#LEN_K16	; M_K16: 2 bytes
 					cmp		#M_K16
@@ -84,8 +85,7 @@ skip:									; and runs to the end of the statement: not the bytes of a constan
 					cmp		#M_KREAL
 					beq		step
 
-two:
-					ldx		#LEN_K8		; M_K8: 1 byte, the variables' markers (M_REAL-M_ASTR) and M_FN: just the marker
+					ldx		#LEN_K8		; one-byte operand: variable, FN name or M_K8
 					cmp		#M_ESC
 					bcc		step
 					beq		escape
@@ -93,8 +93,8 @@ two:
 					cmp		#M_LIT
 					beq		literal
 
-					cmp		#M_FN
-					beq		step
+					cmp		#M_K8+1
+					bcc		step
 
 					ldx		#LEN_TOKEN
 					bra		step

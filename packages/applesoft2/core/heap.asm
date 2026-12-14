@@ -30,9 +30,10 @@ ALLOC:									; A = length (1-255): a new block, DA = its bytes; the collector 
 				clc
 				adc		#BLOCK_OVERHEAD
 				sta		TMP
-				lda		#0
-				adc		#0
-				sta		TMP+1
+				stz		TMP+1
+				bcc		:noCarry
+				inc		TMP+1
+:noCarry
 				sec
 				lda		FRETOP
 				sbc		TMP
@@ -40,14 +41,13 @@ ALLOC:									; A = length (1-255): a new block, DA = its bytes; the collector 
 				lda		FRETOP+1
 				sbc		TMP+1
 				sta		TMP+1
-				bcc		:no
+				bcc		:fitDone
+
 				lda		TMP
 				cmp		STREND
 				lda		TMP+1
 				sbc		STREND+1
-				rts
-:no
-				clc
+:fitDone
 				rts
 :ok
 				lda		TMP
@@ -69,14 +69,13 @@ ALLOC:									; A = length (1-255): a new block, DA = its bytes; the collector 
 				adc		#BLOCK_HEAD
 				sta		DA
 				lda		SA+1
-				adc		#0
 				sta		DA+1
-				lda		ALN				; and after
+				bcc		:footer
+				inc		DA+1
+:footer
+				lda		ALN				; the footer follows the payload at DA
 				tay
-				iny
-				iny
-				iny
-				sta		(SA),y
+				sta		(DA),y
 				rts
 
 BPOWNER:								; SA = a block: C set and DA = its owner's descriptor if the owner still points to it. OD = its bytes
@@ -94,18 +93,22 @@ BPOWNER:								; SA = a block: C set and DA = its owner's descriptor if the own
 				sta		DA+1
 				ora		DA
 				beq		:no
+
 				ldy		#B_LEN
 				lda		(SA),y
 				cmp		(DA)			; the owner's length
 				bne		:no
+
 				ldy		#D_ADDR
 				lda		OD
 				cmp		(DA),y
 				bne		:no
+
 				iny
 				lda		OD+1
 				cmp		(DA),y
 				bne		:no
+
 				sec
 				rts
 :no
@@ -119,6 +122,7 @@ GC:
 				lda		TYPE
 				cmp		#T_STR
 				bne		:stk
+
 				lda		#<V0
 				ldy		#>V0
 				jsr		ADDROOT
@@ -127,9 +131,11 @@ GC:
 :roots
 				cpx		ES
 				bcs		:go
+
 				lda		ESTK+ENT_TYPE,x
 				cmp		#T_STR
 				bne		:nx
+
 				phx
 				txa
 				clc
@@ -157,7 +163,13 @@ GC:
 				lda		GP
 				cmp		FRETOP
 				bne		:more
-				jmp		:done
+
+				lda		DT
+				sta		FRETOP
+				lda		DT+1
+				sta		FRETOP+1
+				rts
+
 :more
 				sec						; the length is the last byte
 				lda		GP
@@ -191,6 +203,7 @@ GC:
 :find
 				cpx		RC
 				beq		:dead
+
 				lda		SBUF,x
 				sta		DA
 				lda		SBUF+1,x
@@ -263,6 +276,7 @@ GC:
 				lda		(DA),y
 				cmp		OD
 				bne		:nx2
+
 				iny
 				lda		(DA),y
 				cmp		OD+1
@@ -298,6 +312,7 @@ GC:
 				dey
 				cpy		#Y_WRAP
 				bne		:cp
+
 				ldy		#B_LEN
 :hd
 				lda		(SA),y
@@ -314,12 +329,6 @@ GC:
 				lda		NW+1
 				sta		DT+1
 				jmp		:block
-:done
-				lda		DT
-				sta		FRETOP
-				lda		DT+1
-				sta		FRETOP+1
-				rts
 
 ADDROOT:								; A/Y = a descriptor's address
 				ldx		RC

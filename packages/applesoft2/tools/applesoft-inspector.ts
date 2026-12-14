@@ -1,14 +1,10 @@
-import { DATA_RECORD, FAST, HEADER_SIZE, MAGIC, VarClass } from "./applesoft-compiler.ts";
-import { TOKENS } from "./applesoft.utils.ts";
-
-const TOKEN_BASE = 0x80;
-const token = (word: string) => TOKEN_BASE + TOKENS.indexOf(word);
-const DATA = token("DATA");
-const GOTO = token("GOTO");
-const GOSUB = token("GOSUB");
-const ON = token("ON");
-const RUN = token("RUN");
-const AMPERSAND = token("&");
+import { DATA_RECORD, FAST, FAST_KEYWORDS, fastToken, HEADER_SIZE, MAGIC, TOKEN_BASE, VarClass } from "./applesoft-compiler.ts";
+const DATA = fastToken("DATA");
+const GOTO = fastToken("GOTO");
+const GOSUB = fastToken("GOSUB");
+const ON = fastToken("ON");
+const RUN = fastToken("RUN");
+const AMPERSAND = fastToken("&");
 const COLON = 0x3a;
 const COMMA = 0x2c;
 const QUOTE = 0x22;
@@ -166,7 +162,7 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 		while (cursor < limit) {
 			const start = take(1);
 			const marker = bytes[start];
-			const keyword = marker === FAST.DEFINT ? "DEFINT" : TOKENS[marker - TOKEN_BASE];
+			const keyword = FAST_KEYWORDS[marker - TOKEN_BASE];
 			if (marker === DATA) {
 				const end = word(bytes, take(2)) - base;
 				requireFormat(end > cursor && end <= limit, `invalid DATA end on line ${number}`);

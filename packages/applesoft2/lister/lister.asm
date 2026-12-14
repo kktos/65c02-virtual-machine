@@ -13,11 +13,7 @@
 
 LIST_WRAP		.equ	33
 LIST_INDENT		.equ	5
-TK_FOR			.equ	$81
-TK_DATA			.equ	$83
-TK_LET			.equ	$AA
-TK_DEF			.equ	$B8
-FM_INT8			.equ	$EB				; the fast form's markers
+FM_INT8			.equ	M_K8			; the fast form's markers
 FM_INT16		.equ	$EC
 FM_REAL			.equ	$ED
 FM_VAR			.equ	$EE				; $EE-$F0 a simple variable, $F1-$F3 an array
@@ -129,12 +125,8 @@ LISTLINE:
 				lda		#CR
 				jmp		COUT
 :marked
-				cmp		#M_DEFINT
-				beq		:keyword
-				cmp		#FM_INT8
+				cmp		#TOKEN_END
 				bcs		:constant
-:keyword
-				sta		TOKNO			; a keyword
 				jsr		PRTOKEN
 				lda		TOKNO
 				cmp		#TOK_THEN
@@ -146,11 +138,16 @@ LISTLINE:
 				jsr		TARGET
 				bra		:body
 :notthen
+				cmp		#TOK_AMP
+				bne		:notamp
+				jsr		cli::LISTAMP
+				jmp		:body
+:notamp
 				cmp		#TOK_GOTO
 				beq		:jump
 				cmp		#TOK_GOSUB
 				beq		:jump
-				cmp		#TK_DATA
+				cmp		#TOK_DATA
 				bne		:body
 				jsr		LISTDATA
 				jmp		:body
@@ -230,11 +227,11 @@ LISTCONTEXT:
 				stx		ASSIGN
 				rts
 :first
-				cmp		#TK_FOR
+				cmp		#TOK_FOR
 				beq		:open
-				cmp		#TK_LET
+				cmp		#TOK_LET
 				beq		:open
-				cmp		#TK_DEF
+				cmp		#TOK_DEF
 				beq		:open
 				cmp		#FM_VAR
 				bcc		:other
@@ -505,15 +502,16 @@ PRNAME:
 SUFFIXES:								; by class: REAL INT STR, their arrays, FN
 				.db		0, '%'+HIGHBIT, '$'+HIGHBIT, 0, '%'+HIGHBIT, '$'+HIGHBIT, 0
 
+PRROMTOKEN:
+				tax
+				lda		cli::ROM_TO_FAST-TOKEN_BASE,x
+
 /* A = a keyword token: print its name, keeping a function's opening parenthesis attached */
 PRTOKEN:
-				ldx		#TOKEN_COUNT	; DEFINT follows the standard keywords
-				cmp		#M_DEFINT
-				beq		:table
+				sta		TOKNO
 				sec
 				sbc		#HIGHBIT
 				tax
-:table
 				lda		#<KEYWORD_TEXT
 				sta		OD
 				lda		#>KEYWORD_TEXT
@@ -541,7 +539,7 @@ PRTOKEN:
 				lda		TOKNO
 				cmp		#TOK_FIRSTFN
 				bcc		:trailing
-				cmp		#FM_INT8
+				cmp		#FN_TOKEN_END
 				bcs		:trailing
 				lda		(DA)
 				cmp		#'('
@@ -563,5 +561,5 @@ KEYWORD_TEXT:
 				.repeat	TOKEN_COUNT AS tokenIndex FROM 0
 					kw		keywords[tokenIndex]
 				.end
-				kw		"DEFINT"
+
 LISTEREND:
