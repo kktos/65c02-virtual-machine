@@ -275,6 +275,24 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "LIST").replaceAll(/\s/g, "")).toContain('10&A,1-2,"X:Y":PRINT1');
 	});
 
+	it("runs compiled hex literals and lists them with their original radix", () => {
+		const files = newFiles();
+		const std = tokenizeApplesoft(
+			'10 DEF FN F(X)=X+$100+$3A:PRINT "DEFINED"\n20 PRINT FN F($0),-$ff,$ffff\n30 PRINT $C030;"/";49200',
+		);
+		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+		const m = start(files);
+		type(m, files, "LOAD DEMO");
+		const listed = type(m, files, "LIST").replaceAll(/\s/g, "");
+		expect(listed).toContain('10DEFFNF(X)=X+$100+$3A:PRINT"DEFINED"');
+		expect(listed).toContain("20PRINTFNF($0),-$FF,$FFFF");
+		expect(listed).toContain('30PRINT$C030;"/";49200');
+		const output = type(m, files, "RUN");
+		expect(output).toMatch(/DEFINED\n\s*314\s+-255\s+65535/);
+		expect(output).toContain("49200/49200");
+	});
+
 	it.each(["LIST", "RUN"])("interrupts a listing started by %s with Ctrl-C", (command) => {
 		const files = newFiles();
 		const std = tokenizeApplesoft('10 LIST 100-: PRINT "DONE": END\n100 REM\n110 PRINT "LAST LINE"');
@@ -531,10 +549,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
 		});
 		const hello = tokenizeApplesoft('10 PRINT "HELLO"');
+		const legacy = compileApplesoft(hello.bytes, hello.address, PROGRAM).bytes;
+		legacy[1] = 5; // Decimal operands have the same layout in version 5.
 		files.files.set("HELLO", {
 			type: TYPE_BIN,
 			aux: PROGRAM,
-			data: compileApplesoft(hello.bytes, hello.address, PROGRAM).bytes,
+			data: legacy,
 		});
 		const m = start(files);
 		expect(type(m, files, "LIST")).toContain("NO PROGRAM");

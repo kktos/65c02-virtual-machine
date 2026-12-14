@@ -1,4 +1,4 @@
-import { DATA_RECORD, FAST, FAST_KEYWORDS, fastToken, HEADER_SIZE, MAGIC, TOKEN_BASE, VarClass } from "./applesoft-compiler.ts";
+import { DATA_RECORD, FAST, FAST_KEYWORDS, fastToken, HEADER_SIZE, LEGACY_VERSION, MAGIC, TOKEN_BASE, VarClass } from "./applesoft-compiler.ts";
 const DATA = fastToken("DATA");
 const GOTO = fastToken("GOTO");
 const GOSUB = fastToken("GOSUB");
@@ -47,8 +47,8 @@ type DataStatement = { line: number; token: number };
 export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): string {
 	requireFormat(bytes.length >= HEADER_SIZE, "truncated Applesoft2 header");
 	requireFormat(
-		MAGIC.every((value, i) => bytes[i] === value),
-		`expected Applesoft2 fast-form magic/version ${MAGIC.map((byte) => hex(byte, 2)).join(" ")}`,
+		bytes[0] === MAGIC[0] && (bytes[1] === MAGIC[1] || bytes[1] === LEGACY_VERSION),
+		`expected Applesoft2 fast-form magic/version ${MAGIC.map((byte) => hex(byte, 2)).join(" ")} or version ${LEGACY_VERSION}`,
 	);
 	const endAddress = word(bytes, 15);
 	const base = loadAddress ?? endAddress - bytes.length;
@@ -214,14 +214,15 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 				const payload = take(length);
 				const value = literal(bytes.subarray(payload, cursor));
 				rows.push(row(start, cursor - start, "String literal", `${length} bytes, ${code(value)}`));
-			} else if (marker === FAST.INT8 || marker === FAST.INT16 || marker === FAST.REAL) {
-				let value: number;
-				if (marker === FAST.INT8) value = bytes[take(1)];
-				else if (marker === FAST.INT16) value = word(bytes, take(2));
-				else value = unpackReal(bytes, take(5));
-				const type =
-					marker === FAST.REAL ? "Applesoft real" : marker === FAST.INT8 ? "8-bit integer" : "16-bit integer";
-				rows.push(row(start, cursor - start, type, String(value)));
+			} else if (marker === FAST.INT8 || marker === FAST.HEX8) {
+				const value = bytes[take(1)];
+				rows.push(row(start, 2, "8-bit integer", marker === FAST.HEX8 ? code(`$${hex(value, 1)}`) : String(value)));
+			} else if (marker === FAST.INT16 || marker === FAST.HEX16) {
+				const value = word(bytes, take(2));
+				rows.push(row(start, 3, "16-bit integer", marker === FAST.HEX16 ? code(`$${hex(value, 1)}`) : String(value)));
+			} else if (marker === FAST.REAL) {
+				const value = unpackReal(bytes, take(5));
+				rows.push(row(start, 6, "Applesoft real", String(value)));
 			} else if (marker >= FAST.VAR[0] && marker <= FAST.ARRAY[2]) {
 				rows.push(row(start, 2, "Variable reference", variable(marker - FAST.VAR[0], bytes[take(1)])));
 			} else if (marker === FAST.FN || marker === FAST.ESCAPE) {

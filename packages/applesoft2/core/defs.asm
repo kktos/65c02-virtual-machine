@@ -151,6 +151,8 @@ TAG_GOSUB		.equ	$B0
 M_K8			.equ	$F7				; an 8-bit integer constant
 M_K16			.equ	$EC
 M_KREAL			.equ	$ED
+M_KHEX16		.equ	$F8
+M_KHEX8			.equ	$F9
 T_INT			.equ	0				; TYPE: an integer, a string, a real
 T_STR			.equ	1
 T_REAL			.equ	3

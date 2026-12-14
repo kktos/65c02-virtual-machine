@@ -6,7 +6,7 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 
 | File offset | Address | Bytes   | Field                      | Value     |
 | ----------- | ------- | ------- | -------------------------- | --------- |
-| `$0000`     | `$0801` | `A2 05` | Magic / version            | `$A2` / 5 |
+| `$0000`     | `$0801` | `A2 06` | Magic / version            | `$A2` / 6 |
 | `$0002`     | `$0803` | `FD 08` | First line                 | `$08FD`   |
 | `$0004`     | `$0805` | `6B 08` | DATA table                 | `$086B`   |
 | `$0006`     | `$0807` | `12 08` | Variable declaration table | `$0812`   |
@@ -298,7 +298,7 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$01D6`     | `$09D7` | `A5`       | Keyword         | `IF`    |
 | `$01D7`     | `$09D8` | `D6`       | Keyword         | `PEEK`  |
 | `$01D8`     | `$09D9` | `28`       | Character       | `"("`   |
-| `$01D9`     | `$09DA` | `EC 1F C0` | 16-bit integer  | 49183   |
+| `$01D9`     | `$09DA` | `F8 1F C0` | 16-bit integer  | `$C01F` |
 | `$01DC`     | `$09DD` | `29`       | Character       | `")"`   |
 | `$01DD`     | `$09DE` | `C4`       | Keyword         | `>`     |
 | `$01DE`     | `$09DF` | `F7 7F`    | 8-bit integer   | 127     |
@@ -425,7 +425,7 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$0291`     | `$0A92` | `C5`          | Keyword             | `=`                 |
 | `$0292`     | `$0A93` | `D6`          | Keyword             | `PEEK`              |
 | `$0293`     | `$0A94` | `28`          | Character           | `"("`               |
-| `$0294`     | `$0A95` | `EC CF 03`    | 16-bit integer      | 975                 |
+| `$0294`     | `$0A95` | `F8 CF 03`    | 16-bit integer      | `$3CF`              |
 | `$0297`     | `$0A98` | `29`          | Character           | `")"`               |
 | `$0298`     | `$0A99` | `3A`          | Statement separator | `:`                 |
 | `$0299`     | `$0A9A` | `A5`          | Keyword             | `IF`                |
@@ -681,12 +681,12 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$042C`     | `$0C2D` | `4A 0C`    | Next line           | `$0C4A`            |
 | `$042E`     | `$0C2F` | `18 01`    | Line number         | 280                |
 | `$0430`     | `$0C31` | `AF`       | Keyword             | `POKE`             |
-| `$0431`     | `$0C32` | `EC CF 03` | 16-bit integer      | 975                |
+| `$0431`     | `$0C32` | `F8 CF 03` | 16-bit integer      | `$3CF`             |
 | `$0434`     | `$0C35` | `2C`       | Character           | `","`              |
 | `$0435`     | `$0C36` | `EF 00`    | Variable reference  | INT slot 0 (`S%`)  |
 | `$0437`     | `$0C38` | `3A`       | Statement separator | `:`                |
 | `$0438`     | `$0C39` | `AF`       | Keyword             | `POKE`             |
-| `$0439`     | `$0C3A` | `EC 0E C0` | 16-bit integer      | 49166              |
+| `$0439`     | `$0C3A` | `F8 0E C0` | 16-bit integer      | `$C00E`            |
 | `$043C`     | `$0C3D` | `2C`       | Character           | `","`              |
 | `$043D`     | `$0C3E` | `F7 00`    | 8-bit integer       | 0                  |
 | `$043F`     | `$0C40` | `3A`       | Statement separator | `:`                |
@@ -714,12 +714,12 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$044E`     | `$0C4F` | `83 0C`                                  | Next line           | `$0C83`                   |
 | `$0450`     | `$0C51` | `FE 01`                                  | Line number         | 510                       |
 | `$0452`     | `$0C53` | `AF`                                     | Keyword             | `POKE`                    |
-| `$0453`     | `$0C54` | `EC CF 03`                               | 16-bit integer      | 975                       |
+| `$0453`     | `$0C54` | `F8 CF 03`                               | 16-bit integer      | `$3CF`                    |
 | `$0456`     | `$0C57` | `2C`                                     | Character           | `","`                     |
 | `$0457`     | `$0C58` | `EF 00`                                  | Variable reference  | INT slot 0 (`S%`)         |
 | `$0459`     | `$0C5A` | `3A`                                     | Statement separator | `:`                       |
 | `$045A`     | `$0C5B` | `AF`                                     | Keyword             | `POKE`                    |
-| `$045B`     | `$0C5C` | `EC 0E C0`                               | 16-bit integer      | 49166                     |
+| `$045B`     | `$0C5C` | `F8 0E C0`                               | 16-bit integer      | `$C00E`                   |
 | `$045E`     | `$0C5F` | `2C`                                     | Character           | `","`                     |
 | `$045F`     | `$0C60` | `F7 00`                                  | 8-bit integer       | 0                         |
 | `$0461`     | `$0C62` | `3A`                                     | Statement separator | `:`                       |
@@ -830,11 +830,11 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$0512`     | `$0D13` | `F0 03`                   | Variable reference  | STR slot 3 (`K$`)       |
 | `$0514`     | `$0D15` | `3A`                      | Statement separator | `:`                     |
 | `$0515`     | `$0D16` | `AF`                      | Keyword             | `POKE`                  |
-| `$0516`     | `$0D17` | `EC 80 C0`                | 16-bit integer      | 49280                   |
+| `$0516`     | `$0D17` | `F8 80 C0`                | 16-bit integer      | `$C080`                 |
 | `$0519`     | `$0D1A` | `BD`                      | Keyword             | `+`                     |
 | `$051A`     | `$0D1B` | `EF 04`                   | Variable reference  | INT slot 4 (`SL%`)      |
 | `$051C`     | `$0D1D` | `BF`                      | Keyword             | `*`                     |
-| `$051D`     | `$0D1E` | `F7 10`                   | 8-bit integer       | 16                      |
+| `$051D`     | `$0D1E` | `F9 10`                   | 8-bit integer       | `$10`                   |
 | `$051F`     | `$0D20` | `2C`                      | Character           | `","`                   |
 | `$0520`     | `$0D21` | `F7 00`                   | 8-bit integer       | 0                       |
 | `$0522`     | `$0D23` | `00`                      | Line terminator     | `$00`                   |
@@ -872,11 +872,11 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$0546`     | `$0D47` | `C5`    | Keyword             | `=`               |
 | `$0547`     | `$0D48` | `D6`    | Keyword             | `PEEK`            |
 | `$0548`     | `$0D49` | `28`    | Character           | `"("`             |
-| `$0549`     | `$0D4A` | `F7 DE` | 8-bit integer       | 222               |
+| `$0549`     | `$0D4A` | `F9 DE` | 8-bit integer       | `$DE`             |
 | `$054B`     | `$0D4C` | `29`    | Character           | `")"`             |
 | `$054C`     | `$0D4D` | `3A`    | Statement separator | `:`               |
 | `$054D`     | `$0D4E` | `AF`    | Keyword             | `POKE`            |
-| `$054E`     | `$0D4F` | `F7 D8` | 8-bit integer       | 216               |
+| `$054E`     | `$0D4F` | `F9 D8` | 8-bit integer       | `$D8`             |
 | `$0550`     | `$0D51` | `2C`    | Character           | `","`             |
 | `$0551`     | `$0D52` | `F7 00` | 8-bit integer       | 0                 |
 | `$0553`     | `$0D54` | `00`    | Line terminator     | `$00`             |
@@ -903,7 +903,7 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$0565`     | `$0D66` | `A7 0D`                            | Next line           | `$0DA7`                 |
 | `$0567`     | `$0D68` | `8E 03`                            | Line number         | 910                     |
 | `$0569`     | `$0D6A` | `AF`                               | Keyword             | `POKE`                  |
-| `$056A`     | `$0D6B` | `EC 0E C0`                         | 16-bit integer      | 49166                   |
+| `$056A`     | `$0D6B` | `F8 0E C0`                         | 16-bit integer      | `$C00E`                 |
 | `$056D`     | `$0D6E` | `2C`                               | Character           | `","`                   |
 | `$056E`     | `$0D6F` | `F7 00`                            | 8-bit integer       | 0                       |
 | `$0570`     | `$0D71` | `3A`                               | Statement separator | `:`                     |
@@ -977,7 +977,7 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$05EA`     | `$0DEB` | `40 0E`    | Next line           | `$0E40`            |
 | `$05EC`     | `$0DED` | `F2 03`    | Line number         | 1010               |
 | `$05EE`     | `$0DEF` | `AF`       | Keyword             | `POKE`             |
-| `$05EF`     | `$0DF0` | `EC 06 C0` | 16-bit integer      | 49158              |
+| `$05EF`     | `$0DF0` | `F8 06 C0` | 16-bit integer      | `$C006`            |
 | `$05F2`     | `$0DF3` | `2C`       | Character           | `","`              |
 | `$05F3`     | `$0DF4` | `F7 00`    | 8-bit integer       | 0                  |
 | `$05F5`     | `$0DF6` | `3A`       | Statement separator | `:`                |
@@ -994,30 +994,30 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$0605`     | `$0E06` | `3A`       | Statement separator | `:`                |
 | `$0606`     | `$0E07` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
 | `$0608`     | `$0E09` | `C5`       | Keyword             | `=`                |
-| `$0609`     | `$0E0A` | `EC 00 C0` | 16-bit integer      | 49152              |
+| `$0609`     | `$0E0A` | `F8 00 C0` | 16-bit integer      | `$C000`            |
 | `$060C`     | `$0E0D` | `BD`       | Keyword             | `+`                |
 | `$060D`     | `$0E0E` | `EF 01`    | Variable reference  | INT slot 1 (`I%`)  |
 | `$060F`     | `$0E10` | `BF`       | Keyword             | `*`                |
-| `$0610`     | `$0E11` | `EC 00 01` | 16-bit integer      | 256                |
+| `$0610`     | `$0E11` | `F8 00 01` | 16-bit integer      | `$100`             |
 | `$0613`     | `$0E14` | `3A`       | Statement separator | `:`                |
 | `$0614`     | `$0E15` | `A5`       | Keyword             | `IF`               |
 | `$0615`     | `$0E16` | `D6`       | Keyword             | `PEEK`             |
 | `$0616`     | `$0E17` | `28`       | Character           | `"("`              |
 | `$0617`     | `$0E18` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
 | `$0619`     | `$0E1A` | `BD`       | Keyword             | `+`                |
-| `$061A`     | `$0E1B` | `F7 F0`    | 8-bit integer       | 240                |
+| `$061A`     | `$0E1B` | `F9 F0`    | 8-bit integer       | `$F0`              |
 | `$061C`     | `$0E1D` | `29`       | Character           | `")"`              |
 | `$061D`     | `$0E1E` | `C5`       | Keyword             | `=`                |
-| `$061E`     | `$0E1F` | `F7 56`    | 8-bit integer       | 86                 |
+| `$061E`     | `$0E1F` | `F9 56`    | 8-bit integer       | `$56`              |
 | `$0620`     | `$0E21` | `C2`       | Keyword             | `AND`              |
 | `$0621`     | `$0E22` | `D6`       | Keyword             | `PEEK`             |
 | `$0622`     | `$0E23` | `28`       | Character           | `"("`              |
 | `$0623`     | `$0E24` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
 | `$0625`     | `$0E26` | `BD`       | Keyword             | `+`                |
-| `$0626`     | `$0E27` | `F7 F1`    | 8-bit integer       | 241                |
+| `$0626`     | `$0E27` | `F9 F1`    | 8-bit integer       | `$F1`              |
 | `$0628`     | `$0E29` | `29`       | Character           | `")"`              |
 | `$0629`     | `$0E2A` | `C5`       | Keyword             | `=`                |
-| `$062A`     | `$0E2B` | `F7 43`    | 8-bit integer       | 67                 |
+| `$062A`     | `$0E2B` | `F9 43`    | 8-bit integer       | `$43`              |
 | `$062C`     | `$0E2D` | `B9`       | Keyword             | `THEN`             |
 | `$062D`     | `$0E2E` | `EF 04`    | Variable reference  | INT slot 4 (`SL%`) |
 | `$062F`     | `$0E30` | `C5`       | Keyword             | `=`                |
@@ -1029,7 +1029,7 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$0637`     | `$0E38` | `28`       | Character           | `"("`              |
 | `$0638`     | `$0E39` | `EE 00`    | Variable reference  | REAL slot 0 (`B`)  |
 | `$063A`     | `$0E3B` | `BD`       | Keyword             | `+`                |
-| `$063B`     | `$0E3C` | `F7 F2`    | 8-bit integer       | 242                |
+| `$063B`     | `$0E3C` | `F9 F2`    | 8-bit integer       | `$F2`              |
 | `$063D`     | `$0E3E` | `29`       | Character           | `")"`              |
 | `$063E`     | `$0E3F` | `00`       | Line terminator     | `$00`              |
 
@@ -1092,10 +1092,10 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$0671`     | `$0E72` | `F5 0D 42 4C 4F 41 44 20 4D 45 4E 55 2E 46 58` | String literal      | 13 bytes, `"BLOAD MENU.FX"` |
 | `$0680`     | `$0E81` | `3A`                                           | Statement separator | `:`                         |
 | `$0681`     | `$0E82` | `AF`                                           | Keyword             | `POKE`                      |
-| `$0682`     | `$0E83` | `EC 00 24`                                     | 16-bit integer      | 9216                        |
+| `$0682`     | `$0E83` | `F8 00 24`                                     | 16-bit integer      | `$2400`                     |
 | `$0685`     | `$0E86` | `2C`                                           | Character           | `","`                       |
 | `$0686`     | `$0E87` | `28`                                           | Character           | `"("`                       |
-| `$0687`     | `$0E88` | `F7 C0`                                        | 8-bit integer       | 192                         |
+| `$0687`     | `$0E88` | `F9 C0`                                        | 8-bit integer       | `$C0`                       |
 | `$0689`     | `$0E8A` | `BD`                                           | Keyword             | `+`                         |
 | `$068A`     | `$0E8B` | `EF 04`                                        | Variable reference  | INT slot 4 (`SL%`)          |
 | `$068C`     | `$0E8D` | `29`                                           | Character           | `")"`                       |
@@ -1103,19 +1103,19 @@ Load address `$0801` · 4948 bytes · 90 lines · 36 DATA statements
 | `$068E`     | `$0E8F` | `EF 08`                                        | Variable reference  | INT slot 8 (`CO%`)          |
 | `$0690`     | `$0E91` | `3A`                                           | Statement separator | `:`                         |
 | `$0691`     | `$0E92` | `AF`                                           | Keyword             | `POKE`                      |
-| `$0692`     | `$0E93` | `EC F5 03`                                     | 16-bit integer      | 1013                        |
+| `$0692`     | `$0E93` | `F8 F5 03`                                     | 16-bit integer      | `$3F5`                      |
 | `$0695`     | `$0E96` | `2C`                                           | Character           | `","`                       |
-| `$0696`     | `$0E97` | `F7 4C`                                        | 8-bit integer       | 76                          |
+| `$0696`     | `$0E97` | `F9 4C`                                        | 8-bit integer       | `$4C`                       |
 | `$0698`     | `$0E99` | `3A`                                           | Statement separator | `:`                         |
 | `$0699`     | `$0E9A` | `AF`                                           | Keyword             | `POKE`                      |
-| `$069A`     | `$0E9B` | `EC F6 03`                                     | 16-bit integer      | 1014                        |
+| `$069A`     | `$0E9B` | `F8 F6 03`                                     | 16-bit integer      | `$3F6`                      |
 | `$069D`     | `$0E9E` | `2C`                                           | Character           | `","`                       |
-| `$069E`     | `$0E9F` | `F7 01`                                        | 8-bit integer       | 1                           |
+| `$069E`     | `$0E9F` | `F9 01`                                        | 8-bit integer       | `$1`                        |
 | `$06A0`     | `$0EA1` | `3A`                                           | Statement separator | `:`                         |
 | `$06A1`     | `$0EA2` | `AF`                                           | Keyword             | `POKE`                      |
-| `$06A2`     | `$0EA3` | `EC F7 03`                                     | 16-bit integer      | 1015                        |
+| `$06A2`     | `$0EA3` | `F8 F7 03`                                     | 16-bit integer      | `$3F7`                      |
 | `$06A5`     | `$0EA6` | `2C`                                           | Character           | `","`                       |
-| `$06A6`     | `$0EA7` | `F7 24`                                        | 8-bit integer       | 36                          |
+| `$06A6`     | `$0EA7` | `F9 24`                                        | 8-bit integer       | `$24`                       |
 | `$06A8`     | `$0EA9` | `3A`                                           | Statement separator | `:`                         |
 | `$06A9`     | `$0EAA` | `A5`                                           | Keyword             | `IF`                        |
 | `$06AA`     | `$0EAB` | `EF 08`                                        | Variable reference  | INT slot 8 (`CO%`)          |

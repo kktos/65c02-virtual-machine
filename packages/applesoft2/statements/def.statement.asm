@@ -80,12 +80,14 @@ skip:									; and runs to the end of the statement: not the bytes of a constan
 					ldx		#LEN_K16	; M_K16: 2 bytes
 					cmp		#M_K16
 					beq		step
+					cmp		#M_KHEX16
+					beq		step
 
 					ldx		#LEN_KREAL	; M_KREAL: 5
 					cmp		#M_KREAL
 					beq		step
 
-					ldx		#LEN_K8		; one-byte operand: variable, FN name or M_K8
+					ldx		#LEN_K8		; one-byte operand: variable, FN name or byte literal
 					cmp		#M_ESC
 					bcc		step
 					beq		escape
@@ -93,7 +95,7 @@ skip:									; and runs to the end of the statement: not the bytes of a constan
 					cmp		#M_LIT
 					beq		literal
 
-					cmp		#M_K8+1
+					cmp		#M_KHEX8+1
 					bcc		step
 
 					ldx		#LEN_TOKEN
