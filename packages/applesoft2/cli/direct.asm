@@ -38,7 +38,6 @@ EXECBASIC:
 				jsr		runtime::INITRUN
 				inc		READY
 :ready
-				stz		CS
 				lda		#DIRECT_LINE_HI
 				sta		CURLIN+1
 				sta		CURLIN
@@ -119,7 +118,7 @@ EXECBASIC:
 				sta		LP
 				lda		#>BASICLINE
 				sta		LP+1
-				jmp		runtime::LINE
+				jmp		runtime::DIRECTLINE
 :syntax
 				jmp		runtime::E_SYNTAX
 :string

@@ -75,6 +75,10 @@ ERROR:									; X = the code: the message's offset in the ROM's table
 				beq		:print
 				jmp		TRAP			; ONERR GOTO is active: the handler's line, nothing printed
 :print
+				cpx		#ERR_BREAK
+				bne		:normal
+				jmp		E_BREAK
+:normal
 				lda		CH				; a new line, unless the cursor is at the start of one
 				beq		:msg
 				phx
@@ -153,7 +157,10 @@ E_CANT:									; CONT with nothing to continue (CONTINUE's, no line: "?CAN'T CO
 				jsr		SUFFIXOUT
 				jmp		FAIL
 
-E_BREAK:								; STOP (ONERR does not trap it, the ROM's): "BREAK IN n", no "?" nor " ERROR"; CONT goes on after it
+E_BREAK:								; STOP or an untrapped Ctrl-C: "BREAK IN n"; CONT uses the current TP
+				lda		CURLIN+1
+				cmp		#DIRECT_LINE_HI
+				beq		:print
 				lda		TP
 				sta		CONTTP
 				lda		TP+1
@@ -162,6 +169,7 @@ E_BREAK:								; STOP (ONERR does not trap it, the ROM's): "BREAK IN n", no "?"
 				sta		CONTLP
 				lda		LP+1
 				sta		CONTLP+1
+:print
 				lda		CH
 				beq		:msg
 				lda		#$8D

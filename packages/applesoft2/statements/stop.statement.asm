@@ -1,7 +1,7 @@
 S_STOP:									; "BREAK IN n"; CONT goes on after it
 				jmp		E_BREAK
 
-CONTINUE:								; the entry for CONT: JSR here after a STOP, as START (the stack is unwound to this caller)
+CONTINUE:								; CONT after STOP or Ctrl-C (the stack is unwound to this caller)
 				tsx
 				stx		SP0
 				lda		CONTLP+1
@@ -23,5 +23,5 @@ CONTINUE:								; the entry for CONT: JSR here after a STOP, as START (the stac
 				sta		TP+1
 				stz		ES
 				stz		BASE
-				stz		CONTLP+1		; one CONT per STOP
+				stz		CONTLP+1		; consume the saved continuation
 				jmp		STMT

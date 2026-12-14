@@ -526,6 +526,11 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same('10 PRINT "A"\n20 STOP\n30 PRINT "B"');
 	});
 
+	it("Ctrl-C breaks before the first statement and leaves other keys pending for GET", () => {
+		expect(run('10 PRINT "SKIPPED"\n20 END', "\x03").trim()).toBe("BREAK IN 10");
+		expect(run('10 PRINT "BEFORE": GET A$: PRINT A$', "X")).toContain("BEFORE\nX");
+	});
+
 	it("ONERR GOTO, RESUME, ERRNUM and ERRLIN (PEEK 222, 218, 219), against the ROM's", () => {
 		same(
 			'10 ONERR GOTO 100\n20 PRINT PEEK(216)\n30 PRINT 1/0\n40 PRINT "DONE": END\n100 PRINT PEEK(222);" ";PEEK(218)+256*PEEK(219): POKE 216,0: RESUME',
