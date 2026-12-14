@@ -2,9 +2,9 @@
 // compiler, the screen read back. Needs `tsasm` on the PATH to build the runtime (skipped without it).
 import { beforeAll, describe, expect, it } from "vitest";
 import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";
-import { compileApplesoft } from "../tools/applesoft-compiler";
+import { compileApplesoft } from "applesoft2/compiler";
 import { TOKENS } from "../../../lib/disk/applesoft.utils";
-import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
+import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import { assembleListing } from "../../../lib/mini-assembler/listing";
 import {
 	boot,
@@ -70,7 +70,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("the keywords LIST prints are the tokenizer's", () => {
-		const listed = JSON.parse(new TextDecoder().decode(readFileSync(`${project}core/keywords.json`)));
+		const listed = JSON.parse(new TextDecoder().decode(readFileSync(new URL("core/keywords.json", project))));
 		expect(listed).toEqual(TOKENS);
 	});
 

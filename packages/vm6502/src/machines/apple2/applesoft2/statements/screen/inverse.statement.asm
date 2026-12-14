@@ -1,5 +1,0 @@
-; INVERSE.
-
-S_INVERSE:
-    lda #INV_INVERSE
-    jmp SETMASK

@@ -10,7 +10,7 @@
 		"roms:pet": "node scripts/fetch-pet-roms.mjs",
 		"bench:cpu": "node scripts/bench-cpu.mjs",
 		"img2vc": "node scripts/img2vc.mjs",
-		"bas2tok": "node src/machines/apple2/tools/bas2tok.mjs",
+		"bas2tok": "pnpm exec bas2tok",
 		"oxlint": "oxlint",
 		"oxfmt": "oxfmt -c ../../.oxfmtrc.json",
 		"preview": "vite preview"
@@ -25,6 +25,7 @@
 		"@tailwindcss/vite": "^4.3.5",
 		"@tanstack/vue-table": "^9.3.1",
 		"@vueuse/core": "^15.0.0",
+		"applesoft2": "workspace:*",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"dompurify": "^3.4.17",

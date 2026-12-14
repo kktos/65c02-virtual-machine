@@ -2,6 +2,11 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-14
+
+- **CHANGED** The [Applesoft2 workspace package](../../applesoft2) builds the ProDOS system file and provides the host compiler.
+  `pnpm bas2tok` remains available from `vm6502`.
+
 ### 2026-12-13
 
 - **CHANGED** Applesoft2 `DEF` / `FN`: the magic numbers are constants, defined where they are used (in the procs, or the file's top); the build is byte-identical. New `applesoft2/CLAUDE.md` with the rule: no magic numbers.

@@ -1,0 +1,5 @@
+[*.asm]
+tsasm_opcode_column = 16
+tsasm_operand_column = 24
+tsasm_comment_column = 40
+tsasm_indent_blocks = true

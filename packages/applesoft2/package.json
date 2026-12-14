@@ -1,0 +1,27 @@
+{
+	"name": "applesoft2",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Applesoft2 runtime and host compiler for the Apple IIe",
+	"bin": {
+		"bas2tok": "./tools/bas2tok.mjs"
+	},
+	"type": "module",
+	"exports": {
+		"./asoft2.yaml": "./asoft2.yaml",
+		"./compiler": "./tools/applesoft-compiler.ts",
+		"./tokenizer": "./tools/applesoft-tokenizer.ts",
+		"./listing": "./tools/applesoft.utils.ts",
+		"./math-traps": "./tools/applesoft.traps.ts"
+	},
+	"scripts": {
+		"build": "tsasm asoft2.yaml",
+		"lint:ci": "tsasm fmt --check asoft2.yaml",
+		"lint": "tsasm fmt asoft2.yaml",
+		"bas2tok": "node tools/bas2tok.mjs",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"vitest": "^5.1.0"
+	}
+}

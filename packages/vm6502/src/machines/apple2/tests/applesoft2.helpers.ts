@@ -10,19 +10,32 @@ import {
 } from "@/virtualmachine/cpu/shared-memory";
 import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
 import { AppleBus } from "../apple.bus";
-import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
+import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import { apple2e } from "../apple.machine";
 
 // Node's modules, whose types the app's tsconfig leaves out (as in the benches)
 declare const process: {
-	getBuiltinModule(id: "node:fs"): { readFileSync(path: string): Uint8Array };
-	getBuiltinModule(id: "node:child_process"): {
-		execFileSync(file: string, args: string[], options: { cwd?: string; stdio: "ignore" }): unknown;
+	getBuiltinModule(id: "node:fs"): {
+		readFileSync(path: string | URL): Uint8Array;
+		cpSync(
+			source: URL,
+			destination: string,
+			options: { recursive: true; filter: (source: string) => boolean },
+		): void;
+		mkdtempSync(prefix: string): string;
+		rmSync(path: string, options: { recursive: true }): void;
 	};
+	getBuiltinModule(id: "node:child_process"): {
+		execFileSync(file: string, args: string[], options: { cwd?: string; stdio: "ignore" | "pipe" }): unknown;
+	};
+	getBuiltinModule(id: "node:os"): { tmpdir(): string };
+	getBuiltinModule(id: "node:path"): { basename(path: string): string; join(...paths: string[]): string };
 };
-export const { readFileSync } = process.getBuiltinModule("node:fs");
+export const { readFileSync, cpSync, mkdtempSync, rmSync } = process.getBuiltinModule("node:fs");
 export const { execFileSync } = process.getBuiltinModule("node:child_process");
-export const project = new URL("../applesoft2/", import.meta.url).pathname;
+const { tmpdir } = process.getBuiltinModule("node:os");
+const { basename, join } = process.getBuiltinModule("node:path");
+export const project = new URL(".", import.meta.resolve("applesoft2/asoft2.yaml"));
 export const RUNTIME = 0xd000; // in the aux language card, bank 1 (START)
 const RUNTIME_ORG = RUNTIME;
 const TXTTAB = 0x67; // the standard program's start: the runtime's own zero page (aux) has to be told
@@ -80,13 +93,13 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 
 let stubBytes: Uint8Array;
 let listerBytes: Uint8Array;
+let symbols: Record<string, Record<string, number>>;
 export const LISTER = 0xb300; // main RAM: the lister (LIST), beside the command line
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
 /** The symbol file's sections (a namespace each: GLOBAL's names are in `global`), as name to value. */
-const symbolSections = (): Record<string, Record<string, number>> => {
-	const text = new TextDecoder().decode(readFileSync(`${project}build/asoft2.sym`));
+const symbolSections = (text: string): Record<string, Record<string, number>> => {
 	const sections: Record<string, Record<string, number>> = {};
 	let section: Record<string, number> = {};
 	for (const line of text.split("\n")) {
@@ -103,7 +116,7 @@ const symbolSections = (): Record<string, Record<string, number>> => {
 
 /** The image the loader's table `table` points at (SYSTEM's `t_*`, upper-cased in the symbol file, set by the linker script): `pages` pages of the file. */
 const image = (file: Uint8Array, table: string, pages: number): Uint8Array => {
-	const at = symbolSections().SYSTEM![table.toUpperCase()]! - SYSTEM_ORG;
+	const at = symbols.SYSTEM![table.toUpperCase()]! - SYSTEM_ORG;
 	const start = (file[at]! | (file[at + 1]! << 8)) - SYSTEM_ORG;
 	return file.slice(start, start + pages * PAGE);
 };
@@ -116,10 +129,20 @@ const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
  */
 export let systemFile: Uint8Array;
 export const buildRuntime = (): Uint8Array => {
-	execFileSync("tsasm", ["asoft2.yaml"], { cwd: project, stdio: "ignore" });
-	systemFile = new Uint8Array(readFileSync(`${project}build/ASOFT2.SYSTEM`));
-	const sections = symbolSections();
-	const { RUNTIME, LISTER: lister, STUB: stub } = sections;
+	// Each suite builds from its own project directory so parallel runs have independent output files.
+	const scratch = mkdtempSync(join(tmpdir(), "applesoft2-"));
+	try {
+		cpSync(project, scratch, {
+			recursive: true,
+			filter: (source) => !["build", "node_modules"].includes(basename(source)),
+		});
+		execFileSync("tsasm", ["asoft2.yaml"], { cwd: scratch, stdio: "pipe" });
+		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
+		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
+	} finally {
+		rmSync(scratch, { recursive: true });
+	}
+	const { RUNTIME, LISTER: lister, STUB: stub } = symbols;
 	stubBytes = image(systemFile, "t_stub", pagesOf(STUB, stub!.STUBEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));
@@ -163,7 +186,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 
 /** The runtime's labels, from its symbol file: its own and the global ones (the zero page, the monitor's entries). */
 export const runtimeSymbols = (): Record<string, number> => {
-	const { global, RUNTIME } = symbolSections();
+	const { global, RUNTIME } = symbols;
 	return { ...global, ...RUNTIME };
 };
 
