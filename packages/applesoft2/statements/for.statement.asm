@@ -8,16 +8,14 @@ S_FOR:
 				beq		:var
 				jmp		E_SYNTAX
 :var
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				ldx		#$EF
 				jsr		VARADR
 				lda		PTR
 				sta		DST
 				lda		PTR+1
 				sta		DST+1
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				cmp		#TOK_EQ
 				beq		:eq
 				jmp		E_SYNTAX
@@ -81,16 +79,14 @@ S_FOR:
 				jmp		STMT
 
 FORREAL:								; FOR on a real variable (TP at its marker)
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				ldx		#$EE
 				jsr		VARADR
 				lda		PTR
 				sta		DST
 				lda		PTR+1
 				sta		DST+1
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				cmp		#TOK_EQ
 				beq		:eq
 				jmp		E_SYNTAX

@@ -419,13 +419,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		for (const line of [
 			" 10\n",
 			" 20  DIM A%(5),N$(2)\n",
-			" 25  LET CO = 2500 + 7\n",
-			" 30  FOR I = 1 TO 3: NEXT\n",
-			' 35 N$(1) = "HI;:": PRINT N$(1)\n',
+			" 25  LET CO= 2500 + 7\n",
+			" 30  FOR I= 1 TO 3: NEXT\n",
+			' 35 N$(1)= "HI;:": PRINT N$(1)\n',
 			" 40  IF I > 3 THEN 60\n",
 			" 50  ON I GOTO 20,30,60: GOSUB 70\n",
 			' 60  DATA  1,"X",A\n',
-			" 65  DEF  FN SQ(X) = X * X\n",
+			" 65  DEF  FN SQ(X)= X * X\n",
 			" 70  PRINT  FN SQ(I): RETURN",
 			" 80  DEFINT J - L",
 		])

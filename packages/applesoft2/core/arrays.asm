@@ -122,8 +122,7 @@ done:
 				.proc	ARRELEM
 					lda		(TP)
 					sta		AMK
-					jsr		INCTP
-					lda		(TP)
+					jsr		NEXTTP
 					jsr		ARRADR		; PTR = the cell
 					jsr		INCTP
 					lda		AMK			; (the subscripts may hold a reference too: what is needed after them waits on the stack)
@@ -371,8 +370,7 @@ item:
 					cmp		#M_ASTR+1
 					bcs		syntax
 					sta		AMK
-					jsr		INCTP
-					lda		(TP)
+					jsr		NEXTTP
 					jsr		ARRADR
 					jsr		INCTP
 					lda		AMK

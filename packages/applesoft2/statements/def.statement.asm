@@ -9,11 +9,6 @@ FN_BODY			.equ	0
 FN_BODYH		.equ	1
 FN_PARAM		.equ	2
 
-NEXTTP:									; TP on, A = the byte there (a call here is 3 bytes: INCTP, LDA (TP) are 5)
-				jsr		INCTP
-				lda		(TP)
-				rts
-
 S_DEFINT:
 :next
 				jsr		NEXTTP			; the compiler already applied the ranges
@@ -24,9 +19,6 @@ S_DEFINT:
 				jmp		STMT
 
 				.proc	S_DEF
-M_K8				.equ	$EB			; a constant in the fast form: 8 bits, 16 bits, real (the markers below $EE)
-M_K16				.equ	$EC
-M_KREAL				.equ	$ED
 M_ESC				.equ	$F4			; a variable or an array element: class, slot (2)
 LEN_TOKEN			.equ	1			; sizes in the fast form, marker included: a token,
 LEN_K8				.equ	2

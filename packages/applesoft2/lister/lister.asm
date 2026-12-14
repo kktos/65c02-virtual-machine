@@ -7,13 +7,16 @@
  * It lives in main RAM, at LISTER (the LISTER segment of asoft2.asm, installed beside the command line by the loader):
  * the runtime's card is full. The runtime's LIST statement and the command line's LIST call it with the aux zero page in
  * place (ALTZP: the stub's), so it reads the runtime's own: HDR (the program), LSTART and LEND (the range of lines).
- * Lines are printed as the ROM prints them: a space, the number, a space, the text; a keyword with a space each side, a
- * string as it is; a line wraps at column LIST_WRAP, indented by LIST_INDENT.
+ * Lines start with a space, the number, and a space. Keywords are spaced except at a function's opening parenthesis
+ * and to the left of an assignment's '='. A line wraps at column LIST_WRAP, indented by LIST_INDENT.
  */
 
 LIST_WRAP		.equ	33
 LIST_INDENT		.equ	5
+TK_FOR			.equ	$81
 TK_DATA			.equ	$83
+TK_LET			.equ	$AA
+TK_DEF			.equ	$B8
 FM_INT8			.equ	$EB				; the fast form's markers
 FM_INT16		.equ	$EC
 FM_REAL			.equ	$ED
@@ -36,6 +39,7 @@ FOUTBUF			.equ	$0100
 LCLASS			.equ	L				; the variable being named: its class, its slot
 LSLOT			.equ	L+1
 TOKNO			.equ	TMP				; the keyword, the length of a text
+ASSIGN			.equ	PTR				; 0 statement start, $FF other, 1 + depth in an assignment target
 
 LISTSTART:
 				ldy		#HDR_LINES		; the first line
@@ -94,6 +98,7 @@ LISTLINE:
 				lda		LPT+1
 				adc		#0
 				sta		DA+1
+				stz		ASSIGN
 :body
 				lda		CH
 				cmp		#LIST_WRAP
@@ -106,10 +111,19 @@ LISTLINE:
 				jsr		GETDA
 				cmp		#0
 				beq		:end
-				bmi		:marked
+				jsr		LISTCONTEXT
+				bcs		:equals
+				cmp		#HIGHBIT
+				bcs		:marked
 :plain
 				ora		#HIGHBIT
 				jsr		PUTCH
+				bra		:body
+:equals
+				lda		#'='+HIGHBIT
+				jsr		COUT
+				lda		#SPACE
+				jsr		COUT
 				bra		:body
 :end
 				lda		#CR
@@ -197,6 +211,55 @@ LISTLINE:
 				sta		LSLOT
 				jsr		PRNAME
 				jmp		:body
+
+/* Update the statement context for item A. Carry marks the first top-level '=' of an assignment. */
+LISTCONTEXT:
+				cmp		#':'
+				beq		:start
+				cmp		#TOK_THEN
+				beq		:start
+				ldx		ASSIGN
+				beq		:first
+				cpx		#$FF
+				beq		:done
+				cmp		#TOK_EQ
+				bne		:paren
+				cpx		#1
+				bne		:done
+				ldx		#$FF
+				stx		ASSIGN
+				rts
+:first
+				cmp		#TK_FOR
+				beq		:open
+				cmp		#TK_LET
+				beq		:open
+				cmp		#TK_DEF
+				beq		:open
+				cmp		#FM_VAR
+				bcc		:other
+				cmp		#FM_STRING		; includes the extended variable marker
+				bcc		:open
+:other
+				dec		ASSIGN
+				bra		:done
+:paren
+				cmp		#'('
+				beq		:open
+				cmp		#TOK_SCRN
+				beq		:open
+				cmp		#')'
+				bne		:done
+				dec		ASSIGN
+				bra		:done
+:open
+				inc		ASSIGN
+				bra		:done
+:start
+				stz		ASSIGN
+:done
+				clc
+				rts
 
 /* DATA's items follow its two-byte skip address. Print the delimiters as each item is listed. */
 LISTDATA:
@@ -442,7 +505,7 @@ PRNAME:
 SUFFIXES:								; by class: REAL INT STR, their arrays, FN
 				.db		0, '%'+HIGHBIT, '$'+HIGHBIT, 0, '%'+HIGHBIT, '$'+HIGHBIT, 0
 
-/* A = a keyword token: print its name with a space on each side */
+/* A = a keyword token: print its name, keeping a function's opening parenthesis attached */
 PRTOKEN:
 				ldx		#TOKEN_COUNT	; DEFINT follows the standard keywords
 				cmp		#M_DEFINT
@@ -473,8 +536,21 @@ PRTOKEN:
 				jsr		COUT
 				pla
 				bpl		:word
+				cmp		#'('+HIGHBIT	; TAB(, SPC( and SCRN( include the parenthesis
+				beq		:done
+				lda		TOKNO
+				cmp		#TOK_FIRSTFN
+				bcc		:trailing
+				cmp		#FM_INT8
+				bcs		:trailing
+				lda		(DA)
+				cmp		#'('
+				beq		:done
+:trailing
 				lda		#SPACE
 				jmp		COUT
+:done
+				rts
 :next									; the next byte (N = its bit 7)
 				lda		(OD)
 				inc		OD

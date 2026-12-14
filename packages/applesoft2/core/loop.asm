@@ -116,6 +116,14 @@ INCTP:
 :done
 				rts
 
+NEXTTP:									; advance TP and load the next byte into A
+				inc		TP
+				bne		:load
+				inc		TP+1
+:load
+				lda		(TP)
+				rts
+
 ENDCHK:									; the statement must end here (a ':' or the end of the line), or ?SYNTAX ERROR
 				lda		(TP)
 				beq		S_END

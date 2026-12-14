@@ -162,6 +162,9 @@ TAG_FOR			.equ	$81				; a frame's tag: FOR on an integer (11 bytes: var, limit, 
 TAG_FORR		.equ	$82				; FOR on a real (17: var 2, limit 5, step 5, TP, LP, tag) or GOSUB (5: TP, LP, tag)
 TAG_GOSUB		.equ	$B0
 
+M_K8			.equ	$EB				; a constant in the fast form: 8 bits, 16 bits, real (the markers below $EE)
+M_K16			.equ	$EC
+M_KREAL			.equ	$ED
 T_INT			.equ	0				; TYPE: an integer, a string, a real
 T_STR			.equ	1
 T_REAL			.equ	3
@@ -258,5 +261,6 @@ HGR_ROWS		.equ	192				; y below 192
 ; Names for what another one holds (defined after it: a forward name would make the code absolute)
 LSTART			.equ	ACC				; LIST: the first line, the last
 LEND			.equ	AMUL
+LIST_END_FILL	.equ	$FF				; both bytes of the last line when the range has no upper bound
 LPT				.equ	SA				; LIST: the line being printed, in the standard program
 QF				.equ	GF				; LIST: inside quotes

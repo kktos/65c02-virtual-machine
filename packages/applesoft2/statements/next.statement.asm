@@ -7,8 +7,7 @@ S_NEXT:
 				bne		:find
 :var
 				tax						; the marker
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				jsr		VARADR
 				lda		PTR
 				sta		DST

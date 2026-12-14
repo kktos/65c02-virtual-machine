@@ -279,19 +279,16 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 :syn
 				jmp		E_SYNTAX
 :int8
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				sta		V0
 				stz		V1
 				jsr		INCTP			; past the constant's last byte
 				stz		TYPE
 				rts
 :int16
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				sta		V0
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				sta		V1
 				jsr		INCTP
 				stz		TYPE
@@ -346,8 +343,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				sta		V2
 				bra		:string
 :lit
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				sta		V0
 				jsr		INCTP
 				lda		TP
@@ -366,8 +362,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				rts
 :slot									; at the marker (in A): PTR = the slot's variable, TP past the slot, Y = 0
 				tax
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				jsr		VARADR
 				jsr		INCTP
 				ldy		#0
@@ -384,8 +379,7 @@ FUNC:									; A = a function's token ($D2-$EA)
 				jmp		FUNCS			; LEFT$ RIGHT$ MID$: more than one argument
 :one
 				tax
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				cmp		#'('
 				beq		:open
 				jmp		E_SYNTAX

@@ -29,8 +29,7 @@ VARTARGET:								; TP at a variable's marker or an array element: DST its addre
 				beq		:ok
 				jmp		E_SYNTAX
 :ok
-				jsr		INCTP
-				lda		(TP)
+				jsr		NEXTTP
 				ldx		DCLS
 				jsr		VARADR
 				lda		PTR
