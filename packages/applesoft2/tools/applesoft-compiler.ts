@@ -45,19 +45,21 @@ const QUOTE = 0x22;
 const LPAREN = 0x28;
 const DOT = 0x2e;
 const EXPONENT_E = 0x45;
-const DOLLAR = 0x24; // a string variable's suffix
+const DOLLAR = 0x24; // a string variable's suffix or a hexadecimal literal's prefix
 const PERCENT = 0x25; // an integer variable's suffix
 const ASCII_PLUS = 0x2b; // a sign typed in an exponent, where the tokenizer did not make it a token
 const ASCII_MINUS = 0x2d;
 const CHAR_0 = 0x30;
 const CHAR_9 = 0x39;
 const CHAR_A = 0x41;
+const CHAR_F = 0x46;
 const CHAR_Z = 0x5a;
 const TABLE_END = 0xff;
 const MAX_BYTE = 0xff;
 const MAX_WORD = 0xffff;
 
 export const MAGIC = [0xa2, fastFormat.version];
+export const LEGACY_VERSION = fastFormat.legacyVersion;
 export const HEADER_SIZE = 17;
 const END_OFFSET = 15; // in the header: the address of the fast form's end (the runtime's LOMEM: never goes below it)
 
@@ -65,6 +67,8 @@ const END_OFFSET = 15; // in the header: the address of the fast form's end (the
 export const FAST = {
 	INT8: 0xf7,
 	INT16: 0xec,
+	HEX8: 0xf9,
+	HEX16: 0xf8,
 	REAL: 0xed,
 	VAR: [0xee, 0xef, 0xf0],
 	ARRAY: [0xf1, 0xf2, 0xf3],
@@ -148,6 +152,7 @@ function scanLine(
 	let onList = false;
 	let statementStart = true;
 	const target = (): boolean => {
+		if (body[i] === DOLLAR) throw new CompileError("line targets must be decimal", number);
 		if (!isDigit(body[i])) return false;
 		let n = 0;
 		for (; isDigit(body[i]); i++) n = n * 10 + (body[i] as number) - CHAR_0;
@@ -214,6 +219,9 @@ function scanLine(
 					if (body[i] === FN) realName = fnParameter(body, i + 1);
 				}
 				break;
+			case DOLLAR:
+				i = scanHex(number, body, i, items);
+				break;
 			case ON:
 				onList = true;
 				items.push(translate(b));
@@ -249,6 +257,24 @@ function scanLine(
 		}
 	}
 	return items;
+}
+
+function scanHex(line: number, body: number[], start: number, items: Item[]): number {
+	let end = start + 1;
+	let value = 0;
+	for (; end < body.length; end++) {
+		const byte = body[end] as number;
+		const decimal = isDigit(byte);
+		if (!decimal && (byte < CHAR_A || byte > CHAR_F)) break;
+		const digit = decimal ? byte - CHAR_0 : byte - CHAR_A + 10;
+		value = value * 16 + digit;
+		if (value > MAX_WORD) throw new CompileError("hexadecimal literal exceeds $FFFF", line);
+	}
+	if (end === start + 1 || isLetter(body[end]) || body[end] === DOT)
+		throw new CompileError("invalid hexadecimal literal", line);
+	if (value <= MAX_BYTE) items.push(FAST.HEX8, value);
+	else items.push(FAST.HEX16, value & MAX_BYTE, value >> 8);
+	return end;
 }
 
 function compileData(text: string): number[] {

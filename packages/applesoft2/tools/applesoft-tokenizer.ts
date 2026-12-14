@@ -13,6 +13,7 @@ const DATA = 0x83;
 const PRINT = 0xba;
 const AT = 0xc5;
 const ATN = 0xe1;
+const AMPERSAND = 0xaf;
 
 /** Keywords by name, tried in token order: as the ROM does, the first one that matches wins */
 const KEYWORDS = TOKENS.map((word, i) => ({ word, token: FIRST_TOKEN + i }));
@@ -63,6 +64,7 @@ function matchKeyword(rest: string): { token: number; length: number } | undefin
 function tokenizeText(text: string): number[] {
 	const out: number[] = [];
 	let i = 0;
+	let ampersand = false;
 	while (i < text.length) {
 		const ch = text[i] as string;
 		if (ch === " " || ch === "\t") {
@@ -82,6 +84,17 @@ function tokenizeText(text: string): number[] {
 			continue;
 		}
 		const rest = text.slice(i).toUpperCase();
+		if (ch === ":") ampersand = false;
+		if (ch === "$" && !ampersand) {
+			// A dollar sign after a variable name is its string suffix.
+			const previous = String.fromCharCode(out.at(-1) ?? 0);
+			const hex = /[A-Z0-9]/.test(previous) ? undefined : /^\$[0-9A-F]+/.exec(rest)?.[0];
+			if (hex) {
+				for (const c of hex) out.push(c.charCodeAt(0));
+				i += hex.length;
+				continue;
+			}
+		}
 		const found = matchKeyword(rest);
 		if (!found) {
 			out.push(rest.charCodeAt(0));
@@ -102,6 +115,7 @@ function tokenizeText(text: string): number[] {
 		}
 		out.push(token);
 		i += length;
+		if (token === AMPERSAND) ampersand = true;
 		if (token === REM) {
 			for (; i < text.length; i++) out.push(text.charCodeAt(i));
 		} else if (token === DATA) {

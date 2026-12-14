@@ -277,7 +277,11 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		(TP)
 				cmp		#M_K8
 				beq		:int8
+				cmp		#M_KHEX8
+				beq		:int8
 				cmp		#M_K16
+				beq		:int16
+				cmp		#M_KHEX16
 				beq		:int16
 				cmp		#M_KREAL
 				beq		:real
@@ -292,8 +296,6 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				jmp		:lit
 :nl
 				jmp		ATOMX
-:syn
-				jmp		E_SYNTAX
 :int8
 				jsr		NEXTTP
 				sta		V0

@@ -1,8 +1,8 @@
 /*
  * Applesoft2's lister: LIST, from the fast form (docs/APPLESOFT2.md). The keywords come from its own table, the
  * variables from the header's declaration table, and the numbers from their binary values. What the fast form dropped
- * stays dropped: a REM's text, a variable's characters past the second, how a number was typed (1.5E3 is 1500), and THEN GOTO n
- * lists as THEN n.
+ * stays dropped: a REM's text, a variable's characters past the second, and a number's exact spelling. Hexadecimal
+ * literals keep their radix. THEN GOTO n lists as THEN n.
  *
  * It lives in main RAM, at LISTER (the LISTER segment of asoft2.asm, installed beside the command line by the loader):
  * the runtime's card is full. The runtime's LIST statement and the command line's LIST call it with the aux zero page in
@@ -171,13 +171,22 @@ LISTLINE:
 :notint8
 				cmp		#FM_INT16
 				bne		:notint16
-				jsr		GETDA
-				sta		V0
-				jsr		GETDA
-				sta		V1
+				jsr		GETWORD
 				jsr		PRINT16
 				jmp		:body
 :notint16
+				cmp		#M_KHEX16
+				beq		:hexword
+				cmp		#M_KHEX8
+				bne		:nothex
+				jsr		GETBYTE
+				bra		:hex
+:hexword
+				jsr		GETWORD
+:hex
+				jsr		PRINTHEX
+				jmp		:body
+:nothex
 				cmp		#FM_REAL
 				bne		:notreal
 				ldx		#REAL_BYTES
@@ -305,10 +314,20 @@ LISTDATA:
 				rts
 
 PRINTBYTE:
+				jsr		GETBYTE
+				jmp		PRINT16
+
+GETWORD:
+				jsr		GETDA
+				sta		V0
+				jsr		GETDA
+				sta		V1
+				rts
+GETBYTE:
 				jsr		GETDA
 				sta		V0
 				stz		V1
-				jmp		PRINT16
+				rts
 
 PRSTRING:
 				lda		#'"'+HIGHBIT
@@ -368,10 +387,7 @@ TARGET:
 				bcc		:ok
 				inc		DA+1
 :ok
-				jsr		GETDA
-				sta		V0
-				jsr		GETDA
-				sta		V1
+				jsr		GETWORD
     /* falls into PRINT16 */
 
 /* V0/V1 (0-65535) in decimal */
@@ -398,14 +414,40 @@ PRINT16:
 				lda		V0
 				ora		V1
 				bne		:next
-:out
+NUMDIGITS:								; print the stacked digits in order, down to the zero sentinel
 				pla
 				beq		:end
 				ora		#HIGHBIT
 				jsr		PUTCH
-				bra		:out
+				bra		NUMDIGITS
 :end
 				rts
+
+/* V0/V1 (0-65535) in hexadecimal */
+PRINTHEX:
+				lda		#'$'+HIGHBIT
+				jsr		PUTCH
+				lda		#0
+				pha						; the end of the digits
+:next
+				lda		V0
+				and		#$0F
+				cmp		#10
+				bcc		:digit
+				adc		#6				; carry adds the seventh character between '9' and 'A'
+:digit
+				adc		#'0'
+				pha
+				ldx		#4
+:shift
+				lsr		V1
+				ror		V0
+				dex
+				bne		:shift
+				lda		V0
+				ora		V1
+				bne		:next
+				bra		NUMDIGITS
 
 /* The packed real at DA to the FAC and FOUT. X is its size, including a guard byte for DATA. */
 PRREAL:

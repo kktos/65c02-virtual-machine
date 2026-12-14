@@ -17,9 +17,9 @@
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 
-/* what is not in the file, packed down from the stub (STUB, $BD00): the path's page, ProDOS' buffer, the directory's block, then the lister, then this */
-PATHBUF			.equ	STUB-$100		; a pathname, its length first (a page of its own: the last before the stub)
-IOBUF			.equ	PATHBUF-$400	; ProDOS' buffer for the open file: 1K, on a page boundary ($B800)
+/* Scratch memory: path and pending input in the stub workspace, file and directory buffers below the stub. */
+PATHBUF			.equ	DIRECT_LAST+2	; length followed by up to PATHMAX characters
+IOBUF			.equ	STUB-$400		; ProDOS' buffer for the open file: 1K, on a page boundary
 DIRBUF			.equ	IOBUF-$200		; one directory block, 512 bytes
 PATHMAX			.equ	64
 MLI				.equ	$BF00
@@ -56,9 +56,10 @@ HIGHBIT			.equ	$80
 LOWER_A			.equ	'a'
 LOWER_Z			.equ	'z'
 CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
-PENDLEN			.equ	PATHBUF+$100-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
-PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them): the end of PATHBUF's page, past any pathname
+PENDLEN			.equ	STUBVARS+$100-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
+PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
 PENDMAX			.equ	$40				; a prefix's longest (64)
+				.assert	PATHBUF+PATHMAX < PENDLEN, "the pathname runs into pending input"
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
 /* the hook's states, chosen so that a LDA HSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */
@@ -373,8 +374,11 @@ LOADNAMED:								; PATHBUF is set, C set on failure
 				ldy		#1
 				lda		(PTR),y
 				cmp		#MAGIC1
+				beq		:valid
+				cmp		#fastFormat.legacyVersion
 				bne		:notprog
 
+:valid
 				lda		DEST			; the program's address, for RUN and LIST
 				sta		LOADAT
 				lda		DEST+1

@@ -42,7 +42,7 @@ describe("Applesoft2 compiler", () => {
 
 	it("makes the header: magic, addresses, counts", () => {
 		const { fast, b, w } = compile('10 A=1:B%=2:C$="x":DIM D(3):DEF FN F(X)=X');
-		expect([b[0], b[1]]).toEqual([0xa2, 0x05]);
+		expect([b[0], b[1]]).toEqual([0xa2, 0x06]);
 		expect(w(6)).toBe(0x1000 + HEADER_SIZE);
 		expect(fast.slots).toEqual([2, 1, 1, 1, 0, 0, 1]); // A and X; B%; C$; D(; -; -; F
 		expect([...b.subarray(8, 15)]).toEqual(fast.slots);
@@ -74,6 +74,27 @@ describe("Applesoft2 compiler", () => {
 	it("reads a signed exponent (the tokenizer made + and - tokens)", () => {
 		const { lines } = compile("10 PRINT 1E-2");
 		expect(lines[0]?.body).toEqual([fastToken("PRINT"), FAST.REAL, ...packApplesoftFloat("1E-2")]);
+	});
+
+	it("keeps the radix of byte and word hex literals, including digits that spell a ROM keyword", () => {
+		const { lines } = compile("10 PRINT $0000;$ff;$100;$dEf;$ffff;255");
+		expect(lines[0]?.body).toEqual([
+			fastToken("PRINT"),
+			FAST.HEX8, 0, 0x3b,
+			FAST.HEX8, 0xff, 0x3b,
+			FAST.HEX16, 0, 1, 0x3b,
+			FAST.HEX16, 0xef, 0x0d, 0x3b,
+			FAST.HEX16, 0xff, 0xff, 0x3b,
+			FAST.INT8, 255,
+		]);
+	});
+
+	it.each(["$", "$G", "$1G", "$1.5", "$10000"])("rejects malformed or out-of-range hex %s", (source) => {
+		expect(() => compile(`10 PRINT ${source}`)).toThrow(/line 10: hexadecimal literal exceeds|line 10: invalid hexadecimal literal/);
+	});
+
+	it.each(["GOTO $20", "IF 1 THEN $20", "ON 1 GOSUB 20,$30"])("keeps line targets decimal in %s", (source) => {
+		expect(() => compile(`10 ${source}`)).toThrow("line 10: line targets must be decimal");
 	});
 
 	it("gives a slot per name, the most used first, two letters significant", () => {
