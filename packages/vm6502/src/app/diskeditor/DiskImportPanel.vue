@@ -9,78 +9,87 @@
 		</header>
 
 		<p v-if="!files.length" class="text-gray-400">Pick files on the computer, or drop them on the directory.</p>
-		<table v-else class="w-full">
-			<thead>
-				<tr class="text-gray-500">
-					<th class="text-left font-normal">File</th>
-					<th class="text-left font-normal">Name on the disk</th>
-					<th class="text-left font-normal">Type</th>
-					<th class="text-left font-normal" title="A binary's load address, a SYS's $2000…">Aux</th>
-					<th />
-				</tr>
-			</thead>
-			<tbody>
-				<tr v-for="(f, i) in files" :key="i">
-					<td
-						class="font-mono text-gray-400 truncate max-w-36"
-						:title="`${f.file.name}: ${f.file.size} bytes`"
-					>
-						{{ f.file.name }}
-					</td>
-					<td>
-						<input v-model="f.name" class="field w-40 font-mono" spellcheck="false" />
-						<span
-							v-if="target && target.fileName(f.name) !== f.name"
-							class="block text-gray-500 font-mono"
-							title="As the file system takes it"
+		<fieldset v-else class="min-w-0" :disabled="busy || conflicts.length > 0">
+			<table class="w-full">
+				<thead>
+					<tr class="text-gray-500">
+						<th class="text-left font-normal">File</th>
+						<th class="text-left font-normal">Name on the disk</th>
+						<th class="text-left font-normal">Type</th>
+						<th class="text-left font-normal" title="A binary's load address, a SYS's $2000…">Aux</th>
+						<th />
+					</tr>
+				</thead>
+				<tbody>
+					<tr v-for="(f, i) in files" :key="i">
+						<td
+							class="font-mono text-gray-400 truncate max-w-36"
+							:title="`${f.file.name}: ${f.file.size} bytes`"
 						>
-							→ {{ target.fileName(f.name) }}
-						</span>
-					</td>
-					<td>
-						<select v-model.number="f.fileType" class="field font-mono">
-							<option v-for="t in target?.fileTypes ?? []" :key="t.value" :value="t.value">
-								{{ t.label }}
-							</option>
-						</select>
-					</td>
-					<td>
-						<input
-							:value="hex4(f.auxType)"
-							class="field w-16 font-mono"
-							spellcheck="false"
-							@change="f.auxType = parseHex(($event.target as HTMLInputElement).value, f.auxType)"
-						/>
-					</td>
-					<td>
-						<button
-							class="text-gray-500 hover:text-red-400"
-							title="Leave it out"
-							@click="files.splice(i, 1)"
-						>
-							<X class="h-3.5 w-3.5" />
-						</button>
-					</td>
-				</tr>
-			</tbody>
-		</table>
+							{{ f.file.name }}
+						</td>
+						<td>
+							<input v-model="f.name" class="field w-40 font-mono" spellcheck="false" />
+							<span
+								v-if="target && target.fileName(f.name) !== f.name"
+								class="block text-gray-500 font-mono"
+								title="As the file system takes it"
+							>
+								→ {{ target.fileName(f.name) }}
+							</span>
+						</td>
+						<td>
+							<select v-model.number="f.fileType" class="field font-mono">
+								<option v-for="t in target?.fileTypes ?? []" :key="t.value" :value="t.value">
+									{{ t.label }}
+								</option>
+							</select>
+						</td>
+						<td>
+							<input
+								:value="hex4(f.auxType)"
+								class="field w-16 font-mono"
+								spellcheck="false"
+								@change="f.auxType = parseHex(($event.target as HTMLInputElement).value, f.auxType)"
+							/>
+						</td>
+						<td>
+							<button
+								class="text-gray-500 hover:text-red-400"
+								title="Leave it out"
+								@click="files.splice(i, 1)"
+							>
+								<X class="h-3.5 w-3.5" />
+							</button>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</fieldset>
 		<p v-if="files.some((f) => f.fileType === TXT)" class="text-gray-500">
 			A text file (TXT) gets ProDOS's line ends: CR.
 		</p>
 
 		<p v-if="error" class="text-red-400">{{ error }}</p>
+		<p v-if="conflicts.length" role="status" class="text-amber-400">
+			Replace {{ conflicts.join(", ") }} in {{ dirId }}?
+		</p>
 		<ul v-if="results.length" class="space-y-0.5 max-h-40 overflow-auto font-mono">
 			<li v-for="(r, i) in results" :key="i" :class="r.error ? 'text-red-400' : 'text-green-400'">
 				{{ r.from }} → {{ r.error ?? r.to }}
 			</li>
 		</ul>
 
-		<footer class="flex items-center gap-2 pt-1">
-			<button class="panel-btn" @click="picker?.click()">Pick files…</button>
+		<footer v-if="conflicts.length" class="flex justify-end gap-2 pt-1">
+			<button class="panel-btn" :disabled="busy" @click="panel = null">Cancel</button>
+			<button class="panel-btn panel-btn-primary" :disabled="busy" @click="add(conflicts)">Replace</button>
+		</footer>
+		<footer v-else class="flex items-center gap-2 pt-1">
+			<button class="panel-btn" :disabled="busy" @click="picker?.click()">Pick files…</button>
 			<input ref="picker" type="file" multiple class="hidden" @change="onPicked" />
 			<span class="flex-1" />
 			<button class="panel-btn" @click="panel = null">Close</button>
-			<button class="panel-btn panel-btn-primary" :disabled="!target || !files.length || busy" @click="add">
+			<button class="panel-btn panel-btn-primary" :disabled="!target || !files.length || busy" @click="add()">
 				Add
 			</button>
 		</footer>
@@ -100,7 +109,7 @@ const TXT = 0x04;
 
 type ImportFile = { file: File; name: string; fileType: number; auxType: number };
 
-const { analysis, panel, source, openWithFormats, writeLibraryDisk } = useDiskEditor();
+const { analysis, panel, source, reading, openWithFormats, writeLibraryDisk } = useDiskEditor();
 
 const target = computed(() => analysis.value?.target ?? null);
 const dirId = computed(() => (panel.value?.kind === "import" ? panel.value.dirId : ""));
@@ -109,6 +118,7 @@ const picker = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const results = ref<DiskCopyResult[]>([]);
+const conflicts = ref<string[]>([]);
 
 const hex4 = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 const parseHex = (text: string, fallback: number) => {
@@ -130,28 +140,52 @@ const onPicked = (e: Event) => {
 };
 
 /** Written on the disk's latest bytes, saved; in the drive, the machine sees the new files at once (`writeLibraryDisk`) */
-const add = async () => {
+const add = async (approved: readonly string[] = []) => {
 	const src = source.value;
-	if (!src || !files.length) return;
+	const request = panel.value;
+	if (!src || request?.kind !== "import" || !files.length || busy.value) return;
+	const { dirId } = request;
+	const how = reading.value;
+	const pending = files.map((f) => ({ ...f }));
 	busy.value = true;
 	error.value = null;
 	try {
-		const contents = await Promise.all(files.map(async (f) => new Uint8Array(await f.file.arrayBuffer())));
+		const contents = await Promise.all(pending.map(async (f) => new Uint8Array(await f.file.arrayBuffer())));
+		let written: DiskCopyResult[] | undefined;
+		let replacements: string[] = [];
 		await writeLibraryDisk(src.key, (data, disk) => {
-			const opened = openWithFormats(data, disk).disk?.target;
-			if (!opened) throw new Error("Files can't be written to this disk");
-			const copies = files.map((f, i) => ({
-				name: f.name,
-				data: opened.importData(contents[i], f.fileType),
+			if (panel.value !== request || source.value?.key !== src.key) return;
+			const opened = openWithFormats(data, disk, how).disk;
+			const writer = opened?.target;
+			if (!writer) throw new Error("Files can't be written to this disk");
+
+			const names = pending.map((f) => writer.fileName(f.name));
+			const existing = new Set(
+				opened
+					.readDir(dirId)
+					.entries.filter((e) => !e.isDir && !e.deleted)
+					.map((e) => e.name),
+			);
+			replacements = [...new Set(names.filter((name) => existing.has(name)))];
+			if (replacements.some((name) => !approved.includes(name))) return;
+
+			const copies = pending.map((f, i) => ({
+				name: names[i],
+				data: writer.importData(contents[i], f.fileType),
 				fileType: f.fileType,
 				auxType: f.auxType,
 				locked: false,
 			}));
-			results.value = opened.addFiles(dirId.value, copies);
+			written = writer.addFiles(dirId, copies, replacements);
 		});
-		// The ones written are done; the others stay, to rename and add again
-		const failed = new Set(results.value.filter((r) => r.error).map((r) => r.from));
-		files.splice(0, files.length, ...files.filter((f) => failed.has(f.name)));
+		if (!written) {
+			conflicts.value = replacements;
+			return;
+		}
+		conflicts.value = [];
+		results.value = written;
+		// Keep failed rows by position, since two incoming files can have the same on-disk name.
+		files.splice(0, files.length, ...pending.filter((_, i) => results.value[i]?.error));
 	} catch (e) {
 		error.value = (e as Error).message;
 	} finally {
