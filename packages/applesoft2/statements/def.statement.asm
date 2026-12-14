@@ -25,7 +25,7 @@ M_ESC				.equ	$F4			; a variable or an array element: class, slot (2)
 LEN_TOKEN			.equ	1			; sizes in the fast form, marker included: a token,
 LEN_K8				.equ	2
 LEN_K16				.equ	3
-LEN_KREAL			.equ	6
+LEN_KREAL			.equ	LEN_TOKEN+REAL_SIZE
 LEN_ESC				.equ	4
 LEN_LIT				.equ	2			; a string literal's marker and length byte: the bytes follow
 M_LIT_LEN			.equ	1			; where its length byte is
@@ -125,8 +125,6 @@ done:
 				.end
 
 				.proc	FNCALL
-REAL_SIZE			.equ	5			; a real's bytes
-
 					jsr		NEXTTP
 					cmp		#M_FN
 					beq		named

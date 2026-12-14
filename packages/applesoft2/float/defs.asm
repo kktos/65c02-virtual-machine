@@ -21,6 +21,7 @@ SGNFLG			.equ	$A3				; FIN: the number's sign
 OUTLEN			.equ	$AD				; FOUT: the text's length so far
 POWIDX			.equ	$83				; FOUT: the index in POWTAB
 
+REAL_SIZE		.equ	5				; a packed real's size in bytes
 SIGN_BIT		.equ	$80				; the sign bit of a byte; HIDDEN: the mantissa's top bit (implied in the packed form)
 HIDDEN			.equ	$80
 MAG_MASK		.equ	$7F				; a byte without its sign bit

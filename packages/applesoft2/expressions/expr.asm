@@ -2,11 +2,26 @@
 ; EVAL is the whole expression (operators by priority, on the expression stack ESTK); ATOM is one operand.
 ; An EVAL starts where the stack is (BASE): a function's argument is one inside another.
 
+; Check after saving BASE. The stack pointer is the offset of the next push slot,
+; so SP+1 counts the remaining bytes before the hardware stack wraps.
+EVAL_STACK_RESERVE	.equ	177			; keep this many bytes available for calls and temporaries
+
+				.define	precedence
+    none: 0
+    or: 1
+    and: 2
+    not: 3
+    cmp: 4
+    add: 5
+    mul: 6
+    pow: 8
+				.end
+
 EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP at the first token that is not part of it
 				lda		BASE
 				pha
 				tsx
-				cpx		#$B0			; the hardware stack runs out with the nesting of the functions
+				cpx		#EVAL_STACK_RESERVE-1
 				bcs		:go
 				jmp		E_FORMULA
 :go
@@ -29,15 +44,15 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				bra		:operand
 :neg
 				lda		#OP_NEG
-				ldx		#8				; as ^'s: -2^2 is 4, the ROM's
+				ldx		#precedence.pow	; as ^'s: -2^2 is 4, the ROM's
 				bra		:prefix
 :not
 				lda		#OP_NOT
-				ldx		#3
+				ldx		#precedence.not
 				bra		:prefix
 :open
 				lda		#OP_PAREN
-				ldx		#0
+				ldx		#precedence.none
 :prefix
 				sta		OP
 				stx		PRI
@@ -86,14 +101,14 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:push
-				lda		ESTK-7,x
+				lda		ESTK-ENTRY+ENT_PRI,x
 				cmp		PRI
 				bcc		:push
 				jsr		APPLY
 				bra		:reduce
 :push
 				lda		TYPE			; a string is the left operand of + or a comparison only
-				cmp		#1
+				cmp		#T_STR
 				bne		:ntype
 				lda		OP
 				cmp		#TOK_PLUS
@@ -113,7 +128,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				lda		OP
 				sta		ESTK,x
 				lda		PRI
-				sta		ESTK+1,x
+				sta		ESTK+ENT_PRI,x
 				lda		TYPE
 				sta		ESTK+ENT_TYPE,x
 				cmp		#T_REAL
@@ -128,21 +143,21 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 :real									; the real, rounded, in the entry
 				txa
 				clc
-				adc		#3
+				adc		#ENT_VAL
 				tax
 				ldy		#>ESTK
 				jsr		MOVMF
 :pushed
 				lda		ES
 				clc
-				adc		#8
+				adc		#ENTRY
 				sta		ES
 				jmp		:operand
 :close									; a ')': what is stacked goes down to its '(' - or to the caller's, a function's argument ends
 				ldx		ES
 				cpx		BASE
 				beq		:end
-				lda		ESTK-8,x
+				lda		ESTK-ENTRY,x
 				cmp		#OP_PAREN
 				beq		:closed
 				jsr		APPLY
@@ -150,7 +165,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 :closed
 				sec
 				lda		ES
-				sbc		#8
+				sbc		#ENTRY
 				sta		ES
 				jsr		INCTP
 				jmp		:operator
@@ -158,7 +173,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:done
-				lda		ESTK-8,x
+				lda		ESTK-ENTRY,x
 				cmp		#OP_PAREN
 				bne		:apply
 				jmp		E_SYNTAX		; a '(' with no ')'
@@ -181,14 +196,15 @@ PRIO:									; A = a token: its priority as a binary operator, 0 if it is not o
 				lda		PRIOS,x
 				rts
 :no
-				lda		#0
+				lda		#precedence.none
 				rts
-PRIOS:			.db		5, 5, 6, 6, 8, 2, 1, 4, 4, 4	; + - * / ^ AND OR > = <  (NOT is 3, a unary minus 8: -2^2 is 4)
-MASKS:			.db		4, 2, 1			; > = <
+PRIOS:			.db		precedence.add, precedence.add, precedence.mul, precedence.mul, precedence.pow	; + - * / ^
+				.db		precedence.and, precedence.or, precedence.cmp, precedence.cmp, precedence.cmp	; AND OR > = <
+MASKS:			.db		CMP_GT, CMP_EQ, CMP_LT	; > = <
 
 NUMCHK:									; the value must be a number
 				lda		TYPE
-				cmp		#1
+				cmp		#T_STR
 				bne		:ok
 				jmp		E_TYPE
 :ok
@@ -210,16 +226,16 @@ UFAC:									; V0/V1, unsigned, to the FAC
 
 TOFAC:									; the value, an integer or a real, in the FAC (TYPE 3)
 				lda		TYPE
-				cmp		#3
+				cmp		#T_REAL
 				beq		:done
-				cmp		#1
+				cmp		#T_STR
 				bne		:int
 				jmp		E_TYPE
 :int
 				lda		V1
 				ldy		V0
 				jsr		GIVAYF
-				lda		#3
+				lda		#T_REAL
 				sta		TYPE
 :done
 				rts
@@ -265,13 +281,13 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				beq		:int16
 				cmp		#M_KREAL
 				beq		:real
-				cmp		#$EE
+				cmp		#M_REAL
 				beq		:rvar
-				cmp		#$EF
+				cmp		#M_INT
 				beq		:ivar
-				cmp		#$F0
+				cmp		#M_STR
 				beq		:svar
-				cmp		#$F5
+				cmp		#M_LIT
 				bne		:nl
 				jmp		:lit
 :nl
@@ -295,7 +311,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		V1
 				bpl		:small
 				jsr		UFAC			; above 32767: a real
-				lda		#3
+				lda		#T_REAL
 				sta		TYPE
 :small
 				rts
@@ -306,12 +322,12 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				jsr		MOVFM
 				clc
 				lda		TP
-				adc		#5
+				adc		#REAL_SIZE
 				sta		TP
-				bcc		:r5
+				bcc		:loaded
 				inc		TP+1
-:r5
-				lda		#3
+:loaded
+				lda		#T_REAL
 				sta		TYPE
 				rts
 :rvar
@@ -319,7 +335,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		PTR
 				ldy		PTR+1
 				jsr		MOVFM
-				lda		#3
+				lda		#T_REAL
 				sta		TYPE
 				rts
 :ivar
@@ -357,7 +373,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				bcc		:string
 				inc		TP+1
 :string
-				lda		#1
+				lda		#T_STR
 				sta		TYPE
 				rts
 :slot									; at the marker (in A): PTR = the slot's variable, TP past the slot, Y = 0
@@ -422,7 +438,7 @@ F_SGN:
 :done
 				rts
 :neg
-				lda		#$FF
+				lda		#<(-1)			; both bytes of the signed result
 				sta		V0
 				sta		V1
 				rts
