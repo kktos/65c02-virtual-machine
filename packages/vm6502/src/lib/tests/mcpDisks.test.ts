@@ -109,6 +109,22 @@ describe("disk tools", () => {
 		expect((await call("list_disks")).in_drive).toBeNull();
 	});
 
+	it("list_disks: pages a large library while reporting the total and the inserted disk", async () => {
+		for (let i = 3; i < 30; i++) {
+			const key = `disk-${i}.po`;
+			library.push({ key, name: key, type: "physical", size: 143360, path: key });
+		}
+		inserted.value = library[29]!;
+		const first = await call("list_disks");
+		expect(first).toMatchObject({ count: 30, next_offset: 25, in_drive: { key: "disk-29.po" } });
+		expect(first.disks.map((disk: Disk) => disk.key)).toEqual(library.slice(0, 25).map((disk) => disk.key));
+
+		const last = await call("list_disks", { offset: first.next_offset, limit: 5 });
+		expect(last.disks.map((disk: Disk) => disk.key)).toEqual(library.slice(25).map((disk) => disk.key));
+		expect(last.disks.at(-1)).toMatchObject({ in_drive: true });
+		expect(last).not.toHaveProperty("next_offset");
+	});
+
 	it("load_disk finds a disk by key, by name, or by name ignoring case", async () => {
 		expect((await call("load_disk", { disk: "work.2mg" })).disk.key).toBe("work.2mg");
 		expect((await call("load_disk", { disk: "Conan" })).disk.key).toBe("conan.po");

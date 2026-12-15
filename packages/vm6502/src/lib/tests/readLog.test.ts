@@ -61,6 +61,45 @@ describe("read_log", () => {
 		expect(page3.more).toBeUndefined();
 	});
 
+	it("leaves whole lines for the next page when the byte budget runs out", async () => {
+		trace("éé", "four", "next");
+		const first = await readLog({ name, max_bytes: 5 });
+		expect(first).toEqual({ name, lines: ["éé"], cursor: 0, more: true });
+		expect(await readLog({ name, after: first.cursor, max_bytes: 8 })).toEqual({
+			name,
+			lines: ["four", "next"],
+			cursor: 2,
+		});
+	});
+
+	it("resumes a split line without splitting or skipping a Unicode character", async () => {
+		trace("a🙂éz", "x");
+		const first = await readLog({ name, max_bytes: 4 });
+		expect(first).toEqual({ name, lines: ["a"], cursor: -1, next_line_offset: 1, more: true });
+		const second = await readLog({ name, max_bytes: 4, after: first.cursor, line_offset: first.next_line_offset });
+		expect(second).toEqual({ name, lines: ["🙂"], cursor: -1, next_line_offset: 3, more: true });
+		expect(
+			await readLog({ name, max_bytes: 4, after: second.cursor, line_offset: second.next_line_offset }),
+		).toEqual({
+			name,
+			lines: ["éz", "x"],
+			cursor: 1,
+		});
+	});
+
+	it("reports when a partially read line is cleared and resumes at the next retained line", async () => {
+		trace("long line");
+		const first = await readLog({ name, max_bytes: 4 });
+		useLogWindows().clear(name);
+		trace("new");
+		expect(await readLog({ name, after: first.cursor, line_offset: first.next_line_offset })).toEqual({
+			name,
+			lines: ["new"],
+			cursor: 1,
+			dropped: true,
+		});
+	});
+
 	it("says when lines after the cursor are gone (window cleared or overflowed)", async () => {
 		trace("old");
 		const { cursor } = await readLog({ name });

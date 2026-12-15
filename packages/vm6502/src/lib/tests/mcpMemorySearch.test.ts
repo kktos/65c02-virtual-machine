@@ -109,6 +109,25 @@ describe("memory_snapshot / memory_diff tools", () => {
 		expect((await call("memory_diff", { filter: "changed" })).note).toMatch(/memory_snapshot/);
 	});
 
+	it("filters with count 0, and reads counts without rereading memory when there is no filter", async () => {
+		await call("memory_snapshot", { address: "$300", end_address: "$3FF" });
+		memory[0x300] = 4;
+		expect(await call("memory_diff", { filter: "changed", count: 0 })).toEqual({
+			filter: "changed",
+			before: 0x100,
+			round: 1,
+			remaining: 1,
+		});
+
+		memory[0x300] = 5;
+		vm.readPhysicalRange.mockClear();
+		expect(await call("memory_diff", { count: 0 })).toEqual({ round: 1, remaining: 1 });
+		expect(vm.readPhysicalRange).not.toHaveBeenCalled();
+		expect(await call("memory_diff")).toMatchObject({
+			candidates: [{ address: "$0300", previous: "$04", value: "$05" }],
+		});
+	});
+
 	it("rejects bad input", async () => {
 		await expect(call("memory_diff", { filter: "changed" })).rejects.toThrow(/memory_snapshot first/);
 		await expect(call("memory_snapshot", { address: "$300" })).rejects.toThrow(/end_address: required/);

@@ -8,7 +8,8 @@ agent ──stdio/MCP──▶ vm6502-mcp ──ws://127.0.0.1:6502──▶ emu
 
 This server is a thin relay: **the tools are defined by the app**, in
 `packages/vm6502/src/lib/mcp/tools.ts` (one registry, JSON Schemas included). The tab advertises
-them when it connects and the server sends `tools/list_changed`. The last list is cached in
+them when it connects and sends just the machine name when it changes. The server sends
+`tools/list_changed` when the catalog changes. The last list is cached in
 `~/.cache/vm6502-mcp/tools.json`, so tools are listed even before the tab is open. Only `status`
 is local. Calls wait up to 10s for a tab to (re)connect, so page reloads don't break a session.
 
@@ -42,16 +43,16 @@ Then run `pnpm dev` and open `http://localhost:5173/?mcp`.
 | Tool | What it does |
 |---|---|
 | `status` | Is a tab connected, which machine |
-| `exec_command` | Run a debugger console line (the whole command language) and return its output |
+| `exec_command` | Run debugger console commands and return up to 8 KiB of text by default. Pass a continuation `cursor` in place of `command` to read more |
 | `read_memory` | Hex dump, debug read (no I/O side effects), max 4 KB |
-| `write_memory` | Write bytes (array or hex string), debug write, max 4 KB; reports bytes that didn't take and the previous ones |
+| `write_memory` | Write bytes (array or hex string), debug write, max 4 KB. Reports failed ranges. Set `include_previous: false` to skip returning the original bytes |
 | `disassemble` | JSON disassembly with labels / comments / data formats; paginated (`count`, `end_address`, `next_address`) |
 | `get_registers` | CPU registers, flags, running state |
 | `screen_text` | Apple II text screen as text: the displayed one by default (page 1/2, 40/80 cols), with a header saying which |
 | `screenshot` | The screen as a PNG image, as displayed (any video mode, border included; //e: 640x480) |
 | `memory_snapshot` | Start a cheat-finder search: record memory ranges (default $0000-$BFFF), every byte a candidate |
-| `memory_diff` | Keep the candidates that changed / stayed / increased / decreased (`by`) / equal a value; lists them |
-| `read_log` | Lines of a log window (`hyper` = hypercall logs), with a cursor to get only new lines |
+| `memory_diff` | Filter and list search candidates. Use `count: 0` to return counts without listing candidates |
+| `read_log` | Lines of a log window (`hyper` = hypercall logs), up to 8 KiB of text per page by default. Pass `cursor` as `after` and any `next_line_offset` as `line_offset` to continue |
 | `type_keys` | Type on the emulated keyboard (escapes as the console's KEY: `\n` Return, `\e` Esc, `\xNN`, `\\`): queued, the program gets the keys as it reads them; works paused |
 | `hold_key` | Hold a key down (AKD in `$C010`, auto-repeat) until called without a key; works paused |
 | `mouse` | The machine's mouse (//e: an AppleMouse in a slot): the pointer at `x`, `y` (0..1 across the picture), a button `down` / `up` / `click` |
@@ -64,7 +65,7 @@ Then run `pnpm dev` and open `http://localhost:5173/?mcp`.
 | `list_states` | The save states |
 | `delete_state` | Delete one, or all with `all: true` |
 | `get_trace` | Last executed instructions (disassembled, registers before each); `enable: true` starts recording |
-| `list_disks` | The disk library (images kept in the browser) and what is in the drive |
+| `list_disks` | What is in the drive and a page of compatible disks (25 by default). Pass `next_offset` as `offset` to continue |
 | `load_disk` | Insert a library disk by key or name, or an image file from the agent's machine by `path` (added to the library); `boot: true` cold-boots it, `paused: true` with it stays on the reset vector (to catch a breakpoint in the boot) |
 | `load_binary` | Write a file from the agent's machine into memory (address given, or from a `NAME#06AAAA` name); `set_pc: true` sets PC there |
 | `open_file` | Open a file from the agent's machine as if dropped on the emulator: a BASIC listing (`.bas`) typed at the prompt and run, an `.asm` listing run in the console, a disk image put in the drive |
@@ -74,3 +75,7 @@ Then run `pnpm dev` and open `http://localhost:5173/?mcp`.
 | `list_breakpoints` | Breakpoints as JSON, optionally only those covering an address / overlapping a range |
 
 See `../vm6502/docs/MCP_TODO.md` for what's next.
+
+Use `max_bytes` on console and log requests to change the UTF-8 text budget (4–65,536 bytes before JSON escaping
+and response metadata). The browser tab keeps the most recent long console report for continuation. Disk
+offsets refer to the current library order and should be restarted if the library changes during paging.

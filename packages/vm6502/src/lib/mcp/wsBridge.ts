@@ -3,7 +3,8 @@
 // the calls it receives.
 //
 // Protocol:
-//   page → server  { hello: { machine, tools: McpToolDescriptor[] } }   (on connect and on machine change)
+//   page → server  { hello: { machine, tools: McpToolDescriptor[] } }   (on connect)
+//   page → server  { hello: { machine } }   (on machine change)
 //   server → page  { id, method: "call_tool", params: { name, args } }
 //   page → server  { id, result: string | { content: McpContent[] } } | { id, error: string }
 //                  (a string is text; `content` blocks, e.g. an image, are passed on to the agent as they are)
@@ -24,11 +25,6 @@ export function startWsBridge(port = DEFAULT_MCP_PORT) {
 	let retryDelay = 1000;
 	let socket: WebSocket | null = null;
 	const { selectedMachine } = useMachine();
-
-	const sendHello = () => {
-		if (socket?.readyState !== WebSocket.OPEN) return;
-		socket.send(JSON.stringify({ hello: { machine: selectedMachine.value.name, tools: getToolDescriptors() } }));
-	};
 
 	const handleCall = async (ws: WebSocket, msg: { id: number; method: string; params?: Record<string, unknown> }) => {
 		try {
@@ -51,7 +47,7 @@ export function startWsBridge(port = DEFAULT_MCP_PORT) {
 		ws.onopen = () => {
 			retryDelay = 1000;
 			console.info(`[mcp] connected to ws://127.0.0.1:${port}`);
-			sendHello();
+			ws.send(JSON.stringify({ hello: { machine: selectedMachine.value.name, tools: getToolDescriptors() } }));
 		};
 
 		ws.onmessage = (event) => {
@@ -74,5 +70,7 @@ export function startWsBridge(port = DEFAULT_MCP_PORT) {
 	connect();
 
 	// Keep the server informed when the user switches machine
-	watch(selectedMachine, sendHello);
+	watch(selectedMachine, (machine) => {
+		if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ hello: { machine: machine.name } }));
+	});
 }
