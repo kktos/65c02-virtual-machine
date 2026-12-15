@@ -1,6 +1,6 @@
 ; TEXT: page 1, full window.
 
 S_TEXT:
-				lda		PAGE1SW
-				jsr		SETTXT
+				lda		io::PAGE1SW
+				jsr		sys::SETTXT
 				jmp		ENDSTMT

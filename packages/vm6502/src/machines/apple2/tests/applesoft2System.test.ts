@@ -9,9 +9,11 @@ import {
 	boot,
 	buildRuntime,
 	examples,
+	firmwareSymbols,
 	systemFile,
 	hasTsasm,
 	KEYIN_LOOP,
+	listerBytes,
 	MENU_FX,
 	pc,
 	readFileSync,
@@ -154,7 +156,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		system = systemFile;
 	});
 
-	it("installs the runtime in the aux card and the stub under ProDOS, then shows the prompt", () => {
+	it("installs the runtime and lister in separate aux card banks and the stub under ProDOS, then shows the prompt", () => {
 		const m = start(newFiles());
 		expect(screenOutput(m)).toContain(`APPLESOFT2 ${MAGIC[1]}.0`);
 		expect(m.bus.read(STUB_MAP_BYTE) & STUB_PAGE_BITS).toBe(STUB_PAGE_BITS);
@@ -164,6 +166,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.read(LC_ROM_ON);
 		m.bus.altZp = false;
 		expect(card).toEqual(runtime);
+		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
 		expect(m.bus.read(STUB)).toBe(0x08); // PHP, the stub's first byte
 		expect(m.bus.read(CMDLINE)).toBe(0xd8); // CLD: the command line, moved
 	});
@@ -301,8 +304,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = start(files);
 		type(m, files, "LOAD DEMO");
 		typeKeys(m, `${command}\n`);
-		const { LISTER, COUT } = runtimeSymbols();
-		go(m, files, () => pc(m) === LISTER);
+		const { LISTER } = runtimeSymbols();
+		const { COUT } = firmwareSymbols();
+		go(m, files, () => pc(m) === LISTER && m.bus.altZp && m.bus.lcBank2);
 		go(m, files, () => pc(m) === COUT);
 		m.bus.keyboard?.pressKey("c", "KeyC", true);
 		go(m, files, () => pc(m) === GETLN);

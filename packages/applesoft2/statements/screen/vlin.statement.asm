@@ -11,5 +11,5 @@ S_VLIN:									; VLIN a,b AT x
 				txa
 				tay						; the column
 				lda		TMP
-				jsr		VLINEM
+				jsr		sys::VLINEM
 				jmp		ENDSTMT

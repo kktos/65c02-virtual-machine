@@ -36,7 +36,7 @@ S_PRINT:
 				beq		:item
 				ora		#$80
 				phx
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 				inx
 				bra		:rc
@@ -48,7 +48,7 @@ S_PRINT:
 				lda		(V1)
 				ora		#$80
 				phx
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 				inc		V1
 				bne		:n
@@ -66,7 +66,7 @@ S_PRINT:
 				cmp		#24
 				bcc		:stop
 				lda		#$8D			; from column 24: a new line
-				jsr		COUT
+				jsr		sys::COUT
 				bra		:cdone
 :stop									; to the next multiple of 16: 16 - (column mod 16)
 				sec
@@ -121,14 +121,14 @@ S_PRINT:
 				lda		NOCR
 				bne		:done
 				lda		#$8D
-				jsr		COUT
+				jsr		sys::COUT
 :done
 				jmp		STMT
 
 SPACES:									; X spaces (not 0)
 				lda		#$A0
 				phx
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 				dex
 				bne		SPACES

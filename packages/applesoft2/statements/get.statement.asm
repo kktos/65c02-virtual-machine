@@ -6,7 +6,7 @@ GET var[,var...]: a key, no echo, no Return. A string variable gets the characte
 S_GET:
 :var
 				jsr		VARTARGET
-				jsr		RDKEY
+				jsr		sys::RDKEY
 				and		#$7F
 				cmp		#CTRL_C
 				bne		:key

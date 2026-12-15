@@ -2,5 +2,5 @@
 
 S_INNUM:
 				jsr		EVBYTE
-				jsr		INPORT
+				jsr		sys::INPORT
 				jmp		ENDSTMT

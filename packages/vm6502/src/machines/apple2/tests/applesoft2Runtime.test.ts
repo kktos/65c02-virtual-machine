@@ -484,6 +484,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same('10 PRINT "";\n20 DATA\n30 PRINT A$;"X"\n40 LIST');
 		same('10 LIST 63999:END\n63999 PRINT "LAST LINE"');
 		expect(run("10 LIST 64000")).toContain("?SYNTAX ERROR");
+		expect(run('10 ONERR GOTO 30\n20 LIST 64000: END\n30 PRINT PEEK(222);"/";PEEK(218)')).toMatch(/16\s*\/\s*20/);
 		same("10 LIST 70000");
 		same("10 LIST 1 2");
 	});

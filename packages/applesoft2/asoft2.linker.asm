@@ -20,6 +20,7 @@ place "STUB", "t_stub"
 place "RUNTIME", "t_runtime"
 place "CLI", "t_cli"
 place "LISTER", "t_lister"
+.ALIGN 256                      # the installer copies the lister's last full page
 
 .FOR s OF .UNWRITTEN_SEGMENTS
     .IF s.name != "STUBDATA"       # (reserved memory, not in the file)

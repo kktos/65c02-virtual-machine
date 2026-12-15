@@ -1,10 +1,10 @@
-; LIST [first][-|,][last]: parse the range and call lister/lister.asm in main RAM to print the lines from the fast form.
+; LIST [first][-|,][last]: parse the range and print the lines from the fast form in aux bank 2.
 ; LIST n is the line n alone, LIST n- (or n,) from n on, LIST -n up to n. The program goes on after it (the ROM does).
 ; The command line's LIST (START jumps here when DIRECT is set) lists the program it loaded, in the range it was given.
 
 LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 
-				.proc	S_LIST
+				.proc	LISTSTMT
 					lda		DIRECT		; the command line's LIST: the range it was given, no arguments
 					cmp		#MODE_LIST
 					bne		args0
@@ -17,7 +17,7 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 					sta		LEND
 					lda		DIRECT_LAST+1
 					sta		LEND+1
-					jmp		LISTER
+					bra		go
 args0:
 					stz		LSTART
 					stz		LSTART+1
@@ -40,7 +40,7 @@ nofirst:
 					cmp		#','
 					bne		args
 range:									; to the end, or to the number that follows
-					jsr		INCTP
+					jsr		runtime::INCTP
 					lda		#LIST_END_FILL
 					sta		LEND
 					sta		LEND+1
@@ -55,15 +55,11 @@ args:
 					lda		(TP)
 					beq		go
 					cmp		#':'
-					beq		go
-syntax:
-					jmp		E_SYNTAX
+					bne		syntax
 go:
-					jsr		LISTER
-					bcc		finished
-					jmp		BREAKKEY
-finished:
-					jmp		STMT
+					jmp		LISTSTART
+syntax:
+					jmp		cli::LISTSYNTAX
 number:									; a line number constant at TP: C set and V0/V1 = it, TP past it
 					lda		(TP)
 					cmp		#M_K8
@@ -75,20 +71,19 @@ number:									; a line number constant at TP: C set and V0/V1 = it, TP past it
 					clc
 					rts
 byte:
-					jsr		NEXTTP
+					jsr		runtime::NEXTTP
 					sta		V0
 					stz		V1
-					jsr		INCTP
-					sec
-					rts
+					bra		advance
 word:
-					jsr		NEXTTP
+					jsr		runtime::NEXTTP
 					sta		V0
-					jsr		NEXTTP
+					jsr		runtime::NEXTTP
 					sta		V1
-					jsr		INCTP
 					cmp		#>(LINE_MAX+1)
 					bcs		syntax
+advance:
+					jsr		runtime::INCTP
 					sec
 					rts
 				.end

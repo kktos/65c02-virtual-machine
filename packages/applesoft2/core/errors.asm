@@ -83,7 +83,7 @@ ERROR:									; X = the code: the message's offset in the ROM's table
 				beq		:msg
 				phx
 				lda		#$8D
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 :msg
 				jsr		PRTROM
@@ -97,7 +97,7 @@ SUFFIXOUT:								; " ERROR"
 				lda		SUFFIX,x
 				beq		:done
 				ora		#$80
-				jsr		COUT
+				jsr		sys::COUT
 				inx
 				bra		:suffix
 :done
@@ -114,7 +114,7 @@ INLINE:									; " IN " and the line number (CURLIN)
 				lda		INTXT,x
 				beq		:num
 				ora		#$80
-				jsr		COUT
+				jsr		sys::COUT
 				inx
 				bra		:in
 :num
@@ -149,7 +149,7 @@ E_CANT:									; CONT with nothing to continue (CONTINUE's, no line: "?CAN'T CO
 				lda		CH
 				beq		:q
 				lda		#$8D
-				jsr		COUT
+				jsr		sys::COUT
 :q
 				ldx		#MSG_CANT
 				jsr		PRTROM
@@ -173,14 +173,14 @@ E_BREAK:								; STOP or an untrapped Ctrl-C: "BREAK IN n"; CONT uses the curre
 				lda		CH
 				beq		:msg
 				lda		#$8D
-				jsr		COUT
+				jsr		sys::COUT
 :msg
 				ldx		#0
 :text
 				lda		BREAKTXT,x
 				beq		:line
 				ora		#$80
-				jsr		COUT
+				jsr		sys::COUT
 				inx
 				bra		:text
 :line
@@ -190,7 +190,7 @@ E_BREAK:								; STOP or an untrapped Ctrl-C: "BREAK IN n"; CONT uses the curre
 PRTROM:									; "?" and the ROM's message at its table + X (ended by the character with its high bit set)
 				lda		#"?" | $80
 				phx
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 				txa
 				clc
@@ -205,7 +205,7 @@ PRTROM:									; "?" and the ROM's message at its table + X (ended by the chara
 				pha
 				ora		#$80
 				phy
-				jsr		COUT
+				jsr		sys::COUT
 				ply
 				pla
 				bmi		:done
@@ -217,14 +217,14 @@ PRTROM:									; "?" and the ROM's message at its table + X (ended by the chara
 PRTMSG:									; "?" and our own message at MESSAGES+X
 				lda		#"?" | $80
 				phx
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 :text
 				lda		MESSAGES,x
 				beq		:done
 				ora		#$80
 				phx
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 				inx
 				bra		:text
@@ -234,11 +234,11 @@ PRTMSG:									; "?" and our own message at MESSAGES+X
 NOTICE:									; the message at MESSAGES+X on a line of its own, no error: INPUT's ?REENTER, ?EXTRA IGNORED
 				jsr		PRTMSG
 				lda		#$8D
-				jmp		COUT
+				jmp		sys::COUT
 
 FAIL:
 				lda		#$8D
-				jsr		COUT
+				jsr		sys::COUT
 				ldx		SP0				; back to START's caller, from whatever depth
 				txs
 				rts

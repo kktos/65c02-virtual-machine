@@ -1,5 +1,5 @@
 				.once
-; Applesoft2's runtime: the names (the monitor's entries, the zero page, the tokens). Included first by runtime.asm.
+; Applesoft2's runtime constants: the zero page, workspace and tokens.
 ;
 ; THE ZERO PAGE, as of step 8 (keep it up to date: a new byte is taken from "free" and moved here).
 ;   $00-$05            the ROM's, not ours (the USR jump is $0A-$0C: Level 2, keep); float reaches $01-$04 with an X offset
@@ -31,7 +31,6 @@
 ; Shared by name, not by use: LIST works with LSTART = ACC, LEND = AMUL (the line range), LPT = SA (its pointer in the
 ; standard program) and QF = GF (the quote flag); MUL16's product is RES.
 
-COUT			.equ	$FDED			; the monitor's, through CSW (what DOS hooks)
 DIRECT_LINE_HI	.equ	$FF				; above the highest numbered line
 CURLIN			.equ	$75				; the line running, as programs read it (Level 2)
 ONERRF			.equ	$D8				; ONERR GOTO is active (Level 2: programs POKE 216,0 to turn it off)
@@ -105,9 +104,6 @@ ESTK			.equ	$9E00			; the expression stack: 8-byte entries (operator, priority, 
 CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
 CH				.equ	$24				; the cursor's column (the monitor's)
 PROMPT			.equ	$33				; the monitor's: the character GETLN prints before the line
-RDKEY			.equ	$FD0C			; the monitor's: a key, waited for (with the cursor)
-GETLN			.equ	$FD6A			; a line into the buffer at $0200 (the prompt character first): X = its length
-GETLN1			.equ	$FD6F			; the same, no prompt
 IBUF			.equ	$0200			; the monitor's input buffer: INPUT's line, GET's key
 PROMPT_Q		.equ	$BF				; '?'
 
@@ -186,19 +182,7 @@ Y_WRAP			.equ	$FF				; Y after a count down past 0
 CHR_LEN			.equ	1				; CHR$'s string
 FIRST_CHAR		.equ	1				; MID$'s first position
 
-; The monitor's entries and soft switches (the screen statements), and the ROM's own zero page they use
-SETTXT			.equ	$FB39			; text mode, full window
-SETGR			.equ	$FB40			; lo-res graphics, cleared
-VTABZ			.equ	$FB5B			; the cursor's line, A = 0-23
-PREAD			.equ	$FB1E			; paddle X: Y = its value
-HOME			.equ	$FC58
-PLOTM			.equ	$F800			; PLOT: A = row, Y = column
-HLINEM			.equ	$F819			; HLIN: A = row, Y = left column, H2 = right column
-VLINEM			.equ	$F828			; VLIN: A = top row, Y = column, VBOT = bottom row
-SETCOLM			.equ	$F864			; COLOR=: A = the color
-SCRNM			.equ	$F871			; SCRN: A = row, Y = column: A = the color
-INPORT			.equ	$FE8B			; IN#: A = the slot
-OUTPORT			.equ	$FE95			; PR#
+; The ROM's zero-page workspace used by the screen statements
 INVFLG			.equ	$32				; the monitor's output mask: $FF normal, $3F inverse, $7F flash
 WNDWDTH			.equ	$21
 H2				.equ	$2C				; HLIN's right column
@@ -206,9 +190,6 @@ VBOT			.equ	$2D				; VLIN's bottom row
 USRVEC			.equ	$0A				; the USR jump (JMP addr)
 AMPVEC			.equ	$03F5			; the & jump
 CHRGOT			.equ	$B7				; the ROM's, copied in the zero page: the character at TXTPTR
-LORESSW			.equ	$C056
-MIXSW			.equ	$C053
-PAGE1SW			.equ	$C054
 MEMP			.equ	$AF
 INV_NORMAL		.equ	$FF
 INV_INVERSE		.equ	$3F

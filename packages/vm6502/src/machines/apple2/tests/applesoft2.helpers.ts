@@ -57,7 +57,7 @@ const TXTTAB = 0x67; // the standard program's start: the runtime's own zero pag
 const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the ROM's cold start in the main zero page
 const RNDSEED_END = 0xcd;
 export const STUB = 0xbd00; // main RAM: the entry (JSR STUB), the thunks to the ROM
-export const PROGRAM = 0xa000;
+export const PROGRAM = 0xb100; // above the installed command line
 export const DRIVER = 0x6000;
 export const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned
 export const KEYIN_LOOP = 0xc28b;
@@ -107,9 +107,11 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 };
 
 let stubBytes: Uint8Array;
-let listerBytes: Uint8Array;
+let cliBytes: Uint8Array;
+export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
-const LISTER = 0xb100; // main RAM: the lister (LIST), beside the command line
+const LISTER = 0xd000; // aux language card bank 2
+const CMDLINE = 0xa000;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
@@ -139,8 +141,8 @@ const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
 
 /**
  * Builds ASOFT2.SYSTEM (tsasm: the loader, the command line, the lister, the stub and the runtime in one file) and cuts
- * the stub, the lister and the runtime out of it, as the loader copies them. Returns the runtime's bytes, whole pages
- * (`installRuntime` puts the stub and the lister in the machine); `systemFile` has the file.
+ * the images out of it, as the loader copies them. Returns the runtime's bytes, whole pages.
+ * `installRuntime` installs the images and `systemFile` has the file.
  */
 export let systemFile: Uint8Array;
 export const buildRuntime = (): Uint8Array => {
@@ -157,14 +159,16 @@ export const buildRuntime = (): Uint8Array => {
 	} finally {
 		rmSync(scratch, { recursive: true });
 	}
-	const { RUNTIME, LISTER: lister, STUB: stub } = symbols;
+	const { RUNTIME, CLI, LISTER: lister, STUB: stub } = symbols;
 	stubBytes = image(systemFile, "t_stub", pagesOf(STUB, stub!.STUBEND!));
+	cliBytes = image(systemFile, "t_cli", pagesOf(CMDLINE, CLI!.CLIEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));
 };
 
 const LC_ROM_ON = 0xc082; // read the ROM, the card write-protected
 const LC_RAM_ON = 0xc08b; // read the card's RAM (bank 1), writable: read twice
+const LC_BANK2_ON = 0xc083;
 const LC_RAM_WRITE_ROM_READ = 0xc081; // read the ROM, the card writable: read twice
 const MONITOR = 0xf800;
 /** The card as the stub leaves it between runs: the ROM mapped. */
@@ -176,8 +180,8 @@ export const cardOn = (m: Machine) => {
 };
 /**
  * The runtime where ASOFT2.SYSTEM puts it: in the aux language card (bank 1) with the monitor copied under it
- * ($F800-$FFFF), the stub in main RAM. `aux: false` is the old place, the main card (the float tests call the routines
- * with the main zero page).
+ * ($F800-$FFFF), the lister in bank 2, and the stub and CLI in main RAM. With `aux: false` the runtime goes in
+ * the main card (the float tests call the routines with the main zero page).
  */
 export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	const monitor = Array.from({ length: 0x10000 - MONITOR }, (_, i) => m.bus.read(MONITOR + i)); // (the ROM's)
@@ -192,18 +196,23 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 		m.bus.write(TXTTAB, 0x01); // (the ROM's TXTTAB, $0801: DOS reads it)
 		m.bus.write(TXTTAB + 1, 0x08);
 		rom.forEach((byte, i) => m.bus.write(CHRGET + i, byte));
+		m.bus.read(LC_BANK2_ON);
+		m.bus.read(LC_BANK2_ON);
+		listerBytes.forEach((byte, i) => m.bus.write(LISTER + i, byte));
 	}
 	romOn(m);
 	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
-	listerBytes.forEach((byte, i) => m.bus.write(LISTER + i, byte));
+	cliBytes.forEach((byte, i) => m.bus.write(CMDLINE + i, byte));
 };
 
-/** The runtime's labels, from its symbol file: its own and the global ones (the zero page, the monitor's entries). */
+/** The runtime's labels and global symbols from the assembler's symbol file. */
 export const runtimeSymbols = (): Record<string, number> => {
 	const { global, RUNTIME } = symbols;
 	return { ...global, ...RUNTIME };
 };
+
+export const firmwareSymbols = (): Record<string, number> => symbols.SYS!;
 
 /** The text screen without its banner, the prompt before the output (and the one after it, if `prompt`). */
 export const screenOutput = (m: Machine): string[] => {
