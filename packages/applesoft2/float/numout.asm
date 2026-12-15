@@ -4,7 +4,7 @@ PRTSGN:									; V0/V1 signed
 				lda		V1
 				bpl		PRTINT
 				lda		#$AD			; '-'
-				jsr		COUT
+				jsr		sys::COUT
 				jsr		NEGV
 
 PRTINT:									; V0/V1 (0-65535) in decimal
@@ -34,7 +34,7 @@ PRTINT:									; V0/V1 (0-65535) in decimal
 				pla
 				beq		:end
 				ora		#$80
-				jsr		COUT
+				jsr		sys::COUT
 				bra		:out
 :end
 				rts

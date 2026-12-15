@@ -10,7 +10,7 @@
  */
 
 				.macro	romcall target
-					bit		ROMON
+					bit		io::ROMON
 					jsr		target
 					jmp		LCBACK
 				.end
@@ -28,7 +28,7 @@ LCENTER:
 				bpl		:in
 				tsx
 				stx		MAINS
-				sta		SETALTZP
+				sta		io::SETALTZP
 				ldx		#ZP_LEN-1
 :zp
 				lda		ZBUF,x
@@ -37,19 +37,19 @@ LCENTER:
 				bpl		:zp
 				ldx		#STACKTOP
 				txs
-				bit		LCON
-				bit		LCON
+				bit		io::LCON
+				bit		io::LCON
 				lda		ARGA
 				ldx		ARGX
 				jsr		LC_ORG			; START
-				bit		ROMON
+				bit		io::ROMON
 				ldx		#ZP_LEN-1
 :save
 				lda		ZP_FIRST,x
 				sta		ZBUF,x
 				dex
 				bpl		:save
-				sta		CLRALTZP
+				sta		io::CLRALTZP
 				ldx		#ZP_LEN-1
 :back
 				lda		ZBUF,x
@@ -63,46 +63,46 @@ LCENTER:
 
 				.assert	.pc <= ROMGET, "LCENTER grew over ROMGET"
 				.org	ROMGET
-				bit		ROMON
+				bit		io::ROMON
 				lda		(SA),y
 				.assert	.pc == LCBACK, "LCBACK moved"
-				bit		LCON
-				bit		LCON
+				bit		io::LCON
+				bit		io::LCON
 				rts
 
 				.org	T_FIRST
 				.assert	.pc == T_HGR1
-				romcall	$F3E2			; HGR: page 1, mixed, cleared
+				romcall	sys::HGR1
 				.assert	.pc == T_HGR2
-				romcall	$F3D8			; HGR2
+				romcall	sys::HGR2
 				.assert	.pc == T_HPOSN
-				romcall	$F411
+				romcall	sys::HPOSN
 				.assert	.pc == T_HPLOT0
-				romcall	$F457
+				romcall	sys::HPLOT0
 				.assert	.pc == T_HGLIN
-				romcall	$F53A
+				romcall	sys::HGLIN
 				.assert	.pc == T_DRAW0
-				romcall	$F605
+				romcall	sys::DRAW0
 				.assert	.pc == T_XDRAW0
-				romcall	$F661
+				romcall	sys::XDRAW0
 				.assert	.pc == T_LOG
-				romcall	$E941
+				romcall	sys::LOG
 				.assert	.pc == T_SQR
-				romcall	$EE8D
+				romcall	sys::SQR
 				.assert	.pc == T_EXP
-				romcall	$EF09
+				romcall	sys::EXP
 				.assert	.pc == T_RND
-				romcall	$EFAE
+				romcall	sys::RND
 				.assert	.pc == T_COS
-				romcall	$EFEA
+				romcall	sys::COS
 				.assert	.pc == T_SIN
-				romcall	$EFF1
+				romcall	sys::SIN
 				.assert	.pc == T_TAN
-				romcall	$F03A
+				romcall	sys::TAN
 				.assert	.pc == T_ATN
-				romcall	$F09E
+				romcall	sys::ATN
 				.assert	.pc == T_FOUT
-				romcall	$ED34
+				romcall	sys::FOUT
 				.assert	.pc <= STUBVARS, "the thunks run into the variables"
 STUBEND:
 

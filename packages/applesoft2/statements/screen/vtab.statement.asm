@@ -8,5 +8,5 @@ S_VTAB:
 				bcc		:ok
 				jmp		E_QUANT
 :ok
-				jsr		VTABZ
+				jsr		sys::VTABZ
 				jmp		ENDSTMT

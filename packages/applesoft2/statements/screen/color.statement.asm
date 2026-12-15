@@ -2,5 +2,5 @@
 
 S_COLOR:
 				jsr		EVBYTE
-				jsr		SETCOLM
+				jsr		sys::SETCOLM
 				jmp		ENDSTMT

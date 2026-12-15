@@ -11,11 +11,13 @@
 
  The files, by what they hold (START must come first: it is the entry):
    core/romthunks.asm               the stub's and the thunks' addresses (main RAM)
-   core/defs.asm                    the names: monitor entries, zero page, tokens
+   includes/firmware.asm            the Monitor and Applesoft ROM entry points (included by asoft2.asm)
+   includes/io.asm                  the Apple II soft switches (included by asoft2.asm)
+   core/defs.asm                    the names: zero page, workspace, tokens
    float/defs.asm                   the float library's names (the ROM's zero page)
    core/loop.asm                    START, the statement loop
    statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
-   statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def list data input get
+   statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def data input get
    statements/data.statement.asm    DATA, READ, RESTORE, and PARSEITEM (a number or a string out of text)
    statements/input.statement.asm   INPUT
    statements/get.statement.asm     GET
@@ -25,7 +27,6 @@
    statements/print.statement.asm   PRINT
    statements/let.statement.asm     LET
    statements/def.statement.asm     DEF FN and the FN call
-   statements/list.statement.asm    LIST
    core/vars.asm                    the variable banks
    core/heap.asm                    the string heap and its collector
    core/arrays.asm                  arrays: DIM, the elements, the blocks
@@ -56,7 +57,6 @@
 				.include	"statements/print.statement.asm"
 				.include	"statements/let.statement.asm"
 				.include	"statements/def.statement.asm"
-				.include	"statements/list.statement.asm"
 				.include	"statements/data.statement.asm"
 				.include	"statements/input.statement.asm"
 				.include	"statements/get.statement.asm"
@@ -78,6 +78,23 @@
 				.include	"float/mathfn.asm"
 				.include	"core/errors.asm"
 				.include	"core/dispatch.asm"
+
+/* Token pointer helpers callable from either language card bank. */
+				.assert	.pc >= LC_SHARED, "token pointer helpers must be visible in both banks"
+INCTP:
+				inc		TP
+				bne		:done
+				inc		TP+1
+:done
+				rts
+
+NEXTTP:									; advance TP and load the next byte into A
+				inc		TP
+				bne		:load
+				inc		TP+1
+:load
+				lda		(TP)
+				rts
 
 				.assert	.pc <= LC_END, "the runtime does not fit the card ($D000-$F7FF)"
 RUNTIMEEND:

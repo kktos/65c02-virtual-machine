@@ -6,14 +6,14 @@
  *   BLOAD "path"[,A addr]  a binary file (ProDOS type $06) at its own address, or at addr ($hex or decimal)
  *   BRUN "path"[,A addr]   the same, then JSR to it
  *   RUN ["path"]    runs the program: loaded from the path, or the one LOAD (or an earlier RUN) left
- *   LIST [n[-|,][m]] the lines of the loaded program, listed back from the fast form (the lister, main RAM, through the runtime)
+ *   LIST [n[-|,][m]] the lines of the loaded program, listed back from the fast form by the aux bank 2 lister
  *   PR# slot        the output goes to the card in that slot (0: the screen)
  *   CATALOG [path]  the names in a directory (the prefix by default; a directory ends with /)
  *   PREFIX [path]   shows, or sets, the prefix
  *   HELP            the list
  *   QUIT            back to ProDOS
  *
- * It sits at CMDLINE ($A000, above what a program can take, packed under the lister, the buffers and the stub): the system file's own place, $2000, is
+ * It sits at CMDLINE ($A000, above what a program can take, below the buffers and the stub): the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 
@@ -77,17 +77,9 @@ PROMPT			.equ	$33				; the monitor's prompt character
 CH				.equ	$24				; the cursor's column
 CSW				.equ	$36				; the output's hook (COUT jumps through it): ours while a program runs, so that PRINT CHR$(4);"cmd" gets here
 IBUF			.equ	$0200
-GETLN			.equ	$FD6A
-COUT			.equ	$FDED
-CROUT			.equ	$FD8E
-PRBYTE			.equ	$FDDA
-SETTXT			.equ	$FB39			; text mode, the whole window
-HOME			.equ	$FC58			; clears the window, the cursor at its top left
 PTR				.equ	$06				; free in the main zero page: a string, a directory entry
 VEC				.equ	$08				; the command's handler
 LS				.equ	$0A				; where the arguments start in IBUF
-ROMRD			.equ	$C082
-OUTPORT			.equ	$FE95			; PR#: A = the slot
 /* the MLI's calls */
 QUIT			.equ	$65
 GET_FILE_INFO	.equ	$C4
@@ -120,13 +112,13 @@ START:
 				cld
 				ldx		#$FF
 				txs
-				bit		ROMRD
-				jsr		HOME			; a clean screen under the banner
+				bit		io::ROMON
+				jsr		sys::HOME			; a clean screen under the banner
 				say		MSGBANNER
 LOOP:
 				lda		#PROMPT_CH
 				sta		PROMPT
-				jsr		GETLN
+				jsr		sys::GETLN
 				jsr		EXEC
 				jmp		LOOP
 
@@ -265,7 +257,7 @@ PRINT:
 				lda		(PTR),y
 				beq		DONE
 				ora		#HIGHBIT
-				jsr		COUT
+				jsr		sys::COUT
 				iny
 				bra		:char			; (a message is shorter than 256: no fall-through, so no RTS of its own)
 
@@ -339,8 +331,8 @@ FAIL:
 				pha
 				say		MSGERROR
 				pla
-				jsr		PRBYTE
-				jmp		CROUT
+				jsr		sys::PRBYTE
+				jmp		sys::CROUT
 
 HELP:
 				sayandleave	MSGHELP
@@ -418,7 +410,7 @@ BRUN:
 				jsr		BLOAD
 				bcs		:out
 				jsr		:call
-				bit		ROMRD
+				bit		io::ROMON
 :out
 				rts
 :call
@@ -620,8 +612,8 @@ CALLMAIN:
 				sta		stub::ZBUF,x
 				dex
 				bpl		:save
-				bit		ROMRD
-				sta		CLRALTZP
+				bit		io::ROMON
+				sta		io::CLRALTZP
 				ldx		#ZP_LEN-1
 :main
 				lda		stub::ZBUF,x
@@ -637,7 +629,7 @@ CALLMAIN:
 				sta		stub::ZBUF,x
 				dex
 				bpl		:back
-				sta		SETALTZP
+				sta		io::SETALTZP
 				ldx		#ZP_LEN-1
 :aux
 				lda		stub::ZBUF,x
@@ -646,8 +638,8 @@ CALLMAIN:
 				bpl		:aux
 				ldx		stub::AUXS
 				txs
-				bit		LCON
-				bit		LCON
+				bit		io::LCON
+				bit		io::LCON
 				rts
 :call
 				jmp		(CALLVEC)
@@ -702,10 +694,10 @@ RUN:
 
 RUNLOADED:
 				jsr		RUNLOOP
-				jsr		SETTXT			; a program may leave the hi-res on
+				jsr		sys::SETTXT			; a program may leave the hi-res on
 				lda		CH
 				beq		:out
-				jsr		CROUT
+				jsr		sys::CROUT
 :out
 				rts
 
@@ -729,7 +721,7 @@ ENTERBASIC:
 				lda		#<EMPTY_PROGRAM
 				ldx		#>EMPTY_PROGRAM
 :enter
-				jsr		STUB
+				callstub
 				jmp		HOOKOFF
 
 /* The binary file named in PATHBUF, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
@@ -889,11 +881,9 @@ LIST:
 :list
 				lda		#MODE_LIST
 				sta		DIRECT
-				lda		LOADAT
-				ldx		LOADAT+1
-				jsr		STUB
+				callstub	LOADAT
 				stz		DIRECT
-				jmp		SETTXT
+				jmp		sys::SETTXT
 
 /* X = in IBUF: skips the spaces */
 SPACES:
@@ -984,7 +974,7 @@ PRNUM:
 				sayandleave	MSGSYNTAX
 :ok
 				pla
-				jsr		OUTPORT
+				jsr		sys::OUTPORT
 				lda		HSTATE
 				bpl		:end
 				jmp		HOOKON			; from a program: the hook stays, what it passes on is the new output
@@ -1014,10 +1004,10 @@ PREFIX:
 				iny
 				lda		PATHBUF,y
 				ora		#HIGHBIT
-				jsr		COUT
+				jsr		sys::COUT
 				bra		:char
 :end
-				jmp		CROUT
+				jmp		sys::CROUT
 :pend
 				ldy		#0
 :keep
@@ -1086,7 +1076,7 @@ CATALOG:
 :last
 				lda		(PTR),y
 				ora		#HIGHBIT
-				jsr		COUT
+				jsr		sys::COUT
 				iny
 				bra		:name
 :named
@@ -1095,9 +1085,9 @@ CATALOG:
 				cmp		#STORAGE_DIR
 				bne		:eol
 				lda		#'/'+HIGHBIT
-				jsr		COUT
+				jsr		sys::COUT
 :eol
-				jsr		CROUT
+				jsr		sys::CROUT
 :step
 				clc
 				lda		PTR
@@ -1200,5 +1190,28 @@ NAMELEN:		.db		0
 MATCH:			.ds		1
 READY:			.db		0				; variable banks initialized for the current program
 				.include	"direct.asm"
+
+/* Bank switches run in main RAM with the aux zero page and stack still active. LCBACK preserves LIST's carry. */
+LISTBANK:
+				bit		io::LC2ON
+				bit		io::LC2ON
+				jsr		lister::LISTSTMT
+				jmp		LCBACK
+
+LISTSYNTAX:
+				jsr		LCBACK
+				jmp		runtime::E_SYNTAX	; unwinds the stack from the parser
+
+/* CSW can invoke CALLMAIN, which returns with bank 1 selected. Restore bank 2 after output or ROM formatting. */
+LISTCOUT:
+				jsr		sys::COUT
+				bra		LISTBACK
+LISTFOUT:
+				bit		io::ROMON
+				jsr		sys::FOUT
+LISTBACK:
+				bit		io::LC2ON
+				bit		io::LC2ON
+				rts
 CLIEND:
-				.assert	CLIEND <= LISTER, "the command line runs into the lister"
+				.assert	CLIEND <= DIRBUF, "the command line runs into the directory buffer"

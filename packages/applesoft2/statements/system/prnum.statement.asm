@@ -2,5 +2,5 @@
 
 S_PRNUM:
 				jsr		EVBYTE
-				jsr		OUTPORT
+				jsr		sys::OUTPORT
 				jmp		ENDSTMT

@@ -4,9 +4,8 @@
  * stays dropped: a REM's text, a variable's characters past the second, and a number's exact spelling. Hexadecimal
  * literals keep their radix. THEN GOTO n lists as THEN n.
  *
- * It lives in main RAM, at LISTER (the LISTER segment of asoft2.asm, installed beside the command line by the loader):
- * the runtime's card is full. The runtime's LIST statement and the command line's LIST call it with the aux zero page in
- * place (ALTZP: the stub's), so it reads the runtime's own: HDR (the program), LSTART and LEND (the range of lines).
+ * It lives in aux language card bank 2 at LISTER. The prompt's LIST and the runtime's LIST statement call it
+ * through LISTBANK with the aux zero page in place, so it reads HDR (the program) and LSTART/LEND (the range).
  * Lines start with a space, the number, and a space. Keywords are spaced except at a function's opening parenthesis
  * and to the left of an assignment's '='. A line wraps at column LIST_WRAP, indented by LIST_INDENT.
  */
@@ -64,7 +63,7 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 				bcc		:next
 				jsr		LISTLINE
 :next
-				lda		runtime::KBD
+				lda		io::KBD
 				cmp		#runtime::CTRL_C_PENDING
 				beq		:break
 				lda		(LPT)
@@ -79,7 +78,7 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 				clc
 				rts
 :break
-				bit		runtime::KBDSTRB
+				bit		io::KBDSTRB
 				sec
 				rts
 
@@ -88,7 +87,7 @@ LISTLINE:
 				lda		CH				; from the start of a line
 				beq		:start
 				lda		#CR
-				jsr		COUT
+				jsr		cli::LISTCOUT
 :start
 				lda		#SPACE
 				jsr		PUTCH
@@ -117,14 +116,14 @@ LISTLINE:
 				jsr		PUTCH
 				bra		:body
 :equals
-				lda		#'='+HIGHBIT
-				jsr		COUT
+				lda		#'='|HIGHBIT
+				jsr		cli::LISTCOUT
 				lda		#SPACE
-				jsr		COUT
+				jsr		cli::LISTCOUT
 				bra		:body
 :end
 				lda		#CR
-				jmp		COUT
+				jmp		cli::LISTCOUT
 :marked
 				cmp		#TOKEN_END
 				bcs		:constant
@@ -141,7 +140,7 @@ LISTLINE:
 :notthen
 				cmp		#TOK_AMP
 				bne		:notamp
-				jsr		cli::LISTAMP
+				jsr		LISTAMP
 				jmp		:body
 :notamp
 				cmp		#TOK_GOTO
@@ -159,7 +158,7 @@ LISTLINE:
 				cmp		#','
 				bne		:body
 				jsr		GETDA
-				lda		#','+HIGHBIT
+				lda		#','|HIGHBIT
 				jsr		PUTCH
 				jsr		TARGET
 				bra		:more
@@ -307,7 +306,7 @@ LISTDATA:
 :more
 				lda		(DA)
 				beq		:item
-				lda		#','+HIGHBIT
+				lda		#','|HIGHBIT
 				jsr		PUTCH
 				bra		:item
 :done
@@ -330,10 +329,10 @@ GETBYTE:
 				rts
 
 PRSTRING:
-				lda		#'"'+HIGHBIT
+				lda		#'"'|HIGHBIT
 				jsr		PUTCH
 				jsr		PRTEXT
-				lda		#'"'+HIGHBIT
+				lda		#'"'|HIGHBIT
 				jmp		PUTCH
 
 PRTEXT:
@@ -356,14 +355,14 @@ PUTCH:
 				pha
 				jsr		WRAP
 				pla
-				jmp		COUT
+				jmp		cli::LISTCOUT
 
 WRAP:
 				lda		CH
 				cmp		#LIST_WRAP
 				bcc		:ok
 				lda		#CR
-				jsr		COUT
+				jsr		cli::LISTCOUT
 				lda		#LIST_INDENT
 				sta		CH
 :ok
@@ -425,7 +424,7 @@ NUMDIGITS:								; print the stacked digits in order, down to the zero sentinel
 
 /* V0/V1 (0-65535) in hexadecimal */
 PRINTHEX:
-				lda		#'$'+HIGHBIT
+				lda		#'$'|HIGHBIT
 				jsr		PUTCH
 				lda		#0
 				pha						; the end of the digits
@@ -482,7 +481,7 @@ PRREAL:
 				bcc		:fout
 				inc		DA+1
 :fout
-				jsr		FOUT			; the text at $0100, ended by 0 (a positive number may start with a space)
+				jsr		cli::LISTFOUT			; the text at $0100, ended by 0 (a positive number may start with a space)
 				ldx		#0
 				lda		FOUTBUF
 				cmp		#' '
@@ -527,7 +526,7 @@ PRNAME:
 				inc		OD+1
 				bra		:entry
 :none
-				lda		#'?'+HIGHBIT
+				lda		#'?'|HIGHBIT
 				jmp		PUTCH
 :found
 				ldy		#1
@@ -547,7 +546,42 @@ PRNAME:
 :end
 				rts
 SUFFIXES:								; by class: REAL INT STR, their arrays, FN
-				.db		0, '%'+HIGHBIT, '$'+HIGHBIT, 0, '%'+HIGHBIT, '$'+HIGHBIT, 0
+				.db		0, '%'|HIGHBIT, '$'|HIGHBIT, 0, '%'|HIGHBIT, '$'|HIGHBIT, 0
+
+/* LIST reads ROM tokens after &, up to the next unquoted statement separator. */
+LISTAMP:
+				stz		LSLOT			; quote state
+:next
+				lda		(DA)
+				beq		:done
+				cmp		#':'
+				bne		:read
+				ldx		LSLOT
+				beq		:done
+:read
+				jsr		GETDA
+				cmp		#'"'
+				bne		:token
+				pha
+				lda		LSLOT
+				eor		#1
+				sta		LSLOT
+				pla
+:token
+				ldx		LSLOT
+				bne		:char
+				cmp		#TOKEN_BASE
+				bcc		:char
+				cmp		#TOKEN_BASE+.len(romKeywords)
+				bcs		:char
+				jsr		PRROMTOKEN
+				bra		:next
+:char
+				ora		#TOKEN_BASE
+				jsr		PUTCH
+				bra		:next
+:done
+				rts
 
 PRROMTOKEN:
 				tax
@@ -573,15 +607,15 @@ PRTOKEN:
 				bra		:find
 :found
 				lda		#SPACE
-				jsr		COUT
+				jsr		cli::LISTCOUT
 :word
 				jsr		:next
 				pha
 				ora		#HIGHBIT		; (the last one has it already)
-				jsr		COUT
+				jsr		cli::LISTCOUT
 				pla
 				bpl		:word
-				cmp		#'('+HIGHBIT	; TAB(, SPC( and SCRN( include the parenthesis
+				cmp		#'('|HIGHBIT	; TAB(, SPC( and SCRN( include the parenthesis
 				beq		:done
 				lda		TOKNO
 				cmp		#TOK_FIRSTFN
@@ -593,7 +627,7 @@ PRTOKEN:
 				beq		:done
 :trailing
 				lda		#SPACE
-				jmp		COUT
+				jmp		cli::LISTCOUT
 :done
 				rts
 :next									; the next byte (N = its bit 7)
@@ -609,4 +643,5 @@ KEYWORD_TEXT:
 					kw		keywords[tokenIndex]
 				.end
 
+				.include	"../statements/list.statement.asm"
 LISTEREND:

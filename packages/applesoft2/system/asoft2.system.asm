@@ -7,11 +7,11 @@
  *     BITMAP, then marked taken
  *   - the runtime (the RUNTIME segment) goes to the AUX language card, bank 1 at $D000, with the monitor's ROM copied
  *     under it ($F800-$FFFF): ProDOS keeps its kernel, interrupt handlers and drivers in the whole main card
+ *   - the lister (the LISTER segment) goes to AUX language card bank 2 at $D000
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
  *
- * Then it moves the lister (the LISTER segment, lister/lister.asm: LIST, which the runtime's card has no room for) to LISTER and
- * the command line (the CLI segment, cli/cli.asm) to CMDLINE, and jumps to it.
+ * Then it moves the command line (the CLI segment, cli/cli.asm) to CMDLINE and jumps to it.
  *
  * The loader is the LOADER segment. With `pnpm build`, asoft2.asm assembles every part in its segment, asoft2.linker.asm
  * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
@@ -19,14 +19,11 @@
 MLI				.equ	$BF00			; ProDOS' entry
 QUIT			.equ	$65				; its call number
 BITMAP			.equ	$BF58			; the system bit map: a bit a page, page 0 the high bit of the first byte
-COUT			.equ	$FDED
 IDMODEL			.equ	$FBB3			; the ROM's identity: $06 on a //e and a //c
 IDMODEL_E		.equ	$06
 IDLEVEL			.equ	$FBC0			; $E0 an enhanced //e, $00 a //c
 IDLEVEL_EE		.equ	$E0
 IDLEVEL_C		.equ	$00
-ROMRD_RAMWR		.equ	$C081			; the ROM read, the card written (read twice)
-ROMRD			.equ	$C082			; the ROM read, the card protected
 CR				.equ	$0D
 HIGHBIT			.equ	$80
 CHRGET			.equ	$B1				; the ROM's character reader, copied in the zero page,
@@ -58,7 +55,7 @@ LISTERPAGES		.equ	(lister::LISTEREND-LISTER+255)>>8
 
 SYSTEM:
 				cld
-				bit		ROMRD
+				bit		io::ROMON
 				lda		#<MSGHELLO
 				ldx		#>MSGHELLO
 				jsr		PRINT
@@ -76,10 +73,10 @@ SYSTEM:
 				tax
 				lda		#PROBE_MAIN
 				sta		PROBE
-				sta		SETALTZP
+				sta		io::SETALTZP
 				lda		#PROBE_AUX
 				sta		PROBE
-				sta		CLRALTZP
+				sta		io::CLRALTZP
 				lda		PROBE
 				stx		PROBE
 				cmp		#PROBE_MAIN		; still the main one: the write went to the aux page, which exists
@@ -102,16 +99,20 @@ SYSTEM:
 				sta		STUBBYTE
 				lda		t_stub+1
 				copypages	STUB, STUBCODELEN>>8
-    /* the runtime and the monitor, in the aux card */
+    /* the monitor, lister and runtime, in the aux card */
 				php
 				sei
-				sta		SETALTZP
-				bit		ROMRD_RAMWR
-				bit		ROMRD_RAMWR
+				sta		io::SETALTZP
+				bit		io::ROMRD_RAMWR
+				bit		io::ROMRD_RAMWR
 				lda		#>MONITOR
 				copypages	MONITOR, MONITORPAGES
-				bit		LCON
-				bit		LCON
+				bit		io::LC2ON
+				bit		io::LC2ON
+				lda		t_lister+1
+				copypages	LISTER, LISTERPAGES
+				bit		io::LCON
+				bit		io::LCON
 				lda		t_runtime+1
 				copypages	LC_ORG, RUNTIMEPAGES
     /* the aux zero page */
@@ -142,8 +143,8 @@ SYSTEM:
 				bne		:checked
 				dex
 :checked
-				bit		ROMRD
-				sta		CLRALTZP
+				bit		io::ROMON
+				sta		io::CLRALTZP
 				plp
 				txa
 				beq		:done
@@ -155,8 +156,6 @@ SYSTEM:
 				ldx		#>MSGDONE
 				jsr		PRINT
     /* the command line, moved out of the way: $2000 is the hi-res page 1 */
-				lda		t_lister+1
-				copypages	LISTER, LISTERPAGES
 				lda		t_cli+1
 				copypages	CMDLINE, CLIPAGES
 				jmp		CMDLINE
@@ -196,7 +195,7 @@ PRINT:
 				lda		(PTR),y
 				beq		:end
 				ora		#HIGHBIT
-				jsr		COUT
+				jsr		sys::COUT
 				iny
 				bne		:char
 :end

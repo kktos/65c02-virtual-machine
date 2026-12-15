@@ -4,7 +4,6 @@
  * The compiler runs with the runtime's zero page and stack in place, so it can use FIN and its errors.
  */
 
-CRUNCH			.equ	$D559			; ROM tokenizer: TXTPTR low = first character in IBUF
 ROM_EDIT_FLAG	.equ	$D6				; CRUNCH's deferred line-edit flag
 SOURCE_LIMIT	.equ	$EF				; the ROM input limit, including room for CRUNCH's lookahead
 HDR_LINES		.equ	2
@@ -28,7 +27,7 @@ BASIC:
 :prompt
 				lda		CH
 				beq		:done
-				jmp		CROUT
+				jmp		sys::CROUT
 :done
 				rts
 
@@ -54,10 +53,10 @@ EXECBASIC:
 				stz		IBUF,x
 				stz		TXTPTR
 				stz		ROM_EDIT_FLAG
-				bit		ROMON
-				jsr		CRUNCH
-				bit		LCON
-				bit		LCON
+				bit		io::ROMON
+				jsr		sys::CRUNCH
+				bit		io::LCON
+				bit		io::LCON
 				lda		#<BASICBODY
 				sta		TP
 				lda		#>BASICBODY
@@ -537,41 +536,6 @@ FINDSLOT:
 				lda		#NAME_END
 				sta		(TMP),y
 				pla
-				rts
-
-/* LIST reads ROM tokens after &. This routine shares the CLI segment with the ROM token map. */
-LISTAMP:
-				stz.b	lister::LSLOT	; quote state
-:next
-				lda		(DA)
-				beq		:done
-				cmp		#':'
-				bne		:read
-				ldx.b	lister::LSLOT
-				beq		:done
-:read
-				jsr		lister::GETDA
-				cmp		#'"'
-				bne		:token
-				pha
-				lda.b	lister::LSLOT
-				eor		#1
-				sta.b	lister::LSLOT
-				pla
-:token
-				ldx.b	lister::LSLOT
-				bne		:char
-				cmp		#TOKEN_BASE
-				bcc		:char
-				cmp		#TOKEN_BASE+.len(romKeywords)
-				bcs		:char
-				jsr		lister::PRROMTOKEN
-				bra		:next
-:char
-				ora		#TOKEN_BASE
-				jsr		lister::PUTCH
-				bra		:next
-:done
 				rts
 
 ROM_TO_FAST:

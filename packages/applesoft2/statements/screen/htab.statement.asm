@@ -17,7 +17,7 @@ S_HTAB:									; column n-1, wrapped by the window's width: each wrap is a new 
 				bcc		:done
 				tax
 				lda		#CR
-				jsr		COUT
+				jsr		sys::COUT
 				bra		:loop
 :done
 				jmp		ENDSTMT

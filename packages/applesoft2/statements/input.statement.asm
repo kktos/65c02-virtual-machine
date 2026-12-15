@@ -29,7 +29,7 @@ S_INPUT:
 				lda		(TP)
 				ora		#$80
 				phx
-				jsr		COUT
+				jsr		sys::COUT
 				plx
 				jsr		INCTP
 				dex
@@ -115,13 +115,13 @@ READLINE:								; a line into IBUF, the high bits dropped, ended by 0: IPTR its
 				bne		:more
 				lda		IPROMPT
 				beq		:get
-				jsr		GETLN1			; a prompt string stands for the "?"
+				jsr		sys::GETLN1			; a prompt string stands for the "?"
 				bra		:got
 :more									; "??"
 				lda		#PROMPT_Q
-				jsr		COUT
+				jsr		sys::COUT
 :get
-				jsr		GETLN
+				jsr		sys::GETLN
 :got
 				inc		ILINES
 				stx		TMP

@@ -27,7 +27,7 @@ F_PDL:
 				jmp		E_QUANT
 :ok
 				ldx		V0
-				jsr		PREAD
+				jsr		sys::PREAD
 				sty		V0
 				stz		V1
 				stz		TYPE
@@ -47,7 +47,7 @@ F_SCRN:									; SCRN( x, y ): the color of a lo-res block (both below 48, as t
 				lda		#')'
 				jsr		EXPECT
 				txa
-				jsr		SCRNM
+				jsr		sys::SCRNM
 				sta		V0
 				stz		V1
 				stz		TYPE

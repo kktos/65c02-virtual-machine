@@ -8,5 +8,5 @@ S_HLIN:									; HLIN a,b AT y
 				jmp		E_QUANT
 :ok
 				txa
-				jsr		HLINEM
+				jsr		sys::HLINEM
 				jmp		ENDSTMT

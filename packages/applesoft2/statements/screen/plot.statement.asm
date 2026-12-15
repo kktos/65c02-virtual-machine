@@ -7,5 +7,5 @@ S_PLOT:
 				jmp		E_QUANT
 :ok
 				txa
-				jsr		PLOTM
+				jsr		sys::PLOTM
 				jmp		ENDSTMT

@@ -1,7 +1,5 @@
 ; The statement loop: START, a line, a statement (dispatch on its first byte), the end of a line.
 
-KBD				.equ	$C000			; bit 7 is set while the key is pending
-KBDSTRB			.equ	$C010
 CTRL_C			.equ	$03
 CTRL_C_PENDING	.equ	CTRL_C | $80
 
@@ -22,7 +20,7 @@ START:
 
 				jmp		cli::EXECBASIC
 :list
-				jmp		S_LIST
+				jmp		cli::LISTBANK	; the prompt returns straight to the stub, even on Ctrl-C
 :run
 				jsr		INITRUN
 				bra		LINE
@@ -97,7 +95,7 @@ STMT:
 				beq		EOL
 				cmp		#':'
 				beq		:colon
-				ldx		KBD
+				ldx		io::KBD
 				cpx		#CTRL_C_PENDING
 				beq		:break
 				cmp		#TOKEN_BASE
@@ -123,7 +121,7 @@ STMT:
 				jsr		INCTP
 				bra		STMT
 :break
-				bit		KBDSTRB			; leave other keys pending for INPUT or GET
+				bit		io::KBDSTRB			; leave other keys pending for INPUT or GET
 BREAKKEY:
 				lda		STMTP			; CONT retries the interrupted statement
 				sta		TP
@@ -142,24 +140,14 @@ EOL:									; the next line, or the end of the program
 				stx		LP
 				bra		LINE
 
-INCTP:
-				inc		TP
-				bne		:done
-				inc		TP+1
-:done
-				rts
-
-NEXTTP:									; advance TP and load the next byte into A
-				inc		TP
-				bne		:load
-				inc		TP+1
-:load
-				lda		(TP)
-				rts
-
 ENDCHK:									; the statement must end here (a ':' or the end of the line), or ?SYNTAX ERROR
 				lda		(TP)
 				beq		S_END
 				cmp		#':'
 				beq		S_END
 				jmp		E_SYNTAX
+
+S_LIST:
+				jsr		cli::LISTBANK
+				bcs		BREAKKEY
+				bra		STMT

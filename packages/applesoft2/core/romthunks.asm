@@ -10,7 +10,7 @@
 STUB			.equ	$BD00			; the stub: LCENTER first, 2 pages just under ProDOS' global page $BF00 (this constant and the tests' STUB move it)
 STUBPAGES		.equ	2				; the pages it takes, code then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
 STUBVARS		.equ	STUB+$100		; the variables (stub.asm): not in the file, main RAM
-LISTER			.equ	$B100			; the lister (lister/lister.asm): LIST, in main RAM (the card is full), up to the command line's directory block (DIRBUF)
+LISTER			.equ	$D000			; the lister's origin in aux language card bank 2
 DIRECT			.equ	STUBVARS+$40	; the caller sets the mode before JSR STUB: 0 for RUN
 MODE_LIST		.equ	1
 MODE_DIRECT		.equ	2
@@ -18,12 +18,12 @@ DIRECT_FIRST	.equ	DIRECT+1		; the command line's LIST range: two 16-bit line num
 DIRECT_LAST		.equ	DIRECT_FIRST+2
 ZP_FIRST		.equ	$20				; the monitor's zero page (window, cursor, CSW, KSW) shared with the caller: copied in and out
 ZP_LEN			.equ	$1A				; $20-$39
-SETALTZP		.equ	$C009			; the aux zero page, stack and card
-CLRALTZP		.equ	$C008			; the main ones
 STACKTOP		.equ	$FF				; the aux stack's start
 LC_ORG			.equ	$D000			; the runtime's origin (START)
+LC_SHARED		.equ	$E000			; both banks share RAM from here on
 LC_END			.equ	$F800			; the monitor's copy takes $F800-$FFFF
-THUNKLEN		.equ	9				; BIT $C082 / JSR routine / JMP LCBACK
+
+THUNKLEN		.equ	9				; BIT io::ROMON / JSR routine / JMP LCBACK
 T_FIRST			.equ	STUB+$70		; the first thunk (after LCENTER, ROMGET and LCBACK)
 T_HGR1			.equ	T_FIRST+0*THUNKLEN
 T_HGR2			.equ	T_FIRST+1*THUNKLEN
@@ -34,8 +34,6 @@ T_DRAW0			.equ	T_FIRST+5*THUNKLEN
 T_XDRAW0		.equ	T_FIRST+6*THUNKLEN
 ROMGET			.equ	STUB+$58		; A = the ROM's byte at (SA),y
 LCBACK			.equ	STUB+$5D		; maps the card back and returns (the thunks jump here)
-LCON			.equ	$C08B			; the card: bank 1, read and write RAM (read twice to enable the write)
-ROMON			.equ	$C082			; the ROM read, the card write-protected
 T_LOG			.equ	T_FIRST+7*THUNKLEN
 T_SQR			.equ	T_FIRST+8*THUNKLEN
 T_EXP			.equ	T_FIRST+9*THUNKLEN
@@ -46,3 +44,13 @@ T_TAN			.equ	T_FIRST+13*THUNKLEN
 T_ATN			.equ	T_FIRST+14*THUNKLEN
 T_FOUT			.equ	T_FIRST+15*THUNKLEN
 FOUT			.equ	T_FOUT			; the FAC as text at $0100, ended by 0; A = 0, Y = 1
+
+/* Call the runtime with the program address in A/X, optionally loaded from a 16-bit pointer. */
+				.macro	callstub ...pointer
+					.assert	.len(pointer) <= 1, "callstub takes at most one program pointer"
+					.if		.len(pointer) == 1
+						lda		pointer[0]
+						ldx		pointer[0]+1
+					.end
+					jsr		stub::LCENTER
+				.end
