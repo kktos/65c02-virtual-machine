@@ -10,7 +10,7 @@ const vm = {
 	ready: Promise.resolve(),
 	...fakeRegisters(),
 	syncBusState: vi.fn(),
-	readPhysicalRange: (address: number, length: number) => memory.slice(address, address + length),
+	readPhysicalRange: vi.fn((address: number, length: number) => memory.slice(address, address + length)),
 	writePhysical: vi.fn((address: number, value: number) => {
 		if ((address & 0xffff) >= 0xc000 && (address & 0xffff) <= 0xc0ff) return;
 		memory[address] = value;
@@ -33,6 +33,7 @@ describe("write_memory tool", () => {
 	beforeEach(() => {
 		memory.fill(0);
 		vm.syncBusState.mockClear();
+		vm.readPhysicalRange.mockClear();
 	});
 
 	it("writes an array of bytes and returns the previous ones", async () => {
@@ -72,6 +73,17 @@ describe("write_memory tool", () => {
 		expect((await call({ address: "$C010", bytes: [1] })).not_written).toEqual([{ address: "$C010" }]);
 	});
 
+	it("can skip reading the previous bytes while still verifying the write", async () => {
+		expect(await call({ address: "$BFFF", bytes: "11 22", include_previous: false })).toEqual({
+			address: "$BFFF",
+			length: 2,
+			written: 1,
+			not_written: [{ address: "$C000" }],
+		});
+		expect(memory[0xbfff]).toBe(0x11);
+		expect(vm.readPhysicalRange).toHaveBeenCalledExactlyOnceWith(0xbfff, 2);
+	});
+
 	it("rejects bad input without writing", async () => {
 		vm.writePhysical.mockClear();
 		await expect(call({ address: 0x300, bytes: [256] })).rejects.toThrow(/bytes\[0\]/);
@@ -82,6 +94,9 @@ describe("write_memory tool", () => {
 			/at most 4096/,
 		);
 		await expect(call({ address: 0x300 })).rejects.toThrow(/bytes/);
+		await expect(call({ address: 0x300, bytes: "EA", include_previous: "false" })).rejects.toThrow(
+			/include_previous: boolean expected/,
+		);
 		expect(vm.writePhysical).not.toHaveBeenCalled();
 	});
 });

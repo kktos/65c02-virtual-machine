@@ -6,7 +6,7 @@ Load address `$0801` · 1946 bytes · 42 lines · 3 DATA statements
 
 | File offset | Address | Bytes   | Field                      | Value     |
 | ----------- | ------- | ------- | -------------------------- | --------- |
-| `$0000`     | `$0801` | `A2 05` | Magic / version            | `$A2` / 5 |
+| `$0000`     | `$0801` | `A2 06` | Magic / version            | `$A2` / 6 |
 | `$0002`     | `$0803` | `71 08` | First line                 | `$0871`   |
 | `$0004`     | `$0805` | `63 08` | DATA table                 | `$0863`   |
 | `$0006`     | `$0807` | `12 08` | Variable declaration table | `$0812`   |

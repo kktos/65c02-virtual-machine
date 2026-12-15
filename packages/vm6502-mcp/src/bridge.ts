@@ -2,7 +2,8 @@
 // The browser is the WS client (a page cannot listen); it connects with `?mcp` in its URL.
 //
 // Protocol:
-//   page → server  { hello: { machine, tools } }   (on connect and on machine change)
+//   page → server  { hello: { machine, tools } }   (on connect)
+//   page → server  { hello: { machine } }   (on machine change)
 //   server → page  { id, method: "call_tool", params: { name, args } }
 //   page → server  { id, result: string | { content: ContentBlock[] } } | { id, error: string }
 //                  (a string is text; `content` blocks, e.g. an image, are passed on to the agent as they are)

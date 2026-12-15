@@ -79,6 +79,14 @@ const getVm = async (): Promise<VirtualMachine> => {
 
 const hex = (v: number, width: number) => `$${v.toString(16).toUpperCase().padStart(width, "0")}`;
 const json = (v: unknown) => JSON.stringify(v, null, 2);
+const textEncoder = new TextEncoder();
+const outputByteSchema = {
+	type: "integer",
+	minimum: 4, // Enough to make progress on any Unicode code point.
+	maximum: 65_536,
+	default: 8192,
+	description: "UTF-8 text bytes per page, excluding response metadata",
+};
 
 /** Number, "$C000", "0xC000", "$1C000" (bank 1), decimal string, or a label ("KEYIN", "ns::label"). */
 const toAddress = (v: unknown, field: string): number => {
@@ -102,6 +110,30 @@ const toInt = (v: unknown, field: string, def: number, min: number, max: number)
 const toStr = (v: unknown, field: string): string => {
 	if (typeof v !== "string") throw new Error(`${field}: string expected`);
 	return v;
+};
+
+const outputBuffer = (input: ToolInput) =>
+	new Uint8Array(
+		toInt(
+			input.max_bytes,
+			"max_bytes",
+			outputByteSchema.default,
+			outputByteSchema.minimum,
+			outputByteSchema.maximum,
+		),
+	);
+
+// Keep one long report in the tab so clients can page through it without repeating command side effects.
+let commandOutput: { id: string; text: string } | undefined;
+
+const commandOutputPage = (text: string, offset: number, buffer: Uint8Array, id?: string) => {
+	const rest = text.slice(offset);
+	const { read } = textEncoder.encodeInto(rest, buffer);
+	if (read === rest.length) return rest;
+
+	const reportId = id ?? crypto.getRandomValues(new Uint32Array(3)).join("-");
+	if (id === undefined) commandOutput = { id: reportId, text };
+	return `${rest.slice(0, read)}\n[Output continues. Call exec_command with cursor "${reportId}:${offset + read}".]`;
 };
 
 /**
@@ -136,11 +168,11 @@ const hexBytes = (bytes: Uint8Array) =>
 
 /**
  * Debug-writes `bytes` at `address` and reads them back: `notWritten` lists the ranges that didn't take
- * (I/O, slot ROM space, or bytes the running program changed in between). `previous`: the bytes before.
+ * (I/O, slot ROM space, or bytes the running program changed in between). Optionally captures the bytes before.
  */
-const writeAndVerify = (vm: VirtualMachine, address: number, bytes: Uint8Array) => {
+const writeAndVerify = (vm: VirtualMachine, address: number, bytes: Uint8Array, includePrevious = false) => {
 	vm.syncBusState(); // language card banking decides where $D000-$FFFF goes
-	const previous = vm.readPhysicalRange(address, bytes.length);
+	const previous = includePrevious ? vm.readPhysicalRange(address, bytes.length) : undefined;
 	bytes.forEach((b, i) => vm.writePhysical(address + i, b));
 	const after = vm.readPhysicalRange(address, bytes.length);
 
@@ -545,23 +577,32 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "exec_command",
 		description:
-			"Run a line in the emulator's debugger console and return its output. " +
-			"The full command language is available (`help` lists commands, `help <name>` details one): " +
-			"disassembly, hexdump, labels, comments, breakpoints, hooks, routines, search, xref, etc. " +
-			"For breakpoints, prefer the set_breakpoint / remove_breakpoint / list_breakpoints tools (structured results). " +
-			"`brk on|off`: whether a BRK stops the machine (on by default, so a crash into zeroed memory stops " +
-			"there) or runs through the $FFFE vector like real hardware (e.g. into the Apple II monitor). " +
-			"`toasts`: lists the notifications on screen (a BRK stop's stays until closed), `toasts clear` closes them. " +
-			"Several lines can be sent at once (newline-separated); multi-line commands (`asm`, `routine`…) " +
-			"must include their lines and terminator in the same call. " +
-			"Waits for its turn if another command is running. " +
-			"Note: `run` returns immediately; use run_until to wait for the machine to stop.",
+			"Run debugger console commands and return their output. `help` lists commands, `help <name>` explains one. " +
+			"Send multiline commands such as `asm` with their terminator in the same call. `run` returns immediately. " +
+			"Use run_until to wait for a stop. `brk on|off` controls BRK stops. " +
+			"If output continues, use the returned `cursor` in place of `command`. A new long report replaces the saved one.",
 		inputSchema: {
 			type: "object",
-			properties: { command: { type: "string", description: "Command line, e.g. `help`, `d $300 20`" } },
-			required: ["command"],
+			properties: {
+				command: { type: "string", description: "Command line, e.g. `help`, `d $300 20`" },
+				cursor: { type: "string", description: "Continue the saved output instead of running a command" },
+				max_bytes: outputByteSchema,
+			},
+			oneOf: [{ required: ["command"] }, { required: ["cursor"] }],
 		},
 		async execute(input) {
+			const buffer = outputBuffer(input);
+			if ((input.command === undefined) === (input.cursor === undefined))
+				throw new Error("Give one of command or cursor");
+			if (input.cursor !== undefined) {
+				const match = /^(\d+-\d+-\d+):([1-9]\d*)$/.exec(toStr(input.cursor, "cursor"));
+				if (!match) throw new Error("cursor: expected a command output cursor");
+				const offset = Number(match[2]);
+				const saved = commandOutput;
+				if (!saved || saved.id !== match[1] || offset >= saved.text.length)
+					throw new Error("cursor: command output no longer available or invalid offset");
+				return commandOutputPage(saved.text, offset, buffer, saved.id);
+			}
 			const vm = await getVm();
 			// Queued behind any command already running (user's console, breakpoint command…).
 			const report = await useCommands().runCommand(toStr(input.command, "command"), vm, {
@@ -569,7 +610,8 @@ export const MCP_TOOLS: McpTool[] = [
 				source: "mcp",
 			});
 			if (!report.ok) throw new Error(report.error || "Command failed");
-			return report.output.map((o) => o.content).join("\n") || "(no output)";
+			const output = report.output.map((o) => o.content).join("\n") || "(no output)";
+			return commandOutputPage(output, 0, buffer);
 		},
 	},
 	{
@@ -595,12 +637,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "write_memory",
 		description:
-			"Write bytes to memory (debug write: no I/O side effects, works running or paused). Writes where read_memory " +
-			"reads: above $FFFF selects a bank (Apple II: $1xxxx = aux memory); $D000-$FFFF goes to what is currently " +
-			"read there (ROM or language card RAM, so a ROM can be patched). `bytes`: array of 0-255 or a hex string " +
-			'("A9 00 8D 00 C0" / "A9008D00C0"), max 4096. Bytes are read back: `not_written` lists the ranges that ' +
-			"didn't take (I/O $C000-$C0FF, slot ROM space, or bytes the running program changed in between). " +
-			"Returns `previous` (the bytes before, hex: write them back to undo).",
+			"Debug-write and verify memory without I/O side effects. Addresses above $FFFF select a bank, and $D000–$FFFF uses the current ROM or language card mapping. " +
+			"`not_written` lists failed ranges. Write `previous` back to undo.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -610,6 +648,7 @@ export const MCP_TOOLS: McpTool[] = [
 					items: { type: "integer", minimum: 0, maximum: 255 },
 					description: 'Bytes to write: [169, 0] or "A9 00"',
 				},
+				include_previous: { type: "boolean", default: true, description: "Return the original bytes for undo" },
 			},
 			required: ["address", "bytes"],
 		},
@@ -617,26 +656,23 @@ export const MCP_TOOLS: McpTool[] = [
 			const vm = await getVm();
 			const address = toAddress(input.address, "address");
 			const bytes = toBytes(input.bytes, "bytes", 4096);
-			const { written, notWritten, previous } = writeAndVerify(vm, address, bytes);
+			const includePrevious = input.include_previous === undefined ? true : input.include_previous;
+			if (typeof includePrevious !== "boolean") throw new Error("include_previous: boolean expected");
+			const { written, notWritten, previous } = writeAndVerify(vm, address, bytes, includePrevious);
 			return json({
 				address: hexAddr(address),
 				length: bytes.length,
 				written,
 				...(notWritten.length && { not_written: notWritten }),
-				previous: hexBytes(previous),
+				...(previous && { previous: hexBytes(previous) }),
 			});
 		},
 	},
 	{
 		name: "disassemble",
 		description:
-			"Disassemble memory as JSON, one entry per instruction: `address`, `bytes`, `instruction` (operands use labels " +
-			"when there are some, `target` then gives the address), `label` of the line, `comment` / `block_comment` from " +
-			"the metadata. Data formats (`.BYTE` / `.WORD` / `.STR`) and hypercalls (`!!LOG_STRING`…) show as such. " +
-			"Paginated: at most `count` lines (default 32, max 256) from `address`, up to `end_address` (inclusive; " +
-			"default: the end of the address's 64K bank). `next_address` is where the next page starts (pass it back as " +
-			"`address`); it is absent once `end_address` is reached. Debug reads only (no I/O side effects); $D000-$FFFF " +
-			"shows what is currently mapped there (ROM or language card RAM).",
+			"Disassemble mapped memory without I/O side effects, including labels, comments, data formats and hypercalls. " +
+			"`target` resolves symbolic operands. Page with `next_address` until the inclusive `end_address` or end of the bank.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -681,9 +717,7 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "get_registers",
 		description:
-			"CPU registers, flags (uppercase = set), whether the machine is running and, when it is not, " +
-			"why it last stopped (`last_stop`, same values as run_until's `stopped`), and the run until's target " +
-			"while it is armed (`pending_target`, see run_until).",
+			"Read CPU registers, flags (uppercase = set), running state, `last_stop`, and any `pending_target`.",
 		inputSchema: { type: "object", properties: {} },
 		annotations: { readOnlyHint: true },
 		async execute() {
@@ -700,11 +734,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "screen_text",
 		description:
-			"Text screen as plain text, one line per row (Apple II: 24 lines), read from video memory. " +
-			"By default the screen being displayed (page 1/2, 40/80 columns, from the soft switches); " +
-			"`page` / `cols` force one. The first line says what was read, e.g. `[page 1, 80 cols]`, and " +
-			"whether it is actually on screen (graphics mode hides it, mixed mode shows only the last 4 rows). " +
-			"Inverse/flashing chars are shown as normal chars.",
+			"Read video memory as text, one line per row. The header identifies the page, width and visibility (mixed mode shows only the bottom four rows). " +
+			"Inverse and flashing characters read as normal text.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -742,15 +773,9 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "screenshot",
 		description:
-			"The screen as a PNG image, as displayed: any video mode (text, GR, HGR, double hi-res…) with the " +
-			"border, at the video buffer's resolution (Apple //e: 640x480, the 560x384 picture in its border, " +
-			"so a hi-res pixel is 2x2). `border: false`: the picture alone at its mode's own resolution, a pixel " +
-			"per pixel (Apple //e: 560x192 for text, GR, HGR, DHGR — 280-wide modes doubled; the video card's " +
-			"bitmap 320x200, its text 640x200). `region` (x, y, width, height, in those picture pixels, clamped to the " +
-			"picture; implies `border: false`) crops to a rectangle, `scale` (1-8) enlarges it by whole pixels: a small " +
-			"area costs far fewer tokens and a zoomed one shows a sprite's detail; the picture pixel (px, py) of a " +
-			"crop is (region.x + px / scale, region.y + py / scale), as `mouse` wants it. When paused, the frame is redrawn from memory first. For text, " +
-			"screen_text is exact and much cheaper.",
+			"Capture the screen as PNG. `border: false` returns the picture at its native resolution. " +
+			"`region` crops in native picture pixels and removes the border. With a scaled crop, convert image coordinates back using (region.x + px / scale, region.y + py / scale). " +
+			"Paused frames are redrawn from memory. For text, use screen_text.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -813,15 +838,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "memory_snapshot",
 		description:
-			"Start a memory search (cheat-finder style): records the bytes of the ranges, and every byte becomes a " +
-			"candidate. Then let the program run (run_until, type_keys…) and call memory_diff to keep only the bytes " +
-			"that changed the way you expect (lives counter: `decreased` `by: 1` after losing a life, `unchanged` while " +
-			"nothing happens); repeat until a few remain, then confirm with write_memory or a write breakpoint. " +
-			"Default range: $0000-$BFFF (Apple II main RAM). `address` + `end_address`, or `ranges` ([{ address, " +
-			"end_address }], not overlapping): above $FFFF selects a bank (Apple II: $10000-$1BFFF = aux RAM); " +
-			"$D000-$FFFF reads what is currently mapped there. At most 256 KB in all. Debug reads (no I/O side " +
-			"effects), works running or paused. Replaces the search in progress. Byte-wise: a 16-bit or BCD " +
-			"counter shows as its bytes.",
+			"Start or replace a byte-wise memory search over non-overlapping ranges (default $0000–$BFFF, 256 KiB total max). " +
+			"Reads use current bank mappings and have no I/O side effects. Run the program, then narrow the search with memory_diff.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -854,15 +872,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "memory_diff",
 		description:
-			"Narrow the memory search started by memory_snapshot: compares each candidate's value now to its " +
-			"reference (its value at the snapshot, then at the previous memory_diff) and keeps those matching " +
-			"`filter`: `changed`, `unchanged`, `increased` / `decreased` (with `by`: by exactly that much, modulo 256, " +
-			"so $00 → $FF is decreased by 1; without: unsigned compare), `equals` / `not_equals` `value` (the value " +
-			"now; e.g. right after the snapshot when you know the lives count). The kept candidates' value now " +
-			"becomes their reference for the next call. Without `filter`, nothing is narrowed: lists the candidates " +
-			"with their reference (`previous`) and current `value`. Returns `before` / `remaining` counts, `round` " +
-			"and the first `count` candidates (default 50, max 500): `address`, `label`, `previous`, `value`; `more: " +
-			"true` when there are others. The search lives in the browser tab: a reload loses it.",
+			"Filter candidates from memory_snapshot and update each survivor’s reference value. `by` compares modulo 256, otherwise increased/decreased compare unsigned bytes. " +
+			"Omit `filter` to inspect without updating the search. Results include `round`, `remaining`, and any listed candidates. `more` means more candidates remain.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -877,7 +888,7 @@ export const MCP_TOOLS: McpTool[] = [
 					maximum: 255,
 					description: "For increased / decreased: exact change",
 				},
-				count: { type: "integer", minimum: 1, maximum: 500, default: 50, description: "Candidates listed" },
+				count: { type: "integer", minimum: 0, maximum: 500, default: 50, description: "0 returns counts only" },
 			},
 		},
 		annotations: { readOnlyHint: true },
@@ -885,12 +896,12 @@ export const MCP_TOOLS: McpTool[] = [
 			const vm = await getVm();
 			if (!memorySearch) throw new Error("No memory search: call memory_snapshot first");
 			const search = memorySearch;
-			const count = toInt(input.count, "count", 50, 1, 500);
+			const count = toInt(input.count, "count", 50, 0, 500);
 			const filter = input.filter === undefined ? undefined : toMemoryFilter(input);
-			vm.syncBusState();
+			if (filter || count > 0) vm.syncBusState();
 			const read = (a: number, n: number) => vm.readPhysicalRange(a, n);
 			const before = search.count;
-			const candidates = filter ? search.filter(filter, read, count) : search.list(read, count);
+			const candidates = filter ? search.filter(filter, read, count) : count > 0 ? search.list(read, count) : [];
 			const head = {
 				...(filter && {
 					filter: filter.kind,
@@ -902,6 +913,7 @@ export const MCP_TOOLS: McpTool[] = [
 				remaining: search.count,
 				...(search.count === 0 && { note: "No candidate left: start again with memory_snapshot" }),
 			};
+			if (count === 0) return json(head);
 			return jsonWithList(
 				head,
 				"candidates",
@@ -913,18 +925,17 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "read_log",
 		description:
-			"Read a log window: `hyper` gets the hypercall logs (LOG_STRING / LOG_REGS), other windows are written " +
-			"by `log <name> …` commands. Without `name`, lists the windows. Returns `lines` (oldest first) and " +
-			"`cursor`: pass it back as `after` to get only the lines written since. At most `limit` lines per call; " +
-			"`more: true` means call again with the new cursor. A window keeps its last 500 lines: `dropped: true` " +
-			"means lines after `after` are gone (overflowed or cleared). A window that doesn't exist yet (e.g. `hyper` " +
-			"before the first hypercall log) returns no lines, not an error.",
+			"Read log lines oldest first. `hyper` holds hypercall output. Omit `name` to list windows. Reuse `cursor` as `after` to resume reading. " +
+			"`more` means another page is available. If `next_line_offset` is present, the last string is a partial line. Pass it as `line_offset` along with `after`. " +
+			"`dropped` means unread data was cleared or aged out of the 500-line buffer.",
 		inputSchema: {
 			type: "object",
 			properties: {
 				name: { type: "string", description: "Log window name, e.g. `hyper`" },
 				after: { type: "integer", minimum: -1, description: "`cursor` from a previous call" },
 				limit: { type: "integer", minimum: 1, maximum: 500, default: 200 },
+				max_bytes: outputByteSchema,
+				line_offset: { type: "integer", minimum: 1, description: "`next_line_offset` from the previous page" },
 			},
 		},
 		annotations: { readOnlyHint: true },
@@ -942,6 +953,12 @@ export const MCP_TOOLS: McpTool[] = [
 			const after =
 				input.after === undefined ? undefined : toInt(input.after, "after", -1, -1, Number.MAX_SAFE_INTEGER);
 			const limit = toInt(input.limit, "limit", 200, 1, 500);
+			const lineOffset =
+				input.line_offset === undefined
+					? 0
+					: toInt(input.line_offset, "line_offset", 0, 1, Number.MAX_SAFE_INTEGER);
+			if (lineOffset > 0 && after === undefined) throw new Error("line_offset: requires after");
+			const buffer = outputBuffer(input);
 			if (!logWindows.has(name))
 				return json({
 					name,
@@ -953,27 +970,46 @@ export const MCP_TOOLS: McpTool[] = [
 
 			const all = getLines(name);
 			const fresh = after === undefined ? all : all.filter((l) => l.id > after);
-			const lines = fresh.slice(0, limit);
 			const first = all[0];
+			const dropped = after !== undefined && (first ? first.id > after + 1 : lineOffset > 0);
+			let start = dropped ? 0 : lineOffset;
+			if (start > 0 && start >= (fresh[0]?.text.length ?? 0))
+				throw new Error("line_offset: outside the log line");
+
+			const lines: string[] = [];
+			let cursor = after ?? -1;
+			let nextLineOffset: number | undefined;
+			let used = 0;
+			for (const line of fresh.slice(0, limit)) {
+				const rest = line.text.slice(start);
+				const { read, written } = textEncoder.encodeInto(rest, buffer.subarray(used));
+				// Leave whole lines for the next page. Split only when a line cannot fit on a page by itself.
+				if (read < rest.length && lines.length > 0) break;
+				lines.push(rest.slice(0, read));
+				if (read < rest.length) {
+					cursor = line.id - 1;
+					nextLineOffset = start + read;
+					break;
+				}
+				cursor = line.id;
+				used += written;
+				start = 0;
+			}
 			return json({
 				name,
-				lines: lines.map((l) => l.text),
-				cursor: lines.at(-1)?.id ?? after ?? -1,
-				...(fresh.length > limit && { more: true }),
-				...(after !== undefined && first && first.id > after + 1 && { dropped: true }),
+				lines,
+				cursor,
+				...(nextLineOffset !== undefined && { next_line_offset: nextLineOffset }),
+				...((nextLineOffset !== undefined || lines.length < fresh.length) && { more: true }),
+				...(dropped && { dropped: true }),
 			});
 		},
 	},
 	{
 		name: "type_keys",
 		description:
-			"Type text on the emulated keyboard: the keys are queued and the program gets them as it reads the " +
-			"keyboard ($C000), one at a time; paused, they wait (type, then boot or run). Escapes, as the console's " +
-			"KEY: \\n Return, \\e Esc, \\t Tab, \\xNN any key code (\\x03 Ctrl-C, \\x08 ←, \\x15 →, \\x0a ↓), \\\\ a " +
-			"backslash. Returns how many were " +
-			"queued and the keyboard state (`queued`: still waiting). If a program eats keys (it flushes the keyboard " +
-			"after reading one), lengthen the delay between keys: exec_command `key delay <cycles>`; `key clear` " +
-			"empties the queue.",
+			"Queue keystrokes, including while paused. Escapes: \\n Return, \\e Esc, \\t Tab, \\xNN key code, \\\\ backslash. " +
+			"If a program misses keys, use exec_command `key delay <cycles>`. `key clear` empties the queue.",
 		inputSchema: {
 			type: "object",
 			properties: { text: { type: "string" } },
@@ -994,10 +1030,7 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "hold_key",
 		description:
-			"Hold a key down on the emulated keyboard, as a finger would: latched now, it reads as down in $C010 " +
-			"bit 7 (AKD) and repeats (after ~0.5 s, then 15/s) until released. Works paused (hold, then boot: " +
-			'"a key held at boot"). `key`: a character (escaped as in type_keys: \\e Esc), or a key code (0-127); ' +
-			"omit it to release the key held.",
+			"Hold and auto-repeat a character (type_keys escapes) or key code (0–127), even while paused. Omit `key` to release it.",
 		inputSchema: {
 			type: "object",
 			properties: { key: { type: ["string", "integer"] } },
@@ -1016,12 +1049,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "mouse",
 		description:
-			"The machine's mouse (the //e: an AppleMouse in a slot, see get_slots / set_slots), as the toolbar's hover " +
-			"mode drives it. `x`, `y` (both, 0..1): the pointer at that point of the picture, mapped onto the mouse's " +
-			"clamping window (0,0 its top-left, 1,1 its bottom-right); it stays there until moved again. In a " +
-			"`screenshot` with `border: false` (W x H), the pixel (px, py) is x = (px + 0.5) / W, y = (py + 0.5) / H. " +
-			"`button`: `down`, `up` or `click` (down, `hold_ms` of run, up: the machine must be running), after the " +
-			"move; `which`: 0 (default, the AppleMouse's only one) or 1. A drag: down, a move or several, up.",
+			"Move or operate the emulated mouse. Supply both `x` and `y` normalized to the picture. " +
+			"For a borderless screenshot, use (px + 0.5) / width and (py + 0.5) / height. `click` requires running. Drag with down, move, up.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1093,19 +1122,9 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "run_until",
 		description:
-			"Resume the machine and block until it stops (breakpoint, BRK, pause) or the timeout expires. " +
-			"With `address`, a temporary PC breakpoint is set there first (the run until's target). " +
-			"`breakpoints`: `honour` (default) lets the other breakpoints stop the machine on the way; the target then " +
-			"stays armed (`pending_target` in the result), so the next run / run_until goes on to it. `through` " +
-			"doesn't stop on them (their hooks still run) until the machine stops for something else. " +
-			"A hook (a breakpoint whose command resumes the machine) never ends the wait. " +
-			"On timeout the machine is paused (unless pause_on_timeout is false). Returns the registers (`cycles`: run since power-on), `elapsed_cycles` (run by this call: a timing " +
-			"between two points, one run_until to the first then one to the second) and `stopped`: " +
-			"`reached_address`, `breakpoint` (with its type and address; for read/write breakpoints the address is the " +
-			"memory accessed, PC is the instruction), `brk` (when break on BRK is on; resuming then executes it), `step` (step over/out done), `error` (unimplemented opcode), " +
-			"`pause` (paused by someone else), `reset`, `hypercall` (a `BRK $8x` hypercall asked to stop: `command` " +
-			"and `address` of the call, PC is after it), or `timeout (paused)` / `cancelled (…)`. " +
-			"Hypercalls without the stop bit don't stop the machine.",
+			"Resume and wait for a stop or timeout. `address` sets a temporary PC breakpoint. Other breakpoints can interrupt and leave `pending_target` armed. " +
+			"`breakpoints: through` requires an address and skips other breakpoint stops while still running their hooks. " +
+			"A hook that resumes execution keeps the wait active. A timeout normally pauses the machine. Returns registers, `stopped` and `elapsed_cycles`.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1177,17 +1196,9 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "step",
 		description:
-			"Execute `count` instructions (default 1) on the paused machine, like the debugger's Step Into: BRKs and " +
-			"hypercalls execute, read/write breakpoints don't fire. Stops early after an error (unimplemented opcode), " +
-			"a hypercall with the stop bit (`BRK $8x`), or when the next instruction has a PC breakpoint. Returns " +
-			"`executed`, the registers, `elapsed_cycles` (the cycles the step took) and, if it stopped early, `stopped` (same values as run_until). " +
-			"The machine must be paused (call pause first). " +
-			"`mode`: `into` (the default; the above), `over` (a JSR runs to the instruction after it, anything else " +
-			"is one step), `out` (runs until the current routine returns). Over a JSR and out run the machine and " +
-			"block like run_until (`timeout_ms`, `pause_on_timeout`); `stopped` is `step` at their end. " +
-			"`breakpoints`, for them: `honour` (default) lets the breakpoints on the way stop the machine; the step " +
-			"then stays armed, so the next run_until (without address) goes on to its end. `through` doesn't stop on " +
-			"them (their hooks still run) until the machine stops for something else.",
+			"On a paused machine, step into instructions, over a JSR, or out to the caller. `count` is for `into`, which skips read/write breakpoint checks. " +
+			"Over a JSR and out use run_until’s timeout and breakpoint rules. An interrupted step can finish with run_until without an address. " +
+			"Returns registers, `elapsed_cycles`, and `executed` or `stopped` as applicable.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1263,9 +1274,7 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "reset",
 		description:
-			"Reset the machine, like the Reset button: CPU (PC from the $FFFC vector, I set, SP=$FD), soft switches " +
-			"and video; memory is kept. The machine is left paused on the reset vector: call run_until to let it run " +
-			"(e.g. boot). Breakpoints are kept. Returns the registers.",
+			"Reset CPU, soft switches and video. Keeps memory and breakpoints. Leaves the machine paused on the reset vector and returns registers.",
 		inputSchema: { type: "object", properties: {} },
 		async execute() {
 			const vm = await getVm();
@@ -1277,14 +1286,9 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "switch_machine",
 		description:
-			"Switch the emulator to another machine, like the machine selector: the current one is powered off (its " +
-			"memory and state are lost: save_state first to come back to it) and the new one cold-starts, with its " +
-			"own labels, data formats, notes, breakpoints and disk library; its drive gets back the last disk " +
-			"inserted in it. The machines: " +
+			"Power off the current machine and cold-start another, losing its live state. Available machines: " +
 			machineNames().join(", ") +
-			' (the name in any case, or a part only it has: "pet", "apple"). `restart: true` power-cycles the ' +
-			"current machine when it is the one named (else `result` is `already_loaded`). Returns the machine, " +
-			"its drive (the images it takes, the disk in it; null without a drive) and the registers.",
+			". Names are case-insensitive and accept unique substrings. `restart: true` also power-cycles the current machine.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1321,12 +1325,7 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "get_slots",
 		description:
-			"The current machine's expansion slots: `count` (0: the machine has none, e.g. the PET; then nothing " +
-			"else), each slot with its card (`card`: the card id, null when empty; `builtin`: what the machine itself has there, e.g. " +
-			"the //e's 80-column card in slot 3, no card allowed), whether that's the machine's " +
-			"default layout, and the cards it takes (`cards`: id, label, the slots each can go in). Change them with " +
-			"set_slots. With a video card: `monitor`, the output the monitor is plugged into (0: the motherboard, n: " +
-			"the card in slot n), and `monitors`, the outputs (set_monitor).",
+			"List expansion slots, installed and built-in cards, compatible cards and monitor outputs. Use set_slots or set_monitor to change them.",
 		inputSchema: { type: "object", properties: {} },
 		annotations: { readOnlyHint: true },
 		async execute() {
@@ -1336,10 +1335,7 @@ export const MCP_TOOLS: McpTool[] = [
 	},
 	{
 		name: "set_monitor",
-		description:
-			"Plug the monitor into another output, live (no power cycle), like the Video settings' Monitor: 0 the " +
-			"motherboard's, n the video card's in slot n (get_slots lists them in `monitors`; none without a video " +
-			"card). Kept as the user's setting for this machine. Returns `monitor` and `monitors`.",
+		description: "Switch monitor output live and persist the setting. Use get_slots to list outputs.",
 		inputSchema: {
 			type: "object",
 			properties: { output: { type: "integer", description: "0: the motherboard; n: the video card in slot n" } },
@@ -1356,13 +1352,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "set_slots",
 		description:
-			"Put cards in the current machine's slots (see get_slots for the slots and card ids), then power-cycle " +
-			"it so they are there (memory, save states lost, as with switch_machine restart; the drive gets its " +
-			"disk back). `slots`: slot number → card id, or null to empty it; the slots not named are kept. " +
-			'E.g. a Mockingboard in slot 4 and the mouse in 7: {"4": "mockingboard", "7": "mouse"}. ' +
-			"`default: true` starts from the machine's default layout instead of the current one (alone: back to " +
-			"the default). Kept as the user's setting for this machine, like the slots panel. Nothing changed: no " +
-			"power cycle (`result: unchanged`). Returns the slots (as get_slots) and the registers.",
+			"Change and persist slot assignments. A changed layout power-cycles the machine, losing memory and save states. " +
+			"Use get_slots for compatible cards.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1406,16 +1397,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "get_interrupts",
 		description:
-			"The machine's interrupt controller (IMU, vectored IRQs: see docs/IMU.md), read without side effects. " +
-			"`enabled` (vectoring on; off, the IMU only ORs its lines into the IRQ), `auto_eoi`, `irq_line` (the " +
-			"CPU's IRQ input as the IMU drives it), `current` (CURRENT: the ID whose handler runs, null if none), " +
-			"`index` (INDEX register), and per ID (`ids`): `source` (what drives it: on the //e ID n is slot n's card, ID 8 the timer at $C0B8), " +
-			"`prio` (0 highest), `handler` (null: none, the IRQ goes through $FFFE/F), `bank`, `pending` (line " +
-			"asserted), `masked`, `in_service`, `eligible` (can interrupt now), `requests` (the line's rising edges) and " +
-			"`dispatches` (the vectored IRQs taken), counted since the reset: an IRQ is serviced in microseconds, so " +
-			"compare them across two reads to see which IDs fire. `frames`: the vectored IRQs not yet " +
-			"returned from, innermost last (`sp`: the SP after the pushes, where the matching RTI is expected). " +
-			"The registers are at $C0B0-$C0B3 on the //e (INDEX, DATA LO, DATA HI, CURRENT / EOI).",
+			"Inspect the interrupt controller without side effects. Includes vectoring and IRQ state, per-ID priorities, handlers, counters and active IRQ frames. " +
+			"Compare `requests` and `dispatches` across reads to find active sources. See docs/IMU.md.",
 		inputSchema: { type: "object", properties: {} },
 		annotations: { readOnlyHint: true },
 		async execute() {
@@ -1449,20 +1432,25 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "list_disks",
 		description:
-			"The disk library (images kept in the browser) for this machine's drive (the images it takes, by their " +
-			"extension: each machine sees its own) and what is in the drive. Use a disk from here with " +
-			"load_disk rather than asking for the file again. Each disk: `key` (what load_disk takes; the file name, " +
-			"or the URL for a URL disk), `name` (display name, may have been renamed), `type` (`physical` = stored " +
-			"image, `url` = fetched when loaded), `size` (bytes; 0 for a URL disk not fetched yet), `in_drive: true` for " +
-			"the inserted one.",
-		inputSchema: { type: "object", properties: {} },
+			"List a page of compatible library disks and the inserted disk. `count` is the library total. Pass `next_offset` as `offset` for the next page, " +
+			"or pass a disk’s `key` or name to load_disk.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				offset: { type: "integer", minimum: 0, default: 0 },
+				limit: { type: "integer", minimum: 1, maximum: 100, default: 25 },
+			},
+		},
 		annotations: { readOnlyHint: true },
-		async execute() {
+		async execute(input) {
+			const offset = toInt(input.offset, "offset", 0, 0, Number.MAX_SAFE_INTEGER);
+			const limit = toInt(input.limit, "limit", 25, 1, 100);
 			const vm = await getVm();
 			if (!vm.machineConfig.disk) throw new Error(`${vm.machineConfig.name} has no disk drive`);
 			const { inserted, listDisks } = useDiskDrive();
 			const inDrive = inserted.value;
-			const disks = (await listDisks(vm)).map((d) => {
+			const library = await listDisks(vm);
+			const disks = library.slice(offset, offset + limit).map((d) => {
 				const isInDrive = !!inDrive && String(inDrive.key) === String(d.key);
 				return {
 					key: String(d.key),
@@ -1474,23 +1462,20 @@ export const MCP_TOOLS: McpTool[] = [
 					...(isInDrive && { in_drive: true }),
 				};
 			});
-			return json({ in_drive: inDrive ? describeDisk(inDrive) : null, count: disks.length, disks });
+			const next = offset + disks.length;
+			return json({
+				in_drive: inDrive ? describeDisk(inDrive) : null,
+				count: library.length,
+				disks,
+				...(next < library.length && { next_offset: next }),
+			});
 		},
 	},
 	{
 		name: "load_disk",
 		description:
-			"Insert a disk into the machine's drive: from the library (see list_disks) by `key` or name, or an image " +
-			"file on your machine by `path` (an image the drive takes: Apple //e .po .2mg .dsk .hdv, PET .d64; read by " +
-			"the vm6502-mcp server: absolute, or relative to its working directory, `~` allowed; max 64 MB), which is " +
-			"added to the library under its file name (replacing a library disk with the same file name). Like the " +
-			"user loading it: its labels / data formats / notes become the current disk's, and it comes back at the " +
-			"next startup of this machine. Inserting doesn't restart the machine: `boot: true` then cold-boots and " +
-			'starts the disk (Apple: as Ctrl-OpenApple-Reset, the ROM boots it; PET: LOAD"*",8 and RUN are typed ' +
-			"once BASIC is up) and leaves it running; use run_until / screen_text to follow the boot. Running, a fast " +
-			"boot can stop on a breakpoint before your next call, and run_until would resume past it: to catch a " +
-			"breakpoint in the boot, add `paused: true` (left paused on the reset vector, the breakpoints set, the " +
-			"keys queued; run_until starts the boot). Returns the inserted disk.",
+			"Insert a library disk or import a host image by `path`. Import replaces the same filename in the library. " +
+			"With `boot: true`, cold-boot and start the disk. Also set `paused: true` to catch boot breakpoints from the reset vector.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1537,10 +1522,7 @@ export const MCP_TOOLS: McpTool[] = [
 	},
 	{
 		name: "eject_disk",
-		description:
-			'Eject the disk: the drive is empty (disk accesses fail with "no device"), and stays empty at the next ' +
-			"startup; labels / data formats / notes go back to the system ones. The machine keeps running what it " +
-			"was. `result`: `ejected` (with the disk) or `already_empty`.",
+		description: "Eject the disk, restore system metadata and leave the drive empty at next startup.",
 		inputSchema: { type: "object", properties: {} },
 		async execute() {
 			const vm = await getVm();
@@ -1554,13 +1536,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "open_file",
 		description:
-			"Open a file from your machine as if dropped on the emulator, by its extension: a kind of file the machine " +
-			"takes (the Apple //e and the PET: a BASIC listing, .bas, typed at the prompt after NEW, then RUN; the " +
-			"machine must be at its prompt, and running for the keys to be read), a mini-assembler listing (.asm, its " +
-			"first command ASM <address>) run in the console, or a disk image put in the drive (added to the library, " +
-			"as load_disk's `path`). The file is read by the vm6502-mcp server (`path`: absolute, or relative to its " +
-			"working directory, `~` allowed). Returns `as` (what took it), `message`, and for a typed file `queued` / " +
-			"`skipped` keys (see type_keys), for a listing the console's `output`.",
+			"Open a host file by extension. `.bas` queues NEW, the listing and RUN at a BASIC prompt. `.asm` runs a console listing starting with ASM <address>. " +
+			"Disk images import into the library and mount.",
 		inputSchema: {
 			type: "object",
 			properties: { path: hostFileSchema("File on the agent's machine") },
@@ -1576,16 +1553,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "send_file",
 		description:
-			"Write a file from your machine onto the disk in the drive (or a library disk), through the disk format's " +
-			"own writer (ProDOS today; a format that can't write says why). The file is read by the vm6502-mcp server " +
-			"(`path`: absolute, or relative to its working directory, `~` allowed). `to`: where on the disk: " +
-			"`/VOL/DIR/NAME`, or relative to the volume (`DIR/NAME`, `NAME`); a directory (trailing `/`) keeps the host " +
-			"file's name; none: the volume's root under the host file's name. The type and aux type come from `type` / " +
-			"`aux`, else from a CiderPress-style file name (`NAME#fc0801`: ProDOS BAS, load $0801: what `pnpm bas2tok` " +
-			"makes of an Applesoft listing), else from the extension. `replace: true` deletes a file of that name first " +
-			"(else a name taken is an error). Written on the disk's latest bytes and saved to the library; in the drive " +
-			"the machine sees it at once (it is paused for the write). A program with files open on that disk may write " +
-			"over it. Returns the path written, its type, aux type and length.",
+			"Write a host file to a ProDOS disk in the drive or library. `to` accepts volume-relative paths or `/VOL/DIR/NAME` and keeps the host name if it ends in `/`. " +
+			"Type and aux fall back to a CiderPress suffix such as `#fc0801`, then the extension. Live disks pause for writes. Open files may overwrite the change.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1642,14 +1611,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "load_binary",
 		description:
-			"Load a file from your machine into memory (e.g. code you assembled): its bytes are written from " +
-			"`address`, like write_memory (above $FFFF selects a bank, Apple II $1xxxx = aux; $D000-$FFFF goes to " +
-			"what is mapped there). The file is read by the vm6502-mcp server (`path`: absolute, or relative to its " +
-			"working directory, `~` allowed) and must fit in the address's 64K bank. Without `address`, a " +
-			"CiderPress-style name gives it: `PROG#060800` (type $06 BIN, load address $0800). `set_pc: true` then " +
-			"sets PC to `address` (machine paused only: pause first), ready for step / run_until. Raw bytes: no " +
-			"header is stripped. Returns `address`, `end_address`, `length`, `written` and `not_written` (ranges that " +
-			"didn't take: I/O $C000-$C0FF, slot ROM space, or bytes the running program changed).",
+			"Load raw host bytes into one 64K memory bank using write_memory mappings. `address` can come from a `#06AAAA` suffix. " +
+			"`set_pc: true` requires a paused machine. Reports the number of bytes written and any failed ranges.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1693,14 +1656,9 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "save_state",
 		description:
-			"Save the whole machine under `name` (default `default`; an existing state with that name is replaced): " +
-			"CPU registers, all memory (main / aux RAM, language card, ROMs), soft switches and the rest of the bus " +
-			"(keyboard latch, cycle counter…), the cards (mouse, the disk in the drive). restore_state puts it all back, " +
-			"to repeat an experiment from the same point (restore → patch → run → compare). Works running or paused " +
-			`(taken between two instructions). States live in the browser tab, at most ${SAVE_STATES_MAX}, and are ` +
-			"lost when the page reloads or the machine is rebuilt. Not saved: breakpoints, the instruction trace, " +
-			"labels / metadata, live inputs (joystick). Returns `result` (`saved` / `replaced`) and the state: `name`, " +
-			"`pc`, `cycles`, `created`, `bytes`, `disk` (the one in the drive).",
+			"Snapshot CPU, memory, bus and cards in the tab, replacing the same name. " +
+			`Keeps up to ${SAVE_STATES_MAX} states until reload or machine rebuild. ` +
+			"Breakpoints, trace, metadata and live inputs are excluded.",
 		inputSchema: {
 			type: "object",
 			properties: { name: { type: "string", default: DEFAULT_STATE_NAME } },
@@ -1719,11 +1677,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "restore_state",
 		description:
-			"Put the machine back as it was when save_state saved `name` (default `default`): registers, memory, " +
-			"soft switches, cards. The machine is left paused (patch with write_memory, then run_until / step). The " +
-			"state is kept: restore it as many times as needed. Breakpoints stay as they are now. If the disk in the " +
-			"drive has changed since, the machine gets the saved one back but the toolbar still shows the current one " +
-			"(`disk_note`). Returns the state and the registers.",
+			"Restore a saved machine state and leave it paused. Breakpoints and the saved state are kept. " +
+			"A restored disk may differ from the disk shown in the toolbar (`disk_note`).",
 		inputSchema: {
 			type: "object",
 			properties: { name: { type: "string", default: DEFAULT_STATE_NAME } },
@@ -1792,15 +1747,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "get_trace",
 		description:
-			"The last instructions executed, oldest first, each with the registers *before* it: how the machine got " +
-			"where it is (after a breakpoint, a crash, a BRK…). Off by default (it costs a little speed): " +
-			"`enable: true` starts recording (cleared; keeps the last `size` instructions, default 4096, max 65536), " +
-			"then run (run_until / step) and call get_trace again. `enable: false` stops recording and keeps what was " +
-			"recorded. Returns `recording`, `capacity`, `recorded` (instructions recorded since enabled: more than " +
-			"`capacity` means the oldest are gone) and the last `count` entries (default 50, max 1000): `address`, " +
-			"`label`, `instruction` (disassembled from memory as it is now: self-modified code may differ), `regs`. " +
-			"The last entry is the last instruction executed; PC (get_registers) is the next one. Everything executed " +
-			"is recorded, interrupt handlers included.",
+			"Read recent instructions oldest first, with registers before execution. Mnemonics use current memory and can differ for self-modifying code. " +
+			"`enable: true` clears and starts recording. `enable: false` stops and keeps entries. `recorded` can exceed ring capacity.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1845,16 +1793,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "profile",
 		description:
-			"The profiler: where the cycles go, to find what makes a program slow. Off by default (it costs a little " +
-			"speed). `action`: `start` (recording, cleared), `stop` (kept), `clear`, `report` (the default; also " +
-			"returned by stop). Start it, run (run_until, type_keys…), then report: `cycles` recorded and `seconds` at " +
-			"the real machine's clock; `regions`, by region of memory (the interpreter, the firmware, a DOS, the " +
-			"program: who the time goes to); `lines`, by line of the machine's BASIC (Applesoft's CURLIN: `direct` is direct " +
-			"mode, the prompt included); `routines`, an address's cycles under the nearest label at or before it " +
-			"(Applesoft's ROM is labelled: ST_PRINT, PTRGET, CAT, GARBAG…; `$C3xx` a page without one); `addresses`, " +
-			"the busiest instructions. Each with its `share` of the total, the most first, `count` of each (default " +
-			"15). Self time: a routine's cycles are its own instructions', not those of what it calls. " +
-			"For a measure between two points, the registers' `cycles` and run_until's `elapsed_cycles`.",
+			"Profile recorded cycles by memory region, BASIC line, routine and instruction address. `start` clears and records. `stop` keeps and reports. " +
+			"Routines are grouped by nearest label and show self time. `count` limits each list.",
 		inputSchema: {
 			type: "object",
 			properties: {
@@ -1915,14 +1855,8 @@ export const MCP_TOOLS: McpTool[] = [
 	{
 		name: "set_breakpoint",
 		description:
-			"Set a breakpoint: `pc` stops before executing the instruction at `address`, `read` / `write` / `access` stop on a " +
-			"memory access to `address` (or to any byte of `address`..`end_address`). Idempotent: an existing one " +
-			"(same type and address/range) is re-enabled and gets the new `command` if one is given. " +
-			"`command`: debugger command line run when it is hit (a hook); the machine stays stopped unless the command " +
-			"resumes it (end it with `;run`). When several cover the address hit, the most specific one's command runs " +
-			"(same type before `access`, then the narrowest range); a plain breakpoint there just stops. Breakpoints are the user's too: they show in the debugger and are saved " +
-			"across reloads, so remove the ones you no longer need. Returns `result` (`added` / `updated` / `unchanged`) " +
-			"and the breakpoint.",
+			"Set or re-enable a PC or memory-access breakpoint. A hook stops unless its command resumes execution, for example with `;run`. " +
+			"On overlap, a matching type takes precedence over `access`, then narrower ranges win. Breakpoints persist across reloads.",
 		inputSchema: {
 			type: "object",
 			properties: {
