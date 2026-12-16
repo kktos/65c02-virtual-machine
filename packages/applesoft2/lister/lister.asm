@@ -472,7 +472,7 @@ PRREAL:
 				bcc		:fout
 				inc		DA+1
 :fout
-				jsr		cli::LISTFOUT			; the text at $0100, ended by 0 (a positive number may start with a space)
+				jsr		cli::LISTFOUT	; the text at $0100, ended by 0 (a positive number may start with a space)
 				ldx		#0
 				lda		FOUTBUF
 				cmp		#' '

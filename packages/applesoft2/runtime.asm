@@ -30,10 +30,7 @@
    core/vars.asm                    the variable banks
    core/heap.asm                    the string heap and its collector
    core/arrays.asm                  arrays: DIM, the elements, the blocks
-   expressions/expr.asm             expressions (operator priority on a stack), the functions
-   expressions/ops.asm              the operators: integers, or the floats
-   expressions/sysfn.asm            PEEK USR PDL POS SCRN(
-   expressions/strings.asm          strings: LET, +, comparisons, LEN ASC VAL STR$ CHR$ LEFT$ RIGHT$ MID$ FRE
+   expressions/index.asm            the expression evaluator, operators and functions
    float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
    float/numout.asm                 integers to text
    float/mathfn.asm                 ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
@@ -69,10 +66,7 @@
 				.include	"core/vars.asm"
 				.include	"core/heap.asm"
 				.include	"core/arrays.asm"
-				.include	"expressions/expr.asm"
-				.include	"expressions/ops.asm"
-				.include	"expressions/strings.asm"
-				.include	"expressions/sysfn.asm"
+				.include	"expressions/index.asm"
 				.include	"float/float.asm"
 				.include	"float/numout.asm"
 				.include	"float/mathfn.asm"

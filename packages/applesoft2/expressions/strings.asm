@@ -82,9 +82,9 @@ SAPPLY:									; two strings: the top entry's operator, + or a comparison
 				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#TOK_PLUS
 				beq		CONCAT
-				cmp		#OP_CMP_FIRST
+				cmp		#ExprOp::CompareFirst
 				bcc		:bad
-				cmp		#OP_CMP_END
+				cmp		#ExprOp::CompareEnd
 				bcs		:bad
 				jsr		STRCMP
 				jmp		CMPRES
@@ -183,13 +183,13 @@ STRCMP:									; the entry's string against V: A = 1 (below), 2 (equal), 4 (abo
 				beq		:equal
 :diff
 				bcs		:above
-				lda		#CMP_LT			; the left is the shorter or sorts before the right
+				lda		#CompareMask::Less			; the left is the shorter or sorts before the right
 				rts
 :above
-				lda		#CMP_GT
+				lda		#CompareMask::Greater
 				rts
 :equal
-				lda		#CMP_EQ
+				lda		#CompareMask::Equal
 				rts
 
 STRCHK:									; the value must be a string
