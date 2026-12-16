@@ -395,8 +395,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUN TEXT")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "RUN JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "RUN OLD")).toContain("NOT AN APPLESOFT2 PROGRAM");
-		expect(type(m, files, "RUN LOW")).toContain("LOADS OUTSIDE");
-		expect(type(m, files, "RUN BIG")).toContain("PROGRAM TOO BIG");
+		expect(type(m, files, "RUN LOW")).toContain("?LOADS OUTSIDE");
+		expect(type(m, files, "RUN BIG")).toContain("?PROGRAM TOO BIG");
 		expect(type(m, files, "RUN")).toContain("NO PROGRAM");
 		expect(type(m, files, "LOAD")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
@@ -429,7 +429,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD CODE,B$6000")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD CODE,A$")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD CODE,A$6000 X")).toContain("?SYNTAX ERROR");
-		expect(type(m, files, "BLOAD TEXT")).toContain("NOT A BINARY FILE");
+		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
 		expect(type(m, files, `BLOAD CODE,A$${CMDLINE.toString(16)}`)).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");

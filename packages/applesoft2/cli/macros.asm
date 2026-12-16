@@ -4,15 +4,23 @@
 					jsr		PRINT
 				.end
 
-/* say, then return to the caller: PRINT's RTS is ours (JMP instead of JSR + RTS) */
-				.macro	sayandleave msg
+				.macro	printerror msg
 					lda		#<msg
 					ldx		#>msg
-					jmp		PRINT
+					jsr		ERRMSG
+				.end
+
+/* Report the error and return directly to the caller. */
+				.macro	errorout msg
+					lda		#<msg
+					ldx		#>msg
+					jmp		ERRMSG
 				.end
 
 				.macro	command name, handler
-					.cstr	name
+					.for	ch of .split(name, "") as position from 1
+						.db		ch | .iif(position == .len(name), HIGHBIT, 0)
+					.end
 					.dw		handler
 				.end
 
