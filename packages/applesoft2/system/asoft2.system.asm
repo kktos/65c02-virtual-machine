@@ -21,7 +21,6 @@ IDMODEL_E		.equ	$06
 IDLEVEL			.equ	$FBC0			; $E0 an enhanced //e, $00 a //c
 IDLEVEL_EE		.equ	$E0
 IDLEVEL_C		.equ	$00
-CR				.equ	$0D
 HIGHBIT			.equ	$80
 CHRGET			.equ	$B1				; the ROM's character reader, copied in the zero page,
 CHRGET_END		.equ	$CD				; and the random seed after it ($C9-$CD)
@@ -198,11 +197,11 @@ PRINT:
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
 
-MSGHELLO:		.db		"ASOFT2.SYSTEM", CR, 0
-MSGDONE:		.db		"RUNTIME INSTALLED", CR, 0
-MSGMACHINE:		.db		"NEEDS AN ENHANCED //E OR //C, 128K", CR, 0
-MSGBUSY:		.db		"NO ROOM UNDER PRODOS", CR, 0
-MSGCARD:		.db		"THE AUX LANGUAGE CARD IS NOT THERE", CR, 0
+MSGHELLO:		.cstr	"ASOFT2.SYSTEM\r"
+MSGDONE:		.cstr	"RUNTIME INSTALLED\r"
+MSGMACHINE:		.cstr	"NEEDS AN ENHANCED //E OR //C, 128K\r"
+MSGBUSY:		.cstr	"NO ROOM UNDER PRODOS\r"
+MSGCARD:		.cstr	"THE AUX LANGUAGE CARD IS NOT THERE\r"
 
 /* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
 CHRGETIMG:
