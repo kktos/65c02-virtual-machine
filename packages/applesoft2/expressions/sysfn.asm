@@ -35,7 +35,7 @@ F_PDL:
 
 F_POS:									; the argument is evaluated and ignored
 				jsr		NUMCHK
-				lda		CH
+				lda		sys::CH
 				sta		V0
 				stz		V1
 				stz		TYPE

@@ -1,5 +1,11 @@
 				.namespace	sys
 
+/* Monitor workspace */
+CH				.equ	$24				; cursor column
+PROMPT			.equ	$33				; character GETLN prints before reading a line
+CSW				.equ	$36				; character output vector used by COUT
+IBUF			.equ	$0200			; keyboard input buffer
+
 /* Monitor entry points */
 PLOTM			.equ	$F800			; PLOT: A = row, Y = column
 HLINEM			.equ	$F819			; HLIN: A = row, Y = left column, H2 = right column
@@ -12,7 +18,7 @@ SETGR			.equ	$FB40			; lo-res graphics, cleared
 VTABZ			.equ	$FB5B			; the cursor's line, A = 0-23
 HOME			.equ	$FC58			; clears the window, the cursor at its top left
 RDKEY			.equ	$FD0C			; waits for a key with the cursor
-GETLN			.equ	$FD6A			; a line at $0200 with the prompt character first; X = length
+GETLN			.equ	$FD6A			; a line in IBUF with the prompt character first; X = length
 GETLN1			.equ	$FD6F			; GETLN without a prompt
 CROUT			.equ	$FD8E
 PRBYTE			.equ	$FDDA

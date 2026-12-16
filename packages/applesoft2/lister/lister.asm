@@ -75,7 +75,7 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 
 /* the line at LPT (V0/V1 = its number) */
 LISTLINE:
-				lda		CH				; from the start of a line
+				lda		sys::CH			; from the start of a line
 				beq		:start
 				lda		#CR
 				jsr		cli::LISTCOUT
@@ -351,13 +351,13 @@ PUTCH:
 				jmp		cli::LISTCOUT
 
 WRAP:
-				lda		CH
+				lda		sys::CH
 				cmp		#LIST_WRAP
 				bcc		:ok
 				lda		#CR
 				jsr		cli::LISTCOUT
 				lda		#LIST_INDENT
-				sta		CH
+				sta		sys::CH
 :ok
 				rts
 

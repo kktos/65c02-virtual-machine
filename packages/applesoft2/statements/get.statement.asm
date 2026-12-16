@@ -12,17 +12,17 @@ S_GET:
 				bne		:key
 				jmp		BREAKKEY		; RDKEY has already cleared the strobe
 :key
-				sta		IBUF
-				stz		IBUF+1
+				sta		sys::IBUF
+				stz		sys::IBUF+1
 				lda		DCLS
 				cmp		#FastMarker::StringVar
 				beq		:str
-				lda		#<(IBUF+1)
+				lda		#<(sys::IBUF+1)
 				sta		PEND
-				lda		#>(IBUF+1)
+				lda		#>(sys::IBUF+1)
 				sta		PEND+1
-				lda		#<IBUF
-				ldx		#>IBUF
+				lda		#<sys::IBUF
+				ldx		#>sys::IBUF
 				jsr		TXFROM
 				jsr		PARSEITEM
 				bcc		:store
@@ -32,9 +32,9 @@ S_GET:
 				sta		TYPE
 				lda		#1
 				sta		V0
-				lda		#<IBUF
+				lda		#<sys::IBUF
 				sta		V1
-				lda		#>IBUF
+				lda		#>sys::IBUF
 				sta		V2
 				jsr		MKTEMP
 :store

@@ -98,13 +98,13 @@ S_INPUT:
 
 READLINE:								; a line into IBUF, the high bits dropped, ended by 0: IPTR its start, IEND its end
 				lda		#PROMPT_Q
-				sta		PROMPT
+				sta		sys::PROMPT
 				lda		cli::PENDLEN	; a line left by a command (PREFIX): the keyboard is not asked
 				beq		:keys
 				ldx		#0
 :take
 				lda		cli::PENDBUF,x
-				sta		IBUF,x
+				sta		sys::IBUF,x
 				inx
 				cpx		cli::PENDLEN
 				bne		:take
@@ -129,23 +129,23 @@ READLINE:								; a line into IBUF, the high bits dropped, ended by 0: IPTR its
 :strip
 				cpy		TMP
 				beq		:end
-				lda		IBUF,y
+				lda		sys::IBUF,y
 				and		#$7F
-				sta		IBUF,y
+				sta		sys::IBUF,y
 				iny
 				bra		:strip
 :end
 				lda		#0
-				sta		IBUF,y
-				lda		#<IBUF
+				sta		sys::IBUF,y
+				lda		#<sys::IBUF
 				sta		IPTR
-				lda		#>IBUF
+				lda		#>sys::IBUF
 				sta		IPTR+1
 				clc
 				tya
-				adc		#<IBUF
+				adc		#<sys::IBUF
 				sta		IEND
-				lda		#>IBUF
+				lda		#>sys::IBUF
 				adc		#0
 				sta		IEND+1
 				lda		#1

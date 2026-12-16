@@ -3,7 +3,7 @@
  * address it runs at, in a segment; the linker script (asoft2.linker.asm) lays them out in the file, and the loader
  * (system/asoft2.system.asm) copies them to their places.
  *
- *   LOADER    SYSTEM_ORG  the loader: ProDOS reads the file there and jumps to it
+ *   LOADER    prodos::SYSTEM_ORG  the loader: ProDOS reads the file there and jumps to it
  *   CLI       CMDLINE    the command line (cli/cli.asm), main RAM, out of the hi-res pages
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the ROM thunks (stub/stub.asm), main RAM just under ProDOS' global page
@@ -14,15 +14,15 @@
  */
 				.include	"includes/firmware.asm"
 				.include	"includes/io.asm"
+				.include	"includes/prodos.asm"
 				.include	"core/romthunks.asm"
 				.include	"core/defs.asm"
 				.include	"float/defs.asm"
 				.include	"core/tokens.asm"
 
-SYSTEM_ORG		.equ	$2000			; where ProDOS loads a system file, and jumps
 CMDLINE			.equ	$A000			; the command line's place (cli/cli.asm), out of the hi-res pages a program draws on
 
-				.segment	LOADER { start: SYSTEM_ORG, size: 0 }
+				.segment	LOADER { start: prodos::SYSTEM_ORG, size: 0 }
 				.segment	CLI { start: CMDLINE, size: 0 }
 				.segment	LISTER { start: LISTER, size: 0 }
 				.segment	STUB { start: STUB, size: 0, banksize: $100 }

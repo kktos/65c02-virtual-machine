@@ -18,32 +18,20 @@
  */
 
 /* Scratch memory: path and pending input in the stub workspace, file and directory buffers below the stub. */
-PATHBUF			.equ	DIRECT_LAST+2	; length followed by up to PATHMAX characters
-IOBUF			.equ	STUB-$400		; ProDOS' buffer for the open file: 1K, on a page boundary
-DIRBUF			.equ	IOBUF-$200		; one directory block, 512 bytes
-PATHMAX			.equ	64
-MLI				.equ	$BF00
+WORD_SIZE		.equ	2
+				.const	PATHBUF = DIRECT_LAST+WORD_SIZE	; length followed by up to PATHMAX characters
+IOBUF			.equ	STUB-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
+DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
 LIMIT			.equ	$8000			; a program ends below the variable banks
 FIRSTADDR		.equ	$0801			; and starts above the standard program's start
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 				.define	fastFormat as JSON from "../fast-format.json"
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1			.equ	fastFormat.version
-FT_BIN			.equ	$06				; the file type of a program
 SLOT_MAX		.equ	7
 DIGIT_0			.equ	'0'
 RADIX			.equ	10
-STORAGE_DIR		.equ	$D0				; a subdirectory's entry, storage type in the high nibble
-NAME_LEN		.equ	$0F
-TYPE_MASK		.equ	$F0
-ENTRY_SIZE		.equ	$27
-ENTRIES			.equ	13				; a directory block holds 13 entries (its header, in the first block, is the first)
-FIRST_ENTRY		.equ	4				; after the block's two links
-EOF_ERROR		.equ	$4C
-ERR_BADPATH		.equ	$40
-ERR_NOPATH		.equ	$44
-ERR_NODIR		.equ	$45
-ERR_NOFILE		.equ	$46
+NUL				.equ	0
 CR				.equ	$0D
 SPACE			.equ	$20
 QUOTE			.equ	$22
@@ -56,10 +44,11 @@ HIGHBIT			.equ	$80
 LOWER_A			.equ	'a'
 LOWER_Z			.equ	'z'
 CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
-PENDLEN			.equ	STUBVARS+$100-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
+STUBVARS_SIZE	.equ	$100
+				.const	PENDMAX = prodos::PATHMAX	; a prefix is a pathname
+				.const	PENDLEN = STUBVARS+STUBVARS_SIZE-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
 PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
-PENDMAX			.equ	$40				; a prefix's longest (64)
-				.assert	PATHBUF+PATHMAX < PENDLEN, "the pathname runs into pending input"
+				.assert	PATHBUF+prodos::PATHMAX < PENDLEN, "the pathname runs into pending input"
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
 /* the hook's states, chosen so that a LDA HSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */
@@ -73,27 +62,9 @@ SP0				.equ	$71				; the runtime's (aux zero page, core/defs.asm): the hardware 
 CASE_MASK		.equ	$5F				; lower case to upper
 ASCII_MASK		.equ	$7F
 PROMPT_CH		.equ	$DD				; ']'
-PROMPT			.equ	$33				; the monitor's prompt character
-CH				.equ	$24				; the cursor's column
-CSW				.equ	$36				; the output's hook (COUT jumps through it): ours while a program runs, so that PRINT CHR$(4);"cmd" gets here
-IBUF			.equ	$0200
 PTR				.equ	$06				; free in the main zero page: a string, a directory entry
 VEC				.equ	$08				; the command's handler
 LS				.equ	$0A				; where the arguments start in IBUF
-/* the MLI's calls */
-QUIT			.equ	$65
-GET_FILE_INFO	.equ	$C4
-SET_PREFIX		.equ	$C6
-GET_PREFIX		.equ	$C7
-OPEN			.equ	$C8
-READ			.equ	$CA
-CLOSE			.equ	$CC
-
-				.macro	callmli call, parms
-					jsr		MLI
-					.db		call
-					.dw		parms
-				.end
 
 				.macro	say msg
 					lda		#<msg
@@ -110,14 +81,14 @@ CLOSE			.equ	$CC
 
 START:
 				cld
-				ldx		#$FF
+				ldx		#STACKTOP
 				txs
 				bit		io::ROMON
 				jsr		sys::HOME		; a clean screen under the banner
 				say		MSGBANNER
 LOOP:
 				lda		#PROMPT_CH
-				sta		PROMPT
+				sta		sys::PROMPT
 				jsr		sys::GETLN
 				jsr		EXEC
 				jmp		LOOP
@@ -127,15 +98,15 @@ EXEC:
     /* Strip the high bit for both dispatch paths. Keep the case for BASIC string literals. */
 				ldx		#0
 :norm
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				and		#ASCII_MASK
-				sta		IBUF,x
+				sta		sys::IBUF,x
 				inx
 				cmp		#CR
 				bne		:norm
 				ldx		#0
 :blank
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#SPACE
 				bne		:word
 				inx
@@ -162,7 +133,7 @@ EXEC:
 				lda		(PTR),y
 				beq		:named
 				sta		MATCH
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				jsr		UPPER
 				cmp		MATCH
 				bne		:skip
@@ -170,7 +141,7 @@ EXEC:
 				iny
 				bra		:cmp
 :named
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:hit
 				cmp		#SPACE
@@ -221,11 +192,11 @@ EXEC:
 				lda		(PTR),y
 				sta		VEC+1
 :args
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:dispatch
 				jsr		UPPER
-				sta		IBUF,x
+				sta		sys::IBUF,x
 				inx
 				bra		:args
 :dispatch
@@ -265,7 +236,7 @@ PRINT:
 GETPATH:
 				ldx		LS
 :space
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#SPACE
 				bne		:quote
 				inx
@@ -278,14 +249,14 @@ GETPATH:
 :start
 				ldy		#0
 :copy
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:done
 				cmp		#QUOTE
 				beq		:done
 				cmp		#COMMA			; (a pathname has none: BLOAD's ,A follows)
 				beq		:done
-				cpy		#PATHMAX
+				cpy		#prodos::PATHMAX
 				bcs		:done
 				iny
 				sta		PATHBUF,y
@@ -309,21 +280,21 @@ GETPATH:
 
 /* A = a ProDOS error: its message, or its code */
 FAIL:
-				cmp		#ERR_BADPATH
+				cmp		#prodos::ERR_BADPATH
 				bne		:nopath
 				sayandleave	MSGBADPATH
 
 :nopath
-				cmp		#ERR_NOPATH
+				cmp		#prodos::ERR_NOPATH
 				beq		:notfound
 
-				cmp		#ERR_NODIR
+				cmp		#prodos::ERR_NODIR
 				bne		:nofile
 :notfound
 				sayandleave	MSGNOPATH
 
 :nofile
-				cmp		#ERR_NOFILE
+				cmp		#prodos::ERR_NOFILE
 				bne		:code
 				sayandleave	MSGNOFILE
 
@@ -338,7 +309,7 @@ HELP:
 				sayandleave	MSGHELP
 
 QUITCMD:
-				callmli	QUIT, QUITPARMS
+				prodos::QUIT	QUITPARMS
 				brk						; (QUIT does not return)
 
 /* LOAD "path": a fast-form program into memory, at its own address (the one RUN and LIST use after it) */
@@ -417,25 +388,25 @@ BRUN:
 GETADDR:
 				stz		ADDRSET
 				ldx		AFTER
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#QUOTE
 				bne		:tail
 				inx
 :tail
 				jsr		SPACES
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:ok				; none
 				cmp		#COMMA
 				bne		:bad
 				inx
 				jsr		SPACES
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'A'
 				bne		:bad
 				inx
 				jsr		SPACES
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'='
 				bne		:value
 				inx
@@ -444,7 +415,7 @@ GETADDR:
 				jsr		ADDRNUM
 				bcc		:bad
 				jsr		SPACES
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				bne		:bad
 				lda		NUM
@@ -463,7 +434,7 @@ GETADDR:
 
 /* X = in IBUF: $hex or decimal into NUM, C set; C clear if there is none */
 ADDRNUM:
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#DOLLAR
 				beq		:hex
 				jmp		NUMBER
@@ -473,7 +444,7 @@ ADDRNUM:
 				stz		NUM+1
 				stz		DIGITS			; the digits seen
 :digit
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				sec
 				sbc		#DIGIT_0
 				cmp		#RADIX
@@ -522,21 +493,21 @@ HOOK:
 				lda		HOOKA
 				jsr		:out
 				pha
-				lda		CSW				; the output routine may point CSW elsewhere: PR#n's first character goes to $Cn00, which sets CSW to $Cn07
+				lda		sys::CSW		; the output routine may point CSW elsewhere: PR#n's first character goes to $Cn00, which sets CSW to $Cn07
 				cmp		#<HOOK			; (as DOS does, it is taken as the new output and the hook comes back)
 				bne		:moved
-				lda		CSW+1
+				lda		sys::CSW+1
 				cmp		#>HOOK
 				beq		:same
 :moved
-				lda		CSW
+				lda		sys::CSW
 				sta		ORIGCSW
-				lda		CSW+1
+				lda		sys::CSW+1
 				sta		ORIGCSW+1
 				lda		#<HOOK
-				sta		CSW
+				sta		sys::CSW
 				lda		#>HOOK
-				sta		CSW+1
+				sta		sys::CSW+1
 :same
 				pla
 				rts
@@ -566,7 +537,7 @@ HOOK:
 				bcs		:store
 				and		#CASE_MASK
 :store
-				sta		IBUF,x
+				sta		sys::IBUF,x
 				inc		CMDLEN
 :taken
 				lda		HOOKA
@@ -577,7 +548,7 @@ HOOK:
 				phy
 				ldx		CMDLEN
 				lda		#CR
-				sta		IBUF,x
+				sta		sys::IBUF,x
 				lda		#HS_EXEC
 				sta		HSTATE
 				lda		#<EXEC
@@ -644,28 +615,28 @@ CALLMAIN:
 /* the output through HOOK (what it passes on: the output as it is now) */
 HOOKON:
 				stz		PENDLEN			; (nothing left over from an earlier run)
-				lda		CSW
+				lda		sys::CSW
 				sta		ORIGCSW
-				lda		CSW+1
+				lda		sys::CSW+1
 				sta		ORIGCSW+1
 				lda		#<HOOK
-				sta		CSW
+				sta		sys::CSW
 				lda		#>HOOK
-				sta		CSW+1
+				sta		sys::CSW+1
 				rts
 
 /* the output as it was, unless the program changed it */
 HOOKOFF:
-				lda		CSW
+				lda		sys::CSW
 				cmp		#<HOOK
 				bne		:out
-				lda		CSW+1
+				lda		sys::CSW+1
 				cmp		#>HOOK
 				bne		:out
 				lda		ORIGCSW
-				sta		CSW
+				sta		sys::CSW
 				lda		ORIGCSW+1
-				sta		CSW+1
+				sta		sys::CSW+1
 :out
 				rts
 
@@ -692,7 +663,7 @@ RUN:
 RUNLOADED:
 				jsr		RUNLOOP
 				jsr		sys::SETTXT		; a program may leave the hi-res on
-				lda		CH
+				lda		sys::CH
 				beq		:out
 				jsr		sys::CROUT
 :out
@@ -724,19 +695,19 @@ ENTERBASIC:
 /* The binary file named in PATHBUF, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
    LIMITW: C clear, PTR = DEST = its first byte; or the message is printed and C is set */
 LOADFILE:
-				callmli	GET_FILE_INFO, INFOPARMS
+				prodos::GET_FILE_INFO	INFOPARMS
 				bcc		:info
 				jmp		:fail
 :info
-				lda		INFOPARMS+4
-				cmp		#FT_BIN
+				lda		INFOPARMS.fileType
+				cmp		#prodos::FT_BIN
 				beq		:isbin
 				jmp		:notprog
 :isbin
 				lda		ADDRSET
 				bne		:given
-				ldx		INFOPARMS+5		; its own address: the aux type
-				lda		INFOPARMS+6
+				ldx		INFOPARMS.auxType	; its own address: the aux type
+				lda		INFOPARMS.auxType+1
 				bra		:placed
 :given
 				ldx		USERADDR
@@ -744,8 +715,8 @@ LOADFILE:
 :placed
 				stx		DEST
 				sta		DEST+1
-				stx		READPARMS+2
-				sta		READPARMS+3
+				stx		READPARMS.buffer
+				sta		READPARMS.buffer+1
 				cmp		LOWPAGE
 				bcc		:badaddr
 				cmp		LIMITW+1
@@ -753,39 +724,39 @@ LOADFILE:
 				sec						; what the file may take: up to LIMIT
 				lda		LIMITW
 				sbc		DEST
-				sta		READPARMS+4
+				sta		READPARMS.request
 				lda		LIMITW+1
 				sbc		DEST+1
-				sta		READPARMS+5
-				callmli	OPEN, OPENPARMS
+				sta		READPARMS.request+1
+				prodos::OPEN	OPENPARMS
 				bcs		:fail
-				lda		OPENPARMS+5
-				sta		READPARMS+1
-				sta		CLOSEPARMS+1
+				lda		OPENPARMS.refNum
+				sta		READPARMS.refNum
+				sta		CLOSEPARMS.refNum
 				lda		BINMODE
 				bne		:readfile
 				stz		LOADED			; the read can now overwrite the current program
 				stz		READY
 :readfile
-				callmli	READ, READPARMS
+				prodos::READ	READPARMS
 				stz		READERR
 				bcc		:read
 				sta		READERR
 :read
-				callmli	CLOSE, CLOSEPARMS
+				prodos::CLOSE	CLOSEPARMS
 				lda		READERR
 				beq		:short
-				cmp		#EOF_ERROR
+				cmp		#prodos::EOF_ERROR
 				bne		:fail
 				bra		:loaded			; nothing left to read
 :short
     /* ProDOS reports a short read with no error: the end of the file is in what fits when fewer bytes came than asked */
-				lda		READPARMS+7
-				cmp		READPARMS+5
+				lda		READPARMS.transferred+1
+				cmp		READPARMS.request+1
 				bcc		:loaded
 				bne		:toobig
-				lda		READPARMS+6
-				cmp		READPARMS+4
+				lda		READPARMS.transferred
+				cmp		READPARMS.request
 				bcc		:loaded
 				bra		:toobig			; the whole request came back: the file goes on
 :loaded
@@ -837,14 +808,14 @@ LIST:
 				bcc		:nofirst
 				jsr		:first
 				jsr		SPACES
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'-'
 				beq		:range
 				cmp		#','
 				beq		:range
 				jmp		:go
 :nofirst
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'-'
 				beq		:range
 				cmp		#','
@@ -871,7 +842,7 @@ LIST:
 				sta		DIRECT_LAST+1
 :go
 				jsr		SPACES
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:list
 				sayandleave	MSGSYNTAX	; (something else after the range)
@@ -884,7 +855,7 @@ LIST:
 
 /* X = in IBUF: skips the spaces */
 SPACES:
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#SPACE
 				bne		:done
 				inx
@@ -896,7 +867,7 @@ SPACES:
    above LINE_MAX is a syntax error: the lister would print it as it is (a 16 bits one), but no line has it. */
 NUMBER:
 				jsr		SPACES
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#DIGIT_0
 				bcc		:none
 				cmp		#DIGIT_0+RADIX
@@ -904,7 +875,7 @@ NUMBER:
 				stz		NUM
 				stz		NUM+1
 :digit
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				sec
 				sbc		#DIGIT_0
 				cmp		#RADIX
@@ -948,20 +919,20 @@ NUMBER:
 PRNUM:
 				ldx		LS
 :space
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#SPACE
 				bne		:digits
 				inx
 				bra		:space
 :digits
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				sec
 				sbc		#DIGIT_0
 				cmp		#SLOT_MAX+1
 				bcs		:bad			; one digit, 0 to 7, and nothing after it
 				pha
 				inx
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:ok
 				cmp		#SPACE
@@ -982,13 +953,13 @@ PRNUM:
 PREFIX:
 				jsr		GETPATH
 				beq		:show
-				callmli	SET_PREFIX, PATHPARMS
+				prodos::SET_PREFIX	PATHPARMS
 				bcc		:ok
 				jmp		FAIL
 :ok
 				rts
 :show
-				callmli	GET_PREFIX, PREFIXPARMS
+				prodos::GET_PREFIX	PREFIXPARMS
 				bcc		:got
 				jmp		FAIL
 :got
@@ -1022,7 +993,7 @@ PREFIX:
 CATALOG:
 				jsr		GETPATH
 				bne		:open
-				callmli	GET_PREFIX, PREFIXPARMS
+				prodos::GET_PREFIX	PREFIXPARMS
 				bcc		:prefix
 				jmp		FAIL
 :prefix
@@ -1033,26 +1004,26 @@ CATALOG:
 				bne		:open
 				dec		PATHBUF
 :open
-				callmli	OPEN, OPENPARMS
+				prodos::OPEN	OPENPARMS
 				bcc		:opened
 				jmp		FAIL
 :opened
-				lda		OPENPARMS+5
-				sta		CLOSEPARMS+1
-				sta		DIRPARMS+1
+				lda		OPENPARMS.refNum
+				sta		CLOSEPARMS.refNum
+				sta		DIRPARMS.refNum
 				lda		#1
 				sta		HEADER
 :block
-				callmli	READ, DIRPARMS
+				prodos::READ	DIRPARMS
 				bcs		:done
-				lda		DIRPARMS+6
-				ora		DIRPARMS+7
+				lda		DIRPARMS.transferred
+				ora		DIRPARMS.transferred+1
 				beq		:done
-				lda		#<(DIRBUF+FIRST_ENTRY)
+				lda		#<(DIRBUF+prodos::FIRST_ENTRY)
 				sta		PTR
-				lda		#>(DIRBUF+FIRST_ENTRY)
+				lda		#>(DIRBUF+prodos::FIRST_ENTRY)
 				sta		PTR+1
-				ldx		#ENTRIES
+				ldx		#prodos::ENTRIES
 :entry
 				lda		HEADER			; the first entry of the first block is the directory's own header
 				beq		:used
@@ -1060,12 +1031,12 @@ CATALOG:
 				bra		:step
 :used
 				lda		(PTR)
-				and		#TYPE_MASK
+				and		#prodos::TYPE_MASK
 				beq		:step			; deleted
 				lda		(PTR)
-				and		#NAME_LEN
+				and		#prodos::NAME_LEN
 				sta		NAMELEN
-				ldy		#1
+				ldy		#prodos::NAME_OFFSET
 :name
 				cpy		NAMELEN
 				beq		:last
@@ -1078,8 +1049,8 @@ CATALOG:
 				bra		:name
 :named
 				lda		(PTR)
-				and		#TYPE_MASK
-				cmp		#STORAGE_DIR
+				and		#prodos::TYPE_MASK
+				cmp		#prodos::STORAGE_DIR
 				bne		:eol
 				lda		#'/'+HIGHBIT
 				jsr		sys::COUT
@@ -1088,7 +1059,7 @@ CATALOG:
 :step
 				clc
 				lda		PTR
-				adc		#ENTRY_SIZE
+				adc		#prodos::ENTRY_SIZE
 				sta		PTR
 				bcc		:more
 				inc		PTR+1
@@ -1097,71 +1068,58 @@ CATALOG:
 				bne		:entry
 				bra		:block
 :done
-				callmli	CLOSE, CLOSEPARMS
+				prodos::CLOSE	CLOSEPARMS
 				rts
 
 /* the first ones can be given from a program (PRINT CHR$(4);"..."), the ones after RESTRICTED only at the prompt */
 COMMANDS:
-				.db		"BLOAD", 0
+				.db		"BLOAD", NUL
 				.dw		BLOAD
-				.db		"BRUN", 0
+				.db		"BRUN", NUL
 				.dw		BRUN
-				.db		"PR#", 0
+				.db		"PR#", NUL
 				.dw		PRNUM
-				.db		"CATALOG", 0
+				.db		"CATALOG", NUL
 				.dw		CATALOG
-				.db		"CAT", 0
+				.db		"CAT", NUL
 				.dw		CATALOG
-				.db		"PREFIX", 0
+				.db		"PREFIX", NUL
 				.dw		PREFIX
-				.db		"RUN", 0
+				.db		"RUN", NUL
 				.dw		RUN
 RESTRICTED:
-				.db		"LOAD", 0
+				.db		"LOAD", NUL
 				.dw		LOAD
-				.db		"LIST", 0
+				.db		"LIST", NUL
 				.dw		LIST
-				.db		"HELP", 0
+				.db		"HELP", NUL
 				.dw		HELP
-				.db		"QUIT", 0
+				.db		"QUIT", NUL
 				.dw		QUITCMD
-				.db		0
+				.db		NUL
 
-MSGBANNER:		.db		"APPLESOFT2 ", .str(MAGIC1), ".", .str(BUILD_SUBVERSION), CR, "HELP FOR THE COMMANDS", CR, 0
-MSGHELP:		.db		"LOAD ", QUOTE, "PATH", QUOTE, CR, "RUN [", QUOTE, "PATH", QUOTE, "]", CR, "LIST [FIRST-LAST]", CR, "BLOAD ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "BRUN ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "PR# SLOT", CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, 0
-MSGSYNTAX:		.db		"?SYNTAX ERROR", CR, 0
-MSGBADPATH:		.db		"BAD PATHNAME", CR, 0
-MSGNOPATH:		.db		"PATH NOT FOUND", CR, 0
-MSGNOFILE:		.db		"FILE NOT FOUND", CR, 0
-MSGERROR:		.db		"ERROR $", 0
-MSGNOPROG:		.db		"NO PROGRAM", CR, 0
-MSGNOTPROG:		.db		"NOT AN APPLESOFT2 PROGRAM", CR, 0
-MSGNOTHERE:		.db		"NOT FROM A PROGRAM", CR, 0
-MSGNOTBIN:		.db		"NOT A BINARY FILE", CR, 0
-MSGBADADDR:		.db		"LOADS OUTSIDE $0801-$7FFF", CR, 0
-MSGTOOBIG:		.db		"PROGRAM TOO BIG", CR, 0
+MSGBANNER:		.db		"APPLESOFT2 ", .str(MAGIC1), ".", .str(BUILD_SUBVERSION), CR, "HELP FOR THE COMMANDS", CR, NUL
+MSGHELP:		.db		"LOAD ", QUOTE, "PATH", QUOTE, CR, "RUN [", QUOTE, "PATH", QUOTE, "]", CR, "LIST [FIRST-LAST]", CR, "BLOAD ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "BRUN ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "PR# SLOT", CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, NUL
+MSGSYNTAX:		.db		"?SYNTAX ERROR", CR, NUL
+MSGBADPATH:		.db		"BAD PATHNAME", CR, NUL
+MSGNOPATH:		.db		"PATH NOT FOUND", CR, NUL
+MSGNOFILE:		.db		"FILE NOT FOUND", CR, NUL
+MSGERROR:		.db		"ERROR $", NUL
+MSGNOPROG:		.db		"NO PROGRAM", CR, NUL
+MSGNOTPROG:		.db		"NOT AN APPLESOFT2 PROGRAM", CR, NUL
+MSGNOTHERE:		.db		"NOT FROM A PROGRAM", CR, NUL
+MSGNOTBIN:		.db		"NOT A BINARY FILE", CR, NUL
+MSGBADADDR:		.db		"LOADS OUTSIDE ", .hex(FIRSTADDR), "-", .hex(LIMIT-1), CR, NUL
+MSGTOOBIG:		.db		"PROGRAM TOO BIG", CR, NUL
 
-QUITPARMS:
-				.db		4, 0
-				.dw		0
-				.db		0
-				.dw		0
-/* the MLI's parameter blocks (their counts first) */
-INFOPARMS:		.db		10
-				.dw		PATHBUF
-				.ds		15
-OPENPARMS:		.db		3
-				.dw		PATHBUF, IOBUF
-				.db		0				; the reference number
-READPARMS:		.db		4, 0
-				.dw		0, 0, 0			; the buffer, the request, what was read
-DIRPARMS:		.db		4, 0
-				.dw		DIRBUF, $200, 0
-CLOSEPARMS:		.db		1, 0
-PATHPARMS:		.db		1
-				.dw		PATHBUF
-PREFIXPARMS:	.db		1
-				.dw		PATHBUF
+QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
+INFOPARMS:		.res	prodos::FileInfoParams { count: prodos::INFO_COUNT, path: PATHBUF }
+OPENPARMS:		.res	prodos::OpenParams { count: prodos::OPEN_COUNT, path: PATHBUF, buffer: IOBUF }
+READPARMS:		.res	prodos::ReadParams { count: prodos::READ_COUNT }
+DIRPARMS:		.res	prodos::ReadParams { count: prodos::READ_COUNT, buffer: DIRBUF, request: prodos::BLOCK_SIZE }
+CLOSEPARMS:		.res	prodos::CloseParams { count: prodos::CLOSE_COUNT }
+PATHPARMS:		.res	prodos::PathParams { count: prodos::PATH_COUNT, path: PATHBUF }
+PREFIXPARMS:	.res	prodos::PathParams { count: prodos::PATH_COUNT, path: PATHBUF }
 CHAIN:			.db		CH_NONE			; a program's RUN, seen by HOOK and RUN
 HSTATE:			.db		HS_IDLE			; the hook's
 CMDLEN:			.db		0				; the command taken so far (in IBUF)
@@ -1184,7 +1142,7 @@ NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0
 QUOTED:			.db		0
 NAMELEN:		.db		0
-MATCH:			.ds		1
+MATCH:			.db		0
 READY:			.db		0				; variable banks initialized for the current program
 				.include	"direct.asm"
 
