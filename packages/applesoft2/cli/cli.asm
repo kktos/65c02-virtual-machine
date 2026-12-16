@@ -221,6 +221,29 @@ PRINT:
 				iny
 				bra		:char			; (a message is shorter than 256: no fall-through, so no RTS of its own)
 
+HELP:
+				ldx		#0
+:next
+				ldy		MSGHELP,x
+				lda		HELP_NAME_BASE,y
+				beq		DONE			; the last offset points at the command table's zero
+:name
+				ora		#HIGHBIT
+				jsr		sys::COUT
+				iny
+				lda		HELP_NAME_BASE,y
+				bne		:name
+:suffix
+				inx
+				lda		MSGHELP,x
+				bmi		:eol			; the next name offset ends the ASCII suffix
+				ora		#HIGHBIT
+				jsr		sys::COUT
+				bra		:suffix
+:eol
+				jsr		sys::CROUT
+				bra		:next
+
 /* the argument of a command (after LS) as a pathname in PATHBUF, its length first: A = the length (0: none) */
 GETPATH:
 				ldx		LS
@@ -293,9 +316,6 @@ FAIL:
 				pla
 				jsr		sys::PRBYTE
 				jmp		sys::CROUT
-
-HELP:
-				sayandleave	MSGHELP
 
 QUITCMD:
 				prodos::QUIT	QUITPARMS
@@ -1062,45 +1082,53 @@ CATALOG:
 
 /* the first ones can be given from a program (PRINT CHR$(4);"..."), the ones after RESTRICTED only at the prompt */
 COMMANDS:
-				command	"BLOAD", BLOAD
-				command	"BRUN", BRUN
-				command	"PR#", PRNUM
-				command	"CATALOG", CATALOG
+CMD_BLOAD:		command	"BLOAD", BLOAD
+CMD_BRUN:		command	"BRUN", BRUN
+CMD_PRNUM:		command	"PR#", PRNUM
+CMD_CATALOG:	command	"CATALOG", CATALOG
 				command	"CAT", CATALOG
-				command	"PREFIX", PREFIX
-				command	"RUN", RUN
+CMD_PREFIX:		command	"PREFIX", PREFIX
+CMD_RUN:		command	"RUN", RUN
 RESTRICTED:
-				command	"LOAD", LOAD
-				command	"LIST", LIST
-				command	"HELP", HELP
-				command	"QUIT", QUITCMD
+CMD_LOAD:		command	"LOAD", LOAD
+CMD_LIST:		command	"LIST", LIST
+CMD_HELP:		command	"HELP", HELP
+CMD_QUIT:		command	"QUIT", QUITCMD
+COMMANDS_END:
 				.db		NUL
 
-MSGBANNER:		line	"APPLESOFT2 " + .str(MAGIC1) + "." + .str(BUILD_SUBVERSION)
+/* Help offsets have the high bit set, leaving the following ASCII suffix unambiguous. */
+				.const	HELP_NAME_BASE = COMMANDS-HIGHBIT
+				.assert	COMMANDS_END-COMMANDS < HIGHBIT, "command names exceed the help offset range"
+
+MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
 				line	"HELP FOR THE COMMANDS"
 				.db		0
-MSGHELP:		line	'LOAD "PATH"'
-				line	'RUN ["PATH"]'
-				line	"LIST [FIRST-LAST]"
-				line	'BLOAD "PATH"[,A ADDR]'
-				line	'BRUN "PATH"[,A ADDR]'
-				line	"PR# SLOT"
-				line	"CATALOG [PATH]"
-				line	"PREFIX [PATH]"
-				line	"HELP"
-				line	"QUIT"
-				.db		0
+
+MSGHELP:		helpentry	CMD_LOAD, ' "PATH"'
+				helpentry	CMD_RUN, ' ["PATH"]'
+				helpentry	CMD_LIST, " [FIRST-LAST]"
+				helpentry	CMD_BLOAD, ' "PATH"[,A ADDR]'
+				helpentry	CMD_BRUN, ' "PATH"[,A ADDR]'
+				helpentry	CMD_PRNUM, " SLOT"
+				helpentry	CMD_CATALOG, " [PATH]"
+				helpentry	CMD_PREFIX, " [PATH]"
+				helpentry	CMD_HELP, ""
+				helpentry	CMD_QUIT, ""
+				helpentry	COMMANDS_END, ""
+				.assert	*-MSGHELP <= HIGHBIT*2, "help table exceeds its index range"
+
 MSGSYNTAX:		cline	"?SYNTAX ERROR"
-MSGBADPATH:		cline	"BAD PATHNAME"
-MSGNOPATH:		cline	"PATH NOT FOUND"
-MSGNOFILE:		cline	"FILE NOT FOUND"
-MSGERROR:		.cstr	"ERROR $"
-MSGNOPROG:		cline	"NO PROGRAM"
-MSGNOTPROG:		cline	"NOT AN APPLESOFT2 PROGRAM"
-MSGNOTHERE:		cline	"NOT FROM A PROGRAM"
-MSGNOTBIN:		cline	"NOT A BINARY FILE"
-MSGBADADDR:		cline	"LOADS OUTSIDE " + .hex(FIRSTADDR) + "-" + .hex(LIMIT-1)
-MSGTOOBIG:		cline	"PROGRAM TOO BIG"
+MSGBADPATH:		cline	"?BAD PATHNAME"
+MSGNOPATH:		cline	"?PATH NOT FOUND"
+MSGNOFILE:		cline	"?FILE NOT FOUND"
+MSGERROR:		.cstr	"?ERROR $"
+MSGNOPROG:		cline	"?NO PROGRAM"
+MSGNOTPROG:		cline	"?NOT AN APPLESOFT2 PROGRAM"
+MSGNOTHERE:		cline	"?NOT FROM A PROGRAM"
+MSGNOTBIN:		cline	"?NOT A BINARY FILE"
+MSGBADADDR:		cline	"?LOADS OUTSIDE ${.hex(FIRSTADDR)}-${.hex(LIMIT-1)}"
+MSGTOOBIG:		cline	"?PROGRAM TOO BIG"
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
 INFOPARMS:		.res	prodos::FileInfoParams { count: prodos::INFO_COUNT, path: PATHBUF }

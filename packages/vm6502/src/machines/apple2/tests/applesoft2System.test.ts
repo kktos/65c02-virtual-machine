@@ -518,7 +518,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(pc(m)).toBe(GETLN);
 	});
 
-	it("lists a directory, and shows and sets the prefix", () => {
+	it("lists a directory, shows and sets the prefix, and prints command help", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
 		const m = start(files);
@@ -529,7 +529,21 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");
 		expect(type(m, files, "PREFIX")).toContain("/OTHER/");
 		expect(type(m, files, "CATALOG /NOWHERE")).toContain("FILE NOT FOUND");
-		expect(type(m, files, "HELP")).toContain("CATALOG [PATH]");
+		expect(type(m, files, "HELP")).toContain(
+			[
+				"]HELP",
+				'LOAD "PATH"',
+				'RUN ["PATH"]',
+				"LIST [FIRST-LAST]",
+				'BLOAD "PATH"[,A ADDR]',
+				'BRUN "PATH"[,A ADDR]',
+				"PR# SLOT",
+				"CATALOG [PATH]",
+				"PREFIX [PATH]",
+				"HELP",
+				"QUIT",
+			].join("\n"),
+		);
 	});
 	it("loads a program, lists it, runs it; PR# sends the output to a slot", () => {
 		const files = newFiles();
@@ -564,12 +578,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			data: compileApplesoft(hello.bytes, hello.address, PROGRAM).bytes,
 		});
 		const m = start(files);
-		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
-		expect(type(m, files, "LOAD JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
-		expect(type(m, files, "LOAD LEGACY")).toContain("NOT AN APPLESOFT2 PROGRAM");
-		expect(type(m, files, "LIST")).toContain("NO PROGRAM"); // (the failed LOAD left nothing)
-		expect(type(m, files, "LOAD NOPE")).toContain("FILE NOT FOUND");
-		expect(type(m, files, "LOAD FAST")).not.toContain("?");
+		const last = (command: string) => {
+			const out = type(m, files, command);
+			return out.slice(out.lastIndexOf(`]${command}`)); // (the screen holds the earlier commands too)
+		};
+		expect(last("LIST")).toContain("?NO PROGRAM");
+		expect(last("LOAD JUNK")).toContain("?NOT AN APPLESOFT2 PROGRAM");
+		expect(last("LOAD LEGACY")).toContain("?NOT AN APPLESOFT2 PROGRAM");
+		expect(last("LIST")).toContain("?NO PROGRAM"); // (the failed LOAD left nothing)
+		expect(last("LOAD NOPE")).toContain("?FILE NOT FOUND");
+		expect(last("LOAD FAST")).not.toContain("?");
 		const all = type(m, files, "LIST");
 		for (const line of [
 			" 10\n",
@@ -585,10 +603,6 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			" 80  DEFINT J - L",
 		])
 			expect(all).toContain(line);
-		const last = (command: string) => {
-			const out = type(m, files, command);
-			return out.slice(out.lastIndexOf(`]${command}`)); // (the screen holds the earlier commands too)
-		};
 		const range = last("LIST 25 - 40");
 		expect(range).toContain(" 25  LET");
 		expect(range).toContain(" 40  IF");
