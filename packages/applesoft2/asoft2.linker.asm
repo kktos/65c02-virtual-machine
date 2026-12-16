@@ -3,7 +3,7 @@
  * page boundary and its address in memory, once the file is loaded, is written in the loader's table (t_*): the loader
  * reads its high byte. The images' lengths and their destinations are the assembler's.
  */
-LOAD = .symbol("SYSTEM_ORG")
+LOAD = .symbol("prodos::SYSTEM_ORG")
 
 # the loader copies the images to CMDLINE and up: a longer file would be copied over before it is read
 .OUTPUT "build/ASOFT2.SYSTEM" MAX .symbol("CMDLINE") - LOAD

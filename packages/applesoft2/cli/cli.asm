@@ -19,31 +19,17 @@
 
 /* Scratch memory: path and pending input in the stub workspace, file and directory buffers below the stub. */
 PATHBUF			.equ	DIRECT_LAST+2	; length followed by up to PATHMAX characters
-IOBUF			.equ	STUB-$400		; ProDOS' buffer for the open file: 1K, on a page boundary
-DIRBUF			.equ	IOBUF-$200		; one directory block, 512 bytes
-PATHMAX			.equ	64
-MLI				.equ	$BF00
+IOBUF			.equ	STUB-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
+DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
 LIMIT			.equ	$8000			; a program ends below the variable banks
 FIRSTADDR		.equ	$0801			; and starts above the standard program's start
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 				.define	fastFormat as JSON from "../fast-format.json"
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1			.equ	fastFormat.version
-FT_BIN			.equ	$06				; the file type of a program
 SLOT_MAX		.equ	7
 DIGIT_0			.equ	'0'
 RADIX			.equ	10
-STORAGE_DIR		.equ	$D0				; a subdirectory's entry, storage type in the high nibble
-NAME_LEN		.equ	$0F
-TYPE_MASK		.equ	$F0
-ENTRY_SIZE		.equ	$27
-ENTRIES			.equ	13				; a directory block holds 13 entries (its header, in the first block, is the first)
-FIRST_ENTRY		.equ	4				; after the block's two links
-EOF_ERROR		.equ	$4C
-ERR_BADPATH		.equ	$40
-ERR_NOPATH		.equ	$44
-ERR_NODIR		.equ	$45
-ERR_NOFILE		.equ	$46
 CR				.equ	$0D
 SPACE			.equ	$20
 QUOTE			.equ	$22
@@ -59,7 +45,7 @@ CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command fr
 PENDLEN			.equ	STUBVARS+$100-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
 PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
 PENDMAX			.equ	$40				; a prefix's longest (64)
-				.assert	PATHBUF+PATHMAX < PENDLEN, "the pathname runs into pending input"
+				.assert	PATHBUF+prodos::PATHMAX < PENDLEN, "the pathname runs into pending input"
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
 /* the hook's states, chosen so that a LDA HSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */
@@ -80,20 +66,6 @@ IBUF			.equ	$0200
 PTR				.equ	$06				; free in the main zero page: a string, a directory entry
 VEC				.equ	$08				; the command's handler
 LS				.equ	$0A				; where the arguments start in IBUF
-/* the MLI's calls */
-QUIT			.equ	$65
-GET_FILE_INFO	.equ	$C4
-SET_PREFIX		.equ	$C6
-GET_PREFIX		.equ	$C7
-OPEN			.equ	$C8
-READ			.equ	$CA
-CLOSE			.equ	$CC
-
-				.macro	callmli call, parms
-					jsr		MLI
-					.db		call
-					.dw		parms
-				.end
 
 				.macro	say msg
 					lda		#<msg
@@ -285,7 +257,7 @@ GETPATH:
 				beq		:done
 				cmp		#COMMA			; (a pathname has none: BLOAD's ,A follows)
 				beq		:done
-				cpy		#PATHMAX
+				cpy		#prodos::PATHMAX
 				bcs		:done
 				iny
 				sta		PATHBUF,y
@@ -309,21 +281,21 @@ GETPATH:
 
 /* A = a ProDOS error: its message, or its code */
 FAIL:
-				cmp		#ERR_BADPATH
+				cmp		#prodos::ERR_BADPATH
 				bne		:nopath
 				sayandleave	MSGBADPATH
 
 :nopath
-				cmp		#ERR_NOPATH
+				cmp		#prodos::ERR_NOPATH
 				beq		:notfound
 
-				cmp		#ERR_NODIR
+				cmp		#prodos::ERR_NODIR
 				bne		:nofile
 :notfound
 				sayandleave	MSGNOPATH
 
 :nofile
-				cmp		#ERR_NOFILE
+				cmp		#prodos::ERR_NOFILE
 				bne		:code
 				sayandleave	MSGNOFILE
 
@@ -338,7 +310,7 @@ HELP:
 				sayandleave	MSGHELP
 
 QUITCMD:
-				callmli	QUIT, QUITPARMS
+				callmli	prodos::QUIT, QUITPARMS
 				brk						; (QUIT does not return)
 
 /* LOAD "path": a fast-form program into memory, at its own address (the one RUN and LIST use after it) */
@@ -724,12 +696,12 @@ ENTERBASIC:
 /* The binary file named in PATHBUF, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
    LIMITW: C clear, PTR = DEST = its first byte; or the message is printed and C is set */
 LOADFILE:
-				callmli	GET_FILE_INFO, INFOPARMS
+				callmli	prodos::GET_FILE_INFO, INFOPARMS
 				bcc		:info
 				jmp		:fail
 :info
 				lda		INFOPARMS+4
-				cmp		#FT_BIN
+				cmp		#prodos::FT_BIN
 				beq		:isbin
 				jmp		:notprog
 :isbin
@@ -757,7 +729,7 @@ LOADFILE:
 				lda		LIMITW+1
 				sbc		DEST+1
 				sta		READPARMS+5
-				callmli	OPEN, OPENPARMS
+				callmli	prodos::OPEN, OPENPARMS
 				bcs		:fail
 				lda		OPENPARMS+5
 				sta		READPARMS+1
@@ -767,15 +739,15 @@ LOADFILE:
 				stz		LOADED			; the read can now overwrite the current program
 				stz		READY
 :readfile
-				callmli	READ, READPARMS
+				callmli	prodos::READ, READPARMS
 				stz		READERR
 				bcc		:read
 				sta		READERR
 :read
-				callmli	CLOSE, CLOSEPARMS
+				callmli	prodos::CLOSE, CLOSEPARMS
 				lda		READERR
 				beq		:short
-				cmp		#EOF_ERROR
+				cmp		#prodos::EOF_ERROR
 				bne		:fail
 				bra		:loaded			; nothing left to read
 :short
@@ -982,13 +954,13 @@ PRNUM:
 PREFIX:
 				jsr		GETPATH
 				beq		:show
-				callmli	SET_PREFIX, PATHPARMS
+				callmli	prodos::SET_PREFIX, PATHPARMS
 				bcc		:ok
 				jmp		FAIL
 :ok
 				rts
 :show
-				callmli	GET_PREFIX, PREFIXPARMS
+				callmli	prodos::GET_PREFIX, PREFIXPARMS
 				bcc		:got
 				jmp		FAIL
 :got
@@ -1022,7 +994,7 @@ PREFIX:
 CATALOG:
 				jsr		GETPATH
 				bne		:open
-				callmli	GET_PREFIX, PREFIXPARMS
+				callmli	prodos::GET_PREFIX, PREFIXPARMS
 				bcc		:prefix
 				jmp		FAIL
 :prefix
@@ -1033,7 +1005,7 @@ CATALOG:
 				bne		:open
 				dec		PATHBUF
 :open
-				callmli	OPEN, OPENPARMS
+				callmli	prodos::OPEN, OPENPARMS
 				bcc		:opened
 				jmp		FAIL
 :opened
@@ -1043,16 +1015,16 @@ CATALOG:
 				lda		#1
 				sta		HEADER
 :block
-				callmli	READ, DIRPARMS
+				callmli	prodos::READ, DIRPARMS
 				bcs		:done
 				lda		DIRPARMS+6
 				ora		DIRPARMS+7
 				beq		:done
-				lda		#<(DIRBUF+FIRST_ENTRY)
+				lda		#<(DIRBUF+prodos::FIRST_ENTRY)
 				sta		PTR
-				lda		#>(DIRBUF+FIRST_ENTRY)
+				lda		#>(DIRBUF+prodos::FIRST_ENTRY)
 				sta		PTR+1
-				ldx		#ENTRIES
+				ldx		#prodos::ENTRIES
 :entry
 				lda		HEADER			; the first entry of the first block is the directory's own header
 				beq		:used
@@ -1060,10 +1032,10 @@ CATALOG:
 				bra		:step
 :used
 				lda		(PTR)
-				and		#TYPE_MASK
+				and		#prodos::TYPE_MASK
 				beq		:step			; deleted
 				lda		(PTR)
-				and		#NAME_LEN
+				and		#prodos::NAME_LEN
 				sta		NAMELEN
 				ldy		#1
 :name
@@ -1078,8 +1050,8 @@ CATALOG:
 				bra		:name
 :named
 				lda		(PTR)
-				and		#TYPE_MASK
-				cmp		#STORAGE_DIR
+				and		#prodos::TYPE_MASK
+				cmp		#prodos::STORAGE_DIR
 				bne		:eol
 				lda		#'/'+HIGHBIT
 				jsr		sys::COUT
@@ -1088,7 +1060,7 @@ CATALOG:
 :step
 				clc
 				lda		PTR
-				adc		#ENTRY_SIZE
+				adc		#prodos::ENTRY_SIZE
 				sta		PTR
 				bcc		:more
 				inc		PTR+1
@@ -1097,7 +1069,7 @@ CATALOG:
 				bne		:entry
 				bra		:block
 :done
-				callmli	CLOSE, CLOSEPARMS
+				callmli	prodos::CLOSE, CLOSEPARMS
 				rts
 
 /* the first ones can be given from a program (PRINT CHR$(4);"..."), the ones after RESTRICTED only at the prompt */
@@ -1156,7 +1128,7 @@ OPENPARMS:		.db		3
 READPARMS:		.db		4, 0
 				.dw		0, 0, 0			; the buffer, the request, what was read
 DIRPARMS:		.db		4, 0
-				.dw		DIRBUF, $200, 0
+				.dw		DIRBUF, prodos::BLOCK_SIZE, 0
 CLOSEPARMS:		.db		1, 0
 PATHPARMS:		.db		1
 				.dw		PATHBUF

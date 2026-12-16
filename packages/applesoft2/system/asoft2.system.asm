@@ -16,9 +16,6 @@
  * The loader is the LOADER segment. With `pnpm build`, asoft2.asm assembles every part in its segment, asoft2.linker.asm
  * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
  */
-MLI				.equ	$BF00			; ProDOS' entry
-QUIT			.equ	$65				; its call number
-BITMAP			.equ	$BF58			; the system bit map: a bit a page, page 0 the high bit of the first byte
 IDMODEL			.equ	$FBB3			; the ROM's identity: $06 on a //e and a //c
 IDMODEL_E		.equ	$06
 IDLEVEL			.equ	$FBC0			; $E0 an enhanced //e, $00 a //c
@@ -34,7 +31,7 @@ PROBE			.equ	$FC				; a zero page byte for the aux test
 PTR				.equ	$FE				; the message being printed
 PROBE_MAIN		.equ	$A5
 PROBE_AUX		.equ	$5A
-STUBBYTE		.equ	BITMAP+(STUB>>11)	; the BITMAP byte of the stub's first page
+STUBBYTE		.equ	prodos::BITMAP+(STUB>>11)	; the BITMAP byte of the stub's first page
 STUBBIT			.equ	(STUB>>8)&7		; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
@@ -181,9 +178,7 @@ COPY:
 FAIL:
 				jsr		PRINT
 EXIT:
-				jsr		MLI
-				.db		QUIT
-				.dw		QUITPARMS
+				callmli	prodos::QUIT, QUITPARMS
 				brk						; (QUIT does not return)
 
 /* A/X = a message, ended by 0, printed through COUT */
