@@ -13,7 +13,7 @@ last				=		.len(name) - 1
 TOKEN_BASE		.equ	$80
 TOKEN_COUNT		.equ	.len(keywords)
 TOKEN_END		.equ	TOKEN_BASE+TOKEN_COUNT
-				.assert	TOKEN_END <= FastMarker::Int16, "keywords overlap fast operands"
+				.assert	TOKEN_END <= FastMarker::Int8, "keywords overlap fast operands"
 
 				.function	keywordToken(words, word)
 					.repeat	.len(words) AS i FROM 0

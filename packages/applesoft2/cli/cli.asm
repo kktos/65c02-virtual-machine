@@ -366,11 +366,8 @@ LOADNAMED:								; PATHBUF is set, C set on failure
 				ldy		#FastHeader::Version
 				lda		(PTR),y
 				cmp		#MAGIC1
-				beq		:valid
-				cmp		#fastFormat.legacyVersion
 				bne		:notprog
 
-:valid
 				lda		DEST			; the program's address, for RUN and LIST
 				sta		LOADAT
 				lda		DEST+1

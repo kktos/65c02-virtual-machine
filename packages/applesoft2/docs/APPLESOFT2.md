@@ -105,7 +105,7 @@ Built from the standard form's token stream, so the tokenizer's quirks (spaces d
 
 | Offset | Size |                                                               |
 | ------ | ---- | ------------------------------------------------------------- |
-| 0      | 2    | Magic/version `$A2 $06`                                       |
+| 0      | 2    | Magic/version `$A2 $07`                                       |
 | 2      | 2    | Address of the first line                                     |
 | 4      | 2    | Address of the DATA table (see DATA)                          |
 | 6      | 2    | Address of the variable declaration table                     |
@@ -167,22 +167,22 @@ statement.
 
 The compiler translates ROM tokens to the fast keyword numbers in [fast-keywords.json](../core/fast-keywords.json).
 Statements and functions each occupy a contiguous range in their dispatch tables. The arguments to `&` keep their
-ROM tokens for the machine-code handler. The loader also accepts version 5 files.
+ROM tokens for the machine-code handler. Version 7 changes the operand markers. Recompile version 5 and 6 files from BASIC source.
 
 The operand markers are:
 
 | Token           | Followed by      | Meaning                                                                   |
 | --------------- | ---------------- | ------------------------------------------------------------------------- |
-| $EC             | 2 bytes (lo, hi) | Integer constant 256-65535                                                |
-| $ED             | 5 bytes          | Real constant, the ROM's float                                            |
-| $EE / $EF / $F0 | 1 byte           | Simple REAL / INT / STR variable, by slot                                 |
-| $F1 / $F2 / $F3 | 1 byte           | Array (REAL / INT / STR) by slot; `(` and the subscripts follow as tokens |
-| $F4             | class, 2 bytes   | A variable or array whose slot is above 255                               |
-| $F5             | length, bytes    | String literal, with its length (the quotes dropped)                      |
-| $F6             | 1 byte           | `FN` name (after `FN` or `DEF FN`): the FN slot                           |
-| $F7             | 1 byte           | Integer constant 0-255                                                    |
-| $F8             | 2 bytes (lo, hi) | Hexadecimal constant $100-$FFFF                                           |
-| $F9             | 1 byte           | Hexadecimal constant $0-$FF                                               |
+| $EC             | 1 byte           | Integer constant 0-255                                                    |
+| $ED             | 1 byte           | Hexadecimal constant $0-$FF                                               |
+| $EE             | 2 bytes (lo, hi) | Integer constant 256-65535                                                |
+| $EF             | 2 bytes (lo, hi) | Hexadecimal constant $100-$FFFF                                           |
+| $F0             | 5 bytes          | Real constant, the ROM's float                                            |
+| $F1             | length, bytes    | String literal, with its length (the quotes dropped)                      |
+| $F2 / $F3 / $F4 | 1 byte           | Simple REAL / INT / STR variable, by slot                                 |
+| $F5 / $F6 / $F7 | 1 byte           | Array (REAL / INT / STR) by slot; `(` and the subscripts follow as tokens   |
+| $F8             | 1 byte           | `FN` name (after `FN` or `DEF FN`), by slot                                 |
+| $F9             | class, 2 bytes   | Reserved for a variable or array whose slot is above 255                   |
 
 A negative number is the unary minus token and the constant. In compiled expressions, `$0` through `$FFFF`
 represent the same numeric values as decimal 0 through 65535. `LIST` uses each constant's marker to choose decimal
@@ -322,7 +322,7 @@ to `$A000` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and j
 using the ProDOS file I/O buffer at `$B800`. See the [installed memory map](#installed-memory-map) for the resident
 code and buffers.
 
-- `RUN` loads a **fast-form file** at the address in its ProDOS auxiliary type, checks the magic and version (`$A2 $06` or `$A2 $05`), and calls
+- `RUN` loads a **fast-form file** at the address in its ProDOS auxiliary type, checks the magic and version (`$A2 $07`), and calls
   the stub. `pnpm bas2tok --fast` defaults to `NAME.fast#060801` (ProDOS type `$06`, auxiliary type `$0801`).
   Use `--fast-address` to set a different address. A program lives in
   `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
@@ -453,7 +453,7 @@ line are a few thousand). A dedicated square root:
        `FOUT` (float to text at `$0100`), both from the ROM's code. Checked against the ROM on the same inputs
        (`applesoft2Float.test.ts`: the zero page, A and the text compared after each routine, every pair of 33 values).
        Hooked to the statements in step 5. The runtime is now 5.4K (4.3K before step 5): the test programs sit at `$A000`.
-    5. _Done_: reals in the language. The REAL bank, constants (`$ED`) and variables (`$EE`) in expressions, `LET` of a
+    5. _Done_: reals in the language. The REAL bank, constants and variables in expressions, `LET` of a
        real (an integer variable takes the floor of a real, as the ROM's: `?ILLEGAL QUANTITY` beyond 16 bits), mixed
        integer/real arithmetic (two integers stay integers; a result that does not fit, a division with a remainder or
        a real on either side go to the floats, the ROM's `FADDT`..`FDIVT`), comparisons, `AND`/`OR`/`NOT` and `IF` on
@@ -552,6 +552,6 @@ line are a few thousand). A dedicated square root:
 - Does the runtime and compiler fit 14K? (measure at stage 3)
 - Where exactly DOS 3.3 and BASIC.SYSTEM hook into the ROM's Applesoft (the (verify) items), and whether our
   shims are enough or a small piece of the ROM's own code has to be kept.
-- A variable above 255 per class: kept (the $F4 escape) or an error `?OUT OF MEMORY`? (Real programs rarely
+- A variable above 255 per class: kept (the `ExtendedVar` escape) or an error `?OUT OF MEMORY`? (Real programs rarely
   have 256 reals.)
 - Aux RAM for the fast form and the variables, to leave the main RAM to the program: when.

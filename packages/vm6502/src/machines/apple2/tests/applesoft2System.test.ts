@@ -281,19 +281,20 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("runs compiled hex literals and lists them with their original radix", () => {
 		const files = newFiles();
 		const std = tokenizeApplesoft(
-			'10 DEF FN F(X)=X+$100+$3A:PRINT "DEFINED"\n20 PRINT FN F($0),-$ff,$ffff\n30 PRINT $C030;"/";49200',
+			'10 DEF FN F(X)=X+$100+$3A+LEN("A:B"):PRINT "DEFINED"\n20 PRINT FN F($0),-$ff,$ffff\n30 PRINT $C030;"/";49200',
 		);
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
 		const m = start(files);
 		type(m, files, "LOAD DEMO");
 		const listed = type(m, files, "LIST").replaceAll(/\s/g, "");
-		expect(listed).toContain('10DEFFNF(X)=X+$100+$3A:PRINT"DEFINED"');
+		expect(listed).toContain('10DEFFNF(X)=X+$100+$3A+LEN("A:B"):PRINT"DEFINED"');
 		expect(listed).toContain("20PRINTFNF($0),-$FF,$FFFF");
 		expect(listed).toContain('30PRINT$C030;"/";49200');
 		const output = type(m, files, "RUN");
-		expect(output).toMatch(/DEFINED\n\s*314\s+-255\s+65535/);
+		expect(output).toMatch(/DEFINED\n\s*317\s+-255\s+65535/);
 		expect(output).toContain("49200/49200");
+		expect(type(m, files, "PRINT FN F(1)")).toContain("318");
 	});
 
 	it.each(["LIST", "RUN"])("interrupts a listing started by %s with Ctrl-C", (command) => {
@@ -553,16 +554,19 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
 		});
 		const hello = tokenizeApplesoft('10 PRINT "HELLO"');
-		const legacy = compileApplesoft(hello.bytes, hello.address, PROGRAM).bytes;
-		legacy[1] = 5; // Decimal operands have the same layout in version 5.
+		const end = tokenizeApplesoft("10 END");
+		const legacy = compileApplesoft(end.bytes, end.address, PROGRAM).bytes;
+		legacy[1] = 6; // A keyword-only program has the same body in version 6.
+		files.files.set("LEGACY", { type: TYPE_BIN, aux: PROGRAM, data: legacy });
 		files.files.set("HELLO", {
 			type: TYPE_BIN,
 			aux: PROGRAM,
-			data: legacy,
+			data: compileApplesoft(hello.bytes, hello.address, PROGRAM).bytes,
 		});
 		const m = start(files);
 		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
 		expect(type(m, files, "LOAD JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
+		expect(type(m, files, "LOAD LEGACY")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "LIST")).toContain("NO PROGRAM"); // (the failed LOAD left nothing)
 		expect(type(m, files, "LOAD NOPE")).toContain("FILE NOT FOUND");
 		expect(type(m, files, "LOAD FAST")).not.toContain("?");

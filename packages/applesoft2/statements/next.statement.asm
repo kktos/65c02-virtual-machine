@@ -1,9 +1,9 @@
 S_NEXT:
 				stz		MSK				; 0: the innermost FOR, 1: the one on DST
 				lda		(TP)
-				cmp		#$EF
+				cmp		#FastMarker::IntVar
 				beq		:var
-				cmp		#$EE
+				cmp		#FastMarker::RealVar
 				bne		:find
 :var
 				tax						; the marker

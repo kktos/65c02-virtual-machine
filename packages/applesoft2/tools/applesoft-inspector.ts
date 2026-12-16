@@ -1,4 +1,4 @@
-import { DATA_RECORD, FAST, FAST_KEYWORDS, fastToken, HEADER_SIZE, LEGACY_VERSION, MAGIC, TOKEN_BASE, VarClass } from "./applesoft-compiler.ts";
+import { DATA_RECORD, FAST, FAST_KEYWORDS, fastToken, HEADER_SIZE, MAGIC, TOKEN_BASE, VarClass } from "./applesoft-compiler.ts";
 const DATA = fastToken("DATA");
 const GOTO = fastToken("GOTO");
 const GOSUB = fastToken("GOSUB");
@@ -47,8 +47,8 @@ type DataStatement = { line: number; token: number };
 export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): string {
 	requireFormat(bytes.length >= HEADER_SIZE, "truncated Applesoft2 header");
 	requireFormat(
-		bytes[0] === MAGIC[0] && (bytes[1] === MAGIC[1] || bytes[1] === LEGACY_VERSION),
-		`expected Applesoft2 fast-form magic/version ${MAGIC.map((byte) => hex(byte, 2)).join(" ")} or version ${LEGACY_VERSION}`,
+		bytes[0] === MAGIC[0] && bytes[1] === MAGIC[1],
+		`expected Applesoft2 fast-form magic/version ${MAGIC.map((byte) => hex(byte, 2)).join(" ")}`,
 	);
 	const endAddress = word(bytes, 15);
 	const base = loadAddress ?? endAddress - bytes.length;

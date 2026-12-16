@@ -1,15 +1,15 @@
 S_FOR:
 				lda		(TP)
-				cmp		#$EE
+				cmp		#FastMarker::RealVar
 				bne		:notreal
 				jmp		FORREAL
 :notreal
-				cmp		#$EF
+				cmp		#FastMarker::IntVar
 				beq		:var
 				jmp		E_SYNTAX
 :var
 				jsr		NEXTTP
-				ldx		#$EF
+				ldx		#FastMarker::IntVar
 				jsr		VARADR
 				lda		PTR
 				sta		DST
@@ -80,7 +80,7 @@ S_FOR:
 
 FORREAL:								; FOR on a real variable (TP at its marker)
 				jsr		NEXTTP
-				ldx		#$EE
+				ldx		#FastMarker::RealVar
 				jsr		VARADR
 				lda		PTR
 				sta		DST

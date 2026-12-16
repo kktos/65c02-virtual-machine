@@ -86,16 +86,13 @@ skip:									; and runs to the end of the statement: not the bytes of a constan
 					cmp		#FastMarker::RealLiteral
 					beq		step
 
+					cmp		#FastMarker::StringLiteral
+					beq		literal
+
 					ldx		#LEN_K8		; one-byte operand: variable, FN name or byte literal
 					cmp		#FastMarker::ExtendedVar
 					bcc		step
 					beq		escape
-
-					cmp		#FastMarker::StringLiteral
-					beq		literal
-
-					cmp		#FastMarker::Hex8+1
-					bcc		step
 
 					ldx		#LEN_TOKEN
 					bra		step

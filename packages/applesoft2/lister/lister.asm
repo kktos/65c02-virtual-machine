@@ -235,8 +235,10 @@ LISTCONTEXT:
 				beq		:open
 				cmp		#FastMarker::RealVar
 				bcc		:other
-				cmp		#FastMarker::StringLiteral	; includes the extended variable marker
+				cmp		#FastMarker::FnName
 				bcc		:open
+				cmp		#FastMarker::ExtendedVar
+				beq		:open
 :other
 				dec		ASSIGN
 				bra		:done

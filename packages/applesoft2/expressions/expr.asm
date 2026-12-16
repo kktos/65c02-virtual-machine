@@ -259,25 +259,22 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		(TP)
 				cmp		#FastMarker::Int8
 				beq		:int8
-				cmp		#FastMarker::Hex8
-				beq		:int8
-				cmp		#FastMarker::Int16
-				beq		:int16
-				cmp		#FastMarker::Hex16
-				beq		:int16
-				cmp		#FastMarker::RealLiteral
-				beq		:real
-				cmp		#FastMarker::RealVar
-				beq		:rvar
-				cmp		#FastMarker::IntVar
-				beq		:ivar
-				cmp		#FastMarker::StringVar
-				beq		:svar
-				cmp		#FastMarker::StringLiteral
-				bne		:nl
-				jmp		:lit
-:nl
-				jmp		ATOMX
+				bcc		ATOMX
+				cmp		#FastMarker::StringVar+1
+				bcs		ATOMX
+				asl						; double the marker and drop the keyword high bit
+				tax
+				jmp		(:table-((FastMarker::Int8-TOKEN_BASE)<<1),x)
+:table
+				.dw		:int8			; Int8
+				.dw		:int8			; Hex8
+				.dw		:int16			; Int16
+				.dw		:int16			; Hex16
+				.dw		:real			; RealLiteral
+				.dw		:lit			; StringLiteral
+				.dw		:rvar			; RealVar
+				.dw		:ivar			; IntVar
+				.dw		:svar			; StringVar
 :int8
 				jsr		NEXTTP
 				sta		V0
@@ -356,6 +353,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				sta		TYPE
 				rts
 :slot									; at the marker (in A): PTR = the slot's variable, TP past the slot, Y = 0
+				lda		(TP)			; recover the marker after ASL in the dispatch
 				tax
 				jsr		NEXTTP
 				jsr		VARADR
