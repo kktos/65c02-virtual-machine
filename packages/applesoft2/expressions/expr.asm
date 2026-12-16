@@ -265,7 +265,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				bcs		ATOMX
 				asl						; double the marker and drop the keyword high bit
 				tax
-				jmp		(:table-((FastMarker::Int8-TOKEN_BASE)<<1),x)
+				jmp		(:table-((.min(FastMarker)-TOKEN_BASE)<<1),x)
 :table
 				.dw		:int8			; Int8
 				.dw		:int8			; Hex8
