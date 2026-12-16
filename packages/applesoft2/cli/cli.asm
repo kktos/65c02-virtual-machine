@@ -18,6 +18,7 @@
  */
 
 				.define	fastFormat as JSON from "../fast-format.json"
+				.include	"macros.asm"
 
 /* Scratch memory: path and pending input in the stub workspace, file and directory buffers below the stub. */
 WORD_SIZE		.equ	2
@@ -66,19 +67,6 @@ PROMPT_CH		.equ	$DD				; ']'
 PTR				.equ	$06				; free in the main zero page: a string, a directory entry
 VEC				.equ	$08				; the command's handler
 LS				.equ	$0A				; where the arguments start in IBUF
-
-				.macro	say msg
-					lda		#<msg
-					ldx		#>msg
-					jsr		PRINT
-				.end
-
-/* say, then return to the caller: PRINT's RTS is ours (JMP instead of JSR + RTS) */
-				.macro	sayandleave msg
-					lda		#<msg
-					ldx		#>msg
-					jmp		PRINT
-				.end
 
 START:
 				cld
@@ -1074,54 +1062,45 @@ CATALOG:
 
 /* the first ones can be given from a program (PRINT CHR$(4);"..."), the ones after RESTRICTED only at the prompt */
 COMMANDS:
-				.cstr	"BLOAD"
-				.dw		BLOAD
-				.cstr	"BRUN"
-				.dw		BRUN
-				.cstr	"PR#"
-				.dw		PRNUM
-				.cstr	"CATALOG"
-				.dw		CATALOG
-				.cstr	"CAT"
-				.dw		CATALOG
-				.cstr	"PREFIX"
-				.dw		PREFIX
-				.cstr	"RUN"
-				.dw		RUN
+				command	"BLOAD", BLOAD
+				command	"BRUN", BRUN
+				command	"PR#", PRNUM
+				command	"CATALOG", CATALOG
+				command	"CAT", CATALOG
+				command	"PREFIX", PREFIX
+				command	"RUN", RUN
 RESTRICTED:
-				.cstr	"LOAD"
-				.dw		LOAD
-				.cstr	"LIST"
-				.dw		LIST
-				.cstr	"HELP"
-				.dw		HELP
-				.cstr	"QUIT"
-				.dw		QUITCMD
+				command	"LOAD", LOAD
+				command	"LIST", LIST
+				command	"HELP", HELP
+				command	"QUIT", QUITCMD
 				.db		NUL
 
-MSGBANNER:		.cstr	"APPLESOFT2 " + .str(MAGIC1) + "." + .str(BUILD_SUBVERSION) + "\rHELP FOR THE COMMANDS\r"
-MSGHELP:		.text	'LOAD "PATH"\r'
-				.text	'RUN ["PATH"]\r'
-				.text	"LIST [FIRST-LAST]\r"
-				.text	'BLOAD "PATH"[,A ADDR]\r'
-				.text	'BRUN "PATH"[,A ADDR]\r'
-				.text	"PR# SLOT\r"
-				.text	"CATALOG [PATH]\r"
-				.text	"PREFIX [PATH]\r"
-				.text	"HELP\r"
-				.text	"QUIT\r"
+MSGBANNER:		line	"APPLESOFT2 " + .str(MAGIC1) + "." + .str(BUILD_SUBVERSION)
+				line	"HELP FOR THE COMMANDS"
 				.db		0
-MSGSYNTAX:		.cstr	"?SYNTAX ERROR\r"
-MSGBADPATH:		.cstr	"BAD PATHNAME\r"
-MSGNOPATH:		.cstr	"PATH NOT FOUND\r"
-MSGNOFILE:		.cstr	"FILE NOT FOUND\r"
+MSGHELP:		line	'LOAD "PATH"'
+				line	'RUN ["PATH"]'
+				line	"LIST [FIRST-LAST]"
+				line	'BLOAD "PATH"[,A ADDR]'
+				line	'BRUN "PATH"[,A ADDR]'
+				line	"PR# SLOT"
+				line	"CATALOG [PATH]"
+				line	"PREFIX [PATH]"
+				line	"HELP"
+				line	"QUIT"
+				.db		0
+MSGSYNTAX:		cline	"?SYNTAX ERROR"
+MSGBADPATH:		cline	"BAD PATHNAME"
+MSGNOPATH:		cline	"PATH NOT FOUND"
+MSGNOFILE:		cline	"FILE NOT FOUND"
 MSGERROR:		.cstr	"ERROR $"
-MSGNOPROG:		.cstr	"NO PROGRAM\r"
-MSGNOTPROG:		.cstr	"NOT AN APPLESOFT2 PROGRAM\r"
-MSGNOTHERE:		.cstr	"NOT FROM A PROGRAM\r"
-MSGNOTBIN:		.cstr	"NOT A BINARY FILE\r"
-MSGBADADDR:		.cstr	"LOADS OUTSIDE " + .hex(FIRSTADDR) + "-" + .hex(LIMIT-1) + "\r"
-MSGTOOBIG:		.cstr	"PROGRAM TOO BIG\r"
+MSGNOPROG:		cline	"NO PROGRAM"
+MSGNOTPROG:		cline	"NOT AN APPLESOFT2 PROGRAM"
+MSGNOTHERE:		cline	"NOT FROM A PROGRAM"
+MSGNOTBIN:		cline	"NOT A BINARY FILE"
+MSGBADADDR:		cline	"LOADS OUTSIDE " + .hex(FIRSTADDR) + "-" + .hex(LIMIT-1)
+MSGTOOBIG:		cline	"PROGRAM TOO BIG"
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
 INFOPARMS:		.res	prodos::FileInfoParams { count: prodos::INFO_COUNT, path: PATHBUF }
