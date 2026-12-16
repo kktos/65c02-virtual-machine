@@ -2,21 +2,6 @@
 ; EVAL is the whole expression (operators by priority, on the expression stack ESTK); ATOM is one operand.
 ; An EVAL starts where the stack is (BASE): a function's argument is one inside another.
 
-; Check after saving BASE. The stack pointer is the offset of the next push slot,
-; so SP+1 counts the remaining bytes before the hardware stack wraps.
-EVAL_STACK_RESERVE	.equ	177			; keep this many bytes available for calls and temporaries
-
-				.define	precedence
-    none: 0
-    or: 1
-    and: 2
-    not: 3
-    cmp: 4
-    add: 5
-    mul: 6
-    pow: 8
-				.end
-
 EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP at the first token that is not part of it
 				lda		BASE
 				pha
@@ -43,16 +28,16 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				jsr		INCTP
 				bra		:operand
 :neg
-				lda		#OP_NEG
-				ldx		#precedence.pow	; as ^'s: -2^2 is 4, the ROM's
+				lda		#ExprOp::Negate
+				ldx		#Precedence::Power	; as ^'s: -2^2 is 4, the ROM's
 				bra		:prefix
 :not
-				lda		#OP_NOT
-				ldx		#precedence.not
+				lda		#ExprOp::Not
+				ldx		#Precedence::Not
 				bra		:prefix
 :open
-				lda		#OP_PAREN
-				ldx		#precedence.none
+				lda		#ExprOp::Paren
+				ldx		#Precedence::None
 :prefix
 				sta		OP
 				stx		PRI
@@ -91,7 +76,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				bra		:cmps
 :cdone
 				lda		MSK
-				ora		#OP_CMP
+				ora		#ExprOp::Compare
 				sta		OP
 				bra		:left
 :simple
@@ -113,9 +98,9 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				lda		OP
 				cmp		#TOK_PLUS
 				beq		:ntype
-				cmp		#OP_CMP
+				cmp		#ExprOp::Compare
 				bcc		:tmis
-				cmp		#OP_CMP_END
+				cmp		#ExprOp::CompareEnd
 				bcc		:ntype
 :tmis
 				jmp		E_TYPE
@@ -158,7 +143,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				cpx		BASE
 				beq		:end
 				lda		ESTK-ENTRY+ExprEntry::Operator,x
-				cmp		#OP_PAREN
+				cmp		#ExprOp::Paren
 				beq		:closed
 				jsr		APPLY
 				bra		:close
@@ -174,7 +159,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				cpx		BASE
 				beq		:done
 				lda		ESTK-ENTRY+ExprEntry::Operator,x
-				cmp		#OP_PAREN
+				cmp		#ExprOp::Paren
 				bne		:apply
 				jmp		E_SYNTAX		; a '(' with no ')'
 :apply
@@ -196,11 +181,11 @@ PRIO:									; A = a token: its priority as a binary operator, 0 if it is not o
 				lda		PRIOS,x
 				rts
 :no
-				lda		#precedence.none
+				lda		#Precedence::None
 				rts
-PRIOS:			.db		precedence.add, precedence.add, precedence.mul, precedence.mul, precedence.pow	; + - * / ^
-				.db		precedence.and, precedence.or, precedence.cmp, precedence.cmp, precedence.cmp	; AND OR > = <
-MASKS:			.db		CMP_GT, CMP_EQ, CMP_LT	; > = <
+PRIOS:			.db		Precedence::Add, Precedence::Add, Precedence::Multiply, Precedence::Multiply, Precedence::Power	; + - * / ^
+				.db		Precedence::And, Precedence::Or, Precedence::Compare, Precedence::Compare, Precedence::Compare	; AND OR > = <
+MASKS:			.db		CompareMask::Greater, CompareMask::Equal, CompareMask::Less	; > = <
 
 NUMCHK:									; the value must be a number
 				lda		TYPE

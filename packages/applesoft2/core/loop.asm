@@ -121,7 +121,7 @@ STMT:
 				jsr		INCTP
 				bra		STMT
 :break
-				bit		io::KBDSTRB			; leave other keys pending for INPUT or GET
+				bit		io::KBDSTRB		; leave other keys pending for INPUT or GET
 BREAKKEY:
 				lda		STMTP			; CONT retries the interrupted statement
 				sta		TP

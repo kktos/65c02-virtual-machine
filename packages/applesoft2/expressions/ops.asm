@@ -7,11 +7,11 @@
 APPLY:									; reduce the top entry of ESTK with the value as its right operand: the result is the value, the entry is popped
 				ldx		ES
 				lda		ESTK-ENTRY+ExprEntry::Operator,x
-				cmp		#OP_NEG
+				cmp		#ExprOp::Negate
 				bne		:a1
 				jmp		:neg
 :a1
-				cmp		#OP_NOT
+				cmp		#ExprOp::Not
 				bne		:a2
 				jmp		:not
 :a2

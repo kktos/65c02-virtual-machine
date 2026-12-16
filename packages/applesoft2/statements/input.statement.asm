@@ -115,7 +115,7 @@ READLINE:								; a line into IBUF, the high bits dropped, ended by 0: IPTR its
 				bne		:more
 				lda		IPROMPT
 				beq		:get
-				jsr		sys::GETLN1			; a prompt string stands for the "?"
+				jsr		sys::GETLN1		; a prompt string stands for the "?"
 				bra		:got
 :more									; "??"
 				lda		#PROMPT_Q

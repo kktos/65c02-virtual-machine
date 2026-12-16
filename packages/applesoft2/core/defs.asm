@@ -68,8 +68,6 @@ SA				.equ	$54				; a source / a block (strings)
 DA				.equ	$56				; a destination / an owner
 OD				.equ	$58				; a block's bytes
 GN				.equ	$5A				; a block's length (the collector)
-ARGN			.equ	$5B				; the second argument of LEFT$, RIGHT$, MID$
-ARGP			.equ	$5C				; MID$'s length
 RC				.equ	$5D				; the collector's roots, 2 bytes each
 GP				.equ	$86				; the collector: the end of the block looked at,
 DT				.equ	$88				; where the live ones end,
@@ -77,8 +75,6 @@ NW				.equ	$8A				; the new start of a block,
 ND				.equ	$8C				; and its bytes
 GF				.equ	$8E				; the block has an owner
 ALN				.equ	$8F				; ALLOC's length
-OFF				.equ	$91				; where a substring starts
-TOKF			.equ	$90				; the function being read (LEFT$, RIGHT$, MID$)
 
 HIMEM			.equ	$9C00			; the heap's highest top (HIMEM: lowers it); SBUF above it, 256 bytes: VAL's text, the collector's roots
 SBUF			.equ	$9C00
@@ -94,8 +90,6 @@ PRI				.equ	$F7				; its priority
 MSK				.equ	$F8				; comparison bits; a sign
 SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to it
 
-RTMP			.equ	$9D00			; a real kept aside (5 bytes)
-RV				.equ	$9D05			; the right operand of an integer operation, kept in case it turns into a real (2 bytes)
 SUBB			.equ	$9D10			; the subscripts of the array element being found: 16 bits each, MAX_DIMS of them
 DIMB			.equ	$9D30			; the dimensions DIM gives (the same layout)
 MAX_DIMS		.equ	16
@@ -156,10 +150,6 @@ STMTP			.equ	$9D76			; the statement being run (2: the loop sets it, an error ke
 CONTTP			.equ	$9D78			; where CONT goes on after STOP or Ctrl-C (2),
 CONTLP			.equ	$9D7A			; and its line (2; 0 = nothing to continue)
 
-OP_NEG			.equ	$01				; entries of the expression stack that are not a token: the prefix operators,
-OP_NOT			.equ	$02				; a parenthesis, and $10 + the comparison bits (1 <, 2 =, 4 >)
-OP_PAREN		.equ	$03
-
 ; Tags at the end of each control-stack frame (see statements/cstack.asm).
 				.enum	FrameTag
 					ForInt = $81
@@ -192,40 +182,23 @@ OP_PAREN		.equ	$03
 					Real = 3
 				.end
 
-OP_CMP			.equ	$10				; a comparison in ESTK: $10 + its bits
-OP_CMP_FIRST	.equ	$11				; the range of them
-OP_CMP_END		.equ	$18
-CMP_LT			.equ	1				; a comparison's answer: left below, equal, left above (also the operator's bits)
-CMP_EQ			.equ	2
-CMP_GT			.equ	4
 ENTRY			.equ	8				; an ESTK entry's size
 
 ; Field offsets within an ESTK entry.
-				.enum	ExprEntry
-					Operator = 0
-					Priority
-					Type
-					Value
-				.end
-
-ESTK_FULL		.equ	248				; the last entry that fits is at 240
+				.enum	ExprEntry { Operator = 0, Priority, Type, Value }
 
 D_ADDR			.equ	1				; a string descriptor: the length at 0, the address from 1
 BLOCK_HEAD		.equ	3				; a heap block: owner (2), length, then the bytes
 BLOCK_OVERHEAD	.equ	4				; and the length again after them
 B_OWNER			.equ	0
 B_LEN			.equ	2
-STR_MAX			.equ	255				; a string's longest, MID$'s default length
 Y_WRAP			.equ	$FF				; Y after a count down past 0
-CHR_LEN			.equ	1				; CHR$'s string
-FIRST_CHAR		.equ	1				; MID$'s first position
 
 ; The ROM's zero-page workspace used by the screen statements
 INVFLG			.equ	$32				; the monitor's output mask: $FF normal, $3F inverse, $7F flash
 WNDWDTH			.equ	$21
 H2				.equ	$2C				; HLIN's right column
 VBOT			.equ	$2D				; VLIN's bottom row
-USRVEC			.equ	$0A				; the USR jump (JMP addr)
 AMPVEC			.equ	$03F5			; the & jump
 CHRGOT			.equ	$B7				; the ROM's, copied in the zero page: the character at TXTPTR
 MEMP			.equ	$AF
