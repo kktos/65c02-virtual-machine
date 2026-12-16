@@ -4,8 +4,6 @@
  * The compiler runs with the runtime's zero page and stack in place, so it can use FIN and its errors.
  */
 
-ROM_EDIT_FLAG	.equ	$D6				; CRUNCH's deferred line-edit flag
-SOURCE_LIMIT	.equ	$EF				; the ROM input limit, including room for CRUNCH's lookahead
 LINE_NUMBER		.equ	2				; after the next-line link
 NAME_ENTRY		.equ	4				; class, 2 characters, slot
 NAME_END		.equ	$FF
@@ -37,21 +35,21 @@ EXECBASIC:
 				inc		READY
 :ready
 				lda		#DIRECT_LINE_HI
-				sta		CURLIN+1
-				sta		CURLIN
+				sta		sys::CURLIN+1
+				sta		sys::CURLIN
 				ldx		#0
 :source
 				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:crunch
 				inx
-				cpx		#SOURCE_LIMIT
+				cpx		#sys::CRUNCH_INPUT_LIMIT
 				bcc		:source
 				jmp		runtime::E_LONG
 :crunch
 				stz		sys::IBUF,x
-				stz		TXTPTR
-				stz		ROM_EDIT_FLAG
+				stz		sys::TXTPTR
+				stz		sys::CRUNCH_EDIT_FLAG
 				bit		io::ROMON
 				jsr		sys::CRUNCH
 				bit		io::LCON
@@ -302,9 +300,9 @@ CONSTANT:
 				lda		SOURCESTART
 				ldx		#>sys::IBUF
 				jsr		runtime::TXFROM
-				jsr		CHRGET
+				jsr		sys::CHRGET
 				jsr		runtime::FIN
-				lda		TXTPTR
+				lda		sys::TXTPTR
 				sta		SOURCEEND
 				ldx		#<BASICREAL
 				ldy		#>BASICREAL
@@ -545,7 +543,7 @@ EMPTY_PROGRAM:	.db		MAGIC0, MAGIC1
 				.repeat	FN_CLASS+1
 					.db		STANDALONE_SLOTS
 				.end
-				.dw		FIRSTADDR		; no stored program to protect from LOMEM
+				.dw		sys::PROGSTART	; no stored program to protect from LOMEM
 EMPTY_DATA:		.dw		0
 EMPTY_NAMES:	.db		NAME_END
 				.ds		STANDALONE_SLOTS*NAME_ENTRY-1

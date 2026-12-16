@@ -2,5 +2,5 @@
 
 S_ROT:
 				jsr		EVBYTE
-				stx		HROT
+				stx		sys::HROT
 				jmp		ENDSTMT

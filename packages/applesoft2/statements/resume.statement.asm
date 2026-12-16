@@ -8,10 +8,10 @@ S_RESUME:								; the statement that failed runs again
 				sta		LP
 				ldy		#2				; CURLIN as it was
 				lda		(LP),y
-				sta		CURLIN
+				sta		sys::CURLIN
 				iny
 				lda		(LP),y
-				sta		CURLIN+1
+				sta		sys::CURLIN+1
 				lda		ERRTP
 				sta		TP
 				lda		ERRTP+1

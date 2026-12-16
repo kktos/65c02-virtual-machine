@@ -4,10 +4,10 @@ HFNS:									; x (below 280), y (below 192): A = y, X/Y = x (lo, hi)
 				jsr		EVADDR
 				ldx		V0
 				ldy		V1
-				cpy		#HGR_XHI
+				cpy		#sys::HGR_XHI
 				bcc		:ok
 				bne		:bad
-				cpx		#HGR_XLO
+				cpx		#sys::HGR_XLO
 				bcc		:ok
 :bad
 				jmp		E_QUANT
@@ -17,7 +17,7 @@ HFNS:									; x (below 280), y (below 192): A = y, X/Y = x (lo, hi)
 				lda		#','
 				jsr		EXPECT
 				jsr		EVBYTE
-				cpx		#HGR_ROWS
+				cpx		#sys::HGR_ROWS
 				bcc		:y
 				jmp		E_QUANT
 :y

@@ -1,5 +1,5 @@
 ; NORMAL.
 
 S_NORMAL:
-				lda		#INV_NORMAL
+				lda		#sys::INV_NORMAL
 				jmp		SETMASK

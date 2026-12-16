@@ -11,10 +11,10 @@
 
  The files, by what they hold (START must come first: it is the entry):
    core/romthunks.asm               the stub's and the thunks' addresses (main RAM)
-   includes/firmware.asm            the Monitor and Applesoft ROM entry points (included by asoft2.asm)
+   includes/firmware.asm            the Monitor and Applesoft ROM interface (included by asoft2.asm)
    includes/io.asm                  the Apple II soft switches (included by asoft2.asm)
    core/defs.asm                    the names: zero page, workspace, tokens
-   float/defs.asm                   the float library's names (the ROM's zero page)
+   float/defs.asm                   the floating-point format and arithmetic constants
    core/loop.asm                    START, the statement loop
    statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
    statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def data input get
@@ -90,5 +90,5 @@ NEXTTP:									; advance TP and load the next byte into A
 				lda		(TP)
 				rts
 
-				.assert	.pc <= LC_END, "the runtime does not fit the card ($D000-$F7FF)"
+				.assert	.pc <= sys::MONITOR, "the runtime does not fit the card ($D000-$F7FF)"
 RUNTIMEEND:

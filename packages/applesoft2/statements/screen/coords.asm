@@ -2,14 +2,14 @@
 
 GETXY:									; two bytes below 48 (x, y): Y = the first, X = the second
 				jsr		EVBYTE
-				cpx		#LORES_ROWS
+				cpx		#sys::LORES_ROWS
 				bcc		:a
 				jmp		E_QUANT
 :a
 				phx
 				jsr		COMMA
 				jsr		EVBYTE
-				cpx		#LORES_ROWS
+				cpx		#sys::LORES_ROWS
 				bcc		:b
 				jmp		E_QUANT
 :b
@@ -32,7 +32,7 @@ GETSPAN:								; a,b AT c: A = the larger of a and b, Y = the smaller, X = c (b
 				lda		#TOK_AT
 				jsr		EXPECT
 				jsr		EVBYTE
-				cpx		#LORES_ROWS
+				cpx		#sys::LORES_ROWS
 				bcc		:ok
 				jmp		E_QUANT
 :ok

@@ -194,15 +194,15 @@ NUMCHK:									; the value must be a number
 
 UFAC:									; V0/V1, unsigned, to the FAC
 				lda		V1
-				sta		FAC+1
+				sta		sys::FAC+1
 				lda		V0
-				sta		FAC+2
-				stz		FAC+3
-				stz		FAC+4
-				stz		FACEXT
-				stz		FACS
+				sta		sys::FAC+2
+				stz		sys::FAC+3
+				stz		sys::FAC+4
+				stz		sys::FACEXT
+				stz		sys::FACS
 				lda		#EXP_16
-				sta		FAC
+				sta		sys::FAC
 				sec						; a positive mantissa
 				jmp		NORM829
 
@@ -224,15 +224,15 @@ TOFAC:									; the value, an integer or a real, in the FAC (TYPE 3)
 				jmp		E_TYPE
 
 FACINT:									; the FAC to an integer in V0/V1 (the ROM's INT: the floor); ?ILLEGAL QUANTITY beyond 16 bits
-				lda		FAC
+				lda		sys::FAC
 				cmp		#EXP_16
 				bcc		:ok
 				jmp		E_QUANT
 :ok
 				jsr		QINT
-				lda		FAC+3
+				lda		sys::FAC+3
 				sta		V1
-				lda		FAC+4
+				lda		sys::FAC+4
 				sta		V0
 				stz		TYPE
 				rts
@@ -397,7 +397,7 @@ F_ABS:
 				bpl		:done
 				jmp		NEGV
 :real
-				lsr		FACS			; the ROM's: the sign byte's top bit off
+				lsr		sys::FACS		; the ROM's: the sign byte's top bit off
 :done
 				rts
 

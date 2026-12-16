@@ -91,10 +91,10 @@ PUSHC:									; A onto the control stack
 SETCUR:									; CURLIN from LP
 				ldy		#2
 				lda		(LP),y
-				sta		CURLIN
+				sta		sys::CURLIN
 				iny
 				lda		(LP),y
-				sta		CURLIN+1
+				sta		sys::CURLIN+1
 				rts
 
 RESTORE:								; X = the end of a frame: TP and LP from it

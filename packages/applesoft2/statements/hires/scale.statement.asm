@@ -2,5 +2,5 @@
 
 S_SCALE:
 				jsr		EVBYTE
-				stx		HSCALE
+				stx		sys::HSCALE
 				jmp		ENDSTMT

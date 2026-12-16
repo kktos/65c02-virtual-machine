@@ -16,38 +16,32 @@
  * The loader is the LOADER segment. With `pnpm build`, asoft2.asm assembles every part in its segment, asoft2.linker.asm
  * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
  */
-IDMODEL			.equ	$FBB3			; the ROM's identity: $06 on a //e and a //c
-IDMODEL_E		.equ	$06
-IDLEVEL			.equ	$FBC0			; $E0 an enhanced //e, $00 a //c
-IDLEVEL_EE		.equ	$E0
-IDLEVEL_C		.equ	$00
-HIGHBIT			.equ	$80
-CHRGET			.equ	$B1				; the ROM's character reader, copied in the zero page,
-CHRGET_END		.equ	$CD				; and the random seed after it ($C9-$CD)
-TXTTAB			.equ	$67				; the standard program's start
-PROGSTART		.equ	$0801
+
+				.function	segmentPages(name) = (.segment(name).size+255)>>8
+				.macro	copypages dst, pages
+					ldy		#>dst
+					ldx		#pages
+					jsr		COPY
+				.end
+
+
 PROBE			.equ	$FC				; a zero page byte for the aux test
 PTR				.equ	$FE				; the message being printed
+
 PROBE_MAIN		.equ	$A5
 PROBE_AUX		.equ	$5A
+
 STUBBYTE		.equ	prodos::BITMAP+(STUB>>11)	; the BITMAP byte of the stub's first page
 STUBBIT			.equ	(STUB>>8)&7		; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
 STUBCODELEN		.equ	$100			; the stub's code: one page (the next one holds its variables)
 				.assert	stub::STUBEND-STUB <= STUBCODELEN, "the stub is one page of code"
-MONITOR			.equ	$F800			; the ROM's monitor, copied under the runtime
-MONITORPAGES	.equ	($10000-MONITOR)>>8
-RUNTIMEPAGES	.equ	(runtime::RUNTIMEEND-LC_ORG+255)>>8	; (the installer copies whole pages)
+MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
-CLIPAGES		.equ	(cli::CLIEND-CMDLINE+255)>>8
-LISTERPAGES		.equ	(lister::LISTEREND-LISTER+255)>>8
-
-				.macro	copypages dst, pages
-					ldy		#>dst
-					ldx		#pages
-					jsr		COPY
-				.end
+RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
+CLIPAGES		.equ	segmentPages("CLI")
+LISTERPAGES		.equ	segmentPages("LISTER")
 
 SYSTEM:
 				cld
@@ -56,13 +50,13 @@ SYSTEM:
 				ldx		#>MSGHELLO
 				jsr		PRINT
     /* the machine */
-				lda		IDMODEL
-				cmp		#IDMODEL_E
+				lda		sys::IDMODEL
+				cmp		#sys::IDMODEL_E
 				bne		:wrong
-				lda		IDLEVEL
-				cmp		#IDLEVEL_EE
+				lda		sys::IDLEVEL
+				cmp		#sys::IDLEVEL_EE
 				beq		:aux
-				cmp		#IDLEVEL_C
+				cmp		#sys::IDLEVEL_C
 				bne		:wrong
 :aux
 				lda		PROBE
@@ -101,8 +95,8 @@ SYSTEM:
 				sta		io::SETALTZP
 				bit		io::ROMRD_RAMWR
 				bit		io::ROMRD_RAMWR
-				lda		#>MONITOR
-				copypages	MONITOR, MONITORPAGES
+				lda		#>sys::MONITOR
+				copypages	sys::MONITOR, MONITORPAGES
 				bit		io::LC2ON
 				bit		io::LC2ON
 				lda		t_lister+1
@@ -112,16 +106,16 @@ SYSTEM:
 				lda		t_runtime+1
 				copypages	LC_ORG, RUNTIMEPAGES
     /* the aux zero page */
-				ldx		#CHRGET_END-CHRGET
+				ldx		#sys::RNDSEED_END-sys::CHRGET
 :zp
 				lda		CHRGETIMG,x
-				sta		CHRGET,x
+				sta		sys::CHRGET,x
 				dex
 				bpl		:zp
-				lda		#<PROGSTART
-				sta		TXTTAB
-				lda		#>PROGSTART
-				sta		TXTTAB+1
+				lda		#<sys::PROGSTART
+				sta		sys::TXTTAB
+				lda		#>sys::PROGSTART
+				sta		sys::TXTTAB+1
     /* the card as it was written? (a card absent or write protected reads back what is not ours) */
 				ldx		#1
 				lda		t_runtime+1
@@ -197,18 +191,18 @@ PRINT:
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
 
-MSGHELLO:		.cstr	"ASOFT2.SYSTEM\r"
-MSGDONE:		.cstr	"RUNTIME INSTALLED\r"
-MSGMACHINE:		.cstr	"NEEDS AN ENHANCED //E OR //C, 128K\r"
-MSGBUSY:		.cstr	"NO ROOM UNDER PRODOS\r"
-MSGCARD:		.cstr	"THE AUX LANGUAGE CARD IS NOT THERE\r"
+MSGHELLO:		cline	"ASOFT2.SYSTEM"
+MSGDONE:		cline	"RUNTIME INSTALLED"
+MSGMACHINE:		cline	"NEEDS AN ENHANCED //E OR //C, 128K"
+MSGBUSY:		cline	"NO ROOM UNDER PRODOS"
+MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 
 /* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
 CHRGETIMG:
 				.db		$E6, $B8, $D0, $02, $E6, $B9, $AD, $00, $08, $C9, $3A, $B0, $0A, $C9, $20, $F0
 				.db		$EF, $38, $E9, $30, $38, $E9, $D0, $60
-				.db		$80, $4F, $C7, $52, $00
-				.assert	.pc-CHRGETIMG == CHRGET_END-CHRGET+1, "the CHRGET image's length"
+				.db		...sys::RND_INITIAL_SEED
+				.assert	.pc-CHRGETIMG == sys::RNDSEED_END-sys::CHRGET+1, "the CHRGET image's length"
 
 /*
  * Where the images are in the file, once it is loaded: the linker script writes each one's address here (the images are

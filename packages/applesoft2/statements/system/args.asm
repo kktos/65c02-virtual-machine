@@ -35,15 +35,15 @@ TOADDR:									; the value just evaluated, as an address
 				bne		:real
 				jmp		E_TYPE
 :real
-				lda		FAC
+				lda		sys::FAC
 				cmp		#EXP_16+1
 				bcc		:ok
 				jmp		E_QUANT
 :ok
 				jsr		QINT
-				lda		FAC+3
+				lda		sys::FAC+3
 				sta		V1
-				lda		FAC+4
+				lda		sys::FAC+4
 				sta		V0
 				stz		TYPE
 :done

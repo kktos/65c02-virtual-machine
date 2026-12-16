@@ -32,10 +32,6 @@
 ; standard program) and QF = GF (the quote flag); MUL16's product is RES.
 
 DIRECT_LINE_HI	.equ	$FF				; above the highest numbered line
-CURLIN			.equ	$75				; the line running, as programs read it (Level 2)
-ONERRF			.equ	$D8				; ONERR GOTO is active (Level 2: programs POKE 216,0 to turn it off)
-ERRLIN			.equ	$DA				; the line of the last error (2, Level 2: PEEK(218)+256*PEEK(219))
-ERRNUM			.equ	$DE				; its code (Level 2: PEEK(222))
 NOCR			.equ	$06				; PRINT: a ';' ended it, no carriage return
 LP				.equ	$FA				; the line running (its address in the fast form)
 TP				.equ	$FC				; the statement pointer
@@ -53,7 +49,6 @@ HDR				.equ	$ED				; the fast program's header
 BASE			.equ	$EF				; where this EVAL's entries start in ESTK (a function's argument is an EVAL inside one)
 TMP				.equ	$F0
 
-TXTTAB			.equ	$67				; the standard program's start (the ROM's, DOS's): LIST reads it
 ARRB			.equ	$77				; the arrays' cells: 2 bytes a slot, the address of its block (0 = not dimensioned yet)
 FNB				.equ	$79				; the FN slots: 3 bytes a slot (body address, parameter's slot), 0 = not defined yet
 ACELL			.equ	$7B				; the array being used: its cell,
@@ -192,22 +187,7 @@ B_OWNER			.equ	0
 B_LEN			.equ	2
 Y_WRAP			.equ	$FF				; Y after a count down past 0
 
-; The ROM's zero-page workspace used by the screen statements
-INVFLG			.equ	$32				; the monitor's output mask: $FF normal, $3F inverse, $7F flash
-WNDWDTH			.equ	$21
-H2				.equ	$2C				; HLIN's right column
-VBOT			.equ	$2D				; VLIN's bottom row
-AMPVEC			.equ	$03F5			; the & jump
-CHRGOT			.equ	$B7				; the ROM's, copied in the zero page: the character at TXTPTR
 MEMP			.equ	$AF
-INV_NORMAL		.equ	$FF
-INV_INVERSE		.equ	$3F
-INV_FLASH		.equ	$7F
-LORES_COLS		.equ	40
-LORES_ROWS		.equ	48
-TEXT_ROWS		.equ	24
-TEXT_COLS		.equ	40				; HTAB's wrap, 80 with an 80-column window
-CR				.equ	$8D
 
 ; The hi-res statements call the ROM's graphics routines (the ROM is not mapped where the runtime runs: through the
 ; thunks of stub/stub.asm, in main RAM); their state is the ROM's zero page, which the runtime leaves alone
@@ -219,15 +199,6 @@ HPLOT0			.equ	T_HPLOT0		; a dot at A, X/Y
 HGLIN			.equ	T_HGLIN			; a line from the cursor to A = x lo, X = x hi, Y = y
 DRAW0			.equ	T_DRAW0			; DRAW: the shape at SHPTR, A = the rotation
 XDRAW0			.equ	T_XDRAW0
-HCOLORZ			.equ	$E4				; the ROM's: the colour,
-HSCALE			.equ	$E7				; the scale,
-HSHAPE			.equ	$E8				; the shape table's address,
-HROT			.equ	$F9				; the rotation
-SHPTR			.equ	$1A				; the ROM's pointer to the shape being drawn
-HCOLORS			.equ	8
-HGR_XHI			.equ	1				; x is below 280 ($118),
-HGR_XLO			.equ	$18
-HGR_ROWS		.equ	192				; y below 192
 
 ; Names for what another one holds (defined after it: a forward name would make the code absolute)
 LSTART			.equ	ACC				; LIST: the first line, the last

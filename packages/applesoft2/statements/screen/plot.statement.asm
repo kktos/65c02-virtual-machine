@@ -2,7 +2,7 @@
 
 S_PLOT:
 				jsr		GETXY			; Y = column, X = row
-				cpy		#LORES_COLS
+				cpy		#sys::LORES_COLS
 				bcc		:ok
 				jmp		E_QUANT
 :ok
