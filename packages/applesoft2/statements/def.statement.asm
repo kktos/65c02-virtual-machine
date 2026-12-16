@@ -21,21 +21,20 @@ S_DEFINT:
 				jmp		STMT
 
 				.proc	S_DEF
-M_ESC				.equ	$F4			; a variable or an array element: class, slot (2)
 LEN_TOKEN			.equ	1			; sizes in the fast form, marker included: a token,
 LEN_K8				.equ	2
 LEN_K16				.equ	3
 LEN_KREAL			.equ	LEN_TOKEN+REAL_SIZE
 LEN_ESC				.equ	4
 LEN_LIT				.equ	2			; a string literal's marker and length byte: the bytes follow
-M_LIT_LEN			.equ	1			; where its length byte is
+LIT_LEN_OFFSET		.equ	1			; where its length byte is
 
 					lda		(TP)
 					cmp		#TOK_FN
 					bne		syntax
 
 					jsr		NEXTTP
-					cmp		#M_FN
+					cmp		#FastMarker::FnName
 					bne		syntax
 
 					jsr		NEXTTP
@@ -45,7 +44,7 @@ M_LIT_LEN			.equ	1			; where its length byte is
 					bne		syntax
 
 					jsr		NEXTTP
-					cmp		#M_REAL		; the parameter: a real variable
+					cmp		#FastMarker::RealVar	; the parameter: a real variable
 					bne		syntax
 
 					jsr		NEXTTP
@@ -77,39 +76,39 @@ skip:									; and runs to the end of the statement: not the bytes of a constan
 					cmp		#TOKEN_END
 					bcc		step
 
-					ldx		#LEN_K16	; M_K16: 2 bytes
-					cmp		#M_K16
+					ldx		#LEN_K16	; FastMarker::Int16: 2 bytes
+					cmp		#FastMarker::Int16
 					beq		step
-					cmp		#M_KHEX16
+					cmp		#FastMarker::Hex16
 					beq		step
 
-					ldx		#LEN_KREAL	; M_KREAL: 5
-					cmp		#M_KREAL
+					ldx		#LEN_KREAL	; FastMarker::RealLiteral: 5
+					cmp		#FastMarker::RealLiteral
 					beq		step
 
 					ldx		#LEN_K8		; one-byte operand: variable, FN name or byte literal
-					cmp		#M_ESC
+					cmp		#FastMarker::ExtendedVar
 					bcc		step
 					beq		escape
 
-					cmp		#M_LIT
+					cmp		#FastMarker::StringLiteral
 					beq		literal
 
-					cmp		#M_KHEX8+1
+					cmp		#FastMarker::Hex8+1
 					bcc		step
 
 					ldx		#LEN_TOKEN
 					bra		step
 
 escape:
-					ldx		#LEN_ESC	; M_ESC: class, slot (2)
+					ldx		#LEN_ESC	; FastMarker::ExtendedVar: class, slot (2)
 					bra		step
 
 syntax:
 					jmp		E_SYNTAX
 
-literal:								; M_LIT: length, the bytes
-					ldy		#M_LIT_LEN
+literal:								; FastMarker::StringLiteral: length, the bytes
+					ldy		#LIT_LEN_OFFSET
 					lda		(TP),y
 					clc
 					adc		#LEN_LIT
@@ -128,7 +127,7 @@ done:
 
 				.proc	FNCALL
 					jsr		NEXTTP
-					cmp		#M_FN
+					cmp		#FastMarker::FnName
 					beq		named
 					jmp		E_SYNTAX
 named:
@@ -170,7 +169,7 @@ close:
 					sta		SA+1
 					iny					; FN_PARAM
 					lda		(PTR),y
-					ldx		#M_REAL
+					ldx		#FastMarker::RealVar
 					jsr		VARADR		; PTR = the parameter
 					ldy		#REAL_SIZE-1	; its value, to put back
 save:

@@ -5,14 +5,14 @@ VARTARGET and STOREVAL are shared with READ, INPUT and GET: a variable to find, 
 
 VARTARGET:								; TP at a variable's marker or an array element: DST its address, DCLS its class; TP past it
 				lda		(TP)
-				cmp		#M_AREAL
+				cmp		#FastMarker::RealArray
 				bcc		:simple
-				cmp		#M_ASTR+1
+				cmp		#FastMarker::StringArray+1
 				bcs		:simple
 				jsr		ARRELEM			; an array element: PTR (it stays where it is, whatever the expression does)
 				lda		AMK
 				sec
-				sbc		#M_AREAL-M_REAL	; its class as a simple variable's marker
+				sbc		#FastMarker::RealArray-FastMarker::RealVar	; its class as a simple variable's marker
 				sta		DCLS
 				lda		PTR
 				sta		DST
@@ -21,11 +21,11 @@ VARTARGET:								; TP at a variable's marker or an array element: DST its addre
 				rts
 :simple
 				sta		DCLS
-				cmp		#M_REAL
+				cmp		#FastMarker::RealVar
 				beq		:ok
-				cmp		#M_INT
+				cmp		#FastMarker::IntVar
 				beq		:ok
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				beq		:ok
 				jmp		E_SYNTAX
 :ok
@@ -40,9 +40,9 @@ VARTARGET:								; TP at a variable's marker or an array element: DST its addre
 
 STOREVAL:								; the value (TYPE, V0-V2 or the FAC) into the variable DST of class DCLS
 				lda		DCLS
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				beq		:str
-				cmp		#M_REAL
+				cmp		#FastMarker::RealVar
 				beq		:real
 				jsr		INTCHK			; an integer variable: a number up to 32767
 				lda		V0

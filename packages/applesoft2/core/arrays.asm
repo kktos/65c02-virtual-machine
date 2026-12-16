@@ -49,7 +49,7 @@ over:
 				.proc	SUBINT
 					lda		TYPE
 					beq		int
-					cmp		#T_STR
+					cmp		#ValueType::String
 					bne		real
 					jmp		E_TYPE
 int:
@@ -208,7 +208,7 @@ mult:
 					bra		next
 scaled:									; * the element's size
 					ldx		AMK
-					lda		ESIZE-M_AREAL,x
+					lda		ESIZE-FastMarker::RealArray,x
 					sta		AMUL
 					stz		AMUL+1
 					jsr		MUL16
@@ -269,7 +269,7 @@ count:
 					dex
 					bne		count
 					ldx		AMK			; * their size
-					lda		ESIZE-M_AREAL,x
+					lda		ESIZE-FastMarker::RealArray,x
 					sta		AMUL
 					stz		AMUL+1
 					jsr		MUL16
@@ -363,11 +363,11 @@ link:
 				.proc	S_DIM
 item:
 					lda		(TP)
-					cmp		#M_REAL
+					cmp		#FastMarker::RealVar
 					bcc		syntax
-					cmp		#M_AREAL
+					cmp		#FastMarker::RealArray
 					bcc		simple
-					cmp		#M_ASTR+1
+					cmp		#FastMarker::StringArray+1
 					bcs		syntax
 					sta		AMK
 					jsr		NEXTTP
@@ -428,9 +428,9 @@ done:
 					jsr		ARRELEM
 					ldy		#0
 					lda		AMK
-					cmp		#M_AREAL
+					cmp		#FastMarker::RealArray
 					beq		real
-					cmp		#M_AINT
+					cmp		#FastMarker::IntArray
 					beq		int
 					lda		(PTR),y		; a string: length, address
 					sta		V0
@@ -440,7 +440,7 @@ done:
 					iny
 					lda		(PTR),y
 					sta		V2
-					lda		#T_STR
+					lda		#ValueType::String
 					sta		TYPE
 					rts
 int:
@@ -455,7 +455,7 @@ real:
 					lda		PTR
 					ldy		PTR+1
 					jsr		MOVFM
-					lda		#T_REAL
+					lda		#ValueType::Real
 					sta		TYPE
 					rts
 				.end

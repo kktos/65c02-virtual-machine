@@ -79,7 +79,7 @@ ASSIGNSTR:								; the string in V into the variable DST (a descriptor)
 
 SAPPLY:									; two strings: the top entry's operator, + or a comparison
 				ldx		ES
-				lda		ESTK-8,x
+				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#TOK_PLUS
 				beq		CONCAT
 				cmp		#OP_CMP_FIRST
@@ -94,25 +94,25 @@ SAPPLY:									; two strings: the top entry's operator, + or a comparison
 CONCAT:									; the entry's string then V
 				ldx		ES
 				clc
-				lda		ESTK-5,x
+				lda		ESTK-ENTRY+ExprEntry::Value,x
 				adc		V0
 				bcc		:ok
 				jmp		E_LONG
 :ok
 				bne		:some
-				lda		#T_STR			; "" + "": "" (no block)
+				lda		#ValueType::String	; "" + "": "" (no block)
 				sta		TYPE
 				jmp		:pop
 :some
 				sta		ARGN
 				jsr		ALLOC			; (both strings are in flight)
 				ldx		ES
-				lda		ESTK-4,x
+				lda		ESTK-ENTRY+ExprEntry::Value+1,x
 				sta		SA
-				lda		ESTK-3,x
+				lda		ESTK-ENTRY+ExprEntry::Value+2,x
 				sta		SA+1
 				ldy		#0
-				lda		ESTK-5,x
+				lda		ESTK-ENTRY+ExprEntry::Value,x
 				sta		ARGP			; the left's length
 				beq		:right
 :left
@@ -146,7 +146,7 @@ CONCAT:									; the entry's string then V
 				sta		V1
 				lda		DA+1
 				sta		V2
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 :pop
 				sec
@@ -157,11 +157,11 @@ CONCAT:									; the entry's string then V
 
 STRCMP:									; the entry's string against V: A = 1 (below), 2 (equal), 4 (above), as the numbers' comparisons
 				ldx		ES
-				lda		ESTK-4,x
+				lda		ESTK-ENTRY+ExprEntry::Value+1,x
 				sta		SA
-				lda		ESTK-3,x
+				lda		ESTK-ENTRY+ExprEntry::Value+2,x
 				sta		SA+1
-				lda		ESTK-5,x
+				lda		ESTK-ENTRY+ExprEntry::Value,x
 				sta		GN
 				lda		V1
 				sta		DA
@@ -194,7 +194,7 @@ STRCMP:									; the entry's string against V: A = 1 (below), 2 (equal), 4 (abo
 
 STRCHK:									; the value must be a string
 				lda		TYPE
-				cmp		#T_STR
+				cmp		#ValueType::String
 				beq		:ok
 				jmp		E_TYPE
 :ok
@@ -235,7 +235,7 @@ F_CHR:
 				sta		(DA)
 				lda		#CHR_LEN
 				sta		V0
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				lda		DA
 				sta		V1
@@ -275,7 +275,7 @@ FSTRCOPY:								; copy the formatted number from STACK+X to a temporary
 				sta		V1
 				lda		DA+1
 				sta		V2
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				rts
 
@@ -300,12 +300,12 @@ F_VAL:									; the string's number: its text (ended by a 0) in SBUF, read by F
 				sta		TXTPTR+1
 				jsr		CHRGET
 				jsr		FIN
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 				rts
 :zero
 				stz		FAC
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 				rts
 
@@ -321,7 +321,7 @@ F_FRE:									; the heap collected, the free bytes: an integer, or a real above
 				stz		TYPE
 				bpl		:done
 				jsr		UFAC
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 :done
 				rts
@@ -348,16 +348,16 @@ FUNCS:
 				bcc		:room
 				jmp		E_FORMULA
 :room
-				stz		ESTK,x
-				stz		ESTK+1,x
-				lda		#T_STR
-				sta		ESTK+ENT_TYPE,x
+				stz		ESTK+ExprEntry::Operator,x
+				stz		ESTK+ExprEntry::Priority,x
+				lda		#ValueType::String
+				sta		ESTK+ExprEntry::Type,x
 				lda		V0
-				sta		ESTK+ENT_VAL,x
+				sta		ESTK+ExprEntry::Value,x
 				lda		V1
-				sta		ESTK+ENT_VAL+1,x
+				sta		ESTK+ExprEntry::Value+1,x
 				lda		V2
-				sta		ESTK+ENT_VAL+2,x
+				sta		ESTK+ExprEntry::Value+2,x
 				txa
 				clc
 				adc		#ENTRY
@@ -392,13 +392,13 @@ FUNCS:
 				sbc		#ENTRY
 				sta		ES
 				tax
-				lda		ESTK+ENT_VAL,x
+				lda		ESTK+ExprEntry::Value,x
 				sta		V0
-				lda		ESTK+ENT_VAL+1,x
+				lda		ESTK+ExprEntry::Value+1,x
 				sta		V1
-				lda		ESTK+ENT_VAL+2,x
+				lda		ESTK+ExprEntry::Value+2,x
 				sta		V2
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				lda		TOKF
 				cmp		#TOK_MID

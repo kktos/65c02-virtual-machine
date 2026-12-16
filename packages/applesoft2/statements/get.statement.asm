@@ -15,7 +15,7 @@ S_GET:
 				sta		IBUF
 				stz		IBUF+1
 				lda		DCLS
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				beq		:str
 				lda		#<(IBUF+1)
 				sta		PEND
@@ -28,7 +28,7 @@ S_GET:
 				bcc		:store
 				jmp		E_SYNTAX
 :str
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				lda		#1
 				sta		V0

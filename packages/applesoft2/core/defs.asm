@@ -86,7 +86,6 @@ BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves the
 AMPERRF			.equ	$9D80			; & : the error code the machine code leaves (0: none), see S_AMP
 HIMEMV			.equ	$9D7C			; the heap's top now (2), and the banks' base (2): both back to the defaults at each RUN
 BANKSV			.equ	$9D7E
-H_END			.equ	15				; the fast form's header: the address of its end (2)
 L				.equ	$F2				; an operand (the left one), 16 bits
 ES				.equ	$F4				; the expression stack's top (an index in ESTK)
 CS				.equ	$F5				; the control stack's top (an index in CSTK)
@@ -107,18 +106,29 @@ PROMPT			.equ	$33				; the monitor's: the character GETLN prints before the line
 IBUF			.equ	$0200			; the monitor's input buffer: INPUT's line, GET's key
 PROMPT_Q		.equ	$BF				; '?'
 
+; Field offsets in a fast-form program header (see docs/APPLESOFT2.md).
+				.enum	FastHeader
+					Magic = 0
+					Version
+					FirstLine
+					DataTable = 4
+					NameTable = 6
+					RealSlots = 8
+					IntSlots
+					StringSlots
+					RealArraySlots
+					IntArraySlots
+					StringArraySlots
+					FnSlots
+					End
+				.end
+
 ; DATA/READ and INPUT's state, in the page of the scratch values (RTMP, SUBB, DIMB are before it)
 RDTAB			.equ	$9D50			; READ: the next entry of the DATA table (2),
 RDREC			.equ	$9D52			; the next compiled item record (2),
 RDLINE			.equ	$9D54			; the current DATA statement's line number (2),
 RDMORE			.equ	$9D56			; and 1 when its records are loaded
 
-DR_EMPTY		.equ	1				; DATA item kinds shared with LIST
-DR_OVERFLOW		.equ	3
-DR_INVALID		.equ	4
-DR_BYTE			.equ	$EB
-DR_REAL			.equ	$ED
-DR_STRING		.equ	$F5
 PEND			.equ	$9D57			; PARSEITEM: the end of the text it reads (2)
 IFIRST			.equ	$9D59			; its first character (INPUT: an empty number is ?REENTER)
 IPTR			.equ	$9D5A			; INPUT: where the next item starts in the line (2),
@@ -128,6 +138,16 @@ ISTART			.equ	$9D5F			; where the statement starts, for ?REENTER (2),
 IPROMPT			.equ	$9D61			; 1 if it has a prompt string,
 ILINES			.equ	$9D62			; and the lines read so far
 
+; Fast-form DATA record tags shared by READ and LIST.
+				.enum	DataItemKind
+					Empty = 1
+					Overflow = 3
+					Invalid
+					Byte = $EB
+					Real = $ED
+					String = $F5
+				.end
+
 ; ONERR, RESUME, STOP/CONT
 ONERRH			.equ	$9D70			; ONERR GOTO: the handler's line (its address in the fast form, 2),
 ERRTP			.equ	$9D72			; the statement that failed (2), for RESUME,
@@ -135,30 +155,42 @@ ERRLP			.equ	$9D74			; and its line (2; 0 = no error yet),
 STMTP			.equ	$9D76			; the statement being run (2: the loop sets it, an error keeps it),
 CONTTP			.equ	$9D78			; where CONT goes on after STOP or Ctrl-C (2),
 CONTLP			.equ	$9D7A			; and its line (2; 0 = nothing to continue)
-M_LIT			.equ	$F5				; a string literal in the fast form: length, bytes
 
 OP_NEG			.equ	$01				; entries of the expression stack that are not a token: the prefix operators,
 OP_NOT			.equ	$02				; a parenthesis, and $10 + the comparison bits (1 <, 2 =, 4 >)
 OP_PAREN		.equ	$03
-TAG_FOR			.equ	$81				; a frame's tag: FOR on an integer (11 bytes: var, limit, step, TP, LP, tag),
-TAG_FORR		.equ	$82				; FOR on a real (17: var 2, limit 5, step 5, TP, LP, tag) or GOSUB (5: TP, LP, tag)
-TAG_GOSUB		.equ	$B0
 
-M_K8			.equ	$F7				; an 8-bit integer constant
-M_K16			.equ	$EC
-M_KREAL			.equ	$ED
-M_KHEX16		.equ	$F8
-M_KHEX8			.equ	$F9
-T_INT			.equ	0				; TYPE: an integer, a string, a real
-T_STR			.equ	1
-T_REAL			.equ	3
-M_REAL			.equ	$EE				; a variable's marker in the fast form: real, integer, string
-M_INT			.equ	$EF
-M_STR			.equ	$F0
-M_AREAL			.equ	$F1				; the arrays' markers: real, integer, string
-M_AINT			.equ	$F2
-M_ASTR			.equ	$F3
-M_FN			.equ	$F6				; an FN's name
+; Tags at the end of each control-stack frame (see statements/cstack.asm).
+				.enum	FrameTag
+					ForInt = $81
+					ForReal
+					Gosub = $B0
+				.end
+
+; Fast-form operand markers (see docs/APPLESOFT2.md).
+				.enum	FastMarker
+					Int16 = $EC
+					RealLiteral
+					RealVar
+					IntVar
+					StringVar
+					RealArray
+					IntArray
+					StringArray
+					ExtendedVar
+					StringLiteral
+					FnName
+					Int8
+					Hex16
+					Hex8
+				.end
+
+; Value tags stored in TYPE and on the expression stack.
+				.enum	ValueType
+					Integer = 0
+					String
+					Real = 3
+				.end
 
 OP_CMP			.equ	$10				; a comparison in ESTK: $10 + its bits
 OP_CMP_FIRST	.equ	$11				; the range of them
@@ -167,9 +199,15 @@ CMP_LT			.equ	1				; a comparison's answer: left below, equal, left above (also 
 CMP_EQ			.equ	2
 CMP_GT			.equ	4
 ENTRY			.equ	8				; an ESTK entry's size
-ENT_PRI			.equ	1				; its operator's priority,
-ENT_TYPE		.equ	2				; the left operand's type,
-ENT_VAL			.equ	3				; and its value (a string: length, address)
+
+; Field offsets within an ESTK entry.
+				.enum	ExprEntry
+					Operator = 0
+					Priority
+					Type
+					Value
+				.end
+
 ESTK_FULL		.equ	248				; the last entry that fits is at 240
 
 D_ADDR			.equ	1				; a string descriptor: the length at 0, the address from 1

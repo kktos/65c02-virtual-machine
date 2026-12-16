@@ -2,7 +2,7 @@
 ; In order from BANKS: REAL (5 bytes a slot), INT (2), STR (3), the arrays' cells (2), the FN slots (3), then the arrays' blocks.
 
 INITVARS:								; the banks' addresses from the header's counts (REAL 5 bytes, INT 2, STR 3), all cleared
-				ldy		#8
+				ldy		#FastHeader::RealSlots
 				lda		(HDR),y			; REAL slots * 5
 				sta		TMP
 				stz		TMP+1
@@ -24,7 +24,7 @@ INITVARS:								; the banks' addresses from the header's counts (REAL 5 bytes, 
 				lda		TMP+1
 				adc		BANKSV+1
 				sta		INTB+1
-				ldy		#9
+				ldy		#FastHeader::IntSlots
 				lda		(HDR),y			; INT slots * 2
 				sta		TMP
 				stz		TMP+1
@@ -37,7 +37,7 @@ INITVARS:								; the banks' addresses from the header's counts (REAL 5 bytes, 
 				lda		INTB+1
 				adc		TMP+1
 				sta		STRB+1
-				ldy		#10
+				ldy		#FastHeader::StringSlots
 				lda		(HDR),y			; STR slots * 3
 				sta		TMP
 				stz		TMP+1
@@ -144,13 +144,13 @@ ARRADR:									; A = slot, AMK = the array's marker ($F1-$F3): PTR = its cell
 				pha
 				stz		TMP+1
 				lda		AMK
-				cmp		#M_AREAL
+				cmp		#FastMarker::RealArray
 				beq		:first
-				ldy		#11				; the integer arrays follow the real ones, the strings the integer ones
+				ldy		#FastHeader::RealArraySlots	; the integer arrays follow the real ones, the strings the integer ones
 				lda		(HDR),y
 				sta		TMP
 				lda		AMK
-				cmp		#M_AINT
+				cmp		#FastMarker::IntArray
 				beq		:base
 				iny
 				clc
@@ -182,7 +182,7 @@ ARRADR:									; A = slot, AMK = the array's marker ($F1-$F3): PTR = its cell
 				rts
 
 ARRFNBANKS:								; ARRB is set: FNB after the cells (2 bytes each, the three classes together), TMP = the end of the FN slots (3 each)
-				ldy		#11
+				ldy		#FastHeader::RealArraySlots
 				lda		(HDR),y
 				iny
 				clc
@@ -191,7 +191,7 @@ ARRFNBANKS:								; ARRB is set: FNB after the cells (2 bytes each, the three c
 				lda		#0
 				adc		#0
 				sta		TMP+1
-				ldy		#13
+				ldy		#FastHeader::StringArraySlots
 				lda		(HDR),y
 				clc
 				adc		TMP
@@ -208,7 +208,7 @@ ARRFNBANKS:								; ARRB is set: FNB after the cells (2 bytes each, the three c
 				lda		ARRB+1
 				adc		TMP+1
 				sta		FNB+1
-				ldy		#14				; FN slots * 3
+				ldy		#FastHeader::FnSlots	; FN slots * 3
 				lda		(HDR),y
 				sta		TMP
 				stz		TMP+1

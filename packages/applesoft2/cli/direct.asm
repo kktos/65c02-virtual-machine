@@ -6,8 +6,6 @@
 
 ROM_EDIT_FLAG	.equ	$D6				; CRUNCH's deferred line-edit flag
 SOURCE_LIMIT	.equ	$EF				; the ROM input limit, including room for CRUNCH's lookahead
-HDR_LINES		.equ	2
-HDR_NAMES		.equ	6
 LINE_NUMBER		.equ	2				; after the next-line link
 NAME_ENTRY		.equ	4				; class, 2 characters, slot
 NAME_END		.equ	$FF
@@ -242,7 +240,7 @@ RAWEND:									; end of the statement, ignoring colons inside quotes
 				rts
 
 STRING:
-				lda		#M_LIT
+				lda		#FastMarker::StringLiteral
 				jsr		EMIT
 				inx
 				stx		SOURCESTART
@@ -286,19 +284,19 @@ CONSTANT:
 				bne		:real
 				lda		NUM+1
 				beq		:byte
-				lda		#M_K16
+				lda		#FastMarker::Int16
 				jsr		EMIT
 				lda		NUM
 				jsr		EMIT
 				lda		NUM+1
 				jmp		EMIT
 :byte
-				lda		#M_K8
+				lda		#FastMarker::Int8
 				jsr		EMIT
 				lda		NUM
 				jmp		EMIT
 :real
-				lda		#M_KREAL
+				lda		#FastMarker::RealLiteral
 				jsr		EMIT
 				lda		SOURCESTART
 				ldx		#>IBUF
@@ -380,7 +378,7 @@ TARGET:
 				stz		TMP+1
 				lda		NUMOVER
 				bne		:emit
-				ldy		#HDR_LINES
+				ldy		#FastHeader::FirstLine
 				lda		(HDR),y
 				sta		TMP
 				iny
@@ -442,7 +440,7 @@ VARIABLE:
 :string
 				cmp		#'$'
 				bne		:array
-				lda		#M_STR-M_REAL
+				lda		#FastMarker::StringVar-FastMarker::RealVar
 				sta		NAMECLASS
 :suffixed
 				inx
@@ -452,14 +450,14 @@ VARIABLE:
 				bne		:lookup
 				lda		NAMECLASS
 				clc
-				adc		#M_AREAL-M_REAL
+				adc		#FastMarker::RealArray-FastMarker::RealVar
 				sta		NAMECLASS
 :lookup
 				jsr		FINDSLOT
 				pha
 				lda		NAMECLASS
 				clc
-				adc		#M_REAL
+				adc		#FastMarker::RealVar
 				jsr		EMIT
 				pla
 				jmp		EMIT
@@ -474,7 +472,7 @@ VARIABLE:
 				rts
 
 FINDSLOT:
-				ldy		#HDR_NAMES
+				ldy		#FastHeader::NameTable
 				lda		(HDR),y
 				sta		TMP
 				iny

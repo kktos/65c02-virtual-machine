@@ -38,7 +38,7 @@ INITRUN:
 				sta		BANKSV
 				lda		#>BANKS
 				sta		BANKSV+1
-				ldy		#2				; header: the first line's address
+				ldy		#FastHeader::FirstLine
 				lda		(LP),y
 				tax
 				iny
@@ -102,8 +102,8 @@ STMT:
 				bcc		:bad
 				cmp		#STMT_TOKEN_END
 				bcc		:token
-				sbc		#M_REAL			; carry set after the statement range check
-				cmp		#M_ASTR-M_REAL+1
+				sbc		#FastMarker::RealVar	; carry set after the statement range check
+				cmp		#FastMarker::StringArray-FastMarker::RealVar+1
 				bcc		:let
 :bad
 				jmp		E_SYNTAX
