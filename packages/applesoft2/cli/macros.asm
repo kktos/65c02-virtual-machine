@@ -28,11 +28,3 @@
 					.db		name-HELP_NAME_BASE
 					.text	suffix
 				.end
-
-				.macro	line msg
-					.text	msg + "\r"
-				.end
-
-				.macro	cline msg
-					.cstr	msg + "\r"
-				.end

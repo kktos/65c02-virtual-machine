@@ -13,6 +13,13 @@
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.
  */
 HIGHBIT			.equ	$80
+				.macro	line msg
+					.text	msg + "\r"
+				.end
+
+				.macro	cline msg
+					.cstr	msg + "\r"
+				.end
 
 				.include	"includes/firmware.asm"
 				.include	"includes/io.asm"

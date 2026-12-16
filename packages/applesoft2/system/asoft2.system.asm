@@ -191,11 +191,11 @@ PRINT:
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
 
-MSGHELLO:		.cstr	"ASOFT2.SYSTEM\r"
-MSGDONE:		.cstr	"RUNTIME INSTALLED\r"
-MSGMACHINE:		.cstr	"NEEDS AN ENHANCED //E OR //C, 128K\r"
-MSGBUSY:		.cstr	"NO ROOM UNDER PRODOS\r"
-MSGCARD:		.cstr	"THE AUX LANGUAGE CARD IS NOT THERE\r"
+MSGHELLO:		cline	"ASOFT2.SYSTEM"
+MSGDONE:		cline	"RUNTIME INSTALLED"
+MSGMACHINE:		cline	"NEEDS AN ENHANCED //E OR //C, 128K"
+MSGBUSY:		cline	"NO ROOM UNDER PRODOS"
+MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 
 /* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
 CHRGETIMG:
