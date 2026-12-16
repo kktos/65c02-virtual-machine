@@ -84,38 +84,40 @@ count			.byte
 path			.word
 				.end
 
-				.end	namespace
-
-				.macro	prodos::callmli call, parms
-					jsr		prodos::MLI
+				.macro	::callmli call, parms
+					jsr		MLI
 					.db		call
 					.dw		parms
 				.end
 
-				.macro	prodos::QUIT parms
-					prodos::callmli	prodos::QUIT_CMD, parms
+				.macro	::QUIT parms
+					callmli	QUIT_CMD, parms
 				.end
 
-				.macro	prodos::GET_FILE_INFO parms
-					prodos::callmli	prodos::GET_FILE_INFO_CMD, parms
+				.macro	::GET_FILE_INFO parms
+					callmli	GET_FILE_INFO_CMD, parms
 				.end
 
-				.macro	prodos::SET_PREFIX parms
-					prodos::callmli	prodos::SET_PREFIX_CMD, parms
+				.macro	::SET_PREFIX parms
+					callmli	SET_PREFIX_CMD, parms
 				.end
 
-				.macro	prodos::GET_PREFIX parms
-					prodos::callmli	prodos::GET_PREFIX_CMD, parms
+				.macro	::GET_PREFIX parms
+					callmli	GET_PREFIX_CMD, parms
 				.end
 
-				.macro	prodos::OPEN parms
-					prodos::callmli	prodos::OPEN_CMD, parms
+				.macro	::OPEN parms
+					callmli	OPEN_CMD, parms
 				.end
 
-				.macro	prodos::READ parms
-					prodos::callmli	prodos::READ_CMD, parms
+				.macro	::READ parms
+					callmli	READ_CMD, parms
 				.end
 
-				.macro	prodos::CLOSE parms
-					prodos::callmli	prodos::CLOSE_CMD, parms
+				.macro	::CLOSE parms
+					callmli	CLOSE_CMD, parms
 				.end
+
+				.end	namespace
+
+

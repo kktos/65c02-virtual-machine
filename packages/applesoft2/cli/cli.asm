@@ -17,6 +17,8 @@
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 
+				.define	fastFormat as JSON from "../fast-format.json"
+
 /* Scratch memory: path and pending input in the stub workspace, file and directory buffers below the stub. */
 WORD_SIZE		.equ	2
 				.const	PATHBUF = DIRECT_LAST+WORD_SIZE	; length followed by up to PATHMAX characters
@@ -25,7 +27,6 @@ DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
 LIMIT			.equ	$8000			; a program ends below the variable banks
 FIRSTADDR		.equ	$0801			; and starts above the standard program's start
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
-				.define	fastFormat as JSON from "../fast-format.json"
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1			.equ	fastFormat.version
 SLOT_MAX		.equ	7
@@ -1073,44 +1074,54 @@ CATALOG:
 
 /* the first ones can be given from a program (PRINT CHR$(4);"..."), the ones after RESTRICTED only at the prompt */
 COMMANDS:
-				.db		"BLOAD", NUL
+				.cstr	"BLOAD"
 				.dw		BLOAD
-				.db		"BRUN", NUL
+				.cstr	"BRUN"
 				.dw		BRUN
-				.db		"PR#", NUL
+				.cstr	"PR#"
 				.dw		PRNUM
-				.db		"CATALOG", NUL
+				.cstr	"CATALOG"
 				.dw		CATALOG
-				.db		"CAT", NUL
+				.cstr	"CAT"
 				.dw		CATALOG
-				.db		"PREFIX", NUL
+				.cstr	"PREFIX"
 				.dw		PREFIX
-				.db		"RUN", NUL
+				.cstr	"RUN"
 				.dw		RUN
 RESTRICTED:
-				.db		"LOAD", NUL
+				.cstr	"LOAD"
 				.dw		LOAD
-				.db		"LIST", NUL
+				.cstr	"LIST"
 				.dw		LIST
-				.db		"HELP", NUL
+				.cstr	"HELP"
 				.dw		HELP
-				.db		"QUIT", NUL
+				.cstr	"QUIT"
 				.dw		QUITCMD
 				.db		NUL
 
-MSGBANNER:		.db		"APPLESOFT2 ", .str(MAGIC1), ".", .str(BUILD_SUBVERSION), CR, "HELP FOR THE COMMANDS", CR, NUL
-MSGHELP:		.db		"LOAD ", QUOTE, "PATH", QUOTE, CR, "RUN [", QUOTE, "PATH", QUOTE, "]", CR, "LIST [FIRST-LAST]", CR, "BLOAD ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "BRUN ", QUOTE, "PATH", QUOTE, "[,A ADDR]", CR, "PR# SLOT", CR, "CATALOG [PATH]", CR, "PREFIX [PATH]", CR, "HELP", CR, "QUIT", CR, NUL
-MSGSYNTAX:		.db		"?SYNTAX ERROR", CR, NUL
-MSGBADPATH:		.db		"BAD PATHNAME", CR, NUL
-MSGNOPATH:		.db		"PATH NOT FOUND", CR, NUL
-MSGNOFILE:		.db		"FILE NOT FOUND", CR, NUL
-MSGERROR:		.db		"ERROR $", NUL
-MSGNOPROG:		.db		"NO PROGRAM", CR, NUL
-MSGNOTPROG:		.db		"NOT AN APPLESOFT2 PROGRAM", CR, NUL
-MSGNOTHERE:		.db		"NOT FROM A PROGRAM", CR, NUL
-MSGNOTBIN:		.db		"NOT A BINARY FILE", CR, NUL
-MSGBADADDR:		.db		"LOADS OUTSIDE ", .hex(FIRSTADDR), "-", .hex(LIMIT-1), CR, NUL
-MSGTOOBIG:		.db		"PROGRAM TOO BIG", CR, NUL
+MSGBANNER:		.cstr	"APPLESOFT2 " + .str(MAGIC1) + "." + .str(BUILD_SUBVERSION) + "\rHELP FOR THE COMMANDS\r"
+MSGHELP:		.text	'LOAD "PATH"\r'
+				.text	'RUN ["PATH"]\r'
+				.text	"LIST [FIRST-LAST]\r"
+				.text	'BLOAD "PATH"[,A ADDR]\r'
+				.text	'BRUN "PATH"[,A ADDR]\r'
+				.text	"PR# SLOT\r"
+				.text	"CATALOG [PATH]\r"
+				.text	"PREFIX [PATH]\r"
+				.text	"HELP\r"
+				.text	"QUIT\r"
+				.db		0
+MSGSYNTAX:		.cstr	"?SYNTAX ERROR\r"
+MSGBADPATH:		.cstr	"BAD PATHNAME\r"
+MSGNOPATH:		.cstr	"PATH NOT FOUND\r"
+MSGNOFILE:		.cstr	"FILE NOT FOUND\r"
+MSGERROR:		.cstr	"ERROR $"
+MSGNOPROG:		.cstr	"NO PROGRAM\r"
+MSGNOTPROG:		.cstr	"NOT AN APPLESOFT2 PROGRAM\r"
+MSGNOTHERE:		.cstr	"NOT FROM A PROGRAM\r"
+MSGNOTBIN:		.cstr	"NOT A BINARY FILE\r"
+MSGBADADDR:		.cstr	"LOADS OUTSIDE " + .hex(FIRSTADDR) + "-" + .hex(LIMIT-1) + "\r"
+MSGTOOBIG:		.cstr	"PROGRAM TOO BIG\r"
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
 INFOPARMS:		.res	prodos::FileInfoParams { count: prodos::INFO_COUNT, path: PATHBUF }
@@ -1120,6 +1131,7 @@ DIRPARMS:		.res	prodos::ReadParams { count: prodos::READ_COUNT, buffer: DIRBUF, 
 CLOSEPARMS:		.res	prodos::CloseParams { count: prodos::CLOSE_COUNT }
 PATHPARMS:		.res	prodos::PathParams { count: prodos::PATH_COUNT, path: PATHBUF }
 PREFIXPARMS:	.res	prodos::PathParams { count: prodos::PATH_COUNT, path: PATHBUF }
+
 CHAIN:			.db		CH_NONE			; a program's RUN, seen by HOOK and RUN
 HSTATE:			.db		HS_IDLE			; the hook's
 CMDLEN:			.db		0				; the command taken so far (in IBUF)
