@@ -4,7 +4,7 @@ S_VTAB:
 				jsr		EVBYTE
 				dex						; 0 gives $FF: ?ILLEGAL QUANTITY
 				txa
-				cmp		#TEXT_ROWS
+				cmp		#sys::TEXT_ROWS
 				bcc		:ok
 				jmp		E_QUANT
 :ok

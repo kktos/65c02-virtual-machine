@@ -20,19 +20,19 @@ LCENTER:
 				sei
 				sta		ARGA
 				stx		ARGX
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :in
-				lda		ZP_FIRST,x
+				lda		sys::ZP_FIRST,x
 				sta		ZBUF,x
 				dex
 				bpl		:in
 				tsx
 				stx		MAINS
 				sta		io::SETALTZP
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :zp
 				lda		ZBUF,x
-				sta		ZP_FIRST,x
+				sta		sys::ZP_FIRST,x
 				dex
 				bpl		:zp
 				ldx		#STACKTOP
@@ -43,17 +43,17 @@ LCENTER:
 				ldx		ARGX
 				jsr		LC_ORG			; START
 				bit		io::ROMON
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :save
-				lda		ZP_FIRST,x
+				lda		sys::ZP_FIRST,x
 				sta		ZBUF,x
 				dex
 				bpl		:save
 				sta		io::CLRALTZP
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :back
 				lda		ZBUF,x
-				sta		ZP_FIRST,x
+				sta		sys::ZP_FIRST,x
 				dex
 				bpl		:back
 				ldx		MAINS
@@ -112,6 +112,6 @@ ARGA:			.ds		1				; the program's address, kept while the stacks change
 ARGX:			.ds		1
 MAINS:			.ds		1				; the caller's stack pointer
 AUXS:			.ds		1				; the runtime's, while the command line's hook is in the main world (cli.asm, CALLMAIN)
-ZBUF:			.ds		ZP_LEN			; the zero page's copy, in transit
+ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit
 				.org	DIRECT			; (the command line's LIST range: core/romthunks.asm)
 				.ds		4

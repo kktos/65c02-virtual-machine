@@ -27,9 +27,9 @@ SQR:									; the ROM's, for an argument of 0 or more
 				jmp		T_SQR
 
 EXP:									; the ROM's, below 127 ln 2 (a bigger argument: ?OVERFLOW)
-				lda		FACS
+				lda		sys::FACS
 				bmi		:ok				; negative: the ROM's own underflow (0)
-				lda		FAC
+				lda		sys::FAC
 				beq		:ok
 				lda		#<LN127
 				ldy		#>LN127
@@ -43,14 +43,14 @@ EXP:									; the ROM's, below 127 ln 2 (a bigger argument: ?OVERFLOW)
 ; ^: the ROM's FPWRT (EXP of LOG of the base times the exponent), with our guards in LOG and EXP
 FPWRT:
 				beq		EXP
-				lda		$A5
+				lda		sys::ARG
 				bne		REEA0
 				jmp		ZEROFAC
 REEA0:
 				ldx		#$8A
 				ldy		#$00
 				jsr		MOVMF
-				lda		$AA
+				lda		sys::ARGS
 				bpl		REEBA
 				jsr		INT
 				lda		#$8A
@@ -58,7 +58,7 @@ REEA0:
 				jsr		FCOMP
 				bne		REEBA
 				tya
-				ldy		$0D
+				ldy		sys::INTLO
 REEBA:
 				jsr		MOVFA1
 				tya
@@ -76,4 +76,4 @@ REEBA:
 				rts
 
 LN127:			.db		$87, $30, $0F, $33, $C8	; 127 ln 2 = 88.0297: where e^x passes the floats' range (2^127)
-SEED0:			.db		$80, $4F, $C7, $52, $58	; RND's first value (the ROM's)
+SEED0:			.db		...sys::RND_FALLBACK_SEED

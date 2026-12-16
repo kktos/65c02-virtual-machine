@@ -105,9 +105,9 @@ READITEM:
 				jmp		E_OVER
 :syntax
 				lda		RDLINE
-				sta		CURLIN
+				sta		sys::CURLIN
 				lda		RDLINE+1
-				sta		CURLIN+1
+				sta		sys::CURLIN+1
 				jmp		E_SYNTAX
 :text
 				ldy		#DR_PAYLOAD
@@ -161,7 +161,7 @@ READITEM:
 				jsr		MOVFM
 				ldy		#DR_FLOAT_GUARD
 				lda		(SA),y
-				sta		FACEXT
+				sta		sys::FACEXT
 				lda		#ValueType::Real
 				sta		TYPE
 				lda		#DR_FLOAT_GUARD+1
@@ -173,7 +173,7 @@ READITEM:
 				jsr		TOFAC
 				jsr		FOUT
 				ldx		#0
-				lda		STACK
+				lda		sys::FOUTBUF
 				cmp		#' '
 				bne		:format
 				inx
@@ -191,24 +191,24 @@ READITEM:
 TXFROM:									; TXTPTR = A/X - 1: the character before the item, CHRGET reads the one after it
 				sec
 				sbc		#1
-				sta		TXTPTR
+				sta		sys::TXTPTR
 				txa
 				sbc		#0
-				sta		TXTPTR+1
+				sta		sys::TXTPTR+1
 				rts
 
 TXINC:
-				inc		TXTPTR
+				inc		sys::TXTPTR
 				bne		:done
-				inc		TXTPTR+1
+				inc		sys::TXTPTR+1
 :done
 				rts
 
 ATEND:									; Z set: TXTPTR is at PEND
-				lda		TXTPTR
+				lda		sys::TXTPTR
 				cmp		PEND
 				bne		:no
-				lda		TXTPTR+1
+				lda		sys::TXTPTR+1
 				cmp		PEND+1
 :no
 				rts
@@ -231,7 +231,7 @@ PARSEITEM:
 				lda		DCLS
 				cmp		#FastMarker::StringVar
 				beq		:string
-				jsr		CHRGET			; the first character, spaces skipped
+				jsr		sys::CHRGET		; the first character, spaces skipped
 				sta		IFIRST
 				jsr		FIN
 				lda		#ValueType::Real
@@ -240,19 +240,19 @@ PARSEITEM:
 :string
 				lda		#ValueType::String
 				sta		TYPE
-				jsr		CHRGET
+				jsr		sys::CHRGET
 				sta		IFIRST
 				stz		V0
 				cmp		#'"'
 				beq		:quoted
-				lda		TXTPTR			; unquoted: up to a ','
+				lda		sys::TXTPTR		; unquoted: up to a ','
 				sta		V1
-				lda		TXTPTR+1
+				lda		sys::TXTPTR+1
 				sta		V2
 :plain
 				jsr		ATEND
 				beq		:tail
-				lda		(TXTPTR)
+				lda		(sys::TXTPTR)
 				cmp		#','
 				beq		:tail
 				inc		V0
@@ -260,14 +260,14 @@ PARSEITEM:
 				bra		:plain
 :quoted									; up to the closing quote, then the spaces
 				jsr		TXINC
-				lda		TXTPTR
+				lda		sys::TXTPTR
 				sta		V1
-				lda		TXTPTR+1
+				lda		sys::TXTPTR+1
 				sta		V2
 :inside
 				jsr		ATEND
 				beq		:tail
-				lda		(TXTPTR)
+				lda		(sys::TXTPTR)
 				cmp		#'"'
 				beq		:close
 				inc		V0
@@ -278,7 +278,7 @@ PARSEITEM:
 :spaces
 				jsr		ATEND
 				beq		:tail
-				lda		(TXTPTR)
+				lda		(sys::TXTPTR)
 				cmp		#' '
 				bne		:tail
 				jsr		TXINC
@@ -286,7 +286,7 @@ PARSEITEM:
 :tail
 				jsr		ATEND
 				beq		:good
-				lda		(TXTPTR)
+				lda		(sys::TXTPTR)
 				cmp		#','
 				beq		:good
 				sec

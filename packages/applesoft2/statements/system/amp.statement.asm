@@ -4,18 +4,18 @@
 
 S_AMP:									; &: the machine code at the & vector reads the rest of the statement with CHRGET
 				lda		TP
-				sta		TXTPTR
+				sta		sys::TXTPTR
 				lda		TP+1
-				sta		TXTPTR+1
-				jsr		CHRGOT
+				sta		sys::TXTPTR+1
+				jsr		sys::CHRGOT
 				stz		AMPERRF
-				jsr		AMPVEC
+				jsr		sys::AMPVEC
 				ldx		AMPERRF
 				beq		:ok
 				jmp		ERROR
 :ok
-				lda		TXTPTR
+				lda		sys::TXTPTR
 				sta		TP
-				lda		TXTPTR+1
+				lda		sys::TXTPTR+1
 				sta		TP+1
 				jmp		STMT

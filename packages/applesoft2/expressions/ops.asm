@@ -270,7 +270,7 @@ RTRUE:									; A = 0 if the value, an integer or a real, is zero
 				ora		V1
 				rts
 :real
-				lda		FAC
+				lda		sys::FAC
 				rts
 
 FAPPLY:									; a real among the operands (or an integer operation that gave up): the ROM's way. Right to the FAC,
@@ -341,23 +341,23 @@ FAPPLY:									; a real among the operands (or an integer operation that gave u
 				beq		:fpwr
 				jmp		E_SYNTAX
 :fpwr
-				lda		FAC
+				lda		sys::FAC
 				jsr		FPWRT
 				bra		:done
 :fadd
-				lda		FAC
+				lda		sys::FAC
 				jsr		FADDT
 				bra		:done
 :fsub
-				lda		FAC
+				lda		sys::FAC
 				jsr		FSUBT
 				bra		:done
 :fmul
-				lda		FAC
+				lda		sys::FAC
 				jsr		FMULTT
 				bra		:done
 :fdiv
-				lda		FAC
+				lda		sys::FAC
 				jsr		FDIVT
 :done
 				lda		#3

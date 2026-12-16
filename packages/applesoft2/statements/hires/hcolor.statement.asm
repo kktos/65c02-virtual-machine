@@ -2,13 +2,12 @@
 
 S_HCOLOR:
 				jsr		EVBYTE
-				cpx		#HCOLORS
+				cpx		#.len(sys::HCOLOR_BYTES)
 				bcc		:ok
 				jmp		E_QUANT
 :ok
 				lda		HCOLORTAB,x
-				sta		HCOLORZ
+				sta		sys::HCOLORZ
 				jmp		ENDSTMT
 
-HCOLORTAB:								; the ROM's eight colour bytes ($F6F6): black, green, violet, white, black, orange, blue, white
-				.db		$00, $2A, $55, $7F, $80, $AA, $D5, $FF
+HCOLORTAB:		.db		...sys::HCOLOR_BYTES

@@ -16,12 +16,9 @@ MODE_LIST		.equ	1
 MODE_DIRECT		.equ	2
 DIRECT_FIRST	.equ	DIRECT+1		; the command line's LIST range: two 16-bit line numbers
 DIRECT_LAST		.equ	DIRECT_FIRST+2
-ZP_FIRST		.equ	$20				; the monitor's zero page (window, cursor, CSW, KSW) shared with the caller: copied in and out
-ZP_LEN			.equ	$1A				; $20-$39
 STACKTOP		.equ	$FF				; the aux stack's start
 LC_ORG			.equ	$D000			; the runtime's origin (START)
 LC_SHARED		.equ	$E000			; both banks share RAM from here on
-LC_END			.equ	$F800			; the monitor's copy takes $F800-$FFFF
 
 THUNKLEN		.equ	9				; BIT io::ROMON / JSR routine / JMP LCBACK
 T_FIRST			.equ	STUB+$70		; the first thunk (after LCENTER, ROMGET and LCBACK)

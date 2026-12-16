@@ -13,10 +13,10 @@ CONTINUE:								; CONT after STOP or Ctrl-C (the stack is unwound to this calle
 				sta		LP
 				ldy		#2
 				lda		(LP),y
-				sta		CURLIN
+				sta		sys::CURLIN
 				iny
 				lda		(LP),y
-				sta		CURLIN+1
+				sta		sys::CURLIN+1
 				lda		CONTTP
 				sta		TP
 				lda		CONTTP+1

@@ -16,6 +16,9 @@
  * It sits at CMDLINE ($A000, above what a program can take, below the buffers and the stub): the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
+				.namespace	cli
+
+				.assert	.lobyte(.segment.start) == 0, "the binary load limit must be page-aligned"
 
 				.define	fastFormat as JSON from "../fast-format.json"
 				.include	"macros.asm"
@@ -24,10 +27,8 @@
 IOBUF			.equ	STUB-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
 DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
 LIMIT			.equ	$8000			; a program ends below the variable banks
-FIRSTADDR		.equ	$0801			; and starts above the standard program's start
 
 				.assert	.lobyte(LIMIT) == 0, "the program limit must be page-aligned"
-				.assert	.lobyte(CMDLINE) == 0, "the binary load limit must be page-aligned"
 
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
@@ -44,7 +45,6 @@ DOLLAR			.equ	'$'
 HEX_DIGITS		.equ	6				; A-F
 HEX_A			.equ	10
 NIBBLE_BITS		.equ	4
-HIGHBIT			.equ	$80
 LOWER_A			.equ	'a'
 LOWER_Z			.equ	'z'
 CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
@@ -303,7 +303,7 @@ LOAD:
 LOADNAMED:								; PATHBUF is set, C set on failure
 				stz		ADDRSET
 				stz		BINMODE
-				lda		#>FIRSTADDR
+				lda		#>sys::PROGSTART
 				sta		LOWPAGE
 				lda		#>LIMIT
 				sta		LIMITPAGE
@@ -346,7 +346,7 @@ BLOAD:
 				sta		BINMODE
 				lda		#>BINFIRST
 				sta		LOWPAGE
-				lda		#>CMDLINE		; up to the command line
+				lda		#>.segment.start	; up to the CLI segment
 				sta		LIMITPAGE
 				jmp		LOADFILE
 :out
@@ -541,34 +541,34 @@ CALLMAIN:
 				stx		CALLVEC+1
 				tsx
 				stx		stub::AUXS
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :save
-				lda		ZP_FIRST,x
+				lda		sys::ZP_FIRST,x
 				sta		stub::ZBUF,x
 				dex
 				bpl		:save
 				bit		io::ROMON
 				sta		io::CLRALTZP
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :main
 				lda		stub::ZBUF,x
-				sta		ZP_FIRST,x
+				sta		sys::ZP_FIRST,x
 				dex
 				bpl		:main
 				ldx		stub::MAINS
 				txs
 				jsr		:call
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :back
-				lda		ZP_FIRST,x
+				lda		sys::ZP_FIRST,x
 				sta		stub::ZBUF,x
 				dex
 				bpl		:back
 				sta		io::SETALTZP
-				ldx		#ZP_LEN-1
+				ldx		#sys::ZP_LEN-1
 :aux
 				lda		stub::ZBUF,x
-				sta		ZP_FIRST,x
+				sta		sys::ZP_FIRST,x
 				dex
 				bpl		:aux
 				ldx		stub::AUXS
@@ -1063,7 +1063,7 @@ MSGNOPROG:		cline	"NO PROGRAM"
 MSGNOTPROG:		cline	"NOT AN APPLESOFT2 PROGRAM"
 MSGNOTHERE:		cline	"NOT FROM A PROGRAM"
 MSGNOTBIN:		cline	"NOT A BINARY FILE"
-MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(FIRSTADDR)}-${.hex(LIMIT-1)}"
+MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(sys::PROGSTART)}-${.hex(LIMIT-1)}"
 MSGTOOBIG:		cline	"PROGRAM TOO BIG"
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
@@ -1126,3 +1126,5 @@ LISTBACK:
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 CLIEND:
 				.assert	CLIEND <= DIRBUF, "the command line runs into the directory buffer"
+
+				.end	namespace

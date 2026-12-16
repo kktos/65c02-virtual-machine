@@ -8,7 +8,9 @@ handlers		=		.push(handlers, S_COLOR, S_POP, S_VTAB, S_HIMEM, S_LOMEM, S_ONERR, 
 handlers		=		.push(handlers, S_LET, S_GOTO, S_IF, S_RESTORE, S_AMP)
 handlers		=		.push(handlers, S_GOSUB, S_RETURN, S_REM, S_STOP, S_ON, S_WAIT)
 handlers		=		.push(handlers, S_DEF, S_POKE, S_PRINT, S_LIST, S_CLEAR, S_GET, S_DEFINT)
+
 				.assert	.len(handlers) == STMT_TOKEN_END-TOKEN_BASE, "statement dispatch size"
+
 JLO:			.db		... .map(handlers, .lobyte)
 JHI:			.db		... .map(handlers, .hibyte)
 
@@ -18,6 +20,8 @@ fns				=		.push(fns, F_SGN, F_INT, F_ABS, F_USR, F_FRE, F_PDL, F_POS)
 fns				=		.push(fns, F_SQR, F_RND, F_LOG, F_EXP, F_COS, F_SIN, F_TAN, F_ATN)
 fns				=		.push(fns, F_PEEK, F_LEN, F_STR, F_VAL, F_ASC, F_CHR)
 fns				=		.push(fns, F_SCRN, FUNCS, FUNCS, FUNCS)
+
 				.assert	.len(fns) == FN_TOKEN_END-TOK_FIRSTFN, "function dispatch size"
+
 FNLO:			.db		... .map(fns, .lobyte)
 FNHI:			.db		... .map(fns, .hibyte)

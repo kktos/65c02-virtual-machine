@@ -43,7 +43,7 @@ S_NEXT:
 				tax
 				bra		:f
 :err
-				ldx		#ERR_NEXT
+				ldx		#sys::ERR_NEXT
 				jmp		ERROR
 :found									; X = the end of the frame: what is above it goes
 				stx		CS

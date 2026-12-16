@@ -1,5 +1,5 @@
 ; SETMASK: A = the monitor's output mask (INVFLG), for NORMAL, INVERSE and FLASH.
 
 SETMASK:
-				sta		INVFLG
+				sta		sys::INVFLG
 				jmp		ENDSTMT

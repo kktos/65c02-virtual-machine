@@ -248,11 +248,11 @@ F_STR:									; the number as FOUT prints it
 				jsr		TOFAC
 				jsr		FOUT
 				ldx		#0
-FSTRCOPY:								; copy the formatted number from STACK+X to a temporary
+FSTRCOPY:								; copy the formatted number from FOUTBUF+X to a temporary
 				phx
 				ldy		#0
 :len
-				lda		STACK,x
+				lda		sys::FOUTBUF,x
 				beq		:got
 				inx
 				iny
@@ -263,7 +263,7 @@ FSTRCOPY:								; copy the formatted number from STACK+X to a temporary
 				plx
 				ldy		#0
 :cp
-				lda		STACK,x
+				lda		sys::FOUTBUF,x
 				beq		:end
 				sta		(DA),y
 				inx
@@ -295,16 +295,16 @@ F_VAL:									; the string's number: its text (ended by a 0) in SBUF, read by F
 				lda		V0
 				beq		:zero
 				lda		#<SBUF-1
-				sta		TXTPTR
+				sta		sys::TXTPTR
 				lda		#>SBUF-1
-				sta		TXTPTR+1
-				jsr		CHRGET
+				sta		sys::TXTPTR+1
+				jsr		sys::CHRGET
 				jsr		FIN
 				lda		#ValueType::Real
 				sta		TYPE
 				rts
 :zero
-				stz		FAC
+				stz		sys::FAC
 				lda		#ValueType::Real
 				sta		TYPE
 				rts

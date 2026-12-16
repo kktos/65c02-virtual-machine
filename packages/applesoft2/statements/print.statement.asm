@@ -32,7 +32,7 @@ S_PRINT:
 				jsr		FOUT			; the text at $0100, ended by 0
 				ldx		#0
 :rc
-				lda		STACK,x
+				lda		sys::FOUTBUF,x
 				beq		:item
 				ora		#$80
 				phx
@@ -65,7 +65,7 @@ S_PRINT:
 				lda		sys::CH
 				cmp		#24
 				bcc		:stop
-				lda		#$8D			; from column 24: a new line
+				lda		#sys::CR		; from column 24: a new line
 				jsr		sys::COUT
 				bra		:cdone
 :stop									; to the next multiple of 16: 16 - (column mod 16)
@@ -120,7 +120,7 @@ S_PRINT:
 :end
 				lda		NOCR
 				bne		:done
-				lda		#$8D
+				lda		#sys::CR
 				jsr		sys::COUT
 :done
 				jmp		STMT

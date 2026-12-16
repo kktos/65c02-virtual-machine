@@ -27,7 +27,7 @@ START:
 
 INITRUN:
 				stz		CS
-				stz		ONERRF			; (the ROM's RUN clears them too)
+				stz		sys::ONERRF		; (the ROM's RUN clears them too)
 				stz		ERRLP+1
 				stz		CONTLP+1
 				lda		#<HIMEM			; the defaults: HIMEM: and LOMEM: last until the next RUN
@@ -47,12 +47,12 @@ INITRUN:
 				stx		LP
 				jsr		INITVARS
 				jsr		DATARESET		; READ starts at the first DATA
-				lda		RNDSEED			; RND's seed: the ROM's, unless a program already seeded it
+				lda		sys::RNDSEED	; RND's seed: the ROM's, unless a program already seeded it
 				bne		:done
-				ldx		#4
+				ldx		#.len(sys::RND_FALLBACK_SEED)-1
 :seed
 				lda		SEED0,x
-				sta		RNDSEED,x
+				sta		sys::RNDSEED,x
 				dex
 				bpl		:seed
 :done
@@ -74,10 +74,10 @@ DIRECTLINE:
 LINE:
 				ldy		#2
 				lda		(LP),y
-				sta		CURLIN
+				sta		sys::CURLIN
 				iny
 				lda		(LP),y
-				sta		CURLIN+1
+				sta		sys::CURLIN+1
 				clc
 				lda		LP
 				adc		#4

@@ -1,5 +1,5 @@
 ; INVERSE.
 
 S_INVERSE:
-				lda		#INV_INVERSE
+				lda		#sys::INV_INVERSE
 				jmp		SETMASK

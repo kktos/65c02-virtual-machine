@@ -12,6 +12,8 @@
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.
  */
+HIGHBIT			.equ	$80
+
 				.include	"includes/firmware.asm"
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
@@ -22,22 +24,15 @@
 
 CMDLINE			.equ	$A000			; the command line's place (cli/cli.asm), out of the hi-res pages a program draws on
 
-				.segment	LOADER { start: prodos::SYSTEM_ORG, size: 0 }
-				.segment	CLI { start: CMDLINE, size: 0 }
-				.segment	LISTER { start: LISTER, size: 0 }
-				.segment	STUB { start: STUB, size: 0, banksize: $100 }
-				.segment	RUNTIME { start: LC_ORG, size: 0 }
-				.segment	STUBDATA { start: STUBVARS, size: 0, banksize: $100 }	; the stub's variables: main RAM, not in the file
+				.include	"segments.asm"
 
 				.segment	CLI
-				.namespace	cli
 				.include	"cli/cli.asm"
-				.end	namespace
-
 				.segment	LISTER
 				.namespace	lister
 				.include	"lister/lister.asm"
 				.end	namespace
+
 				.assert	lister::LISTEREND <= LC_SHARED, "the lister exceeds language card bank 2"
 
 				.segment	STUB

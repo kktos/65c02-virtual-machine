@@ -13,8 +13,8 @@ S_ONERR:								; ONERR GOTO n: an error goes to line n, nothing printed (ERRNUM
 :ok
 				sta		ONERRH+1
 				stx		ONERRH
-				lda		#ONERR_ON
-				sta		ONERRF
+				lda		#sys::ONERR_ON
+				sta		sys::ONERRF
 				clc						; past the address and the line number
 				lda		TP
 				adc		#4

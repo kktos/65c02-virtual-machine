@@ -13,7 +13,6 @@ ESTK_FULL		.equ	248				; the last entry that fits is at 240
 STR_MAX			.equ	255				; a string's longest, MID$'s default length
 CHR_LEN			.equ	1				; CHR$'s string
 FIRST_CHAR		.equ	1				; MID$'s first position
-USRVEC			.equ	$0A				; the USR jump (JMP addr)
 
 ; Check after saving BASE. The stack pointer is the offset of the next push slot,
 ; so SP+1 counts the remaining bytes before the hardware stack wraps.

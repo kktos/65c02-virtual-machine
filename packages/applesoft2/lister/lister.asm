@@ -19,9 +19,7 @@ TABLE_SLOT		.equ	3
 LINE_HEAD		.equ	4				; a line: its next line, its number
 TARGET_ADDR		.equ	2				; a jump's address, before the line number
 REAL_BYTES		.equ	5
-HIGHBIT			.equ	$80
 SPACE			.equ	$A0
-FOUTBUF			.equ	$0100
 LCLASS			.equ	L				; the variable being named: its class, its slot
 LSLOT			.equ	L+1
 TOKNO			.equ	TMP				; the keyword, the length of a text
@@ -77,7 +75,7 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 LISTLINE:
 				lda		sys::CH			; from the start of a line
 				beq		:start
-				lda		#CR
+				lda		#sys::CR
 				jsr		cli::LISTCOUT
 :start
 				lda		#SPACE
@@ -113,7 +111,7 @@ LISTLINE:
 				jsr		cli::LISTCOUT
 				bra		:body
 :end
-				lda		#CR
+				lda		#sys::CR
 				jmp		cli::LISTCOUT
 :marked
 				cmp		#TOKEN_END
@@ -354,7 +352,7 @@ WRAP:
 				lda		sys::CH
 				cmp		#LIST_WRAP
 				bcc		:ok
-				lda		#CR
+				lda		#sys::CR
 				jsr		cli::LISTCOUT
 				lda		#LIST_INDENT
 				sta		sys::CH
@@ -443,30 +441,30 @@ PRINTHEX:
 
 /* The packed real at DA to the FAC and FOUT. X is its size, including a guard byte for DATA. */
 PRREAL:
-				stz		FACEXT
+				stz		sys::FACEXT
 				cpx		#REAL_BYTES
 				beq		:unpack
 				ldy		#REAL_BYTES
 				lda		(DA),y
-				sta		FACEXT
+				sta		sys::FACEXT
 :unpack
 				ldy		#REAL_BYTES-1
 				lda		(DA),y
-				sta		FAC+4
+				sta		sys::FAC+4
 				dey
 				lda		(DA),y
-				sta		FAC+3
+				sta		sys::FAC+3
 				dey
 				lda		(DA),y
-				sta		FAC+2
+				sta		sys::FAC+2
 				dey
 				lda		(DA),y
-				sta		FACS
+				sta		sys::FACS
 				ora		#HIGHBIT
-				sta		FAC+1
+				sta		sys::FAC+1
 				dey
 				lda		(DA),y
-				sta		FAC
+				sta		sys::FAC
 				txa
 				clc
 				adc		DA
@@ -476,12 +474,12 @@ PRREAL:
 :fout
 				jsr		cli::LISTFOUT	; the text at $0100, ended by 0 (a positive number may start with a space)
 				ldx		#0
-				lda		FOUTBUF
+				lda		sys::FOUTBUF
 				cmp		#' '
 				bne		:digit
 				inx
 :digit
-				lda		FOUTBUF,x
+				lda		sys::FOUTBUF,x
 				beq		:end
 				ora		#HIGHBIT
 				phx

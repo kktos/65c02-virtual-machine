@@ -68,9 +68,9 @@ S_INPUT:
 :got
 				jsr		ITEMEND
 				sta		INMORE
-				lda		TXTPTR
+				lda		sys::TXTPTR
 				sta		IPTR
-				lda		TXTPTR+1
+				lda		sys::TXTPTR+1
 				sta		IPTR+1
 				lda		DCLS
 				cmp		#FastMarker::StringVar
