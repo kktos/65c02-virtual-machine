@@ -24,6 +24,6 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
   don't cross a global label's scope: make the `rts`'s label global (`DONE:` in `cli/cli.asm`). A loop's own `rts` after
   a `bne :loop` is a fall-through: `bra :loop` removes it when the loop can't end by the wrap.
 - **Tail call**: `jsr X` then `rts` is `jmp X` (one byte and 6 cycles less), when the `rts` isn't a branch target. For a
-  message, `sayandleave MSG` (macro in `cli/cli.asm`) replaces `say MSG` + `rts`.
+  message, `sayandleave MSG` (macro in `cli/macros.asm`) replaces `say MSG` + `rts`.
 - **Test first, then increment**: `iny` between a `lda` and its branch overwrites Z, forcing a `cmp #0`. Start Y at
   `$FF` and `iny` before the `lda` so the branch reads the load's flags (one more `iny` after the loop).
