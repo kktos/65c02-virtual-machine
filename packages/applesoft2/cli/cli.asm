@@ -27,6 +27,8 @@ IOBUF			.equ	STUB-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on 
 DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
 LIMIT			.equ	$8000			; a program ends below the variable banks
 FIRSTADDR		.equ	$0801			; and starts above the standard program's start
+				.assert	.lobyte(LIMIT) == 0, "the program limit must be page-aligned"
+				.assert	.lobyte(CMDLINE) == 0, "the binary load limit must be page-aligned"
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1			.equ	fastFormat.version
@@ -65,7 +67,6 @@ CASE_MASK		.equ	$5F				; lower case to upper
 ASCII_MASK		.equ	$7F
 PROMPT_CH		.equ	$DD				; ']'
 PTR				.equ	$06				; free in the main zero page: a string, a directory entry
-VEC				.equ	$08				; the command's handler
 LS				.equ	$0A				; where the arguments start in IBUF
 
 START:
@@ -94,42 +95,28 @@ EXEC:
 				cmp		#CR
 				bne		:norm
 				ldx		#0
-:blank
-				lda		sys::IBUF,x
-				cmp		#SPACE
-				bne		:word
-				inx
-				bra		:blank
-:word
+				jsr		SPACES
 				cmp		#CR
 				bne		:lookup
 				rts
 :lookup
-    /* the command: each name of the table against the line, ended by a space, a quote or the end */
-				lda		#<COMMANDS
-				sta		PTR
-				lda		#>COMMANDS
-				sta		PTR+1
+				ldy		#0				; byte offset in COMMANDS
 				stx		LS
 :next
-				lda		(PTR)
-				bne		:entry
-				jmp		:unknown
-:entry
 				ldx		LS
-				ldy		#0
+				lda		COMMANDS,y
+				beq		:unknown
 :cmp
-				lda		(PTR),y
-				beq		:named
-				sta		MATCH
 				lda		sys::IBUF,x
 				jsr		UPPER
-				cmp		MATCH
+				eor		COMMANDS,y
+				asl						; C marks the last letter, Z means the ASCII bits match
 				bne		:skip
 				inx
 				iny
-				bra		:cmp
-:named
+				bcc		:cmp
+
+    /* A complete name must end at a space, quote or CR. PR# takes its argument immediately. */
 				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:hit
@@ -137,49 +124,30 @@ EXEC:
 				beq		:hit
 				cmp		#QUOTE
 				beq		:hit
-				dey						; a name ending with # (PR#) takes its argument right after
-				lda		(PTR),y
-				iny
-				cmp		#'#'
+				lda		COMMANDS-1,y
+				cmp		#'#'|HIGHBIT
 				beq		:hit
-:skip
-				ldy		#-1				; to this entry's end: the name, its 0, then the handler's 2 bytes (Y pre-incremented: LDA's Z is the test)
-:end
+:skiphandler
+				iny						; skip the handler word
 				iny
-				lda		(PTR),y
-				bne		:end
-				iny						; past the 0
-				iny
-				iny
-				tya
-				clc
-				adc		PTR
-				sta		PTR
-				bcc		:next
-				inc		PTR+1
 				bra		:next
+:skip
+				dey
+:tail
+				iny
+				lda		COMMANDS,y
+				bpl		:tail
+				iny
+				bra		:skiphandler
 :hit
 				stx		LS
 				lda		HSTATE			; from a program, only the commands before RESTRICTED: the others would pull the program from under it
-				bpl		:allowed		; (N: EXEC)
-				lda		PTR+1
-				cmp		#>RESTRICTED
-				bcc		:allowed
-				bne		:refuse
-				lda		PTR
-				cmp		#<RESTRICTED
-				bcc		:allowed
+				bpl		:args			; (N: EXEC)
+				cpy		#RESTRICTED-COMMANDS
+				bcc		:args
 
-:refuse
-				sayandleave	MSGNOTHERE
+				errorout	MSGNOTHERE
 
-:allowed
-				iny						; past the name's 0
-				lda		(PTR),y
-				sta		VEC
-				iny
-				lda		(PTR),y
-				sta		VEC+1
 :args
 				lda		sys::IBUF,x
 				cmp		#CR
@@ -189,13 +157,15 @@ EXEC:
 				inx
 				bra		:args
 :dispatch
-				jmp		(VEC)			; (it returns to EXEC's caller)
+				tya
+				tax
+				jmp		(COMMANDS,x)	; (the handler returns to EXEC's caller)
 :unknown
 				lda		HSTATE
 				bmi		:syntax			; a DOS command cannot reenter the BASIC runtime
 				jmp		BASIC
 :syntax
-				say		MSGSYNTAX
+				errorout	MSGSYNTAX
 
 DONE:									; (a global label: the branches of the routines below use this RTS, as PRINT does)
 				rts
@@ -207,6 +177,13 @@ UPPER:
 				bcs		DONE
 				and		#CASE_MASK
 				rts
+
+/* A/X = an error message. Print its prefix, then fall through to PRINT. */
+ERRMSG:
+				tay						; COUT preserves Y, as the print loop below relies on
+				lda		#'?'|HIGHBIT
+				jsr		sys::COUT
+				tya
 
 /* A/X = a message, ended by 0, printed through COUT */
 PRINT:
@@ -221,17 +198,36 @@ PRINT:
 				iny
 				bra		:char			; (a message is shorter than 256: no fall-through, so no RTS of its own)
 
+HELP:
+				ldx		#0
+:next
+				ldy		MSGHELP,x
+				lda		HELP_NAME_BASE,y
+				beq		DONE			; the last offset points at the command table's zero
+:name
+				php						; retain the name's last-character flag through COUT
+				ora		#HIGHBIT
+				jsr		sys::COUT
+				iny
+				plp
+				bmi		:suffix
+				lda		HELP_NAME_BASE,y
+				bra		:name
+:suffix
+				inx
+				lda		MSGHELP,x
+				bmi		:eol			; the next name offset ends the ASCII suffix
+				ora		#HIGHBIT
+				jsr		sys::COUT
+				bra		:suffix
+:eol
+				jsr		sys::CROUT
+				bra		:next
+
 /* the argument of a command (after LS) as a pathname in PATHBUF, its length first: A = the length (0: none) */
 GETPATH:
 				ldx		LS
-:space
-				lda		sys::IBUF,x
-				cmp		#SPACE
-				bne		:quote
-				inx
-				bra		:space
-
-:quote
+				jsr		SPACES
 				cmp		#QUOTE
 				bne		:start
 				inx
@@ -271,7 +267,7 @@ GETPATH:
 FAIL:
 				cmp		#prodos::ERR_BADPATH
 				bne		:nopath
-				sayandleave	MSGBADPATH
+				errorout	MSGBADPATH
 
 :nopath
 				cmp		#prodos::ERR_NOPATH
@@ -280,22 +276,19 @@ FAIL:
 				cmp		#prodos::ERR_NODIR
 				bne		:nofile
 :notfound
-				sayandleave	MSGNOPATH
+				errorout	MSGNOPATH
 
 :nofile
 				cmp		#prodos::ERR_NOFILE
 				bne		:code
-				sayandleave	MSGNOFILE
+				errorout	MSGNOFILE
 
 :code
 				pha
-				say		MSGERROR
+				printerror	MSGERROR
 				pla
 				jsr		sys::PRBYTE
 				jmp		sys::CROUT
-
-HELP:
-				sayandleave	MSGHELP
 
 QUITCMD:
 				prodos::QUIT	QUITPARMS
@@ -305,17 +298,15 @@ QUITCMD:
 LOAD:
 				jsr		GETPATH
 				bne		LOADNAMED
-				sayandleave	MSGSYNTAX
+				errorout	MSGSYNTAX
 
 LOADNAMED:								; PATHBUF is set, C set on failure
 				stz		ADDRSET
 				stz		BINMODE
 				lda		#>FIRSTADDR
 				sta		LOWPAGE
-				lda		#<LIMIT
-				sta		LIMITW
 				lda		#>LIMIT
-				sta		LIMITW+1
+				sta		LIMITPAGE
 				jsr		LOADFILE
 				bcs		:out
 
@@ -337,7 +328,7 @@ LOADNAMED:								; PATHBUF is set, C set on failure
 :out
 				rts
 :notprog
-				say		MSGNOTPROG
+				printerror	MSGNOTPROG
 				sec
 				rts
 
@@ -345,7 +336,7 @@ LOADNAMED:								; PATHBUF is set, C set on failure
 BLOAD:
 				jsr		GETPATH
 				bne		:named
-				say		MSGSYNTAX
+				printerror	MSGSYNTAX
 				sec
 				rts
 :named
@@ -355,9 +346,8 @@ BLOAD:
 				sta		BINMODE
 				lda		#>BINFIRST
 				sta		LOWPAGE
-				stz		LIMITW			; up to the command line
-				lda		#>CMDLINE
-				sta		LIMITW+1
+				lda		#>CMDLINE		; up to the command line
+				sta		LIMITPAGE
 				jmp		LOADFILE
 :out
 				rts
@@ -373,7 +363,7 @@ BRUN:
 :call
 				jmp		(DEST)
 
-/* The ,A addr after a path (X from GETPATH: AFTER): ADDRSET and USERADDR; C set (after the message) if it is not that */
+/* Parse ,A addr at AFTER into NUM and set ADDRSET. On a syntax error, print the message and return with C set. */
 GETADDR:
 				stz		ADDRSET
 				ldx		AFTER
@@ -383,41 +373,29 @@ GETADDR:
 				inx
 :tail
 				jsr		SPACES
-				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:ok				; none
 				cmp		#COMMA
 				bne		:bad
-				inx
-				jsr		SPACES
-				lda		sys::IBUF,x
+				jsr		NEXT_NONSPACE
 				cmp		#'A'
 				bne		:bad
-				inx
-				jsr		SPACES
-				lda		sys::IBUF,x
+				jsr		NEXT_NONSPACE
 				cmp		#'='
 				bne		:value
-				inx
-				jsr		SPACES
+				jsr		NEXT_NONSPACE
 :value
 				jsr		ADDRNUM
 				bcc		:bad
 				jsr		SPACES
-				lda		sys::IBUF,x
 				cmp		#CR
 				bne		:bad
-				lda		NUM
-				sta		USERADDR
-				lda		NUM+1
-				sta		USERADDR+1
-				lda		#1
-				sta		ADDRSET
+				inc		ADDRSET
 :ok
 				clc
 				rts
 :bad
-				say		MSGSYNTAX
+				printerror	MSGSYNTAX
 				sec
 				rts
 
@@ -641,7 +619,7 @@ RUN:
 :loaded
 				lda		LOADED
 				bne		:run
-				sayandleave	MSGNOPROG
+				errorout	MSGNOPROG
 :run
 				lda		HSTATE
 				bpl		RUNLOADED
@@ -681,8 +659,8 @@ ENTERBASIC:
 				callstub
 				jmp		HOOKOFF
 
-/* The binary file named in PATHBUF, read at its own load address (or USERADDR if ADDRSET) between LOWPAGE and
-   LIMITW: C clear, PTR = DEST = its first byte; or the message is printed and C is set */
+/* Read PATHBUF's file at its load address, or at NUM when ADDRSET is set, within LOWPAGE through LIMITPAGE-1.
+   Return with C clear and PTR = DEST on success. On failure, print the message and return with C set. */
 LOADFILE:
 				prodos::GET_FILE_INFO	INFOPARMS
 				bcc		:info
@@ -699,8 +677,8 @@ LOADFILE:
 				lda		INFOPARMS.auxType+1
 				bra		:placed
 :given
-				ldx		USERADDR
-				lda		USERADDR+1
+				ldx		NUM
+				lda		NUM+1
 :placed
 				stx		DEST
 				sta		DEST+1
@@ -708,13 +686,13 @@ LOADFILE:
 				sta		READPARMS.buffer+1
 				cmp		LOWPAGE
 				bcc		:badaddr
-				cmp		LIMITW+1
+				cmp		LIMITPAGE
 				bcs		:badaddr
 				sec						; what the file may take: up to LIMIT
-				lda		LIMITW
+				lda		#0
 				sbc		DEST
 				sta		READPARMS.request
-				lda		LIMITW+1
+				lda		LIMITPAGE
 				sbc		DEST+1
 				sta		READPARMS.request+1
 				prodos::OPEN	OPENPARMS
@@ -777,7 +755,7 @@ LOADFILE:
 				lda		#<MSGTOOBIG
 				ldx		#>MSGTOOBIG
 :message
-				jsr		PRINT
+				jsr		ERRMSG
 				sec
 				rts
 
@@ -785,7 +763,7 @@ LOADFILE:
 LIST:
 				lda		LOADED
 				bne		:loaded
-				sayandleave	MSGNOPROG
+				errorout	MSGNOPROG
 :loaded
 				ldx		LS
 				stz		DIRECT_FIRST	; from the first line, to the last one
@@ -794,30 +772,19 @@ LIST:
 				sta		DIRECT_LAST
 				sta		DIRECT_LAST+1
 				jsr		NUMBER			; a number alone is that line
-				bcc		:nofirst
-				jsr		:first
-				jsr		SPACES
-				lda		sys::IBUF,x
-				cmp		#'-'
-				beq		:range
-				cmp		#','
-				beq		:range
-				jmp		:go
-:nofirst
-				lda		sys::IBUF,x
-				cmp		#'-'
-				beq		:range
-				cmp		#','
-				beq		:range
-				jmp		:go
-:first
+				bcc		:separator
 				lda		NUM
 				sta		DIRECT_FIRST
 				sta		DIRECT_LAST
 				lda		NUM+1
 				sta		DIRECT_FIRST+1
 				sta		DIRECT_LAST+1
-				rts
+				jsr		SPACES
+:separator
+				cmp		#'-'
+				beq		:range
+				cmp		#COMMA
+				bne		:go
 :range
 				inx						; to the end, or to the number that follows
 				lda		#LIST_END_FILL
@@ -831,10 +798,9 @@ LIST:
 				sta		DIRECT_LAST+1
 :go
 				jsr		SPACES
-				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:list
-				sayandleave	MSGSYNTAX	; (something else after the range)
+				errorout	MSGSYNTAX	; (something else after the range)
 :list
 				lda		#MODE_LIST
 				sta		DIRECT
@@ -842,21 +808,19 @@ LIST:
 				stz		DIRECT
 				jmp		sys::SETTXT
 
-/* X = in IBUF: skips the spaces */
+/* Skip spaces at X in IBUF and return the first non-space character in A. */
+NEXT_NONSPACE:
+				inx
 SPACES:
 				lda		sys::IBUF,x
 				cmp		#SPACE
-				bne		:done
-				inx
-				bra		SPACES
-:done
+				beq		NEXT_NONSPACE
 				rts
 
-/* X = in IBUF: a decimal number (spaces first) into NUM, C set; C clear and X where it was if there is none. A line number
-   above LINE_MAX is a syntax error: the lister would print it as it is (a 16 bits one), but no line has it. */
+/* Parse a decimal number at X in IBUF, skipping spaces. Return it in NUM with C set.
+   If there is no number, return the first non-space character in A with C clear. */
 NUMBER:
 				jsr		SPACES
-				lda		sys::IBUF,x
 				cmp		#DIGIT_0
 				bcc		:none
 				cmp		#DIGIT_0+RADIX
@@ -907,30 +871,19 @@ NUMBER:
 /* PR# slot: the output to the card in that slot (0 is the screen) */
 PRNUM:
 				ldx		LS
-:space
-				lda		sys::IBUF,x
-				cmp		#SPACE
-				bne		:digits
-				inx
-				bra		:space
-:digits
-				lda		sys::IBUF,x
+				jsr		SPACES
 				sec
 				sbc		#DIGIT_0
 				cmp		#SLOT_MAX+1
 				bcs		:bad			; one digit, 0 to 7, and nothing after it
-				pha
-				inx
-				lda		sys::IBUF,x
-				cmp		#CR
+				ldy		sys::IBUF+1,x
+				cpy		#CR
 				beq		:ok
-				cmp		#SPACE
+				cpy		#SPACE
 				beq		:ok
-				pla
 :bad
-				sayandleave	MSGSYNTAX
+				errorout	MSGSYNTAX
 :ok
-				pla
 				jsr		sys::OUTPORT
 				lda		HSTATE
 				bpl		:end
@@ -1060,37 +1013,48 @@ CATALOG:
 				prodos::CLOSE	CLOSEPARMS
 				rts
 
-/* the first ones can be given from a program (PRINT CHR$(4);"..."), the ones after RESTRICTED only at the prompt */
+/*
+ * Each name has bit 7 set on its last character and is followed by its handler address.
+ * Commands from RESTRICTED onward are available only at the prompt.
+ */
 COMMANDS:
-				command	"BLOAD", BLOAD
-				command	"BRUN", BRUN
-				command	"PR#", PRNUM
-				command	"CATALOG", CATALOG
+CMD_BLOAD:		command	"BLOAD", BLOAD
+CMD_BRUN:		command	"BRUN", BRUN
+CMD_PRNUM:		command	"PR#", PRNUM
+CMD_CATALOG:	command	"CATALOG", CATALOG
 				command	"CAT", CATALOG
-				command	"PREFIX", PREFIX
-				command	"RUN", RUN
+CMD_PREFIX:		command	"PREFIX", PREFIX
+CMD_RUN:		command	"RUN", RUN
 RESTRICTED:
-				command	"LOAD", LOAD
-				command	"LIST", LIST
-				command	"HELP", HELP
-				command	"QUIT", QUITCMD
+CMD_LOAD:		command	"LOAD", LOAD
+CMD_LIST:		command	"LIST", LIST
+CMD_HELP:		command	"HELP", HELP
+CMD_QUIT:		command	"QUIT", QUITCMD
+COMMANDS_END:
 				.db		NUL
 
-MSGBANNER:		line	"APPLESOFT2 " + .str(MAGIC1) + "." + .str(BUILD_SUBVERSION)
+/* Help offsets have the high bit set, leaving the following ASCII suffix unambiguous. */
+				.const	HELP_NAME_BASE = COMMANDS-HIGHBIT
+				.assert	COMMANDS_END-COMMANDS < HIGHBIT, "command names exceed the help offset range"
+
+MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
 				line	"HELP FOR THE COMMANDS"
 				.db		0
-MSGHELP:		line	'LOAD "PATH"'
-				line	'RUN ["PATH"]'
-				line	"LIST [FIRST-LAST]"
-				line	'BLOAD "PATH"[,A ADDR]'
-				line	'BRUN "PATH"[,A ADDR]'
-				line	"PR# SLOT"
-				line	"CATALOG [PATH]"
-				line	"PREFIX [PATH]"
-				line	"HELP"
-				line	"QUIT"
-				.db		0
-MSGSYNTAX:		cline	"?SYNTAX ERROR"
+
+MSGHELP:		helpentry	CMD_LOAD, ' "PATH"'
+				helpentry	CMD_RUN, ' ["PATH"]'
+				helpentry	CMD_LIST, " [FIRST-LAST]"
+				helpentry	CMD_BLOAD, ' "PATH"[,A ADDR]'
+				helpentry	CMD_BRUN, ' "PATH"[,A ADDR]'
+				helpentry	CMD_PRNUM, " SLOT"
+				helpentry	CMD_CATALOG, " [PATH]"
+				helpentry	CMD_PREFIX, " [PATH]"
+				helpentry	CMD_HELP, ""
+				helpentry	CMD_QUIT, ""
+				helpentry	COMMANDS_END, ""
+				.assert	*-MSGHELP <= HIGHBIT*2, "help table exceeds its index range"
+
+MSGSYNTAX:		cline	"SYNTAX ERROR"
 MSGBADPATH:		cline	"BAD PATHNAME"
 MSGNOPATH:		cline	"PATH NOT FOUND"
 MSGNOFILE:		cline	"FILE NOT FOUND"
@@ -1099,7 +1063,7 @@ MSGNOPROG:		cline	"NO PROGRAM"
 MSGNOTPROG:		cline	"NOT AN APPLESOFT2 PROGRAM"
 MSGNOTHERE:		cline	"NOT FROM A PROGRAM"
 MSGNOTBIN:		cline	"NOT A BINARY FILE"
-MSGBADADDR:		cline	"LOADS OUTSIDE " + .hex(FIRSTADDR) + "-" + .hex(LIMIT-1)
+MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(FIRSTADDR)}-${.hex(LIMIT-1)}"
 MSGTOOBIG:		cline	"PROGRAM TOO BIG"
 
 QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
@@ -1119,12 +1083,11 @@ ORIGCSW:		.dw		0				; the output the hook passes to
 CALLVEC:		.dw		0				; the routine CALLMAIN calls
 LOADAT:			.dw		0				; the program's address (LOAD)
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
-USERADDR:		.dw		0				; the ,A addr
 ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
 DIGITS:			.db		0				; hex digits read
-LIMITW:			.dw		0				; and the end of what it may take
+LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
 HEADER:			.db		0
@@ -1133,7 +1096,6 @@ NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0
 QUOTED:			.db		0
 NAMELEN:		.db		0
-MATCH:			.db		0
 READY:			.db		0				; variable banks initialized for the current program
 				.include	"direct.asm"
 
