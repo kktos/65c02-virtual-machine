@@ -40,6 +40,8 @@ const PROGRAM = 0x4000; // where the test's program is compiled for: not the com
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
 const EOF_ERROR = 0x4c;
+const BAD_BUFFER = 0x56;
+const PREFIX_BUFFER_SIZE = 64;
 const TYPE_BIN = 0x06;
 const TYPE_TXT = 0x04;
 const CSW = 0x36;
@@ -94,8 +96,17 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		if (!chunk.length && request) error = EOF_ERROR; // as ProDOS: a short read is no error, only a read at the end is
 	} else if (call === 0xc7) {
 		const buffer = word(m, parms + 1);
-		m.bus.write(buffer, fs.prefix.length);
-		[...fs.prefix].forEach((c, i) => m.bus.write(buffer + 1 + i, c.charCodeAt(0)));
+		const lastPage = (buffer + PREFIX_BUFFER_SIZE - 1) >> 8;
+		for (let page = buffer >> 8; page <= lastPage; page++) {
+			if (page >= 0xc0 || m.bus.read(BITMAP + (page >> 3)) & (0x80 >> (page & 7))) {
+				error = BAD_BUFFER;
+				break;
+			}
+		}
+		if (!error) {
+			m.bus.write(buffer, fs.prefix.length);
+			[...fs.prefix].forEach((c, i) => m.bus.write(buffer + 1 + i, c.charCodeAt(0)));
+		}
 	} else if (call === 0xc6) fs.prefix = pathAt(m, word(m, parms + 1)) + "/";
 	m.regs.setUint8(REG_A_OFFSET, error);
 	const status = m.regs.getUint8(REG_STATUS_OFFSET);

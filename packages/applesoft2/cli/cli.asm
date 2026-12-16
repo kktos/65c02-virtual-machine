@@ -20,15 +20,15 @@
 				.define	fastFormat as JSON from "../fast-format.json"
 				.include	"macros.asm"
 
-/* Scratch memory: path and pending input in the stub workspace, file and directory buffers below the stub. */
-WORD_SIZE		.equ	2
-				.const	PATHBUF = DIRECT_LAST+WORD_SIZE	; length followed by up to PATHMAX characters
+/* Scratch memory: pending input in the stub workspace, file and directory buffers below the stub. */
 IOBUF			.equ	STUB-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
 DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
 LIMIT			.equ	$8000			; a program ends below the variable banks
 FIRSTADDR		.equ	$0801			; and starts above the standard program's start
+
 				.assert	.lobyte(LIMIT) == 0, "the program limit must be page-aligned"
 				.assert	.lobyte(CMDLINE) == 0, "the binary load limit must be page-aligned"
+
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1			.equ	fastFormat.version
@@ -49,10 +49,10 @@ LOWER_A			.equ	'a'
 LOWER_Z			.equ	'z'
 CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
 STUBVARS_SIZE	.equ	$100
+
 				.const	PENDMAX = prodos::PATHMAX	; a prefix is a pathname
 				.const	PENDLEN = STUBVARS+STUBVARS_SIZE-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
 PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
-				.assert	PATHBUF+prodos::PATHMAX < PENDLEN, "the pathname runs into pending input"
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
 /* the hook's states, chosen so that a LDA HSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */
@@ -1121,5 +1121,8 @@ LISTBACK:
 				bit		io::LC2ON
 				bit		io::LC2ON
 				rts
+
+/* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
+PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 CLIEND:
 				.assert	CLIEND <= DIRBUF, "the command line runs into the directory buffer"
