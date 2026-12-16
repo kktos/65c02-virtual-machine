@@ -175,13 +175,12 @@ PRIO:									; A = a token: its priority as a binary operator, 0 if it is not o
 				bcc		:no
 				cmp		#TOK_FIRSTFN
 				bcs		:no
-				sec
-				sbc		#TOK_PLUS
 				tax
-				lda		PRIOS,x
-				rts
+				lda		PRIOS-TOK_PLUS,x
+				bne		:done
 :no
 				lda		#Precedence::None
+:done
 				rts
 PRIOS:			.db		Precedence::Add, Precedence::Add, Precedence::Multiply, Precedence::Multiply, Precedence::Power	; + - * / ^
 				.db		Precedence::And, Precedence::Or, Precedence::Compare, Precedence::Compare, Precedence::Compare	; AND OR > = <
@@ -190,10 +189,8 @@ MASKS:			.db		CompareMask::Greater, CompareMask::Equal, CompareMask::Less	; > = 
 NUMCHK:									; the value must be a number
 				lda		TYPE
 				cmp		#ValueType::String
-				bne		:ok
+				bne		TOFAC_DONE
 				jmp		E_TYPE
-:ok
-				rts
 
 UFAC:									; V0/V1, unsigned, to the FAC
 				lda		V1
@@ -212,7 +209,7 @@ UFAC:									; V0/V1, unsigned, to the FAC
 TOFAC:									; the value, an integer or a real, in the FAC (TYPE 3)
 				lda		TYPE
 				cmp		#ValueType::Real
-				beq		:done
+				beq		TOFAC_DONE
 				cmp		#ValueType::String
 				bne		:int
 				jmp		E_TYPE
@@ -222,7 +219,7 @@ TOFAC:									; the value, an integer or a real, in the FAC (TYPE 3)
 				jsr		GIVAYF
 				lda		#ValueType::Real
 				sta		TYPE
-:done
+TOFAC_DONE:
 				rts
 
 FACINT:									; the FAC to an integer in V0/V1 (the ROM's INT: the floor); ?ILLEGAL QUANTITY beyond 16 bits
@@ -285,9 +282,8 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				jsr		NEXTTP
 				sta		V0
 				stz		V1
-				jsr		INCTP			; past the constant's last byte
 				stz		TYPE
-				rts
+				jmp		INCTP			; past the constant's last byte
 :int16
 				jsr		NEXTTP
 				sta		V0
@@ -296,12 +292,9 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				jsr		INCTP
 				stz		TYPE
 				lda		V1
-				bpl		:small
+				bpl		:numberDone
 				jsr		UFAC			; above 32767: a real
-				lda		#ValueType::Real
-				sta		TYPE
-:small
-				rts
+				bra		:setReal
 :real
 				jsr		INCTP
 				lda		TP
@@ -311,19 +304,18 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		TP
 				adc		#REAL_SIZE
 				sta		TP
-				bcc		:loaded
+				bcc		:setReal
 				inc		TP+1
-:loaded
-				lda		#ValueType::Real
-				sta		TYPE
-				rts
+				bra		:setReal
 :rvar
 				jsr		:slot
 				lda		PTR
 				ldy		PTR+1
 				jsr		MOVFM
+:setReal
 				lda		#ValueType::Real
 				sta		TYPE
+:numberDone
 				rts
 :ivar
 				jsr		:slot			; (TP is already past the variable)
@@ -367,9 +359,8 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				tax
 				jsr		NEXTTP
 				jsr		VARADR
-				jsr		INCTP
 				ldy		#0
-				rts
+				jmp		INCTP
 
 ; The functions: the token, '(' the argument ')'; the handler works on the argument's value (TYPE, V0/V1 or the FAC).
 FUNC:									; A = function token
@@ -414,31 +405,29 @@ F_ABS:
 F_SGN:
 				jsr		NUMCHK
 				lda		TYPE
-				bne		:real
+				bne		F_SGN_REAL
 				lda		V1
-				bmi		:neg
+				bmi		F_SGN_NEG
 				ora		V0
-				beq		:done			; 0
+				beq		F_SGN_DONE		; 0
 				lda		#1
-				sta		V0
 				stz		V1
-:done
-				rts
-:neg
-				lda		#<(-1)			; both bytes of the signed result
+F_SGN_STORE:
 				sta		V0
-				sta		V1
+F_SGN_DONE:
 				rts
-:real
+F_SGN_NEG:
+				lda		#<(-1)			; both bytes of the signed result
+				sta		V1
+				bra		F_SGN_STORE
+F_SGN_REAL:
 				jmp		SGN
 
 F_INT:
 				jsr		NUMCHK
 				lda		TYPE
-				beq		:done			; an integer is its own INT
+				beq		F_SGN_DONE		; an integer is its own INT
 				jmp		INT
-:done
-				rts
 
 ; The numeric functions: the argument as a real in the FAC, then the ROM's routine (float/mathfn.asm).
 F_SQR:
