@@ -20,9 +20,9 @@ S_NEXT:
 :f
 				beq		:err
 				lda		CSTK-1,x
-				cmp		#TAG_FOR
+				cmp		#FrameTag::ForInt
 				beq		:chk
-				cmp		#TAG_FORR
+				cmp		#FrameTag::ForReal
 				bne		:err			; a GOSUB in the way: the NEXT belongs to the caller
 :chk
 				lda		MSK
@@ -48,7 +48,7 @@ S_NEXT:
 :found									; X = the end of the frame: what is above it goes
 				stx		CS
 				lda		CSTK-1,x
-				cmp		#TAG_FORR
+				cmp		#FrameTag::ForReal
 				bne		:int
 				jmp		NEXTREAL
 :int

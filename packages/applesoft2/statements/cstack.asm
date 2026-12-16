@@ -18,9 +18,9 @@ INTCHK:									; the value just evaluated must be an integer (V0/V1): a real is
 
 FSIZE:									; X = the end of a frame: A = its size
 				lda		CSTK-1,x
-				cmp		#TAG_FORR
+				cmp		#FrameTag::ForReal
 				beq		:real
-				cmp		#TAG_FOR
+				cmp		#FrameTag::ForInt
 				beq		:int
 				lda		#5
 				rts
@@ -33,7 +33,7 @@ FSIZE:									; X = the end of a frame: A = its size
 
 FVAR:									; X = the end of a FOR frame: TMP = its variable's address
 				lda		CSTK-1,x
-				cmp		#TAG_FORR
+				cmp		#FrameTag::ForReal
 				beq		:real
 				lda		CSTK-11,x
 				sta		TMP
@@ -52,9 +52,9 @@ DROPFOR:								; a FOR on DST already open: its frame, and what is above it, go
 :old
 				beq		:done
 				lda		CSTK-1,x
-				cmp		#TAG_FOR
+				cmp		#FrameTag::ForInt
 				beq		:for
-				cmp		#TAG_FORR
+				cmp		#FrameTag::ForReal
 				bne		:done
 :for
 				jsr		FVAR
@@ -122,6 +122,6 @@ PUSHGO:									; a GOSUB frame returning to TMP
 				jsr		PUSHC
 				lda		LP+1
 				jsr		PUSHC
-				lda		#TAG_GOSUB
+				lda		#FrameTag::Gosub
 				jmp		PUSHC
 

@@ -62,10 +62,10 @@ syntax:
 					jmp		cli::LISTSYNTAX
 number:									; a line number constant at TP: C set and V0/V1 = it, TP past it
 					lda		(TP)
-					cmp		#M_K8
+					cmp		#FastMarker::Int8
 					beq		byte
 
-					cmp		#M_K16
+					cmp		#FastMarker::Int16
 					beq		word
 
 					clc

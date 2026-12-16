@@ -74,7 +74,7 @@ S_FOR:
 				jsr		PUSHC
 				lda		LP+1
 				jsr		PUSHC
-				lda		#TAG_FOR
+				lda		#FrameTag::ForInt
 				jsr		PUSHC
 				jmp		STMT
 
@@ -149,7 +149,7 @@ FORREAL:								; FOR on a real variable (TP at its marker)
 				jsr		PUSHC
 				lda		LP+1
 				jsr		PUSHC
-				lda		#TAG_FORR
+				lda		#FrameTag::ForReal
 				jsr		PUSHC
 				jmp		STMT
 

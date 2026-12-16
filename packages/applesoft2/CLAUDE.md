@@ -4,12 +4,14 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
 
 ## Rules
 
-- **No magic numbers**: always a constant (`.equ`), never a bare literal for a marker, token, size, offset or
-  count. Expressions of constants are fine (`ldy #REAL_SIZE-1`). Characters (`#'('`) and `0`/`1` as plain zero, one
+- **No magic numbers**: always a constant, never a bare literal for a marker, token, size, offset or count.
+  Expressions of constants are fine (`ldy #REAL_SIZE-1`). Characters (`#'('`) and `0`/`1` as plain zero, one
   or a loop's start are not magic.
+- **Declare constants** with `.equ` for fixed names, `.const` for names computed from expressions, and `.enum`
+  for related values that share a namespace. Let consecutive enum members auto-increment.
 - **Scope the constants**: one used by a single `.proc` is defined inside it (a `.proc` is a namespace: no
   collision); one shared by a file's procs, at the top of that file; only what several files use goes in
-  `core/defs.asm` (`M_*` markers, `TOK_*` tokens...).
+  `core/defs.asm` (for example, `FastMarker` and `ExprEntry`).
 - **Check a refactor is byte-exact**: build before and after (`git stash`), `cmp build/ASOFT2.SYSTEM`.
 - Multi-line comments: `/* */`.
 - **Zero-page indirect**: use `lda (ptr)` and the other 65C02 `(zp)` forms for offset zero when the index

@@ -6,7 +6,7 @@
 
 APPLY:									; reduce the top entry of ESTK with the value as its right operand: the result is the value, the entry is popped
 				ldx		ES
-				lda		ESTK-8,x
+				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#OP_NEG
 				bne		:a1
 				jmp		:neg
@@ -17,22 +17,22 @@ APPLY:									; reduce the top entry of ESTK with the value as its right operan
 :a2
 				ldx		ES
 				lda		TYPE
-				cmp		#T_STR
+				cmp		#ValueType::String
 				beq		:s
-				lda		ESTK-6,x
-				cmp		#T_STR
+				lda		ESTK-ENTRY+ExprEntry::Type,x
+				cmp		#ValueType::String
 				bne		:nn
 				jmp		E_TYPE			; a string and a number
 :s
-				lda		ESTK-6,x
-				cmp		#T_STR
+				lda		ESTK-ENTRY+ExprEntry::Type,x
+				cmp		#ValueType::String
 				beq		:ss
 				jmp		E_TYPE
 :ss
 				jmp		SAPPLY			; two strings
 :nn
 				ldx		ES
-				lda		ESTK-8,x
+				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#TOK_AND
 				bne		:a3
 				jmp		:and
@@ -42,7 +42,7 @@ APPLY:									; reduce the top entry of ESTK with the value as its right operan
 				jmp		:or
 :a4
 				lda		TYPE			; two integers: the integer way
-				ora		ESTK-6,x
+				ora		ESTK-ENTRY+ExprEntry::Type,x
 				beq		:ints
 				jmp		FAPPLY
 :ints
@@ -50,11 +50,11 @@ APPLY:									; reduce the top entry of ESTK with the value as its right operan
 				sta		RV
 				lda		V1
 				sta		RV+1
-				lda		ESTK-5,x
+				lda		ESTK-ENTRY+ExprEntry::Value,x
 				sta		L
-				lda		ESTK-4,x
+				lda		ESTK-ENTRY+ExprEntry::Value+1,x
 				sta		L+1
-				lda		ESTK-8,x
+				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#TOK_PLUS
 				beq		:add
 				cmp		#TOK_MINUS
@@ -236,7 +236,7 @@ APPLY:									; reduce the top entry of ESTK with the value as its right operan
 
 CMPRES:									; A = 1 (left < right), 2 (equal), 4 (left > right): the answer under the entry's bits
 				ldx		ES
-				and		ESTK-8,x
+				and		ESTK-ENTRY+ExprEntry::Operator,x
 				beq		:zero
 				lda		#1
 				bra		:bool
@@ -254,13 +254,13 @@ CMPRES:									; A = 1 (left < right), 2 (equal), 4 (left > right): the answer 
 
 LTRUE:									; A = 0 if the top entry's left operand is zero
 				ldx		ES
-				lda		ESTK-6,x
+				lda		ESTK-ENTRY+ExprEntry::Type,x
 				bne		:real
-				lda		ESTK-5,x
-				ora		ESTK-4,x
+				lda		ESTK-ENTRY+ExprEntry::Value,x
+				ora		ESTK-ENTRY+ExprEntry::Value+1,x
 				rts
 :real
-				lda		ESTK-5,x		; its exponent
+				lda		ESTK-ENTRY+ExprEntry::Value,x	; its exponent
 				rts
 
 RTRUE:									; A = 0 if the value, an integer or a real, is zero
@@ -281,14 +281,14 @@ FAPPLY:									; a real among the operands (or an integer operation that gave u
 				jsr		GIVAYF
 :right
 				ldx		ES
-				lda		ESTK-6,x
+				lda		ESTK-ENTRY+ExprEntry::Type,x
 				bne		:left
 				ldx		#<RTMP			; the left is an integer: the FAC kept aside, the left as a real into the entry
 				ldy		#>RTMP
 				jsr		MOVMF
 				ldx		ES
-				lda		ESTK-4,x
-				ldy		ESTK-5,x
+				lda		ESTK-ENTRY+ExprEntry::Value+1,x
+				ldy		ESTK-ENTRY+ExprEntry::Value,x
 				jsr		GIVAYF
 				lda		ES
 				sec
@@ -301,7 +301,7 @@ FAPPLY:									; a real among the operands (or an integer operation that gave u
 				jsr		MOVFM
 :left
 				ldx		ES
-				lda		ESTK-8,x
+				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#TOK_PLUS
 				bcs		:arith
 				lda		ES				; a comparison

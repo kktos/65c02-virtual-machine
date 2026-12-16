@@ -113,7 +113,7 @@ START:
 				ldx		#$FF
 				txs
 				bit		io::ROMON
-				jsr		sys::HOME			; a clean screen under the banner
+				jsr		sys::HOME		; a clean screen under the banner
 				say		MSGBANNER
 LOOP:
 				lda		#PROMPT_CH
@@ -363,7 +363,7 @@ LOADNAMED:								; PATHBUF is set, C set on failure
 				cmp		#MAGIC0
 				bne		:notprog
 
-				ldy		#1
+				ldy		#FastHeader::Version
 				lda		(PTR),y
 				cmp		#MAGIC1
 				beq		:valid
@@ -694,7 +694,7 @@ RUN:
 
 RUNLOADED:
 				jsr		RUNLOOP
-				jsr		sys::SETTXT			; a program may leave the hi-res on
+				jsr		sys::SETTXT		; a program may leave the hi-res on
 				lda		CH
 				beq		:out
 				jsr		sys::CROUT

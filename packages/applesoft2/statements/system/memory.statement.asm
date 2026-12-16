@@ -1,7 +1,7 @@
 ; HIMEM: address, LOMEM: address, CLEAR: where the string heap starts and where the variables do.
 ; Like the ROM's, each one clears the variables, the arrays and the strings, and empties the control stack.
 ; HIMEM: the heap's top, at most HIMEM (the scratch pages above it are the runtime's).
-; LOMEM: the banks' base, never inside the fast form: an address in it (its end is in the header, H_END) puts them at its end.
+; LOMEM: the banks' base, never inside the fast form: an address in it (its end is in the header, FastHeader::End) puts them at its end.
 ; Both are back to their defaults at each RUN.
 
 S_CLEAR:
@@ -29,7 +29,7 @@ S_HIMEM:
 
 S_LOMEM:
 				jsr		EVADDR
-				ldy		#H_END			; at or above the fast form's end: as it is
+				ldy		#FastHeader::End	; at or above the fast form's end: as it is
 				lda		V0
 				cmp		(HDR),y
 				iny

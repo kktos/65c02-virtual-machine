@@ -20,7 +20,7 @@ FINDGO:									; X = the end of the innermost GOSUB frame (a FOR left open insi
 :r
 				beq		:err
 				lda		CSTK-1,x
-				cmp		#TAG_GOSUB
+				cmp		#FrameTag::Gosub
 				beq		:found
 				jsr		FSIZE			; a FOR left open inside the subroutine: dropped
 				sta		TMP

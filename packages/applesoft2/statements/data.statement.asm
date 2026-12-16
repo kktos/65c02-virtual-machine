@@ -22,7 +22,7 @@ S_RESTORE:
 				jmp		STMT
 
 DATARESET:								; the next item READ gives is the first DATA's first
-				ldy		#4
+				ldy		#FastHeader::DataTable
 				lda		(HDR),y
 				sta		RDTAB
 				iny
@@ -89,18 +89,18 @@ READITEM:
 				sta		RDMORE
 				lda		(SA)
 :item
-				cmp		#DR_BYTE
+				cmp		#DataItemKind::Byte
 				beq		:byte
-				cmp		#DR_REAL
+				cmp		#DataItemKind::Real
 				beq		:real
-				cmp		#DR_EMPTY
+				cmp		#DataItemKind::Empty
 				beq		:empty
-				cmp		#DR_INVALID
+				cmp		#DataItemKind::Invalid
 				beq		:syntax
 				ldx		DCLS
-				cpx		#M_STR
+				cpx		#FastMarker::StringVar
 				beq		:text
-				cmp		#DR_OVERFLOW
+				cmp		#DataItemKind::Overflow
 				bne		:syntax
 				jmp		E_OVER
 :syntax
@@ -127,7 +127,7 @@ READITEM:
 				lda		V2
 				adc		#0
 				sta		RDREC+1
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				rts
 :empty
@@ -137,9 +137,9 @@ READITEM:
 				lda		#DR_PAYLOAD
 				jsr		:advance
 				lda		DCLS
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				bne		:done
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				rts
 :byte
@@ -162,13 +162,13 @@ READITEM:
 				ldy		#DR_FLOAT_GUARD
 				lda		(SA),y
 				sta		FACEXT
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 				lda		#DR_FLOAT_GUARD+1
 :number
 				jsr		:advance
 				lda		DCLS
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				bne		:done
 				jsr		TOFAC
 				jsr		FOUT
@@ -229,16 +229,16 @@ string (V: in place in the text). C set: neither ',' nor the end of the text fol
 */
 PARSEITEM:
 				lda		DCLS
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				beq		:string
 				jsr		CHRGET			; the first character, spaces skipped
 				sta		IFIRST
 				jsr		FIN
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 				bra		:tail
 :string
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				jsr		CHRGET
 				sta		IFIRST

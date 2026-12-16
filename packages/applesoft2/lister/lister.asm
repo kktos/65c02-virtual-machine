@@ -12,16 +12,7 @@
 
 LIST_WRAP		.equ	33
 LIST_INDENT		.equ	5
-FM_INT8			.equ	M_K8			; the fast form's markers
-FM_INT16		.equ	$EC
-FM_REAL			.equ	$ED
-FM_VAR			.equ	$EE				; $EE-$F0 a simple variable, $F1-$F3 an array
-FM_ESCAPE		.equ	$F4
-FM_STRING		.equ	$F5
-FM_FN			.equ	$F6
 CLASS_FN		.equ	6
-HDR_LINES		.equ	2				; the header's offsets: the first line, the declaration table
-HDR_NAMES		.equ	6
 TABLE_END		.equ	$FF
 TABLE_ENTRY		.equ	4				; class, the 2 characters, the slot
 TABLE_SLOT		.equ	3
@@ -37,7 +28,7 @@ TOKNO			.equ	TMP				; the keyword, the length of a text
 ASSIGN			.equ	PTR				; 0 statement start, $FF other, 1 + depth in an assignment target
 
 LISTSTART:								; C set if interrupted by Ctrl-C
-				ldy		#HDR_LINES		; the first line
+				ldy		#FastHeader::FirstLine	; the first line
 				lda		(HDR),y
 				sta		LPT
 				iny
@@ -163,20 +154,20 @@ LISTLINE:
 				jsr		TARGET
 				bra		:more
 :constant
-				cmp		#FM_INT8
+				cmp		#FastMarker::Int8
 				bne		:notint8
 				jsr		PRINTBYTE
 				jmp		:body
 :notint8
-				cmp		#FM_INT16
+				cmp		#FastMarker::Int16
 				bne		:notint16
 				jsr		GETWORD
 				jsr		PRINT16
 				jmp		:body
 :notint16
-				cmp		#M_KHEX16
+				cmp		#FastMarker::Hex16
 				beq		:hexword
-				cmp		#M_KHEX8
+				cmp		#FastMarker::Hex8
 				bne		:nothex
 				jsr		GETBYTE
 				bra		:hex
@@ -186,23 +177,23 @@ LISTLINE:
 				jsr		PRINTHEX
 				jmp		:body
 :nothex
-				cmp		#FM_REAL
+				cmp		#FastMarker::RealLiteral
 				bne		:notreal
 				ldx		#REAL_BYTES
 				jsr		PRREAL
 				jmp		:body
 :notreal
-				cmp		#FM_STRING
+				cmp		#FastMarker::StringLiteral
 				bne		:notstring
 				jsr		PRSTRING
 				jmp		:body
 :notstring
-				cmp		#FM_FN
+				cmp		#FastMarker::FnName
 				bne		:notfn
 				lda		#CLASS_FN
 				bra		:name
 :notfn
-				cmp		#FM_ESCAPE
+				cmp		#FastMarker::ExtendedVar
 				bne		:variable
 				jsr		GETDA			; (the compiler never makes it: a class holds 256 slots) class, slot
 				jsr		GETDA
@@ -210,7 +201,7 @@ LISTLINE:
 				jmp		:body
 :variable
 				sec
-				sbc		#FM_VAR			; the class
+				sbc		#FastMarker::RealVar	; the class
 :name
 				sta		LCLASS
 				jsr		GETDA
@@ -242,9 +233,9 @@ LISTCONTEXT:
 				beq		:open
 				cmp		#TOK_DEF
 				beq		:open
-				cmp		#FM_VAR
+				cmp		#FastMarker::RealVar
 				bcc		:other
-				cmp		#FM_STRING		; includes the extended variable marker
+				cmp		#FastMarker::StringLiteral	; includes the extended variable marker
 				bcc		:open
 :other
 				dec		ASSIGN
@@ -272,7 +263,7 @@ LISTDATA:
 				jsr		GETDA
 				jsr		GETDA
 				lda		(DA)
-				cmp		#DR_EMPTY
+				cmp		#DataItemKind::Empty
 				bne		:space
 				ldy		#1
 				lda		(DA),y
@@ -284,20 +275,20 @@ LISTDATA:
 				jsr		GETDA
 				cmp		#0
 				beq		:done
-				cmp		#DR_EMPTY
+				cmp		#DataItemKind::Empty
 				beq		:more
-				cmp		#DR_BYTE
+				cmp		#DataItemKind::Byte
 				bne		:real
 				jsr		PRINTBYTE
 				bra		:more
 :real
-				cmp		#DR_REAL
+				cmp		#DataItemKind::Real
 				bne		:string
 				ldx		#REAL_BYTES+1
 				jsr		PRREAL
 				bra		:more
 :string
-				cmp		#DR_STRING
+				cmp		#DataItemKind::String
 				bne		:plain
 				jsr		PRSTRING
 				bra		:more
@@ -501,7 +492,7 @@ PRREAL:
 
 /* the variable LCLASS/LSLOT: its 2 characters from the header's table, then its type's suffix */
 PRNAME:
-				ldy		#HDR_NAMES
+				ldy		#FastHeader::NameTable
 				lda		(HDR),y
 				sta		OD
 				iny

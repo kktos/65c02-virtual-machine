@@ -18,7 +18,7 @@ S_INPUT:
 				stz		IPROMPT
 				stz		ILINES
 				lda		(TP)
-				cmp		#M_LIT
+				cmp		#FastMarker::StringLiteral
 				bne		:var
 				jsr		NEXTTP			; the prompt string: length, text, then the ';'
 				tax
@@ -59,7 +59,7 @@ S_INPUT:
 				jsr		PARSEITEM
 				bcs		:reenter
 				lda		DCLS
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				beq		:got
 				lda		IFIRST			; a number is not empty
 				beq		:reenter
@@ -73,7 +73,7 @@ S_INPUT:
 				lda		TXTPTR+1
 				sta		IPTR+1
 				lda		DCLS
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				bne		:store
 				jsr		MKTEMP			; the text is in the line buffer: the string is copied
 :store

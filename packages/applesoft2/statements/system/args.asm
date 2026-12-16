@@ -31,7 +31,7 @@ EVADDR:									; an expression, an address: V0/V1, 0-65535 (the ROM's GETADR: a
 TOADDR:									; the value just evaluated, as an address
 				lda		TYPE
 				beq		:done
-				cmp		#T_STR
+				cmp		#ValueType::String
 				bne		:real
 				jmp		E_TYPE
 :real

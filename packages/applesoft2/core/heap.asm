@@ -120,7 +120,7 @@ BPOWNER:								; SA = a block: C set and DA = its owner's descriptor if the own
 GC:
 				stz		RC				; the roots: V, then the strings in ESTK
 				lda		TYPE
-				cmp		#T_STR
+				cmp		#ValueType::String
 				bne		:stk
 
 				lda		#<V0
@@ -132,14 +132,14 @@ GC:
 				cpx		ES
 				bcs		:go
 
-				lda		ESTK+ENT_TYPE,x
-				cmp		#T_STR
+				lda		ESTK+ExprEntry::Type,x
+				cmp		#ValueType::String
 				bne		:nx
 
 				phx
 				txa
 				clc
-				adc		#ENT_VAL		; (ESTK is page aligned)
+				adc		#ExprEntry::Value	; (ESTK is page aligned)
 				ldy		#>ESTK
 				jsr		ADDROOT
 				plx

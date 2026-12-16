@@ -101,14 +101,14 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:push
-				lda		ESTK-ENTRY+ENT_PRI,x
+				lda		ESTK-ENTRY+ExprEntry::Priority,x
 				cmp		PRI
 				bcc		:push
 				jsr		APPLY
 				bra		:reduce
 :push
 				lda		TYPE			; a string is the left operand of + or a comparison only
-				cmp		#T_STR
+				cmp		#ValueType::String
 				bne		:ntype
 				lda		OP
 				cmp		#TOK_PLUS
@@ -126,24 +126,24 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				jmp		E_FORMULA
 :room
 				lda		OP
-				sta		ESTK,x
+				sta		ESTK+ExprEntry::Operator,x
 				lda		PRI
-				sta		ESTK+ENT_PRI,x
+				sta		ESTK+ExprEntry::Priority,x
 				lda		TYPE
-				sta		ESTK+ENT_TYPE,x
-				cmp		#T_REAL
+				sta		ESTK+ExprEntry::Type,x
+				cmp		#ValueType::Real
 				beq		:real
 				lda		V0
-				sta		ESTK+ENT_VAL,x
+				sta		ESTK+ExprEntry::Value,x
 				lda		V1
-				sta		ESTK+ENT_VAL+1,x
+				sta		ESTK+ExprEntry::Value+1,x
 				lda		V2				; (a string's third byte)
-				sta		ESTK+ENT_VAL+2,x
+				sta		ESTK+ExprEntry::Value+2,x
 				bra		:pushed
 :real									; the real, rounded, in the entry
 				txa
 				clc
-				adc		#ENT_VAL
+				adc		#ExprEntry::Value
 				tax
 				ldy		#>ESTK
 				jsr		MOVMF
@@ -157,7 +157,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:end
-				lda		ESTK-ENTRY,x
+				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#OP_PAREN
 				beq		:closed
 				jsr		APPLY
@@ -173,7 +173,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:done
-				lda		ESTK-ENTRY,x
+				lda		ESTK-ENTRY+ExprEntry::Operator,x
 				cmp		#OP_PAREN
 				bne		:apply
 				jmp		E_SYNTAX		; a '(' with no ')'
@@ -204,7 +204,7 @@ MASKS:			.db		CMP_GT, CMP_EQ, CMP_LT	; > = <
 
 NUMCHK:									; the value must be a number
 				lda		TYPE
-				cmp		#T_STR
+				cmp		#ValueType::String
 				bne		:ok
 				jmp		E_TYPE
 :ok
@@ -226,16 +226,16 @@ UFAC:									; V0/V1, unsigned, to the FAC
 
 TOFAC:									; the value, an integer or a real, in the FAC (TYPE 3)
 				lda		TYPE
-				cmp		#T_REAL
+				cmp		#ValueType::Real
 				beq		:done
-				cmp		#T_STR
+				cmp		#ValueType::String
 				bne		:int
 				jmp		E_TYPE
 :int
 				lda		V1
 				ldy		V0
 				jsr		GIVAYF
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 :done
 				rts
@@ -259,9 +259,9 @@ ATOMX:									; the rest of ATOM: FN, an array element, a function
 				bne		:nfn
 				jmp		FNCALL
 :nfn
-				cmp		#M_AREAL
+				cmp		#FastMarker::RealArray
 				bcc		:func
-				cmp		#M_ASTR+1
+				cmp		#FastMarker::StringArray+1
 				bcs		:syn
 				jmp		ARRVAL
 :func
@@ -275,23 +275,23 @@ ATOMX:									; the rest of ATOM: FN, an array element, a function
 
 ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP is past it
 				lda		(TP)
-				cmp		#M_K8
+				cmp		#FastMarker::Int8
 				beq		:int8
-				cmp		#M_KHEX8
+				cmp		#FastMarker::Hex8
 				beq		:int8
-				cmp		#M_K16
+				cmp		#FastMarker::Int16
 				beq		:int16
-				cmp		#M_KHEX16
+				cmp		#FastMarker::Hex16
 				beq		:int16
-				cmp		#M_KREAL
+				cmp		#FastMarker::RealLiteral
 				beq		:real
-				cmp		#M_REAL
+				cmp		#FastMarker::RealVar
 				beq		:rvar
-				cmp		#M_INT
+				cmp		#FastMarker::IntVar
 				beq		:ivar
-				cmp		#M_STR
+				cmp		#FastMarker::StringVar
 				beq		:svar
-				cmp		#M_LIT
+				cmp		#FastMarker::StringLiteral
 				bne		:nl
 				jmp		:lit
 :nl
@@ -313,7 +313,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		V1
 				bpl		:small
 				jsr		UFAC			; above 32767: a real
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 :small
 				rts
@@ -329,7 +329,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				bcc		:loaded
 				inc		TP+1
 :loaded
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 				rts
 :rvar
@@ -337,7 +337,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		PTR
 				ldy		PTR+1
 				jsr		MOVFM
-				lda		#T_REAL
+				lda		#ValueType::Real
 				sta		TYPE
 				rts
 :ivar
@@ -375,7 +375,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				bcc		:string
 				inc		TP+1
 :string
-				lda		#T_STR
+				lda		#ValueType::String
 				sta		TYPE
 				rts
 :slot									; at the marker (in A): PTR = the slot's variable, TP past the slot, Y = 0

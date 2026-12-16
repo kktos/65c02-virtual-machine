@@ -2,7 +2,7 @@
 
 Applesoft2 runs precompiled Applesoft BASIC programs on an enhanced Apple IIe with 128K and ProDOS. This package contains the 65C02 runtime, the host compiler and tokenizer, and sample programs.
 
-Run these commands from the workspace root with Node.js 24 and pnpm. The system build needs `tsasm` on your PATH.
+Run these commands from the workspace root with Node.js 24 and pnpm. The system build needs tsAsm 2.1 or later (`tsasm` on your PATH).
 
 ```sh
 pnpm --filter applesoft2 build
