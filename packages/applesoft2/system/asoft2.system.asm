@@ -178,7 +178,7 @@ COPY:
 FAIL:
 				jsr		PRINT
 EXIT:
-				callmli	prodos::QUIT, QUITPARMS
+				prodos::QUIT	QUITPARMS
 				brk						; (QUIT does not return)
 
 /* A/X = a message, ended by 0, printed through COUT */
@@ -196,11 +196,7 @@ PRINT:
 :end
 				rts
 
-QUITPARMS:
-				.db		4, 0			; 4 parameters, the quit type 0
-				.dw		0
-				.db		0
-				.dw		0
+QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
 
 MSGHELLO:		.db		"ASOFT2.SYSTEM", CR, 0
 MSGDONE:		.db		"RUNTIME INSTALLED", CR, 0

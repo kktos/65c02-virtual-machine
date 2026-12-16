@@ -24,7 +24,7 @@ BASIC:
 				beq		:prompt
 				jmp		RUNLOADED
 :prompt
-				lda		CH
+				lda		sys::CH
 				beq		:done
 				jmp		sys::CROUT
 :done
@@ -41,7 +41,7 @@ EXECBASIC:
 				sta		CURLIN
 				ldx		#0
 :source
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#CR
 				beq		:crunch
 				inx
@@ -49,7 +49,7 @@ EXECBASIC:
 				bcc		:source
 				jmp		runtime::E_LONG
 :crunch
-				stz		IBUF,x
+				stz		sys::IBUF,x
 				stz		TXTPTR
 				stz		ROM_EDIT_FLAG
 				bit		io::ROMON
@@ -63,7 +63,7 @@ EXECBASIC:
 				stz		ONLIST
 				ldx		#0
 :scan
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				beq		:finish
 				bpl		:ascii
 				tay
@@ -152,7 +152,7 @@ EXECBASIC:
 				jsr		TARGET
 				lda		ONLIST
 				beq		:again
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#COMMA
 				beq		:branch
 				bra		:again
@@ -182,7 +182,7 @@ EXECBASIC:
 :raw
 				cpx		SOURCEEND
 				beq		:again
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				jsr		EMIT
 				inx
 				bra		:raw
@@ -197,7 +197,7 @@ NOT_ASCII:
 				rts
 
 ISDIGIT:								; carry clear for a digit at IBUF,X
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'0'
 				bcc		NOT_ASCII
 				cmp		#'9'+1
@@ -221,7 +221,7 @@ EMIT:									; append A at TP, checking the limit before each write
 RAWEND:									; end of the statement, ignoring colons inside quotes
 				stz		QUOTED
 :scan
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				beq		:done
 				cmp		#QUOTE
 				bne		:colon
@@ -246,7 +246,7 @@ STRING:
 				inx
 				stx		SOURCESTART
 :close
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				beq		:length
 				cmp		#QUOTE
 				beq		:length
@@ -262,12 +262,12 @@ STRING:
 :copy
 				cpx		SOURCEEND
 				beq		:done
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				jsr		EMIT
 				inx
 				bra		:copy
 :done
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				beq		:eol
 				inx
 :eol
@@ -276,7 +276,7 @@ STRING:
 CONSTANT:
 				stx		SOURCESTART
 				jsr		UINT
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'.'
 				beq		:real
 				cmp		#'E'
@@ -300,7 +300,7 @@ CONSTANT:
 				lda		#FastMarker::RealLiteral
 				jsr		EMIT
 				lda		SOURCESTART
-				ldx		#>IBUF
+				ldx		#>sys::IBUF
 				jsr		runtime::TXFROM
 				jsr		CHRGET
 				jsr		runtime::FIN
@@ -416,7 +416,7 @@ TARGET:
 				jmp		EMIT
 
 VARIABLE:
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				jsr		ISLETTER
 				bcs		:bad
 				sta		NAMEFIRST
@@ -433,7 +433,7 @@ VARIABLE:
 				lda		NAMECLASS
 				cmp		#FN_CLASS
 				beq		:lookup
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'%'
 				bne		:string
 				inc		NAMECLASS
@@ -446,7 +446,7 @@ VARIABLE:
 :suffixed
 				inx
 :array
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				cmp		#'('
 				bne		:lookup
 				lda		NAMECLASS
@@ -465,7 +465,7 @@ VARIABLE:
 :bad
 				jmp		runtime::E_SYNTAX
 :namechar
-				lda		IBUF,x
+				lda		sys::IBUF,x
 				jsr		ISLETTER
 				bcc		:legal
 				jmp		ISDIGIT

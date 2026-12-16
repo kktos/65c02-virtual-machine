@@ -95,9 +95,6 @@ DIMB			.equ	$9D30			; the dimensions DIM gives (the same layout)
 MAX_DIMS		.equ	16
 ESTK			.equ	$9E00			; the expression stack: 8-byte entries (operator, priority, left type, left value: 2 or 5 bytes)
 CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
-CH				.equ	$24				; the cursor's column (the monitor's)
-PROMPT			.equ	$33				; the monitor's: the character GETLN prints before the line
-IBUF			.equ	$0200			; the monitor's input buffer: INPUT's line, GET's key
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Field offsets in a fast-form program header (see docs/APPLESOFT2.md).

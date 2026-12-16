@@ -62,7 +62,7 @@ S_PRINT:
 				jsr		INCTP
 				bra		:item
 :comma
-				lda		CH
+				lda		sys::CH
 				cmp		#24
 				bcc		:stop
 				lda		#$8D			; from column 24: a new line
@@ -106,7 +106,7 @@ S_PRINT:
 				lda		V0
 				sbc		#1				; TAB(0) is 255, as the ROM
 				sec
-				sbc		CH
+				sbc		sys::CH
 				bcc		:item2
 				bra		:pad
 :spc

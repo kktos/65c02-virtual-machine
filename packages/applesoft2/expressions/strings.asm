@@ -183,7 +183,7 @@ STRCMP:									; the entry's string against V: A = 1 (below), 2 (equal), 4 (abo
 				beq		:equal
 :diff
 				bcs		:above
-				lda		#CompareMask::Less			; the left is the shorter or sorts before the right
+				lda		#CompareMask::Less	; the left is the shorter or sorts before the right
 				rts
 :above
 				lda		#CompareMask::Greater

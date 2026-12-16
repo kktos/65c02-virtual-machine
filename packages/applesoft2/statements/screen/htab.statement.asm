@@ -10,7 +10,7 @@ S_HTAB:									; column n-1, wrapped by the window's width: each wrap is a new 
 :wrap
 				sta		TMP
 :loop
-				stx		CH
+				stx		sys::CH
 				txa
 				sec
 				sbc		TMP

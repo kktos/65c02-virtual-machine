@@ -79,7 +79,7 @@ ERROR:									; X = the code: the message's offset in the ROM's table
 				bne		:normal
 				jmp		E_BREAK
 :normal
-				lda		CH				; a new line, unless the cursor is at the start of one
+				lda		sys::CH			; a new line, unless the cursor is at the start of one
 				beq		:msg
 				phx
 				lda		#$8D
@@ -146,7 +146,7 @@ TRAP:									; the error is handled: back to START's depth, the statement and l
 E_CANT:									; CONT with nothing to continue (CONTINUE's, no line: "?CAN'T CONTINUE ERROR")
 				lda		#ERR_CANT
 				sta		ERRNUM
-				lda		CH
+				lda		sys::CH
 				beq		:q
 				lda		#$8D
 				jsr		sys::COUT
@@ -170,7 +170,7 @@ E_BREAK:								; STOP or an untrapped Ctrl-C: "BREAK IN n"; CONT uses the curre
 				lda		LP+1
 				sta		CONTLP+1
 :print
-				lda		CH
+				lda		sys::CH
 				beq		:msg
 				lda		#$8D
 				jsr		sys::COUT
