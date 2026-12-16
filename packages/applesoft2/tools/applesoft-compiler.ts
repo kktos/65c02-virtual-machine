@@ -59,22 +59,21 @@ const MAX_BYTE = 0xff;
 const MAX_WORD = 0xffff;
 
 export const MAGIC = [0xa2, fastFormat.version];
-export const LEGACY_VERSION = fastFormat.legacyVersion;
 export const HEADER_SIZE = 17;
 const END_OFFSET = 15; // in the header: the address of the fast form's end (the runtime's LOMEM: never goes below it)
 
 /** The fast form's marker tokens */
 export const FAST = {
-	INT8: 0xf7,
-	INT16: 0xec,
-	HEX8: 0xf9,
-	HEX16: 0xf8,
-	REAL: 0xed,
-	VAR: [0xee, 0xef, 0xf0],
-	ARRAY: [0xf1, 0xf2, 0xf3],
-	ESCAPE: 0xf4,
-	STRING: 0xf5,
-	FN: 0xf6,
+	INT8: 0xec,
+	HEX8: 0xed,
+	INT16: 0xee,
+	HEX16: 0xef,
+	REAL: 0xf0,
+	STRING: 0xf1,
+	VAR: [0xf2, 0xf3, 0xf4],
+	ARRAY: [0xf5, 0xf6, 0xf7],
+	FN: 0xf8,
+	ESCAPE: 0xf9,
 	DEFINT: fastToken("DEFINT"),
 } as const;
 export const DATA_RECORD = {
@@ -84,8 +83,8 @@ export const DATA_RECORD = {
 	OVERFLOW: 3,
 	INVALID: 4,
 	BYTE: 0xeb,
-	REAL: FAST.REAL,
-	STRING: FAST.STRING,
+	REAL: 0xed,
+	STRING: 0xf5,
 } as const;
 
 /** Variable classes: simple REAL, INT, STR, then the arrays of each, then the FN names */

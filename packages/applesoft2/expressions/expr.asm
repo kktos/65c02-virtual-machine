@@ -177,10 +177,10 @@ PRIO:									; A = a token: its priority as a binary operator, 0 if it is not o
 				bcs		:no
 				tax
 				lda		PRIOS-TOK_PLUS,x
-				bne		:done
+				bne		PRIO_DONE
 :no
 				lda		#Precedence::None
-:done
+PRIO_DONE:
 				rts
 PRIOS:			.db		Precedence::Add, Precedence::Add, Precedence::Multiply, Precedence::Multiply, Precedence::Power	; + - * / ^
 				.db		Precedence::And, Precedence::Or, Precedence::Compare, Precedence::Compare, Precedence::Compare	; AND OR > = <
@@ -189,7 +189,7 @@ MASKS:			.db		CompareMask::Greater, CompareMask::Equal, CompareMask::Less	; > = 
 NUMCHK:									; the value must be a number
 				lda		TYPE
 				cmp		#ValueType::String
-				bne		TOFAC_DONE
+				bne		PRIO_DONE
 				jmp		E_TYPE
 
 UFAC:									; V0/V1, unsigned, to the FAC
@@ -209,18 +209,19 @@ UFAC:									; V0/V1, unsigned, to the FAC
 TOFAC:									; the value, an integer or a real, in the FAC (TYPE 3)
 				lda		TYPE
 				cmp		#ValueType::Real
-				beq		TOFAC_DONE
+				beq		:done
 				cmp		#ValueType::String
-				bne		:int
-				jmp		E_TYPE
+				beq		:string
 :int
 				lda		V1
 				ldy		V0
 				jsr		GIVAYF
 				lda		#ValueType::Real
 				sta		TYPE
-TOFAC_DONE:
+:done
 				rts
+:string
+				jmp		E_TYPE
 
 FACINT:									; the FAC to an integer in V0/V1 (the ROM's INT: the floor); ?ILLEGAL QUANTITY beyond 16 bits
 				lda		FAC
@@ -259,25 +260,22 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				lda		(TP)
 				cmp		#FastMarker::Int8
 				beq		:int8
-				cmp		#FastMarker::Hex8
-				beq		:int8
-				cmp		#FastMarker::Int16
-				beq		:int16
-				cmp		#FastMarker::Hex16
-				beq		:int16
-				cmp		#FastMarker::RealLiteral
-				beq		:real
-				cmp		#FastMarker::RealVar
-				beq		:rvar
-				cmp		#FastMarker::IntVar
-				beq		:ivar
-				cmp		#FastMarker::StringVar
-				beq		:svar
-				cmp		#FastMarker::StringLiteral
-				bne		:nl
-				jmp		:lit
-:nl
-				jmp		ATOMX
+				bcc		ATOMX
+				cmp		#FastMarker::StringVar+1
+				bcs		ATOMX
+				asl						; double the marker and drop the keyword high bit
+				tax
+				jmp		(:table-((FastMarker::Int8-TOKEN_BASE)<<1),x)
+:table
+				.dw		:int8			; Int8
+				.dw		:int8			; Hex8
+				.dw		:int16			; Int16
+				.dw		:int16			; Hex16
+				.dw		:real			; RealLiteral
+				.dw		:lit			; StringLiteral
+				.dw		:rvar			; RealVar
+				.dw		:ivar			; IntVar
+				.dw		:svar			; StringVar
 :int8
 				jsr		NEXTTP
 				sta		V0
@@ -356,6 +354,7 @@ ATOM:									; TP at the operand: TYPE and V0-V2 (or the FAC) are its value, TP
 				sta		TYPE
 				rts
 :slot									; at the marker (in A): PTR = the slot's variable, TP past the slot, Y = 0
+				lda		(TP)			; recover the marker after ASL in the dispatch
 				tax
 				jsr		NEXTTP
 				jsr		VARADR

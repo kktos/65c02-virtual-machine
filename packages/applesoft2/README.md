@@ -17,8 +17,8 @@ The `]` prompt also accepts immediate BASIC statements. Type `HOME` to clear the
 Both formats default to `$0801`. Use `--address` to change the standard program's address or `--fast-address` with `--fast` to change the fast program's address.
 
 Compiled expressions accept hexadecimal literals such as `$C030` (up to `$FFFF`). `LIST` displays them in hex.
-The startup banner shows the fast-form file version and a local build subversion, for example `APPLESOFT2 6.0`.
-This build also loads version 5 fast files.
+The startup banner shows the fast-form file version and a local build subversion, for example `APPLESOFT2 7.0`.
+The runtime and inspector require version 7 fast files. Recompile version 5 and 6 files from BASIC source with `bas2tok --fast`.
 Each successful `pnpm build` increments the subversion. The first build after a format version change or after
 deleting the `build/` directory starts at 0.
 

@@ -42,7 +42,7 @@ describe("Applesoft2 compiler", () => {
 
 	it("makes the header: magic, addresses, counts", () => {
 		const { fast, b, w } = compile('10 A=1:B%=2:C$="x":DIM D(3):DEF FN F(X)=X');
-		expect([b[0], b[1]]).toEqual([0xa2, 0x06]);
+		expect([b[0], b[1]]).toEqual([0xa2, 0x07]);
 		expect(w(6)).toBe(0x1000 + HEADER_SIZE);
 		expect(fast.slots).toEqual([2, 1, 1, 1, 0, 0, 1]); // A and X; B%; C$; D(; -; -; F
 		expect([...b.subarray(8, 15)]).toEqual(fast.slots);

@@ -117,7 +117,7 @@ done:
 					rts
 				.end
 
-; The element an array reference names. TP at the marker ($F1-$F3), a slot, then the subscripts.
+; The element an array reference names. TP at the array marker, a slot, then the subscripts.
 ; Out: PTR = the element's address, AMK = its marker, TP past the ')'.
 				.proc	ARRELEM
 					lda		(TP)

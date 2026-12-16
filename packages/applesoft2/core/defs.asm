@@ -46,7 +46,7 @@ V1				.equ	$D0				; integer high, or string address low
 V2				.equ	$D1				; string address high
 PTR				.equ	$D2				; a variable's address (VARADR)
 DST				.equ	$D4				; the variable LET assigns
-DCLS			.equ	$D6				; its marker: $EF integer, $F0 string
+DCLS			.equ	$D6				; its scalar variable marker
 INTB			.equ	$6F				; the integer bank
 STRB			.equ	$EB				; the string bank (length, address: 3 bytes a slot)
 HDR				.equ	$ED				; the fast program's header
@@ -59,7 +59,7 @@ FNB				.equ	$79				; the FN slots: 3 bytes a slot (body address, parameter's slo
 ACELL			.equ	$7B				; the array being used: its cell,
 ACC				.equ	$7D				; an accumulator, 16 bits (the element count, the offset; LIST's first line),
 AMUL			.equ	$7F				; its multiplier (LIST's last line),
-AMK				.equ	$81				; the array's marker ($F1-$F3: its class, so the element's size),
+AMK				.equ	$81				; the array's marker (its class, so the element's size),
 ADIM			.equ	$82				; and its number of subscripts
 
 FRETOP			.equ	$50				; the string heap's lowest block (it grows down from HIMEM)
@@ -157,22 +157,23 @@ CONTLP			.equ	$9D7A			; and its line (2; 0 = nothing to continue)
 					Gosub = $B0
 				.end
 
-; Fast-form operand markers (see docs/APPLESOFT2.md).
+; Fast-form operands. The direct ATOM range ends at StringVar.
+; Keep the slot markers from RealVar through FnName in declaration class order.
 				.enum	FastMarker
-					Int16 = $EC
+					Int8 = $EC
+					Hex8
+					Int16
+					Hex16
 					RealLiteral
+					StringLiteral
 					RealVar
 					IntVar
 					StringVar
 					RealArray
 					IntArray
 					StringArray
-					ExtendedVar
-					StringLiteral
 					FnName
-					Int8
-					Hex16
-					Hex8
+					ExtendedVar
 				.end
 
 ; Value tags stored in TYPE and on the expression stack.

@@ -83,12 +83,12 @@ INITVARS:								; the banks' addresses from the header's counts (REAL 5 bytes, 
 				sta		STREND+1
 				jmp		INITHEAP
 
-VARADR:									; A = slot, X = marker ($EE real, $EF integer, $F0 string): PTR = the variable's address
+VARADR:									; A = slot, X = scalar marker: PTR = the variable's address
 				sta		TMP
 				stz		TMP+1
-				cpx		#$F0
+				cpx		#FastMarker::StringVar
 				beq		:str
-				cpx		#$EE
+				cpx		#FastMarker::RealVar
 				beq		:real
 				asl		TMP				; 2 * slot
 				rol		TMP+1
@@ -140,7 +140,7 @@ VARADR:									; A = slot, X = marker ($EE real, $EF integer, $F0 string): PTR 
 				sta		PTR+1
 				rts
 
-ARRADR:									; A = slot, AMK = the array's marker ($F1-$F3): PTR = its cell
+ARRADR:									; A = slot, AMK = the array's marker: PTR = its cell
 				pha
 				stz		TMP+1
 				lda		AMK

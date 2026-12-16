@@ -1,56 +1,35 @@
 # Expression dispatch
 
-- [ ] Benchmark a jump table for `ATOM` in [expr.asm](expr.asm). Compare total expression-evaluation cycles on representative BASIC programs, including integer-heavy loops, variable lookups, and function calls. Prioritize speed when choosing a layout.
-- [ ] Explore renumbering [`FastMarker`](../core/defs.asm). Group markers that share a handler, such as `Int8` with `Hex8` and `Int16` with `Hex16`. Put direct `ATOM` operands in a compact range and keep the three array markers contiguous for `ATOMX`. A layout chosen for indexing could reduce duplicate entries and simplify the range checks or index calculation. Marker values are part of the compiled fast format, so account for existing compiled programs and coordinate changes across the compiler, readers, and runtime.
+- [x] Benchmark a jump table for `ATOM` in [expr.asm](expr.asm) against the original cascade.
+- [x] Renumber [`FastMarker`](../core/defs.asm) to give direct `ATOM` operands and arrays consecutive ranges.
 
-## Guarded jump table with the current markers
+## Why the markers have these values
 
-The scratch build used 47 bytes for dispatch, compared with 44 bytes for the current cascade. The measurements below are 65C02 dispatch cycle counts from `LDA (TP)` up to entry into the handler or `ATOMX`. They exclude handler execution.
+- The first fast compiler (`7f16598a`) kept the ROM's keyword numbers. Their range ended at `$EA` (`MID$`), so the operand markers started at `$EB` with `Int8` and ran through `$F6` with `FnName`.
+- The version 5 [keyword remap](../core/fast-keywords.json) (`3f1ae643`) put `NEW` at `$EB`. `Int8` moved to `$F7`, which was freed when `DEFINT` joined the keyword table. The other markers stayed at `$EC`–`$F6`, immediately after the 108 keywords at `$80`–`$EB`. The [assembler checks for overlap](../core/tokens.asm#L16).
+- Version 6 (`f554cd1e`) appended `Hex16` and `Hex8` at `$F8` and `$F9`. [`LIST`](../lister/lister.asm#L156) uses the separate markers to preserve radix, while [`ATOM`](expr.asm#L258) shares handlers by payload width. Versions 5 and 6 used the same values for their shared markers.
+- The six scalar and array markers follow declaration class order (real, integer, string, then arrays in the same order). [Immediate tokenization](../cli/direct.asm#L432) adds the class to `RealVar`, [statement dispatch](../core/loop.asm#L101) recognizes implicit `LET` with one range check, and [assignment](../statements/let.statement.asm#L6) maps an array marker back to its scalar marker by subtracting three. [Array code](../core/arrays.asm#L209) also indexes element sizes by marker.
+- Version 7 packs the nine direct operands into `$EC`–`$F4`, with decimal and hex markers adjacent by width. The arrays follow at `$F5`–`$F7`. `FnName` at `$F8` completes the slot-class sequence, and `ExtendedVar` at `$F9` is reserved for extended slots. Typed `DATA` keeps its own tag values. The [loader](../cli/cli.asm#L362) requires version 7, so earlier fast files need recompilation.
 
-| Operand | Cascade | Jump table |
-| --- | ---: | ---: |
-| `Int8` | 10 | 23 |
-| `Hex8` | 14 | 23 |
-| `Int16` | 18 | 23 |
-| `Hex16` | 22 | 23 |
-| Real literal | 26 | 23 |
-| Real variable | 30 | 23 |
-| Integer variable | 34 | 23 |
-| String variable | 38 | 23 |
-| String literal | 44 | 23 |
-| Array → `ATOMX` | 45 | 31 |
-| `FN` or function → `ATOMX` | 45 | 10 |
+## Dispatch benchmark
 
-Also benchmark keeping the current `Int8` check ahead of the table. That preserves the 10-cycle path for small decimal literals, takes 27 cycles for the other direct handlers, and uses 51 bytes for dispatch.
+The jump table with an early `Int8` branch used fewer cycles than the cascade on every workload below. It kept the 10-cycle path for small decimal literals and reduced the runtime by seven bytes. The table without that branch saved nine bytes and sped up the function-heavy workload, but increased whole-program cycles by 0.21% on the integer loop sample.
 
-Replace the `ATOM` dispatch through the line before `:int8` with this prototype. `ASL` produces a two-byte index modulo 256. The table base is adjusted so `Int16` selects the first entry. The fallback reloads the marker for `ATOMX`.
+| Workload | Cascade `EVAL` cycles | Table `EVAL` cycles | Table with `Int8` branch | `EVAL` cycles saved | Whole-program cycles saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `bench.bas` | 87,488,182 | 87,518,450 | 87,395,107 | 0.106% | 0.113% |
+| `bench2.bas` | 87,487,793 | 87,518,208 | 87,394,884 | 0.106% | 0.113% |
+| `bench3.bas` | 3,056,763 | 3,076,102 | 3,045,783 | 0.359% | 0.222% |
+| `rttest.bas` | 312,282 | 310,808 | 310,399 | 0.603% | 0.256% |
+| Functions and arrays | 9,584,429 | 9,436,670 | 9,435,343 | 1.556% | 1.361% |
 
-```asm
-ATOM:
-                lda     (TP)
-                cmp     #FastMarker::Int16
-                bcc     ATOMX
-                cmp     #FastMarker::Hex8+1
-                bcs     ATOMX
-                asl
-                tax
-                jmp     (:table-(FastMarker::Int16 & $7F)*2,x)
-:table
-                .dw     :int16      ; Int16
-                .dw     :real       ; RealLiteral
-                .dw     :rvar       ; RealVar
-                .dw     :ivar       ; IntVar
-                .dw     :svar       ; StringVar
-                .dw     :fallback   ; RealArray
-                .dw     :fallback   ; IntArray
-                .dw     :fallback   ; StringArray
-                .dw     :fallback   ; ExtendedVar
-                .dw     :lit        ; StringLiteral
-                .dw     :fallback   ; FnName
-                .dw     :int8       ; Int8
-                .dw     :int16      ; Hex16
-                .dw     :int8       ; Hex8
-:fallback
-                lda     (TP)
-                bra     ATOMX
+Savings compare the table with the early `Int8` branch against the cascade. `bench2.bas` repeats the work in `bench.bas` with timing checkpoints. All three builds produced identical screen output and entered `ATOM` the same number of times on each program.
+
+The headless Apple IIe counted emulated 65C02 cycles from the driver that calls the runtime stub through the return to the driver. `EVAL` timings cover each outermost invocation through its return, including nested evaluation and function calls. In `bench3.bas`, the fully integer loop section took 1,664,705 cycles with the cascade, 1,670,741 with the plain table, and 1,660,719 with the early branch. The function workload combines an array read, a user-defined function, and calls to `LEN` and `ABS`.
+
+```basic
+10 DEF FN F(X)=X+LEN(S$)+$3A
+20 S$="ABC": DIM A%(8): FOR J%=1 TO 8: A%(J%)=J%*7: NEXT J%
+30 FOR I%=1 TO 1000: J%=I% AND 7: T=T+FN F(A%(J%+1))+ABS(-J%): NEXT I%
+40 PRINT T: END
 ```
