@@ -10,9 +10,9 @@ import {
 	STACK_METADATA_OFFSET,
 } from "@/virtualmachine/cpu/shared-memory";
 import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
-import { AppleBus } from "../apple.bus";
+import { AppleBus } from "@/machines/apple2/apple.bus";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
-import { apple2e } from "../apple.machine";
+import { apple2e } from "@/machines/apple2/apple.machine";
 
 // Node's modules, whose types the app's tsconfig leaves out (as in the benches)
 declare const process: {
@@ -36,8 +36,8 @@ export const { readFileSync, cpSync, mkdtempSync, rmSync } = process.getBuiltinM
 export const { execFileSync } = process.getBuiltinModule("node:child_process");
 const { tmpdir } = process.getBuiltinModule("node:os");
 const { basename, join } = process.getBuiltinModule("node:path");
-export const project = new URL(".", import.meta.resolve("applesoft2/asoft2.yaml"));
-export const examples = new URL("../../../../examples/", import.meta.url);
+export const project = new URL("../", import.meta.url);
+export const examples = new URL("../../vm6502/examples/", import.meta.url);
 export const MENU_FX = 0x2400;
 
 export const assembleMenuFx = () => {

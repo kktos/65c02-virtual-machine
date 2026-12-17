@@ -8,6 +8,7 @@
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the ROM thunks (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
+ *   WORKSPACE $9D00      runtime scratch in main RAM, reserved by the linker
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.
@@ -30,6 +31,9 @@ HIGHBIT			.equ	$80
 				.include	"core/tokens.asm"
 
 				.include	"segments.asm"
+
+				.segment	WORKSPACE
+				.include	"core/workspace.asm"
 
 				.segment	CLI
 				.include	"cli/cli.asm"

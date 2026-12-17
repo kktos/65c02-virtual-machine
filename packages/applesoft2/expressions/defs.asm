@@ -4,8 +4,6 @@ ARGN			.equ	$5B				; the second argument of LEFT$, RIGHT$, MID$
 ARGP			.equ	$5C				; MID$'s length
 TOKF			.equ	$90				; the function being read (LEFT$, RIGHT$, MID$)
 OFF				.equ	$91				; where a substring starts
-RTMP			.equ	$9D00			; a real kept aside (5 bytes)
-RV				.equ	$9D05			; the right operand of an integer operation, kept in case it turns into a real (2 bytes)
 
 ESTK_FULL		.equ	248				; the last entry that fits is at 240
 

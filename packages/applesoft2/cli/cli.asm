@@ -1119,6 +1119,21 @@ LISTBACK:
 				io::useLCBank2
 				rts
 
+; Public stub service. Y selects a field. A/X holds the address on success, carry is set for an unknown selector.
+GETWORKSPACEADDR:
+				cpy		#WorkspaceField::Count
+				bcs		:done
+				tya
+				asl
+				tay
+				lda		:fields,y
+				ldx		:fields+1,y
+:done
+				rts
+:fields
+				.dw		BANKSV, HDR, INTB, STRB, ARRB
+				.assert	.pc-:fields == 2*WorkspaceField::Count
+
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 CLIEND:

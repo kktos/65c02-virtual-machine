@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft } from "applesoft2/compiler";
-import { TOKENS } from "../../../lib/disk/applesoft.utils";
+import { TOKENS } from "@/lib/disk/applesoft.utils";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import {
 	assembleMenuFx,
@@ -119,9 +119,10 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 			return base + col;
 		};
 		// & row, col, colour, width, string: a variable for the colour and for the string, a literal; the text page's cells
-		const draw = `10 ${vector}\n20 C=15: A$="HI": & 0,0,C,6,A$: & 10,2,15,3,"ABC"\n30 VTAB 23: PRINT PEEK(${cell(0, 0)});" ";PEEK(${cell(0, 1)});" ";PEEK(${cell(0, 2)});" ";PEEK(${cell(10, 2)})`;
+		const draw = `10 ${vector}\n20 C=15: I%=15: A$="HI": & 0,0,C,6,A$: & 10,2,I%,3,"ABC"\n30 VTAB 23: PRINT PEEK(${cell(0, 0)});" ";PEEK(${cell(0, 1)});" ";PEEK(${cell(0, 2)});" ";PEEK(${cell(10, 2)})`;
 		const WHITE = "200 201 160 193"; // H I, a padding space, A: white on black, the high bit set
 		expect(run(draw, undefined, load)).toContain(WHITE);
+		expect(run(draw.replace("20 C=", "20 LOMEM: 33024: C="), undefined, load)).toContain(WHITE);
 		expect(runRom(draw, undefined, undefined, load)).toContain(WHITE); // the same code on the ROM's Applesoft
 		// (the & leaves the monitor's line pointer on the row drawn, as with the ROM's: a VTAB before PRINTing)
 		// a colour above 255: ?ILLEGAL QUANTITY; a string where a byte is wanted: ?TYPE MISMATCH
@@ -668,8 +669,10 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same('10 POKE 768,3: WAIT 768,2,1\n20 PRINT "X"; : POKE 768,2: WAIT 768,2,1: PRINT "Y"');
 		// USR: JMP $0300 at $0A (the ROM's stub is set by the program), a routine that RTSes: the FAC is the argument
 		same("10 POKE 10,76: POKE 11,0: POKE 12,3: POKE 768,96\n20 PRINT USR(7.5);USR(-2)");
-		// &: the vector at $03F5 jumps to an RTS: the rest of the statement is left alone
-		same('10 POKE 1013,76: POKE 1014,0: POKE 1015,3: POKE 768,96\n20 &: PRINT "A"');
+		// &: the vector at $03F5 jumps to LDA #0 / LDX #16 / RTS. Applesoft2 reads A even when Z is clear.
+		same(
+			'10 POKE 1013,76: POKE 1014,0: POKE 1015,3: POKE 768,169: POKE 769,0: POKE 770,162: POKE 771,16: POKE 772,96\n20 &: PRINT "A"',
+		);
 	});
 
 	it("the screen statements, against the ROM's", () => {
