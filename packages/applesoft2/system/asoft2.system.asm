@@ -18,9 +18,11 @@
  */
 
 				.function	segmentPages(name) = (.segment(name).size+255)>>8
-				.macro	copypages dst, pages
+/* srcPage is the LDA operand for the source address's high byte. */
+				.macro	copypages srcPage, dst, pageCount
+					lda		srcPage
 					ldy		#>dst
-					ldx		#pages
+					ldx		#pageCount
 					jsr		COPY
 				.end
 
@@ -51,7 +53,6 @@ STUBCODELEN		.equ	$100			; the stub's code: one page (the next one holds its var
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
 RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
-CLIPAGES		.equ	segmentPages("CLI")
 LISTERPAGES		.equ	segmentPages("LISTER")
 
 SYSTEM:
@@ -92,8 +93,7 @@ SYSTEM:
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
-				lda		t_stub+1
-				copypages	STUB, STUBCODELEN>>8
+				copypages	t_stub+1, STUB, STUBCODELEN>>8
 
     /* the monitor, lister and runtime, in the aux card */
 				php						; save status on the main stack before switching stacks
@@ -101,18 +101,15 @@ SYSTEM:
 				io::useAuxZPLC
 				io::useROMWithLCWrites
 
-				lda		#>sys::MONITOR
-				copypages	sys::MONITOR, MONITORPAGES
+				copypages	{#>sys::MONITOR}, sys::MONITOR, MONITORPAGES
 
 				io::useLCBank2
 
-				lda		t_lister+1
-				copypages	LISTER, LISTERPAGES
+				copypages	t_lister+1, LISTER, LISTERPAGES
 
 				io::useLCBank1
 
-				lda		t_runtime+1
-				copypages	LC_ORG, RUNTIMEPAGES
+				copypages	t_runtime+1, LC_ORG, RUNTIMEPAGES
 
     /* the aux zero page */
 				ldx		#sys::RNDSEED_END-sys::CHRGET
@@ -125,6 +122,7 @@ SYSTEM:
 				sta		sys::TXTTAB
 				lda		#>sys::PROGSTART
 				sta		sys::TXTTAB+1
+
     /* the card as it was written? (a card absent or write protected reads back what is not ours) */
 				ldx		#1
 				lda		t_runtime+1
@@ -150,10 +148,10 @@ SYSTEM:
 				printAndQuit	MSGCARD
 :done
 				printmsg	MSGDONE
+
     /* the command line, moved out of the way: $2000 is the hi-res page 1 */
-				lda		t_cli+1
-				copypages	CMDLINE, CLIPAGES
-				jmp		CMDLINE
+				copypages	t_cli+1, .segment("CLI").start, segmentPages("CLI")
+				jmp		cli::START
 
 /* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
 COPY:
