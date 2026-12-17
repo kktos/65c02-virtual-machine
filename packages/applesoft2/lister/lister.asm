@@ -26,7 +26,7 @@ TOKNO			.equ	TMP				; the keyword, the length of a text
 ASSIGN			.equ	PTR				; 0 statement start, $FF other, 1 + depth in an assignment target
 
 LISTSTART:								; C set if interrupted by Ctrl-C
-				ldy		#FastHeader::FirstLine	; the first line
+				ldy		#FastHeader.FirstLine	; the first line
 				lda		(HDR),y
 				sta		LPT
 				iny
@@ -492,7 +492,7 @@ PRREAL:
 
 /* the variable LCLASS/LSLOT: its 2 characters from the header's table, then its type's suffix */
 PRNAME:
-				ldy		#FastHeader::NameTable
+				ldy		#FastHeader.NameTable
 				lda		(HDR),y
 				sta		OD
 				iny

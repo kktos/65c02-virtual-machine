@@ -314,7 +314,7 @@ LOADNAMED:								; PATHBUF is set, C set on failure
 				cmp		#MAGIC0
 				bne		:notprog
 
-				ldy		#FastHeader::Version
+				ldy		#FastHeader.Version
 				lda		(PTR),y
 				cmp		#MAGIC1
 				bne		:notprog

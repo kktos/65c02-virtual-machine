@@ -92,22 +92,22 @@ ESTK			.equ	$9E00			; the expression stack: 8-byte entries (operator, priority, 
 CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
 PROMPT_Q		.equ	$BF				; '?'
 
-; Field offsets in a fast-form program header (see docs/APPLESOFT2.md).
-				.enum	FastHeader
-					Magic = 0
-					Version
-					FirstLine
-					DataTable = 4
-					NameTable = 6
-					RealSlots = 8
-					IntSlots
-					StringSlots
-					RealArraySlots
-					IntArraySlots
-					StringArraySlots
-					FnSlots
-					End
-				.end
+; Fast-form program header (see docs/APPLESOFT2.md).
+				.struct	FastHeader {
+Magic			.byte
+Version			.byte
+FirstLine		.word
+DataTable		.word
+NameTable		.word
+RealSlots		.byte
+IntSlots		.byte
+StrSlots		.byte
+RealArraySlots	.byte
+IntArraySlots	.byte
+StrArraySlots	.byte
+FnSlots			.byte
+End				.word
+				}
 
 ; DATA/READ and INPUT's state, in the page of the scratch values (RTMP, SUBB, DIMB are before it)
 RDTAB			.equ	$9D50			; READ: the next entry of the DATA table (2),

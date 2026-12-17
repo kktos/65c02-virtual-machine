@@ -38,7 +38,7 @@ INITRUN:
 				sta		BANKSV
 				lda		#>BANKS
 				sta		BANKSV+1
-				ldy		#FastHeader::FirstLine
+				ldy		#FastHeader.FirstLine
 				lda		(LP),y
 				tax
 				iny

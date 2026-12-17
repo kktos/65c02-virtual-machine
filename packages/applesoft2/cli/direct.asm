@@ -8,7 +8,9 @@ LINE_NUMBER		.equ	2				; after the next-line link
 NAME_ENTRY		.equ	4				; class, 2 characters, slot
 NAME_END		.equ	$FF
 FN_CLASS		.equ	6
+
 				.assert	FastMarker::FnName-FastMarker::RealVar == FN_CLASS, "FN marker does not match the slot class"
+
 STANDALONE_SLOTS	.equ	24			; maximum distinct names before a program is loaded
 DIRECT_BYTES	.equ	$2D0			; room for three bytes per source character plus the terminator
 PACKED_REAL_BYTES	.equ	5
@@ -376,7 +378,7 @@ TARGET:
 				stz		TMP+1
 				lda		NUMOVER
 				bne		:emit
-				ldy		#FastHeader::FirstLine
+				ldy		#FastHeader.FirstLine
 				lda		(HDR),y
 				sta		TMP
 				iny
@@ -470,7 +472,7 @@ VARIABLE:
 				rts
 
 FINDSLOT:
-				ldy		#FastHeader::NameTable
+				ldy		#FastHeader.NameTable
 				lda		(HDR),y
 				sta		TMP
 				iny
@@ -537,12 +539,11 @@ FINDSLOT:
 ROM_TO_FAST:
 				.db		... .map(romKeywords, fastToken)
 
-EMPTY_PROGRAM:	.db		MAGIC0, MAGIC1
-				.dw		0, EMPTY_DATA, EMPTY_NAMES
-				.repeat	FN_CLASS+1
-					.db		STANDALONE_SLOTS
-				.end
-				.dw		sys::PROGSTART	; no stored program to protect from LOMEM
+/*
+ * The filler sets every slot count. With no stored program to protect from LOMEM,
+ * End is the normal program start.
+ */
+EMPTY_PROGRAM:	.res	FastHeader { Magic: MAGIC0, Version: MAGIC1, FirstLine: 0, DataTable: EMPTY_DATA, NameTable: EMPTY_NAMES, End: sys::PROGSTART }, STANDALONE_SLOTS
 EMPTY_DATA:		.dw		0
 EMPTY_NAMES:	.db		NAME_END
 				.ds		STANDALONE_SLOTS*NAME_ENTRY-1
