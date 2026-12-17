@@ -7,6 +7,8 @@
 ; The ones that take a pointer: A = low, Y = high (MOVFM, FADD, FSUB, FMULT, FDIV, FCOMP), X = low, Y = high (MOVMF).
 ; An error (?OVERFLOW, ?DIVISION BY ZERO) is the runtime's: E_OVER, E_DIV.
 
+				.option	charmap none
+
 ; --- Moves ---
 
 MOVFM:									; FAC = the packed float at (A,Y)

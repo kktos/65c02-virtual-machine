@@ -10,6 +10,9 @@
  * and to the left of an assignment's '='. A line wraps at column LIST_WRAP, indented by LIST_INDENT.
  */
 
+; Fast-form literals and keyword table entries use raw character codes.
+				.option	charmap none
+
 LIST_WRAP		.equ	33
 LIST_INDENT		.equ	5
 CLASS_FN		.equ	6

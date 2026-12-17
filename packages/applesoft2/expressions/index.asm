@@ -1,3 +1,5 @@
+				.option	charmap none
+
 				.include	"defs.asm"
 				.include	"expr.asm"
 				.include	"ops.asm"

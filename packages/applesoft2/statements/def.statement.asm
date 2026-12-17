@@ -4,6 +4,8 @@
 ; A call evaluates the argument, puts it in the parameter variable (the variable's value waits on the stack), evaluates the
 ; body where it is in the program, and puts the variable back.
 
+				.option	charmap none
+
 /* An FN slot: the body's address (2; the high byte is 0 until the DEF has run), and the parameter's slot. */
 FN_BODY			.equ	0
 FN_BODYH		.equ	1

@@ -19,12 +19,12 @@
 
 				.macro	command name, handler
 					.for	ch of .split(name, "") as position from 1
-						.db		ch | .iif(position == .len(name), HIGHBIT, 0)
+						.db		ch ^ .iif(position == .len(name), HIGHBIT, 0)
 					.end
 					.dw		handler
 				.end
 
 				.macro	helpentry name, suffix
-					.db		name-HELP_NAME_BASE
+					.db		name-COMMANDS
 					.text	suffix
 				.end

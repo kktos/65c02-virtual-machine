@@ -1,6 +1,8 @@
 ; PRINT: a list of values; ';' keeps the cursor where it is, ',' goes to the next tab stop (16, 32; a new line from
 ; column 24 on), TAB( and SPC( move the cursor on.
 
+				.option	charmap none
+
 S_PRINT:
 				stz		NOCR
 :item

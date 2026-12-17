@@ -1,6 +1,7 @@
 				.once
 ; Fast keyword numbers and the mapping from ROM tokens used by CRUNCH.
 ; kw emits 7-bit text with the high bit set on the last character.
+				.option	charmap none
 				.macro	kw name
 chars				=		.split(name, "")
 last				=		.len(name) - 1

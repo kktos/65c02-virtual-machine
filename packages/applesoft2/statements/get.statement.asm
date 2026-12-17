@@ -3,6 +3,8 @@ GET var[,var...]: a key, no echo, no Return. A string variable gets the characte
 (?SYNTAX ERROR for a letter). Ctrl-C interrupts a GET already waiting for a key.
 */
 
+				.option	charmap none
+
 S_GET:
 :var
 				jsr		VARTARGET

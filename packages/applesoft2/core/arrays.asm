@@ -7,6 +7,8 @@
 ; An array used with no DIM is dimensioned 10 in each dimension, as the ROM does.
 ; The subscripts of a reference are evaluated into SUBB (a nested reference, A(B(1)), keeps its own on the hardware stack).
 
+				.option	charmap none
+
 MULR			.equ	sys::RES		; MUL16's product (the float's FMULT one: no float operation runs in between)
 
 				.proc	MUL16

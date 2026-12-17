@@ -1,3 +1,5 @@
+				.option	charmap none
+
 S_ON:									; ON x GOTO / GOSUB a,b,c
 				jsr		EVAL
 				jsr		INTCHK

@@ -14,6 +14,10 @@
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.
  */
 HIGHBIT			.equ	$80
+				.fn		coutChar(c) = c | HIGHBIT
+
+; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
+				.option	charmap coutChar
 				.macro	line msg
 					.text	msg + "\r"
 				.end
