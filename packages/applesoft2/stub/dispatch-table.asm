@@ -27,7 +27,7 @@ DISPATCHTABLE:
 				service	Service::Workspace, cli::GETWORKSPACEADDR, MAP_RAM
 				service	Service::RomGet, stub::ROMGET, MAP_ROM
 
-				.const	SERVICE_COUNT = (.pc-DISPATCHTABLE)/.size(ServiceEntry)
+				.const	SERVICE_COUNT = .size(Service)
 
-				.assert	.pc-DISPATCHTABLE == .size(ServiceEntry)*(.max(Service)+1)
+				.assert	.pc-DISPATCHTABLE == .size(ServiceEntry)*.size(Service)
 				.assert	.pc-DISPATCHTABLE <= $100, "service offsets must fit in X"

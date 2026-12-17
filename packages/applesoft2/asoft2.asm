@@ -26,8 +26,8 @@ HIGHBIT			.equ	$80
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
 				.include	"core/stubcalls.asm"
-				.include	"core/defs.asm"
 				.include	"float/defs.asm"
+				.include	"core/defs.asm"
 				.include	"core/tokens.asm"
 
 				.include	"segments.asm"

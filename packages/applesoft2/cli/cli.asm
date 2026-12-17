@@ -1119,7 +1119,7 @@ LISTFOUT:
 
 ; Public stub service. Y selects a field. A/X holds the address on success, carry is set for an unknown selector.
 GETWORKSPACEADDR:
-				cpy		#WorkspaceField::Count
+				cpy		#.size(WorkspaceField)
 				bcs		:done
 				tya
 				asl
@@ -1130,7 +1130,7 @@ GETWORKSPACEADDR:
 				rts
 :fields
 				.dw		BANKSV, HDR, INTB, STRB, ARRB
-				.assert	.pc-:fields == 2*WorkspaceField::Count
+				.assert	.pc-:fields == 2*.size(WorkspaceField)
 
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
