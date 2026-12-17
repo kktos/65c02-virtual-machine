@@ -246,7 +246,8 @@ Recompile older fast files to use this format.
   `CONT`.
 - **`CALL`, `USR`, `&`**: `USR(x)` passes x in FAC ($9D, the ROM's layout) and takes the result from it. `&` jumps to
   $3F5 with the text pointer at the `&`'s argument: **(verify)** what machine code expects there (CHRGET at $B1,
-  TXTPTR $B8, the ROM's FRMNUM, CHKCOM, GETADR entries): a shim table at those addresses.
+  TXTPTR $B8, the ROM's FRMNUM, CHKCOM, GETADR entries): a shim table at those addresses. An Applesoft2 `&` routine
+  returns with `A = 0` on success or an `ERRNUM` code in `A` to raise a BASIC error.
 
 ## ASOFT2.SYSTEM (ProDOS only, no BASIC.SYSTEM)
 

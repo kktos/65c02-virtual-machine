@@ -23,7 +23,7 @@ place "LISTER", "t_lister"
 .ALIGN 256                      # the installer copies the lister's last full page
 
 .FOR s OF .UNWRITTEN_SEGMENTS
-    .IF s.name != "STUBDATA"       # (reserved memory, not in the file)
+    .IF s.name != "STUBDATA" && s.name != "WORKSPACE"  # reserved memory
         .ERROR "segment ", s.name, " isn't in the file"
     .END
 .END

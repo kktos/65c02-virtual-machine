@@ -52,14 +52,13 @@ asm $2400
 :CH       EQU $24
 :CV       EQU $25
 :INDEX    EQU $5E
-; Applesoft2's, for :A2...: the text pointer, the fast form's header, the banks' bases, the arrays' cells, the error byte of &
+; Applesoft2's, for :A2...: the text pointer, the fast form's header, the banks' bases, the arrays' cells
 :TXTPTR   EQU $B8
 :HDR      EQU $ED
 :INTB     EQU $6F
 :STRB     EQU $EB
 :ARRB     EQU $77
 :BANKSV   EQU $9D7E
-:AMPERRF  EQU $9D80
 :RDALTZP  EQU $C016
 :BASL     EQU $28
 ; Zero page, Applesoft's free bytes: the column, the width, the colours (BG's bit 7: inverse), the
@@ -87,7 +86,7 @@ asm $2400
 ; Which Applesoft runs (the ROM's or Applesoft2, ../../applesoft2/docs/APPLESOFT2.md): Applesoft2 runs its runtime in the aux zero page
 ; and card ($C016, bit 7: ALTZP), where the ROM's routines (GETBYT, FRMEVL...) are not: the :X... entries below do
 ; their work on the & text themselves (:A2...: a number, a simple variable or a string for an expression: all the arguments
-; here are), its variables found in the fast form's declaration table. An error: the code in AMPERRF, and back to Applesoft2.
+; here are), its variables found in the fast form's declaration table. Returns A = 0 or an ERRNUM error code to Applesoft2.
 :AMPER  LDA :RDALTZP
         STA :MODE
         TSX
@@ -117,7 +116,9 @@ asm $2400
         BEQ :SEG
         ; The pen back: white on black
 :DONE   LDA #15
-        JMP :COLOUR
+        JSR :COLOUR
+        LDA #0
+        RTS
 ;
 ; A segment at COL on the row at BASL: the string at INDEX (LEN long) padded to WID, colour A;
 ; COL moved past it
@@ -518,9 +519,8 @@ asm $2400
         BRA :A2ERR
 :RSE    JMP :SYNERR
 ;
-; The error A (an ERRNUM code) for Applesoft2: left in AMPERRF, the stack as & found it, back
-:A2ERR  STA :AMPERRF
-        LDX :SPSAVE
+; Return the ERRNUM code in A after restoring the stack as & found it.
+:A2ERR  LDX :SPSAVE
         TXS
         RTS
 ;

@@ -74,9 +74,6 @@ ALN				.equ	$8F				; ALLOC's length
 HIMEM			.equ	$9C00			; the heap's highest top (HIMEM: lowers it); SBUF above it, 256 bytes: VAL's text, the collector's roots
 SBUF			.equ	$9C00
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
-AMPERRF			.equ	$9D80			; & : the error code the machine code leaves (0: none), see S_AMP
-HIMEMV			.equ	$9D7C			; the heap's top now (2), and the banks' base (2): both back to the defaults at each RUN
-BANKSV			.equ	$9D7E
 L				.equ	$F2				; an operand (the left one), 16 bits
 ES				.equ	$F4				; the expression stack's top (an index in ESTK)
 CS				.equ	$F5				; the control stack's top (an index in CSTK)
@@ -85,8 +82,6 @@ PRI				.equ	$F7				; its priority
 MSK				.equ	$F8				; comparison bits; a sign
 SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to it
 
-SUBB			.equ	$9D10			; the subscripts of the array element being found: 16 bits each, MAX_DIMS of them
-DIMB			.equ	$9D30			; the dimensions DIM gives (the same layout)
 MAX_DIMS		.equ	16
 ESTK			.equ	$9E00			; the expression stack: 8-byte entries (operator, priority, left type, left value: 2 or 5 bytes)
 CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
@@ -109,21 +104,6 @@ FnSlots			.byte
 End				.word
 				}
 
-; DATA/READ and INPUT's state, in the page of the scratch values (RTMP, SUBB, DIMB are before it)
-RDTAB			.equ	$9D50			; READ: the next entry of the DATA table (2),
-RDREC			.equ	$9D52			; the next compiled item record (2),
-RDLINE			.equ	$9D54			; the current DATA statement's line number (2),
-RDMORE			.equ	$9D56			; and 1 when its records are loaded
-
-PEND			.equ	$9D57			; PARSEITEM: the end of the text it reads (2)
-IFIRST			.equ	$9D59			; its first character (INPUT: an empty number is ?REENTER)
-IPTR			.equ	$9D5A			; INPUT: where the next item starts in the line (2),
-IEND			.equ	$9D5C			; the end of the line (2),
-INMORE			.equ	$9D5E			; 1 when an item remains in it,
-ISTART			.equ	$9D5F			; where the statement starts, for ?REENTER (2),
-IPROMPT			.equ	$9D61			; 1 if it has a prompt string,
-ILINES			.equ	$9D62			; and the lines read so far
-
 ; Fast-form DATA record tags shared by READ and LIST.
 				.enum	DataItemKind
 					Empty = 1
@@ -133,14 +113,6 @@ ILINES			.equ	$9D62			; and the lines read so far
 					Real = $ED
 					String = $F5
 				.end
-
-; ONERR, RESUME, STOP/CONT
-ONERRH			.equ	$9D70			; ONERR GOTO: the handler's line (its address in the fast form, 2),
-ERRTP			.equ	$9D72			; the statement that failed (2), for RESUME,
-ERRLP			.equ	$9D74			; and its line (2; 0 = no error yet),
-STMTP			.equ	$9D76			; the statement being run (2: the loop sets it, an error keeps it),
-CONTTP			.equ	$9D78			; where CONT goes on after STOP or Ctrl-C (2),
-CONTLP			.equ	$9D7A			; and its line (2; 0 = nothing to continue)
 
 ; Tags at the end of each control-stack frame (see statements/cstack.asm).
 				.enum	FrameTag

@@ -1,6 +1,6 @@
 ; &: the machine code at the & vector reads the rest of the statement with CHRGET. It runs in the runtime's world (the aux
-; zero page, the card on): the ROM's routines are not there. An Applesoft2-aware routine (MENU.FX) tells an error by the
-; code it leaves in AMPERRF, as ERRNUM's (16 SYNTAX, 53 QUANTITY...), and returns: the statement fails as the ROM's would.
+; zero page, the card on): the ROM's routines are not there. The routine returns A = 0 on success or an ERRNUM
+; code in A (16 SYNTAX, 53 QUANTITY...), which Applesoft2 raises as a BASIC error.
 
 S_AMP:									; &: the machine code at the & vector reads the rest of the statement with CHRGET
 				lda		TP
@@ -8,9 +8,8 @@ S_AMP:									; &: the machine code at the & vector reads the rest of the state
 				lda		TP+1
 				sta		sys::TXTPTR+1
 				jsr		sys::CHRGOT
-				stz		AMPERRF
 				jsr		sys::AMPVEC
-				ldx		AMPERRF
+				tax
 				beq		:ok
 				jmp		ERROR
 :ok

@@ -668,8 +668,10 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		same('10 POKE 768,3: WAIT 768,2,1\n20 PRINT "X"; : POKE 768,2: WAIT 768,2,1: PRINT "Y"');
 		// USR: JMP $0300 at $0A (the ROM's stub is set by the program), a routine that RTSes: the FAC is the argument
 		same("10 POKE 10,76: POKE 11,0: POKE 12,3: POKE 768,96\n20 PRINT USR(7.5);USR(-2)");
-		// &: the vector at $03F5 jumps to an RTS: the rest of the statement is left alone
-		same('10 POKE 1013,76: POKE 1014,0: POKE 1015,3: POKE 768,96\n20 &: PRINT "A"');
+		// &: the vector at $03F5 jumps to LDA #0 / LDX #16 / RTS. Applesoft2 reads A even when Z is clear.
+		same(
+			'10 POKE 1013,76: POKE 1014,0: POKE 1015,3: POKE 768,169: POKE 769,0: POKE 770,162: POKE 771,16: POKE 772,96\n20 &: PRINT "A"',
+		);
 	});
 
 	it("the screen statements, against the ROM's", () => {
