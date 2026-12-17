@@ -1,3 +1,5 @@
+				.option	charmap none
+
 S_NEXT:
 				stz		MSK				; 0: the innermost FOR, 1: the one on DST
 				lda		(TP)

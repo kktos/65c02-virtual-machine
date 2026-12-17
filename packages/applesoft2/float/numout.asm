@@ -1,9 +1,8 @@
-; Numbers to text.
-
+; Numbers to COUT text.
 PRTSGN:									; V0/V1 signed
 				lda		V1
 				bpl		PRTINT
-				lda		#$AD			; '-'
+				lda		#'-'
 				jsr		sys::COUT
 				jsr		NEGV
 
@@ -33,7 +32,6 @@ PRTINT:									; V0/V1 (0-65535) in decimal
 :out
 				pla
 				beq		:end
-				ora		#$80
 				jsr		sys::COUT
 				bra		:out
 :end

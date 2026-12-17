@@ -1,5 +1,7 @@
 ; HFNS: the coordinates HPLOT, DRAW and XDRAW read.
 
+				.option	charmap none
+
 HFNS:									; x (below 280), y (below 192): A = y, X/Y = x (lo, hi)
 				jsr		EVADDR
 				ldx		V0

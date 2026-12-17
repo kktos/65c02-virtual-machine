@@ -4,6 +4,8 @@ its items (separated by ',') into the variables. "?" prompts the first line unle
 next ones. A bad number or an empty one: ?REENTER, and the statement starts again; items left over: ?EXTRA IGNORED.
 */
 
+				.option	charmap none
+
 S_INPUT:
 				lda		TP
 				sta		ISTART

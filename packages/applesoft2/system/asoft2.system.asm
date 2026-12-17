@@ -177,7 +177,7 @@ EXIT:
 				prodos::QUIT	QUITPARMS
 				brk						; (QUIT does not return)
 
-/* A/X = a message, ended by 0, printed through COUT */
+/* A/X = a COUT message, ended by 0 */
 PRINT:
 				sta		PTR
 				stx		PTR+1
@@ -185,7 +185,6 @@ PRINT:
 :char
 				lda		(PTR),y
 				beq		:end
-				ora		#HIGHBIT
 				jsr		sys::COUT
 				iny
 				bne		:char

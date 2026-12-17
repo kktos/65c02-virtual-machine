@@ -3,6 +3,8 @@ DATA, READ, RESTORE. The DATA table indexes typed item streams in the program li
 INPUT and GET use PARSEITEM to read text from the keyboard.
 */
 
+				.option	charmap none
+
 DATA_ENTRY_SIZE	.equ	4
 DR_PAYLOAD		.equ	1
 DR_TEXT_BYTES	.equ	2

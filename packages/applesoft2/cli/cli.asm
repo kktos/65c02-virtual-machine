@@ -34,9 +34,8 @@ SLOT_MAX		.equ	7
 DIGIT_0			.equ	'0'
 RADIX			.equ	10
 NUL				.equ	0
-CR				.equ	$0D
-SPACE			.equ	$20
-QUOTE			.equ	$22
+SPACE			.equ	' '
+QUOTE			.equ	'"'
 COMMA			.equ	','
 DOLLAR			.equ	'$'
 HEX_DIGITS		.equ	6				; A-F
@@ -60,7 +59,7 @@ HS_EXEC			.equ	$80				; the command runs: its own output goes through (N)
 CH_NONE			.equ	0				; CHAIN: a program gave no RUN
 CH_RUN			.equ	1				; a program gave RUN: the runtime is left, the program loaded runs next
 SP0				.equ	$71				; the runtime's (aux zero page, core/defs.asm): the hardware stack as START found it
-CASE_MASK		.equ	$5F				; lower case to upper
+CASE_MASK		.equ	$DF				; lower case to upper
 ASCII_MASK		.equ	$7F
 PROMPT_CH		.equ	$DD				; ']'
 PTR				.equ	$06				; free in the main zero page: a string, a directory entry
@@ -82,18 +81,18 @@ LOOP:
 
 /* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
 EXEC:
-    /* Strip the high bit for both dispatch paths. Keep the case for BASIC string literals. */
+    /* Set the high bit for both dispatch paths. Keep the case for BASIC string literals. */
 				ldx		#0
 :norm
 				lda		sys::IBUF,x
-				and		#ASCII_MASK
+				ora		#HIGHBIT
 				sta		sys::IBUF,x
 				inx
-				cmp		#CR
+				cmp		#sys::CR
 				bne		:norm
 				ldx		#0
 				jsr		SPACES
-				cmp		#CR
+				cmp		#sys::CR
 				bne		:lookup
 				rts
 :lookup
@@ -115,14 +114,14 @@ EXEC:
 
     /* A complete name must end at a space, quote or CR. PR# takes its argument immediately. */
 				lda		sys::IBUF,x
-				cmp		#CR
+				cmp		#sys::CR
 				beq		:hit
 				cmp		#SPACE
 				beq		:hit
 				cmp		#QUOTE
 				beq		:hit
 				lda		COMMANDS-1,y
-				cmp		#'#'|HIGHBIT
+				cmp		#'#' & ASCII_MASK
 				beq		:hit
 :skiphandler
 				iny						; skip the handler word
@@ -133,7 +132,7 @@ EXEC:
 :tail
 				iny
 				lda		COMMANDS,y
-				bpl		:tail
+				bmi		:tail
 				iny
 				bra		:skiphandler
 :hit
@@ -147,7 +146,7 @@ EXEC:
 
 :args
 				lda		sys::IBUF,x
-				cmp		#CR
+				cmp		#sys::CR
 				beq		:dispatch
 				jsr		UPPER
 				sta		sys::IBUF,x
@@ -178,11 +177,11 @@ UPPER:
 /* A/X = an error message. Print its prefix, then fall through to PRINT. */
 ERRMSG:
 				tay						; COUT preserves Y, as the print loop below relies on
-				lda		#'?'|HIGHBIT
+				lda		#'?'
 				jsr		sys::COUT
 				tya
 
-/* A/X = a message, ended by 0, printed through COUT */
+/* A/X = a COUT message, ended by 0 */
 PRINT:
 				sta		PTR
 				stx		PTR+1
@@ -190,7 +189,6 @@ PRINT:
 :char
 				lda		(PTR),y
 				beq		DONE
-				ora		#HIGHBIT
 				jsr		sys::COUT
 				iny
 				bra		:char			; (a message is shorter than 256: no fall-through, so no RTS of its own)
@@ -199,22 +197,21 @@ HELP:
 				ldx		#0
 :next
 				ldy		MSGHELP,x
-				lda		HELP_NAME_BASE,y
+				lda		COMMANDS,y
 				beq		DONE			; the last offset points at the command table's zero
 :name
-				php						; retain the name's last-character flag through COUT
-				ora		#HIGHBIT
+				bpl		:last
 				jsr		sys::COUT
 				iny
-				plp
-				bmi		:suffix
-				lda		HELP_NAME_BASE,y
+				lda		COMMANDS,y
 				bra		:name
+:last
+				ora		#HIGHBIT
+				jsr		sys::COUT
 :suffix
 				inx
 				lda		MSGHELP,x
-				bmi		:eol			; the next name offset ends the ASCII suffix
-				ora		#HIGHBIT
+				bpl		:eol			; the next name offset ends the COUT suffix
 				jsr		sys::COUT
 				bra		:suffix
 :eol
@@ -232,7 +229,7 @@ GETPATH:
 				ldy		#0
 :copy
 				lda		sys::IBUF,x
-				cmp		#CR
+				cmp		#sys::CR
 				beq		:done
 				cmp		#QUOTE
 				beq		:done
@@ -241,6 +238,7 @@ GETPATH:
 				cpy		#prodos::PATHMAX
 				bcs		:done
 				iny
+				and		#ASCII_MASK
 				sta		PATHBUF,y
 				inx
 				bra		:copy
@@ -251,7 +249,7 @@ GETPATH:
 				beq		:end
 :trim
 				lda		PATHBUF,y
-				cmp		#SPACE
+				cmp		#SPACE & ASCII_MASK
 				bne		:end
 				dey
 				bne		:trim
@@ -370,7 +368,7 @@ GETADDR:
 				inx
 :tail
 				jsr		SPACES
-				cmp		#CR
+				cmp		#sys::CR
 				beq		:ok				; none
 				cmp		#COMMA
 				bne		:bad
@@ -385,7 +383,7 @@ GETADDR:
 				jsr		ADDRNUM
 				bcc		:bad
 				jsr		SPACES
-				cmp		#CR
+				cmp		#sys::CR
 				bne		:bad
 				inc		ADDRSET
 :ok
@@ -489,8 +487,8 @@ HOOK:
 :busy									; (the flags are still HSTATE's)
 				bmi		:pass
 				lda		HOOKA
-				and		#ASCII_MASK
-				cmp		#CR
+				ora		#HIGHBIT
+				cmp		#sys::CR
 				beq		:run
 				ldx		CMDLEN
 				cpx		#CMDMAX
@@ -511,7 +509,7 @@ HOOK:
 				phx
 				phy
 				ldx		CMDLEN
-				lda		#CR
+				lda		#sys::CR
 				sta		sys::IBUF,x
 				lda		#HS_EXEC
 				sta		HSTATE
@@ -794,7 +792,7 @@ LIST:
 				sta		DIRECT_LAST+1
 :go
 				jsr		SPACES
-				cmp		#CR
+				cmp		#sys::CR
 				beq		:list
 				errorout	MSGSYNTAX	; (something else after the range)
 :list
@@ -873,7 +871,7 @@ PRNUM:
 				cmp		#SLOT_MAX+1
 				bcs		:bad			; one digit, 0 to 7, and nothing after it
 				ldy		sys::IBUF+1,x
-				cpy		#CR
+				cpy		#sys::CR
 				beq		:ok
 				cpy		#SPACE
 				beq		:ok
@@ -938,7 +936,7 @@ CATALOG:
 				ldy		PATHBUF			; the prefix ends with a /, which a path to open does not
 				beq		:open
 				lda		PATHBUF,y
-				cmp		#'/'
+				cmp		#'/' & ASCII_MASK
 				bne		:open
 				dec		PATHBUF
 :open
@@ -990,7 +988,7 @@ CATALOG:
 				and		#prodos::TYPE_MASK
 				cmp		#prodos::STORAGE_DIR
 				bne		:eol
-				lda		#'/'+HIGHBIT
+				lda		#'/'
 				jsr		sys::COUT
 :eol
 				jsr		sys::CROUT
@@ -1010,7 +1008,7 @@ CATALOG:
 				rts
 
 /*
- * Each name has bit 7 set on its last character and is followed by its handler address.
+ * Each name has bit 7 clear on its last character and is followed by its handler address.
  * Commands from RESTRICTED onward are available only at the prompt.
  */
 COMMANDS:
@@ -1029,8 +1027,7 @@ CMD_QUIT:		command	"QUIT", QUITCMD
 COMMANDS_END:
 				.db		NUL
 
-/* Help offsets have the high bit set, leaving the following ASCII suffix unambiguous. */
-				.const	HELP_NAME_BASE = COMMANDS-HIGHBIT
+/* Help offsets have the high bit clear, leaving the following COUT suffix unambiguous. */
 				.assert	COMMANDS_END-COMMANDS < HIGHBIT, "command names exceed the help offset range"
 
 MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"

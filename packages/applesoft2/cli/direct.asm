@@ -4,6 +4,8 @@
  * The compiler runs with the runtime's zero page and stack in place, so it can use FIN and its errors.
  */
 
+				.option	charmap none
+
 LINE_NUMBER		.equ	2				; after the next-line link
 NAME_ENTRY		.equ	4				; class, 2 characters, slot
 NAME_END		.equ	$FF
@@ -42,8 +44,10 @@ EXECBASIC:
 				ldx		#0
 :source
 				lda		sys::IBUF,x
-				cmp		#CR
+				cmp		#sys::CR
 				beq		:crunch
+				and		#ASCII_MASK		; CRUNCH takes raw ASCII before inserting tokens
+				sta		sys::IBUF,x
 				inx
 				cpx		#sys::CRUNCH_INPUT_LIMIT
 				bcc		:source
@@ -543,7 +547,10 @@ ROM_TO_FAST:
  * The filler sets every slot count. With no stored program to protect from LOMEM,
  * End is the normal program start.
  */
-EMPTY_PROGRAM:	.res	FastHeader { FirstLine: 0, DataTable: EMPTY_DATA, NameTable: EMPTY_NAMES, End: sys::PROGSTART }, STANDALONE_SLOTS
+EMPTY_PROGRAM:	.res	FastHeader {
+					DataTable: EMPTY_DATA,
+					NameTable: EMPTY_NAMES,
+				}, STANDALONE_SLOTS
 EMPTY_DATA:		.dw		0
 EMPTY_NAMES:	.db		NAME_END
 				.ds		STANDALONE_SLOTS*NAME_ENTRY-1

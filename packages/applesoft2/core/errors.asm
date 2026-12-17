@@ -78,7 +78,6 @@ SUFFIXOUT:								; " ERROR"
 :suffix
 				lda		SUFFIX,x
 				beq		:done
-				ora		#$80
 				jsr		sys::COUT
 				inx
 				bra		:suffix
@@ -95,7 +94,6 @@ INLINE:									; " IN " and the line number (CURLIN)
 :in
 				lda		INTXT,x
 				beq		:num
-				ora		#$80
 				jsr		sys::COUT
 				inx
 				bra		:in
@@ -161,7 +159,6 @@ E_BREAK:								; STOP or an untrapped Ctrl-C: "BREAK IN n"; CONT uses the curre
 :text
 				lda		BREAKTXT,x
 				beq		:line
-				ora		#$80
 				jsr		sys::COUT
 				inx
 				bra		:text
@@ -170,7 +167,7 @@ E_BREAK:								; STOP or an untrapped Ctrl-C: "BREAK IN n"; CONT uses the curre
 				jmp		FAIL
 
 PRTROM:									; "?" and the ROM's message at its table + X (ended by the character with its high bit set)
-				lda		#"?" | $80
+				lda		#'?'
 				phx
 				jsr		sys::COUT
 				plx
@@ -185,7 +182,7 @@ PRTROM:									; "?" and the ROM's message at its table + X (ended by the chara
 :text
 				dispatch	Service::RomGet
 				pha
-				ora		#$80
+				ora		#HIGHBIT
 				phy
 				jsr		sys::COUT
 				ply
@@ -197,14 +194,13 @@ PRTROM:									; "?" and the ROM's message at its table + X (ended by the chara
 				rts
 
 PRTMSG:									; "?" and our own message at MESSAGES+X
-				lda		#"?" | $80
+				lda		#'?'
 				phx
 				jsr		sys::COUT
 				plx
 :text
 				lda		MESSAGES,x
 				beq		:done
-				ora		#$80
 				phx
 				jsr		sys::COUT
 				plx

@@ -1,5 +1,7 @@
 ; The statement loop: START, a line, a statement (dispatch on its first byte), the end of a line.
 
+				.option	charmap none
+
 CTRL_C			.equ	$03
 CTRL_C_PENDING	.equ	CTRL_C | $80
 

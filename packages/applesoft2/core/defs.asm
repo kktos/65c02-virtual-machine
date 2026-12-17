@@ -95,7 +95,7 @@ MAGIC1			.equ	fastFormat.version
 				.struct	FastHeader {
 					Magic			.byte	MAGIC0
 					Version			.byte	MAGIC1
-					FirstLine		.word
+					FirstLine		.word	0
 					DataTable		.word
 					NameTable		.word
 					RealSlots		.byte
@@ -105,7 +105,7 @@ MAGIC1			.equ	fastFormat.version
 					IntArraySlots	.byte
 					StrArraySlots	.byte
 					FnSlots			.byte
-					End				.word
+					End				.word	sys::PROGSTART
 				}
 
 ; Fast-form DATA record tags shared by READ and LIST.

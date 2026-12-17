@@ -1,5 +1,7 @@
 ; POKE, CALL, WAIT, &, PR#, IN# and the helpers they share (args.asm: EVBYTE, EVADDR...). POP is in return.statement.asm.
 
+				.option	charmap none
+
 				.include	"args.asm"
 				.include	"poke.statement.asm"
 				.include	"call.statement.asm"
