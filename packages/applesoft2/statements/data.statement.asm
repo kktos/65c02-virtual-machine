@@ -22,7 +22,7 @@ S_RESTORE:
 				jmp		STMT
 
 DATARESET:								; the next item READ gives is the first DATA's first
-				ldy		#FastHeader::DataTable
+				ldy		#FastHeader.DataTable
 				lda		(HDR),y
 				sta		RDTAB
 				iny

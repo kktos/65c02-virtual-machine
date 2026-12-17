@@ -6,7 +6,7 @@
 LOAD = .symbol("prodos::SYSTEM_ORG")
 
 # the loader copies the images to CMDLINE and up: a longer file would be copied over before it is read
-.OUTPUT "build/ASOFT2.SYSTEM" MAX .symbol("CMDLINE") - LOAD
+.OUTPUT "build/ASOFT2.SYSTEM" MAX .segment("CLI").start - LOAD
 
 .macro place seg, field
     .ALIGN 256

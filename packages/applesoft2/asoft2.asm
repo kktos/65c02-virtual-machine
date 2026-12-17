@@ -29,8 +29,6 @@ HIGHBIT			.equ	$80
 				.include	"float/defs.asm"
 				.include	"core/tokens.asm"
 
-CMDLINE			.equ	$A000			; the command line's place (cli/cli.asm), out of the hi-res pages a program draws on
-
 				.include	"segments.asm"
 
 				.segment	CLI

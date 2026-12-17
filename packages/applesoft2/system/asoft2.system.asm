@@ -18,12 +18,25 @@
  */
 
 				.function	segmentPages(name) = (.segment(name).size+255)>>8
-				.macro	copypages dst, pages
+/* srcPage is the LDA operand for the source address's high byte. */
+				.macro	copypages srcPage, dst, pageCount
+					lda		srcPage
 					ldy		#>dst
-					ldx		#pages
+					ldx		#pageCount
 					jsr		COPY
 				.end
 
+				.macro	printmsg msg
+					lda		#<msg
+					ldx		#>msg
+					jsr		PRINT
+				.end
+
+				.macro	printAndQuit msg
+					lda		#<msg
+					ldx		#>msg
+					jmp		FAIL
+				.end
 
 PROBE			.equ	$FC				; a zero page byte for the aux test
 PTR				.equ	$FE				; the message being printed
@@ -40,15 +53,12 @@ STUBCODELEN		.equ	$100			; the stub's code: one page (the next one holds its var
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
 RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
-CLIPAGES		.equ	segmentPages("CLI")
 LISTERPAGES		.equ	segmentPages("LISTER")
 
 SYSTEM:
 				cld
-				bit		io::ROMON
-				lda		#<MSGHELLO
-				ldx		#>MSGHELLO
-				jsr		PRINT
+				io::useROM
+				printmsg	MSGHELLO
     /* the machine */
 				lda		sys::IDMODEL
 				cmp		#sys::IDMODEL_E
@@ -63,48 +73,44 @@ SYSTEM:
 				tax
 				lda		#PROBE_MAIN
 				sta		PROBE
-				sta		io::SETALTZP
+				io::useAuxZPLC
 				lda		#PROBE_AUX
 				sta		PROBE
-				sta		io::CLRALTZP
+				io::useMainZPLC
 				lda		PROBE
 				stx		PROBE
 				cmp		#PROBE_MAIN		; still the main one: the write went to the aux page, which exists
 				beq		:stub
 :wrong
-				lda		#<MSGMACHINE
-				ldx		#>MSGMACHINE
-				jmp		FAIL
+				printAndQuit	MSGMACHINE
     /* the stub's pages */
 :stub
 				lda		STUBBYTE
 				and		#STUBMASK
 				beq		:free
-				lda		#<MSGBUSY
-				ldx		#>MSGBUSY
-				jmp		FAIL
+				printAndQuit	MSGBUSY
 :free
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
-				lda		t_stub+1
-				copypages	STUB, STUBCODELEN>>8
+				copypages	t_stub+1, STUB, STUBCODELEN>>8
+
     /* the monitor, lister and runtime, in the aux card */
-				php
+				php						; save status on the main stack before switching stacks
 				sei
-				sta		io::SETALTZP
-				bit		io::ROMRD_RAMWR
-				bit		io::ROMRD_RAMWR
-				lda		#>sys::MONITOR
-				copypages	sys::MONITOR, MONITORPAGES
-				bit		io::LC2ON
-				bit		io::LC2ON
-				lda		t_lister+1
-				copypages	LISTER, LISTERPAGES
-				bit		io::LCON
-				bit		io::LCON
-				lda		t_runtime+1
-				copypages	LC_ORG, RUNTIMEPAGES
+				io::useAuxZPLC
+				io::useROMWithLCWrites
+
+				copypages	{#>sys::MONITOR}, sys::MONITOR, MONITORPAGES
+
+				io::useLCBank2
+
+				copypages	t_lister+1, LISTER, LISTERPAGES
+
+				io::useLCBank1
+
+				copypages	t_runtime+1, LC_ORG, RUNTIMEPAGES
+
     /* the aux zero page */
 				ldx		#sys::RNDSEED_END-sys::CHRGET
 :zp
@@ -116,6 +122,7 @@ SYSTEM:
 				sta		sys::TXTTAB
 				lda		#>sys::PROGSTART
 				sta		sys::TXTTAB+1
+
     /* the card as it was written? (a card absent or write protected reads back what is not ours) */
 				ldx		#1
 				lda		t_runtime+1
@@ -133,22 +140,18 @@ SYSTEM:
 				bne		:checked
 				dex
 :checked
-				bit		io::ROMON
-				sta		io::CLRALTZP
-				plp
+				io::useROM
+				io::useMainZPLC
+				plp						; restore status from the main stack
 				txa
 				beq		:done
-				lda		#<MSGCARD
-				ldx		#>MSGCARD
-				jmp		FAIL
+				printAndQuit	MSGCARD
 :done
-				lda		#<MSGDONE
-				ldx		#>MSGDONE
-				jsr		PRINT
+				printmsg	MSGDONE
+
     /* the command line, moved out of the way: $2000 is the hi-res page 1 */
-				lda		t_cli+1
-				copypages	CMDLINE, CLIPAGES
-				jmp		CMDLINE
+				copypages	t_cli+1, .segment("CLI").start, segmentPages("CLI")
+				jmp		cli::START
 
 /* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
 COPY:
