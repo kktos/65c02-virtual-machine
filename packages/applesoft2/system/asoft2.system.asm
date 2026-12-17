@@ -24,6 +24,17 @@
 					jsr		COPY
 				.end
 
+				.macro	printmsg msg
+					lda		#<msg
+					ldx		#>msg
+					jsr		PRINT
+				.end
+
+				.macro	printAndQuit msg
+					lda		#<msg
+					ldx		#>msg
+					jmp		FAIL
+				.end
 
 PROBE			.equ	$FC				; a zero page byte for the aux test
 PTR				.equ	$FE				; the message being printed
@@ -46,9 +57,7 @@ LISTERPAGES		.equ	segmentPages("LISTER")
 SYSTEM:
 				cld
 				io::useROM
-				lda		#<MSGHELLO
-				ldx		#>MSGHELLO
-				jsr		PRINT
+				printmsg	MSGHELLO
     /* the machine */
 				lda		sys::IDMODEL
 				cmp		#sys::IDMODEL_E
@@ -72,17 +81,13 @@ SYSTEM:
 				cmp		#PROBE_MAIN		; still the main one: the write went to the aux page, which exists
 				beq		:stub
 :wrong
-				lda		#<MSGMACHINE
-				ldx		#>MSGMACHINE
-				jmp		FAIL
+				printAndQuit	MSGMACHINE
     /* the stub's pages */
 :stub
 				lda		STUBBYTE
 				and		#STUBMASK
 				beq		:free
-				lda		#<MSGBUSY
-				ldx		#>MSGBUSY
-				jmp		FAIL
+				printAndQuit	MSGBUSY
 :free
 				lda		STUBBYTE
 				ora		#STUBMASK
@@ -142,13 +147,9 @@ SYSTEM:
 				plp						; restore status from the main stack
 				txa
 				beq		:done
-				lda		#<MSGCARD
-				ldx		#>MSGCARD
-				jmp		FAIL
+				printAndQuit	MSGCARD
 :done
-				lda		#<MSGDONE
-				ldx		#>MSGDONE
-				jsr		PRINT
+				printmsg	MSGDONE
     /* the command line, moved out of the way: $2000 is the hi-res page 1 */
 				lda		t_cli+1
 				copypages	CMDLINE, CLIPAGES
