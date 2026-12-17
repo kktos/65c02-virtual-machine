@@ -29,7 +29,7 @@ S_PRINT:
 				jsr		PRTSGN
 				bra		:item
 :real
-				jsr		FOUT			; the text at $0100, ended by 0
+				dispatch	Service::FOUT	; the text at $0100, ended by 0
 				ldx		#0
 :rc
 				lda		sys::FOUTBUF,x

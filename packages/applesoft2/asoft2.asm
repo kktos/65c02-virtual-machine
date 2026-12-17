@@ -6,7 +6,7 @@
  *   LOADER    prodos::SYSTEM_ORG  the loader: ProDOS reads the file there and jumps to it
  *   CLI       CMDLINE    the command line (cli/cli.asm), main RAM, out of the hi-res pages
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
- *   STUB      STUB       the entry and the ROM thunks (stub/stub.asm), main RAM just under ProDOS' global page
+ *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
  *   WORKSPACE $9D00      runtime scratch in main RAM, reserved by the linker
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
@@ -25,7 +25,7 @@ HIGHBIT			.equ	$80
 				.include	"includes/firmware.asm"
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
-				.include	"core/romthunks.asm"
+				.include	"core/stubcalls.asm"
 				.include	"core/defs.asm"
 				.include	"float/defs.asm"
 				.include	"core/tokens.asm"

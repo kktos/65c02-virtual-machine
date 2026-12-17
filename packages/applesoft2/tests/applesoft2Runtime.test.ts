@@ -781,7 +781,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		}
 	});
 
-	it("the ROM's routines, through the thunks: EXP near its limit, ^ out of range, the screen and ROM back after a run", () => {
+	it("the ROM's routines, through the dispatcher: EXP near its limit, ^ out of range, the screen and ROM back after a run", () => {
 		same("10 PRINT EXP(88);EXP(87.5);EXP(-88.7);EXP(-100)");
 		for (const e of ["2^100", "10^37", "(-2)^3", "2^-3", "0^0"]) same(`10 PRINT ${e}`);
 		same("10 PRINT EXP(88.04)");

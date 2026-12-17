@@ -434,7 +434,8 @@ F_SQR:
 				jmp		SQR
 F_RND:
 				jsr		TOFAC
-				jmp		RND
+				dispatch	Service::RND
+				rts
 F_LOG:
 				jsr		TOFAC
 				jmp		LOG
@@ -443,13 +444,17 @@ F_EXP:
 				jmp		EXP
 F_COS:
 				jsr		TOFAC
-				jmp		COS
+				dispatch	Service::COS
+				rts
 F_SIN:
 				jsr		TOFAC
-				jmp		SIN
+				dispatch	Service::SIN
+				rts
 F_TAN:
 				jsr		TOFAC
-				jmp		TAN
+				dispatch	Service::TAN
+				rts
 F_ATN:
 				jsr		TOFAC
-				jmp		ATN
+				dispatch	Service::ATN
+				rts

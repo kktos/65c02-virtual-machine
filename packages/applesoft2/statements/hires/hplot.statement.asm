@@ -5,7 +5,7 @@ S_HPLOT:								; HPLOT x,y [TO x,y ...] or HPLOT TO x,y
 				cmp		#TOK_TO
 				beq		:to
 				jsr		HFNS
-				jsr		HPLOT0
+				dispatch	Service::HPLOT0
 :more
 				lda		(TP)
 				cmp		#TOK_TO
@@ -17,7 +17,7 @@ S_HPLOT:								; HPLOT x,y [TO x,y ...] or HPLOT TO x,y
 				tay						; y
 				txa						; x lo
 				ldx		TMP				; x hi
-				jsr		HGLIN
+				dispatch	Service::HGLIN
 				bra		:more
 :end
 				jmp		ENDSTMT

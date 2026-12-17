@@ -161,16 +161,7 @@ Y_WRAP			.equ	$FF				; Y after a count down past 0
 
 MEMP			.equ	$AF
 
-; The hi-res statements call the ROM's graphics routines (the ROM is not mapped where the runtime runs: through the
-; thunks of stub/stub.asm, in main RAM); their state is the ROM's zero page, which the runtime leaves alone
-				.include	"romthunks.asm"
-HGR1			.equ	T_HGR1			; HGR: page 1, mixed, cleared
-HGR2			.equ	T_HGR2			; HGR2: page 2, full screen
-HPOSN			.equ	T_HPOSN			; A = y, X/Y = x (lo, hi): the cursor
-HPLOT0			.equ	T_HPLOT0		; a dot at A, X/Y
-HGLIN			.equ	T_HGLIN			; a line from the cursor to A = x lo, X = x hi, Y = y
-DRAW0			.equ	T_DRAW0			; DRAW: the shape at SHPTR, A = the rotation
-XDRAW0			.equ	T_XDRAW0
+				.include	"stubcalls.asm"
 
 ; Names for what another one holds (defined after it: a forward name would make the code absolute)
 LSTART			.equ	ACC				; LIST: the first line, the last

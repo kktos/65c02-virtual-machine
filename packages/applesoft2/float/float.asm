@@ -861,7 +861,7 @@ FIN:
 				sta		sys::EXPON
 				bra		:esign
 
-; (FOUT, the FAC as text at $0100, is the ROM's, through its thunk: T_FOUT)
+; (FOUT, the FAC as text at $0100, is the ROM's, through Service::FOUT)
 
 ; The constants
 HALF:			.db		$80, 0, 0, 0, 0	; 0.5

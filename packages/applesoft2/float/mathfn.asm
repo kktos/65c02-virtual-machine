@@ -1,21 +1,16 @@
-; The transcendental functions and ^. The ROM's own code runs them (COS, SIN, TAN, ATN, RND through their thunks; LOG, SQR,
+; The transcendental functions and ^. The ROM's own code runs them (COS, SIN, TAN, ATN, RND through the dispatcher; LOG, SQR,
 ; EXP after a guard): the ROM raises its own error by jumping to its handler, which never returns here, so what could
 ; raise one is checked first. The ROM's FMULT, FADD... work on the same zero page (FAC, ARG, the RND seed at $C9) and
 ; give the same digits as the port they replace. In: the argument in the FAC (^: ARG = the base, FAC = the exponent,
 ; A = the FAC's exponent); out: the result in the FAC.
 ; Known: EXP at the limit (127 ln 2) is decided by our comparison, the ROM's by its own rounding: an argument within an ulp of it may differ.
 
-COS				.equ	T_COS
-SIN				.equ	T_SIN
-TAN				.equ	T_TAN
-ATN				.equ	T_ATN
-RND				.equ	T_RND
-
 LOG:									; the ROM's, for an argument above 0
 				jsr		SIGN
 				bmi		:bad
 				beq		:bad
-				jmp		T_LOG
+				dispatch	Service::LOG
+				rts
 :bad
 				jmp		E_QUANT
 
@@ -24,7 +19,8 @@ SQR:									; the ROM's, for an argument of 0 or more
 				bpl		:ok
 				jmp		E_QUANT
 :ok
-				jmp		T_SQR
+				dispatch	Service::SQR
+				rts
 
 EXP:									; the ROM's, below 127 ln 2 (a bigger argument: ?OVERFLOW)
 				lda		sys::FACS
@@ -36,7 +32,8 @@ EXP:									; the ROM's, below 127 ln 2 (a bigger argument: ?OVERFLOW)
 				jsr		FCOMP
 				bpl		:over			; the FAC is not below it
 :ok
-				jmp		T_EXP
+				dispatch	Service::EXP
+				rts
 :over
 				jmp		E_OVER
 
