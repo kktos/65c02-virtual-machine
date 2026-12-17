@@ -20,7 +20,6 @@
 
 				.assert	.lobyte(.segment.start) == 0, "the binary load limit must be page-aligned"
 
-				.define	fastFormat as JSON from "../fast-format.json"
 				.include	"macros.asm"
 
 /* Scratch memory: pending input in the stub workspace, file and directory buffers below the stub. */
@@ -31,8 +30,6 @@ LIMIT			.equ	$8000			; a program ends below the variable banks
 				.assert	.lobyte(LIMIT) == 0, "the program limit must be page-aligned"
 
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
-MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
-MAGIC1			.equ	fastFormat.version
 SLOT_MAX		.equ	7
 DIGIT_0			.equ	'0'
 RADIX			.equ	10

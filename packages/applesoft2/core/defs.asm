@@ -88,9 +88,13 @@ CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).
+				.define	fastFormat as JSON from "../fast-format.json"
+MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
+MAGIC1			.equ	fastFormat.version
+
 				.struct	FastHeader {
-					Magic			.byte
-					Version			.byte
+					Magic			.byte	MAGIC0
+					Version			.byte	MAGIC1
 					FirstLine		.word
 					DataTable		.word
 					NameTable		.word
