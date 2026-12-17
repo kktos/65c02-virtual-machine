@@ -45,7 +45,7 @@ LISTERPAGES		.equ	segmentPages("LISTER")
 
 SYSTEM:
 				cld
-				bit		io::ROMON
+				io::useROM
 				lda		#<MSGHELLO
 				ldx		#>MSGHELLO
 				jsr		PRINT
@@ -63,10 +63,10 @@ SYSTEM:
 				tax
 				lda		#PROBE_MAIN
 				sta		PROBE
-				sta		io::SETALTZP
+				io::useAuxZPLC
 				lda		#PROBE_AUX
 				sta		PROBE
-				sta		io::CLRALTZP
+				io::useMainZPLC
 				lda		PROBE
 				stx		PROBE
 				cmp		#PROBE_MAIN		; still the main one: the write went to the aux page, which exists
@@ -89,22 +89,26 @@ SYSTEM:
 				sta		STUBBYTE
 				lda		t_stub+1
 				copypages	STUB, STUBCODELEN>>8
+
     /* the monitor, lister and runtime, in the aux card */
-				php
+				php						; save status on the main stack before switching stacks
 				sei
-				sta		io::SETALTZP
-				bit		io::ROMRD_RAMWR
-				bit		io::ROMRD_RAMWR
+				io::useAuxZPLC
+				io::useROMWithLCWrites
+
 				lda		#>sys::MONITOR
 				copypages	sys::MONITOR, MONITORPAGES
-				bit		io::LC2ON
-				bit		io::LC2ON
+
+				io::useLCBank2
+
 				lda		t_lister+1
 				copypages	LISTER, LISTERPAGES
-				bit		io::LCON
-				bit		io::LCON
+
+				io::useLCBank1
+
 				lda		t_runtime+1
 				copypages	LC_ORG, RUNTIMEPAGES
+
     /* the aux zero page */
 				ldx		#sys::RNDSEED_END-sys::CHRGET
 :zp
@@ -133,9 +137,9 @@ SYSTEM:
 				bne		:checked
 				dex
 :checked
-				bit		io::ROMON
-				sta		io::CLRALTZP
-				plp
+				io::useROM
+				io::useMainZPLC
+				plp						; restore status from the main stack
 				txa
 				beq		:done
 				lda		#<MSGCARD

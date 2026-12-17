@@ -73,7 +73,7 @@ START:
 				cld
 				ldx		#STACKTOP
 				txs
-				bit		io::ROMON
+				io::useROM
 				jsr		sys::HOME		; a clean screen under the banner
 				say		MSGBANNER
 LOOP:
@@ -357,7 +357,7 @@ BRUN:
 				jsr		BLOAD
 				bcs		:out
 				jsr		:call
-				bit		io::ROMON
+				io::useROM
 :out
 				rts
 :call
@@ -547,8 +547,8 @@ CALLMAIN:
 				sta		stub::ZBUF,x
 				dex
 				bpl		:save
-				bit		io::ROMON
-				sta		io::CLRALTZP
+				io::useROM
+				io::useMainZPLC
 				ldx		#sys::ZP_LEN-1
 :main
 				lda		stub::ZBUF,x
@@ -564,7 +564,7 @@ CALLMAIN:
 				sta		stub::ZBUF,x
 				dex
 				bpl		:back
-				sta		io::SETALTZP
+				io::useAuxZPLC
 				ldx		#sys::ZP_LEN-1
 :aux
 				lda		stub::ZBUF,x
@@ -573,8 +573,7 @@ CALLMAIN:
 				bpl		:aux
 				ldx		stub::AUXS
 				txs
-				bit		io::LCON
-				bit		io::LCON
+				io::useLCBank1
 				rts
 :call
 				jmp		(CALLVEC)
@@ -1101,8 +1100,7 @@ READY:			.db		0				; variable banks initialized for the current program
 
 /* Bank switches run in main RAM with the aux zero page and stack still active. LCBACK preserves LIST's carry. */
 LISTBANK:
-				bit		io::LC2ON
-				bit		io::LC2ON
+				io::useLCBank2
 				jsr		lister::LISTSTMT
 				jmp		LCBACK
 
@@ -1115,11 +1113,10 @@ LISTCOUT:
 				jsr		sys::COUT
 				bra		LISTBACK
 LISTFOUT:
-				bit		io::ROMON
+				io::useROM
 				jsr		sys::FOUT
 LISTBACK:
-				bit		io::LC2ON
-				bit		io::LC2ON
+				io::useLCBank2
 				rts
 
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */

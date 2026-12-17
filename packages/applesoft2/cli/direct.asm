@@ -50,10 +50,9 @@ EXECBASIC:
 				stz		sys::IBUF,x
 				stz		sys::TXTPTR
 				stz		sys::CRUNCH_EDIT_FLAG
-				bit		io::ROMON
+				io::useROM
 				jsr		sys::CRUNCH
-				bit		io::LCON
-				bit		io::LCON
+				io::useLCBank1
 				lda		#<BASICBODY
 				sta		TP
 				lda		#>BASICBODY

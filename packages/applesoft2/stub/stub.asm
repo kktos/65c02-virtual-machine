@@ -10,7 +10,7 @@
  */
 
 				.macro	romcall target
-					bit		io::ROMON
+					io::useROM
 					jsr		target
 					jmp		LCBACK
 				.end
@@ -28,7 +28,7 @@ LCENTER:
 				bpl		:in
 				tsx
 				stx		MAINS
-				sta		io::SETALTZP
+				io::useAuxZPLC
 				ldx		#sys::ZP_LEN-1
 :zp
 				lda		ZBUF,x
@@ -37,19 +37,18 @@ LCENTER:
 				bpl		:zp
 				ldx		#STACKTOP
 				txs
-				bit		io::LCON
-				bit		io::LCON
+				io::useLCBank1
 				lda		ARGA
 				ldx		ARGX
 				jsr		LC_ORG			; START
-				bit		io::ROMON
+				io::useROM
 				ldx		#sys::ZP_LEN-1
 :save
 				lda		sys::ZP_FIRST,x
 				sta		ZBUF,x
 				dex
 				bpl		:save
-				sta		io::CLRALTZP
+				io::useMainZPLC
 				ldx		#sys::ZP_LEN-1
 :back
 				lda		ZBUF,x
@@ -63,11 +62,10 @@ LCENTER:
 
 				.assert	.pc <= ROMGET, "LCENTER grew over ROMGET"
 				.org	ROMGET
-				bit		io::ROMON
+				io::useROM
 				lda		(SA),y
 				.assert	.pc == LCBACK, "LCBACK moved"
-				bit		io::LCON
-				bit		io::LCON
+				io::useLCBank1
 				rts
 
 				.org	T_FIRST

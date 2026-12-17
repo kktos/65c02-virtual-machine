@@ -14,4 +14,33 @@ ROMON			.equ	$C082			; read ROM, write-protect language card RAM
 LC2ON			.equ	$C083			; read bank 2 RAM, enable writes after two reads
 LCON			.equ	$C08B			; read bank 1 RAM, enable writes after two reads
 
+/* ALTZP selects the zero page, stack and language card together. */
+				.macro	::useAuxZPLC
+					sta		SETALTZP
+				.end
+
+				.macro	::useMainZPLC
+					sta		CLRALTZP
+				.end
+
+/* Two reads of a write-enable switch unlock language-card RAM. */
+				.macro	::useROMWithLCWrites
+					bit		ROMRD_RAMWR
+					bit		ROMRD_RAMWR
+				.end
+
+				.macro	::useLCBank2
+					bit		LC2ON
+					bit		LC2ON
+				.end
+
+				.macro	::useLCBank1
+					bit		LCON
+					bit		LCON
+				.end
+
+				.macro	::useROM
+					bit		ROMON		; also write-protects language-card RAM
+				.end
+
 				.end	namespace
