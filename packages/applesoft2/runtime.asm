@@ -5,12 +5,12 @@
  A value is TYPE (0 integer, 1 string, 3 real) and V0-V2 or the FAC: an integer in V0/V1, a string as length V0 and
  address V1/V2 (a literal is read in place in the program, a computed one is in the heap).
 
- It runs from the language card (bank 1, $D000): entered by JSR STUB ($BE00, stub/stub.asm: maps the card in, the ROM back),
- the ROM's routines reached through thunks (core/romthunks.asm). Entry: JSR START with A/X = the fast program's address (lo/hi). END, or an error, RTS back to the caller.
+ It runs from the language card (bank 1, $D000): entered by JSR LCENTERADDR ($BD03, stub/stub.asm: maps the card in, the ROM back),
+ the ROM's routines called through the stub dispatcher. Entry: JSR START with A/X = the fast program's address (lo/hi). END, or an error, RTS back to the caller.
  Everything is reached by JMP, so the caller's return address stays on top of the stack.
 
  The files, by what they hold (START must come first: it is the entry):
-   core/romthunks.asm               the stub's and the thunks' addresses (main RAM)
+   core/stubcalls.asm               stub entry addresses and service selectors
    includes/firmware.asm            the Monitor and Applesoft ROM interface (included by asoft2.asm)
    includes/io.asm                  the Apple II soft switches (included by asoft2.asm)
    core/defs.asm                    the names: zero page, workspace, tokens

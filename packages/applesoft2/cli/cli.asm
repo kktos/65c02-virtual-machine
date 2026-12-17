@@ -1098,25 +1098,23 @@ NAMELEN:		.db		0
 READY:			.db		0				; variable banks initialized for the current program
 				.include	"direct.asm"
 
-/* Bank switches run in main RAM with the aux zero page and stack still active. LCBACK preserves LIST's carry. */
+/* LIST runs in bank 2 with the aux zero page and stack still active. */
 LISTBANK:
-				io::useLCBank2
-				jsr		lister::LISTSTMT
-				jmp		LCBACK
+				dispatch	Service::List
+				rts
 
 LISTSYNTAX:
-				jsr		LCBACK
+				io::useLCBank1
 				jmp		runtime::E_SYNTAX	; unwinds the stack from the parser
 
 /* CSW can invoke CALLMAIN, which returns with bank 1 selected. Restore bank 2 after output or ROM formatting. */
 LISTCOUT:
 				jsr		sys::COUT
-				bra		LISTBACK
-LISTFOUT:
-				io::useROM
-				jsr		sys::FOUT
-LISTBACK:
 				io::useLCBank2
+				rts
+
+LISTFOUT:
+				dispatch	Service::ListFout
 				rts
 
 ; Public stub service. Y selects a field. A/X holds the address on success, carry is set for an unknown selector.
@@ -1136,6 +1134,7 @@ GETWORKSPACEADDR:
 
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
+				.include	"../stub/dispatch-table.asm"
 CLIEND:
 				.assert	CLIEND <= DIRBUF, "the command line runs into the directory buffer"
 

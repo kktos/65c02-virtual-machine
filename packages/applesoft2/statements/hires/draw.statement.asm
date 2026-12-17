@@ -38,7 +38,7 @@ DRAWSHAPE:								; DRAW n [AT x,y]: shape n of the table at HSHAPE (its first b
 				bne		:draw
 				jsr		INCTP
 				jsr		HFNS
-				jsr		HPOSN
+				dispatch	Service::HPOSN
 :draw
 				pla
 				sta		MEMP
@@ -49,3 +49,10 @@ DRAWSHAPE:								; DRAW n [AT x,y]: shape n of the table at HSHAPE (its first b
 				jmp		ENDSTMT
 :go
 				jmp		(MEMP)
+
+DRAW0:
+				dispatch	Service::DRAW0
+				rts
+XDRAW0:
+				dispatch	Service::XDRAW0
+				rts

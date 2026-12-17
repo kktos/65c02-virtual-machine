@@ -246,7 +246,7 @@ F_CHR:
 F_STR:									; the number as FOUT prints it
 				jsr		NUMCHK
 				jsr		TOFAC
-				jsr		FOUT
+				dispatch	Service::FOUT
 				ldx		#0
 FSTRCOPY:								; copy the formatted number from FOUTBUF+X to a temporary
 				phx

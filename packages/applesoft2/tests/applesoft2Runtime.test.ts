@@ -15,7 +15,7 @@ import {
 	DRIVER,
 	installRuntime,
 	romOn,
-	STUB,
+	STUB_RUN,
 	hasTsasm,
 	project,
 	readFileSync,
@@ -45,9 +45,9 @@ const run = (source: string, keys?: string, setup?: (m: Machine) => void): strin
 	installRuntime(m, runtime);
 	setup?.(m);
 	fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
-	// LDA #<program / LDX #>program / JSR STUB / JMP *
+	// LDA #<program / LDX #>program / JSR STUB_RUN / JMP *
 	// oxfmt-ignore
-	const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB & 0xff, STUB >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
+	const driver = [0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB_RUN & 0xff, STUB_RUN >> 8, 0x4c, SPIN & 0xff, SPIN >> 8];
 	driver.forEach((byte, i) => m.bus.write(DRIVER + i, byte));
 	m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
 	runUntil(m, () => pc(m) === SPIN, 40_000_000);
@@ -781,7 +781,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		}
 	});
 
-	it("the ROM's routines, through the thunks: EXP near its limit, ^ out of range, the screen and ROM back after a run", () => {
+	it("the ROM's routines, through the dispatcher: EXP near its limit, ^ out of range, the screen and ROM back after a run", () => {
 		same("10 PRINT EXP(88);EXP(87.5);EXP(-88.7);EXP(-100)");
 		for (const e of ["2^100", "10^37", "(-2)^3", "2^-3", "0^0"]) same(`10 PRINT ${e}`);
 		same("10 PRINT EXP(88.04)");
@@ -795,7 +795,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 		fast.bytes.forEach((byte, i) => m.bus.write(PROGRAM + i, byte));
 		// oxfmt-ignore
-		[0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB & 0xff, STUB >> 8, 0x4c, SPIN & 0xff, SPIN >> 8].forEach((byte, i) => m.bus.write(DRIVER + i, byte));
+		[0xa9, PROGRAM & 0xff, 0xa2, PROGRAM >> 8, 0x20, STUB_RUN & 0xff, STUB_RUN >> 8, 0x4c, SPIN & 0xff, SPIN >> 8].forEach((byte, i) => m.bus.write(DRIVER + i, byte));
 		m.regs.setUint16(REG_PC_OFFSET, DRIVER, true);
 		runUntil(m, () => pc(m) === SPIN, 40_000_000);
 		expect(m.bus.lcReadRam).toBe(false); // the ROM is mapped again: the caller finds its BASIC

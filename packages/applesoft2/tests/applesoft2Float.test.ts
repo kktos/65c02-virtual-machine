@@ -6,6 +6,7 @@ import {
 	boot,
 	buildRuntime,
 	cardOn,
+	dispatcherSymbols,
 	DRIVER,
 	installRuntime,
 	romOn,
@@ -152,7 +153,7 @@ const setArg = (arg: number) => {
 };
 
 /** Runs `routine` at `target` with the inputs, from a clean zero page; what it left. */
-const call = (routine: Routine, target: number, inputs: Inputs): Snapshot => {
+const call = (routine: Routine, target: number, inputs: Inputs, selector?: number): Snapshot => {
 	if (inCard) cardOn(m);
 	else romOn(m);
 	for (let a = 0x5e; a < 0xb0; a++) m.bus.write(a, 0);
@@ -173,11 +174,13 @@ const call = (routine: Routine, target: number, inputs: Inputs): Snapshot => {
 		m.bus.write(0xb8, (TEXT - 1) & 255);
 		m.bus.write(0xb9, (TEXT - 1) >> 8);
 	}
-	// [JSR CHRGET] | CLC LDY #y LDX #x LDA #a, then JSR target STA OUT JMP SPIN
+	// [JSR CHRGET] | CLC LDY #y LDX #x LDA #a, then JSR target [selector] STA OUT JMP SPIN
 	const code: number[] = [];
 	if (routine === "FIN") code.push(0x20, 0xb1, 0x00);
 	else code.push(0x18, 0xa0, inputs.y ?? 0, 0xa2, inputs.x ?? 0, 0xa9, inputs.a ?? 0); // A last: the T entries take Z from it
-	code.push(0x20, target & 255, target >> 8, 0x8d, OUT & 255, OUT >> 8, 0x4c, SPIN & 255, SPIN >> 8);
+	code.push(0x20, target & 255, target >> 8);
+	if (selector !== undefined) code.push(selector);
+	code.push(0x8d, OUT & 255, OUT >> 8, 0x4c, SPIN & 255, SPIN >> 8);
 	expect(code.length).toBeLessThanOrEqual(SPIN - DRIVER + 3);
 	code.forEach((b, i) => m.bus.write(DRIVER + i, b));
 	m.bus.write(SPIN, 0x4c);
@@ -205,7 +208,15 @@ const same = (routine: Routine, inputs: Inputs, a = false) => {
 		rom = call(routine, ROM[routine], inputs);
 		m.bus.write(0x3ff, 1);
 		inCard = true;
-		ours = call(routine, symbols[routine]!, inputs);
+		const target = symbols[routine];
+		if (target === undefined) {
+			const { entry, selectors } = dispatcherSymbols();
+			const selector = selectors[routine];
+			expect(selector).toBeDefined();
+			ours = call(routine, entry, inputs, selector);
+		} else {
+			ours = call(routine, target, inputs);
+		}
 	} catch (e) {
 		throw new Error(`${where}: ${(e as Error).message}${m.bus.read(0x3ff) ? " (ours)" : " (ROM)"}`);
 	} finally {

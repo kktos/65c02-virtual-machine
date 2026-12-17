@@ -54,7 +54,8 @@ asm $2400
 :INDEX    EQU $5E
 ; Applesoft2's text pointer and the stub service that locates its private workspace fields
 :TXTPTR   EQU $B8
-:WORKADDR EQU $BD64
+:DISPATCH EQU $BD00
+:WORKSPACE EQU $12
 :WORKBANK EQU 0
 :WORKHDR  EQU 1
 :WORKINT  EQU 2
@@ -745,7 +746,8 @@ asm $2400
 :VRQ    JMP :A2QTY
 ;
 ; Read the workspace pointer selected by Y into A/X and P.
-:A2WORKPTR JSR :WORKADDR
+:A2WORKPTR JSR :DISPATCH
+        .DB :WORKSPACE
         STA :P
         STX :P+1
         LDY #1
