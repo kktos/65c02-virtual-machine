@@ -22,7 +22,9 @@ The runtime and inspector require version 7 fast files. Recompile version 5 and 
 Each successful `pnpm build` increments the subversion. The first build after a format version change or after
 deleting the `build/` directory starts at 0.
 
-The compiler tests run in this package. The headless Apple IIe integration tests run through `vm6502` and use `tsasm` to build the system file.
+`pnpm test` in this package runs the compiler and inspector tests, plus the runtime, floating-point, and
+ProDOS system tests on the headless Apple IIe from `vm6502`. The integration tests use `tsasm` to build
+the system file and are skipped if it is unavailable.
 
 ## Inspect a fast-form program
 
