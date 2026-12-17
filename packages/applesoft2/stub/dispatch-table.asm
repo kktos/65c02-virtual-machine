@@ -25,6 +25,7 @@ DISPATCHTABLE:
 				service	Service::ListFout, sys::FOUT, MAP_ROM | RETURN_LC2
 				service	Service::List, lister::LISTSTMT, MAP_LC2
 				service	Service::Workspace, cli::GETWORKSPACEADDR, MAP_RAM
+				service	Service::RomGet, stub::ROMGET, MAP_ROM
 
 				.const	SERVICE_COUNT = (.pc-DISPATCHTABLE)/.size(ServiceEntry)
 

@@ -249,8 +249,9 @@ Recompile older fast files to use this format.
   TXTPTR $B8, the ROM's FRMNUM, CHKCOM, GETADR entries): a shim table at those addresses. An Applesoft2 `&` routine
   returns with `A = 0` on success or an `ERRNUM` code in `A` to raise a BASIC error.
 
-Machine-code extensions can call `JSR $BD64` with a workspace selector in `Y`. The stub returns the address
-of a two-byte pointer in `A` (low) and `X` (high), with carry clear. An unknown selector returns carry set.
+Machine-code extensions can look up a workspace field with `JSR $BD00` followed by `.db $12`
+(`Service::Workspace`). Pass the workspace selector in `Y`. The service returns the address of a two-byte
+pointer in `A` (low) and `X` (high) with carry clear. An unknown workspace selector returns carry set.
 The call leaves the memory banking unchanged. Selectors 1–4 refer to auxiliary zero page while the runtime is active.
 
 | Selector | Pointer stored at the returned address |
@@ -276,7 +277,7 @@ What it holds and does:
 - **Start**: checks the machine (an enhanced //e or //c with 128K), installs the stub and the payloads (below), sets the
   ProDOS pieces it relies on (the `$BF00` global page: `MACHID`, `BITMAP`, the interrupt and quit vectors), then asks
   for a program (a prompt, or a path from the system's argument) and runs it: `RUN` = the host or on-machine
-  compiler into the fast form, then `JSR STUB`.
+  compiler into the fast form, then `JSR LCENTERADDR`.
 - **Files**: the statements that touch files (`LOAD`, `SAVE`, `RUN "file"`, `CHAIN`, `STORE`, `RECALL`, `OPEN`/`READ`/
   `WRITE`/`CLOSE`, `CATALOG`, `PREFIX`, `DELETE`...) are ours, through the MLI (`$BF00`: `OPEN`, `READ`, `WRITE`,
   `CLOSE`, `GET_FILE_INFO`, `SET_PREFIX`...), with the ProDOS buffers (1K each, on a page boundary) taken from a pool
@@ -390,8 +391,8 @@ listing, measured in the emulator (2026-12-11, runtime of stage 4 step 2). Progr
 Cycles are the emulator's counter between two points, `elapsed_cycles` of two `run_until`s; the time is at 1.02 MHz.
 
 - **Method.** Boot the disk (`tokenize` with `pnpm bas2tok --fast`, `send_file` the `NAME#fc0801` and the `NAME.fast#060801`).
-  ROM: from the first `NEWSTT` (`$D7D2`, TXTPTR `$0800`) to the next `GETLN` (`$FD6A`). Fast: from the stub's entry (`$BD00`)
-  to the instruction after the command line's `JSR STUB` (`$A1FD`, in `build/asoft2.lst`). Per section: `bench2.bas` has a
+  ROM: from the first `NEWSTT` (`$D7D2`, TXTPTR `$0800`) to the next `GETLN` (`$FD6A`). Fast: from the stub's runtime entry in that build
+  (`$BD00`) to the instruction after the command line's call (`$A1FD`). Per section: `bench2.bas` has a
   `CALL 768` (an `RTS` poked there) between the sections and a breakpoint at `$0300` times each. The two programs must
   run on both: ROM Applesoft has no integer `FOR` variable (`FOR I% =` is `?SYNTAX ERROR`), so the samples use real ones.
 - **`rttest.bas`** (the runtime's smoke test, 48 lines, mostly `PRINT`): ROM 1,205,168 cycles (1.18 s), fast 786,469
@@ -534,15 +535,15 @@ line are a few thousand). A dedicated square root:
         5. The memory layout: the variable banks after the fast form (not at `$8000`), `HIMEM` and `SBUF` no longer
            fixed addresses (the header gives them), the tests' placements (`$4000`, hi-res page 2) no longer needed.
         6. _Done_. The runtime lives in aux language-card bank 1 at `$D000`, with the monitor copied at `$F800`.
-           The main-RAM stub has `LCENTER` at `$BD00`, which takes the fast program address in A/X, and `ROMGET`
-           at `$BD58`, which reads a ROM byte at `(SA),Y`. Banked service calls use `JSR $BD67` followed by a
-           selector byte. The dispatcher skips the byte on return and uses a table of word addresses and flags to
+           The main-RAM stub begins with two jumps. Call `$BD00` with an inline selector byte for a service, or
+           call `$BD03` with the fast program address in A/X to enter the runtime. `Service::RomGet` reads a ROM
+           byte at `(SA),Y`. The dispatcher skips the selector on return and uses a table of word addresses and flags to
            select RAM, ROM, or a language-card bank. It preserves A, X, Y, and the target's returned status across
            bank restoration. The ROM's error handler never returns to the dispatcher. Calls without guards include the
            hi-res graphics `HGR HGR2 HPOSN HPLOT0 HGLIN DRAW XDRAW`, `FOUT`, and `COS SIN TAN ATN RND`. `LOG` (> 0), `SQR`
            (>= 0), `EXP` (< 127 ln 2 = 88.0297, `LN127`) are checked first, `^` stays ours (its guards are LOG's and
-           EXP's). The error messages (`ERRNUM` is now the code the ROM's table gives, `$D260 + code`) and the keywords
-           `LIST` prints (`$D0D0`) are read from the ROM (`ROMGET`): no copy in the runtime. Saved: 1.6K (11,881 to 10,240
+           EXP's). The runtime reads error messages directly from the ROM with `Service::RomGet` (`ERRNUM` is the code
+           from the ROM's table, `$D260 + code`). Saved: 1.6K (11,881 to 10,240
            bytes: **the card's 10K, to the byte**: any addition needs another saving first; `.assert` in `runtime.asm`).
            Known: `EXP` of an argument within an ulp of 88.0297 may differ from the ROM's. The tests install the card
            as it will be (`installRuntime`) and run the ROM's side with the ROM mapped.

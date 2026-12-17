@@ -183,7 +183,7 @@ PRTROM:									; "?" and the ROM's message at its table + X (ended by the chara
 				sta		SA+1
 				ldy		#0
 :text
-				jsr		ROMGET
+				dispatch	Service::RomGet
 				pha
 				ora		#$80
 				phy

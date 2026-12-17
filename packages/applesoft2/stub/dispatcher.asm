@@ -1,5 +1,5 @@
 /*
- * JSR DISPATCH / .db Service::Name. Each selector indexes a three-byte row.
+ * JSR DISPATCHADDR / .db Service::Name. Each selector indexes a three-byte row.
  * The banked services run with the interpreter's aux stack and IRQs masked.
  * The patched operands are consumed before the target can call DISPATCH again.
  * Each call keeps its bank-restoring return address on its own stack frame.
@@ -109,5 +109,7 @@ ENTRY:
 
 					.assert	>(:bank1-1) == >(:return-1)
 					.assert	>(:bank1-1) == >(:bank2-1)
+
 				.end	proc
+
 				.assert	.pc <= STUBVARS, "dispatcher exceeds stub code page"

@@ -21,6 +21,7 @@ import {
 	runtimeSymbols,
 	screenOutput,
 	STUB,
+	STUB_RUN,
 	typeKeys,
 	type Machine,
 } from "./applesoft2.helpers";
@@ -178,14 +179,15 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.altZp = false;
 		expect(card).toEqual(runtime);
 		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
-		expect(m.bus.read(STUB)).toBe(0x08); // PHP, the stub's first byte
+		expect(m.bus.read(STUB)).toBe(0x4c); // JMP to DISPATCH
+		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
 		expect(m.bus.read(CMDLINE)).toBe(0xd8); // CLD: the command line, moved
 	});
 
 	it("refuses when the stub's pages are taken", () => {
 		const m = start(newFiles(), 0x02);
 		expect(screenOutput(m).join("\n")).toContain("NO ROOM UNDER PRODOS");
-		expect(m.bus.read(STUB)).not.toBe(0x08);
+		expect(m.bus.read(STUB)).not.toBe(0x4c);
 	});
 
 	it("quits to ProDOS", () => {

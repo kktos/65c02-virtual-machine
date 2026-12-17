@@ -1104,7 +1104,7 @@ LISTBANK:
 				rts
 
 LISTSYNTAX:
-				jsr		LCBACK
+				io::useLCBank1
 				jmp		runtime::E_SYNTAX	; unwinds the stack from the parser
 
 /* CSW can invoke CALLMAIN, which returns with bank 1 selected. Restore bank 2 after output or ROM formatting. */

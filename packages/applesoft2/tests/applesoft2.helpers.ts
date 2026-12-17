@@ -56,7 +56,8 @@ const RUNTIME_ORG = RUNTIME;
 const TXTTAB = 0x67; // the standard program's start: the runtime's own zero page (aux) has to be told
 const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the ROM's cold start in the main zero page
 const RNDSEED_END = 0xcd;
-export const STUB = 0xbd00; // main RAM: the entry (JSR STUB), the dispatcher
+export const STUB = 0xbd00; // main RAM: JMP to the dispatcher
+export const STUB_RUN = STUB + 3; // JMP to the runtime entry
 export const PROGRAM = 0xb100; // above the installed command line
 export const DRIVER = 0x6000;
 export const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned
@@ -213,7 +214,7 @@ export const runtimeSymbols = (): Record<string, number> => {
 };
 
 export const dispatcherSymbols = () => ({
-	entry: symbols.STUB!.DISPATCH!,
+	entry: STUB,
 	selectors: symbols.SERVICE!,
 });
 
