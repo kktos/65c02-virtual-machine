@@ -1,10 +1,10 @@
 ; The CLI keeps this table visible through language-card switches.
-				.macro	service selector, target, flags
-					.assert	.pc-DISPATCHTABLE == SERVICE_SIZE*selector
-					.dw		target
-					.db		flags
+				.macro	service selector, address, mapping
+					.assert	.pc-DISPATCHTABLE == .size(ServiceEntry)*selector
+					.res	ServiceEntry { Target: address, Flags: mapping }
 				.end
 
+				.assert	.size(ServiceEntry) == 3, "the dispatcher scales selectors by three"
 DISPATCHTABLE:
 				service	Service::HGR1, sys::HGR1, MAP_ROM
 				service	Service::HGR2, sys::HGR2, MAP_ROM
@@ -25,4 +25,8 @@ DISPATCHTABLE:
 				service	Service::ListFout, sys::FOUT, MAP_ROM | RETURN_LC2
 				service	Service::List, lister::LISTSTMT, MAP_LC2
 				service	Service::Workspace, cli::GETWORKSPACEADDR, MAP_RAM
-				.assert	.pc-DISPATCHTABLE == SERVICE_SIZE*Service::End
+
+				.const	SERVICE_COUNT = (.pc-DISPATCHTABLE)/.size(ServiceEntry)
+
+				.assert	.pc-DISPATCHTABLE == .size(ServiceEntry)*(.max(Service)+1)
+				.assert	.pc-DISPATCHTABLE <= $100, "service offsets must fit in X"

@@ -213,7 +213,7 @@ export const runtimeSymbols = (): Record<string, number> => {
 };
 
 export const dispatcherSymbols = () => ({
-	entry: symbols.STUB!.DISPATCHENTRY!,
+	entry: symbols.STUB!.DISPATCH!,
 	selectors: symbols.SERVICE!,
 });
 

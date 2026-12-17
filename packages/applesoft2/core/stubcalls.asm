@@ -34,23 +34,24 @@ DISPATCHADDR	.equ	STUB+$67		; JSR followed by a one-byte selector
 					jsr		stub::LCENTER
 				.end
 
-/* Each service row contains a word address and a flags byte. */
-SERVICE_SIZE	.equ	3
-SERVICE_FLAGS	.equ	SERVICE_SIZE-1
-MAP_RAM			.equ	$00
-MAP_ROM			.equ	$80
-MAP_LC1			.equ	$40
-MAP_LC2			.equ	MAP_ROM | MAP_LC1
-RETURN_LC2		.equ	$02
+				.struct	ServiceEntry {
+Target			.word
+Flags			.byte
+				}
+
+MAP_RAM			.equ	%0000_0000
+MAP_ROM			.equ	%1000_0000
+MAP_LC1			.equ	%0100_0000
+MAP_LC2			.equ	%1100_0000
+RETURN_LC2		.equ	%0000_0010
 
 				.enum	Service {
 					HGR1 = 0, HGR2, HPOSN, HPLOT0, HGLIN, DRAW0, XDRAW0,
 					LOG, SQR, EXP, RND, COS, SIN, TAN, ATN, FOUT,
-					ListFout, List, Workspace, End
+					ListFout, List, Workspace
 				}
-				.assert	SERVICE_SIZE*Service::End <= $100, "service offsets must fit in X"
 
 				.macro	dispatch selector
-					jsr		stub::DISPATCHENTRY
+					jsr		stub::DISPATCH
 					.db		selector
 				.end

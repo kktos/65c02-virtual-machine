@@ -4,7 +4,7 @@
  *              switches back, RTS. Interrupts are masked while the runtime runs (ProDOS' handler is in the main card).
  *   ROMGET     A = the ROM's byte at (SA),y (the error messages)
  *   WORKSPACEADDR  Y = workspace field, returns its address in A/X
- *   DISPATCHENTRY  inline selector for ROM, RAM and language-card services
+ *   DISPATCH  inline selector for ROM, RAM and language-card services
  * The monitor's zero page ($20-$39: window, cursor, CSW, KSW) is the caller's: copied to the aux zero page on entry
  * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
  * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.

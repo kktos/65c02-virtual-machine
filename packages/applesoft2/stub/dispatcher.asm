@@ -1,10 +1,9 @@
 /*
- * JSR DISPATCHENTRY / .db Service::Name. Each selector indexes a three-byte row.
+ * JSR DISPATCH / .db Service::Name. Each selector indexes a three-byte row.
  * The banked services run with the interpreter's aux stack and IRQs masked.
- * The patched operands are consumed before the target can call DISPATCHENTRY again.
+ * The patched operands are consumed before the target can call DISPATCH again.
  * Each call keeps its bank-restoring return address on its own stack frame.
  */
-DISPATCHENTRY:
 				.proc	DISPATCH
 STACK				.equ	$0100
 SAVED_BYTES			.equ	4			; P, A, X, Y
@@ -54,7 +53,7 @@ ENTRY:
 					sta		:fetch+2
 :fetch
 					lda		PATCHED_ADDRESS
-					cmp		#Service::End
+					cmp		#cli::SERVICE_COUNT
 					bcs		:invalid
 					sta		:scale+1
 					asl					; A = 2*selector, carry clear for a valid selector
@@ -62,13 +61,13 @@ ENTRY:
 					adc		#0
 					tax
 
-					lda		cli::DISPATCHTABLE,x
+					lda		cli::DISPATCHTABLE+ServiceEntry.Target,x
 					sta		:invoke+1
-					lda		cli::DISPATCHTABLE+1,x
+					lda		cli::DISPATCHTABLE+ServiceEntry.Target+1,x
 					sta		:invoke+2
 
 					lda		#RETURN_LC2
-					bit		cli::DISPATCHTABLE+SERVICE_FLAGS,x
+					bit		cli::DISPATCHTABLE+ServiceEntry.Flags,x
 					bmi		:rom_or_lc2
 					bvs		:lc1
 					lda		#<(:return-1)
@@ -85,7 +84,7 @@ ENTRY:
 :returnbank
 					; The switch access changed N, V and Z. Reload bit 1.
 					lda		#RETURN_LC2
-					bit		cli::DISPATCHTABLE+SERVICE_FLAGS,x
+					bit		cli::DISPATCHTABLE+ServiceEntry.Flags,x
 					beq		:call
 					lda		#<(:bank2-1)
 :setreturn
