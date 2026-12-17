@@ -543,7 +543,7 @@ ROM_TO_FAST:
  * The filler sets every slot count. With no stored program to protect from LOMEM,
  * End is the normal program start.
  */
-EMPTY_PROGRAM:	.res	FastHeader { Magic: MAGIC0, Version: MAGIC1, FirstLine: 0, DataTable: EMPTY_DATA, NameTable: EMPTY_NAMES, End: sys::PROGSTART }, STANDALONE_SLOTS
+EMPTY_PROGRAM:	.res	FastHeader { FirstLine: 0, DataTable: EMPTY_DATA, NameTable: EMPTY_NAMES, End: sys::PROGSTART }, STANDALONE_SLOTS
 EMPTY_DATA:		.dw		0
 EMPTY_NAMES:	.db		NAME_END
 				.ds		STANDALONE_SLOTS*NAME_ENTRY-1

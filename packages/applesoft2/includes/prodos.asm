@@ -6,13 +6,15 @@ BITMAP			.equ	$BF58			; one bit per page, page 0 in the high bit of the first by
 SYSTEM_ORG		.equ	$2000			; where ProDOS loads system programs
 
 /* MLI calls */
-QUIT_CMD		.equ	$65
-GET_FILE_INFO_CMD	.equ	$C4
-SET_PREFIX_CMD	.equ	$C6
-GET_PREFIX_CMD	.equ	$C7
-OPEN_CMD		.equ	$C8
-READ_CMD		.equ	$CA
-CLOSE_CMD		.equ	$CC
+				.enum	CMD {
+					QUIT = $65,
+					GET_FILE_INFO = $C4,
+					SET_PREFIX = $C6,
+					GET_PREFIX = $C7,
+					OPEN = $C8,
+					READ = $CA,
+					CLOSE = $CC
+				}
 
 /* MLI errors */
 ERR_BADPATH		.equ	$40
@@ -35,53 +37,47 @@ IOBUF_SIZE		.equ	$400			; OPEN buffer size
 BLOCK_SIZE		.equ	$200			; disk block size
 
 /* MLI parameter blocks */
-QUIT_COUNT		.equ	4
-INFO_COUNT		.equ	10
-OPEN_COUNT		.equ	3
-READ_COUNT		.equ	4
-CLOSE_COUNT		.equ	1
-PATH_COUNT		.equ	1
 QUIT_RESERVED	.equ	5
 INFO_TAIL_SIZE	.equ	11
 
 				.struct	QuitParams
-count			.byte
-quitType		.byte
-				.res	QUIT_RESERVED
+					count			.byte	4
+					quitType		.byte
+					.res	QUIT_RESERVED
 				.end
 
 				.struct	FileInfoParams
-count			.byte
-path			.word
-access			.byte
-fileType		.byte
-auxType			.word
-				.res	INFO_TAIL_SIZE	; remaining GET_FILE_INFO results
+					count			.byte	10
+					path			.word
+					access			.byte
+					fileType		.byte
+					auxType			.word
+					.res	INFO_TAIL_SIZE	; remaining GET_FILE_INFO results
 				.end
 
 				.struct	OpenParams
-count			.byte
-path			.word
-buffer			.word
-refNum			.byte
+					count			.byte	3
+					path			.word
+					buffer			.word
+					refNum			.byte
 				.end
 
 				.struct	ReadParams
-count			.byte
-refNum			.byte
-buffer			.word
-request			.word
-transferred		.word
+					count			.byte	4
+					refNum			.byte
+					buffer			.word
+					request			.word
+					transferred		.word
 				.end
 
 				.struct	CloseParams
-count			.byte
-refNum			.byte
+					count			.byte	1
+					refNum			.byte
 				.end
 
 				.struct	PathParams
-count			.byte
-path			.word
+					count			.byte	1
+					path			.word
 				.end
 
 				.macro	::callmli call, parms
@@ -91,31 +87,31 @@ path			.word
 				.end
 
 				.macro	::QUIT parms
-					callmli	QUIT_CMD, parms
+					callmli	CMD::QUIT, parms
 				.end
 
 				.macro	::GET_FILE_INFO parms
-					callmli	GET_FILE_INFO_CMD, parms
+					callmli	CMD::GET_FILE_INFO, parms
 				.end
 
 				.macro	::SET_PREFIX parms
-					callmli	SET_PREFIX_CMD, parms
+					callmli	CMD::SET_PREFIX, parms
 				.end
 
 				.macro	::GET_PREFIX parms
-					callmli	GET_PREFIX_CMD, parms
+					callmli	CMD::GET_PREFIX, parms
 				.end
 
 				.macro	::OPEN parms
-					callmli	OPEN_CMD, parms
+					callmli	CMD::OPEN, parms
 				.end
 
 				.macro	::READ parms
-					callmli	READ_CMD, parms
+					callmli	CMD::READ, parms
 				.end
 
 				.macro	::CLOSE parms
-					callmli	CLOSE_CMD, parms
+					callmli	CMD::CLOSE, parms
 				.end
 
 				.end	namespace

@@ -20,7 +20,6 @@
 
 				.assert	.lobyte(.segment.start) == 0, "the binary load limit must be page-aligned"
 
-				.define	fastFormat as JSON from "../fast-format.json"
 				.include	"macros.asm"
 
 /* Scratch memory: pending input in the stub workspace, file and directory buffers below the stub. */
@@ -31,8 +30,6 @@ LIMIT			.equ	$8000			; a program ends below the variable banks
 				.assert	.lobyte(LIMIT) == 0, "the program limit must be page-aligned"
 
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
-MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
-MAGIC1			.equ	fastFormat.version
 SLOT_MAX		.equ	7
 DIGIT_0			.equ	'0'
 RADIX			.equ	10
@@ -1065,14 +1062,14 @@ MSGNOTBIN:		cline	"NOT A BINARY FILE"
 MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(sys::PROGSTART)}-${.hex(LIMIT-1)}"
 MSGTOOBIG:		cline	"PROGRAM TOO BIG"
 
-QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
-INFOPARMS:		.res	prodos::FileInfoParams { count: prodos::INFO_COUNT, path: PATHBUF }
-OPENPARMS:		.res	prodos::OpenParams { count: prodos::OPEN_COUNT, path: PATHBUF, buffer: IOBUF }
-READPARMS:		.res	prodos::ReadParams { count: prodos::READ_COUNT }
-DIRPARMS:		.res	prodos::ReadParams { count: prodos::READ_COUNT, buffer: DIRBUF, request: prodos::BLOCK_SIZE }
-CLOSEPARMS:		.res	prodos::CloseParams { count: prodos::CLOSE_COUNT }
-PATHPARMS:		.res	prodos::PathParams { count: prodos::PATH_COUNT, path: PATHBUF }
-PREFIXPARMS:	.res	prodos::PathParams { count: prodos::PATH_COUNT, path: PATHBUF }
+QUITPARMS:		.res	prodos::QuitParams
+INFOPARMS:		.res	prodos::FileInfoParams { path: PATHBUF }
+OPENPARMS:		.res	prodos::OpenParams { path: PATHBUF, buffer: IOBUF }
+READPARMS:		.res	prodos::ReadParams
+DIRPARMS:		.res	prodos::ReadParams { buffer: DIRBUF, request: prodos::BLOCK_SIZE }
+CLOSEPARMS:		.res	prodos::CloseParams
+PATHPARMS:		.res	prodos::PathParams { path: PATHBUF }
+PREFIXPARMS:	.res	prodos::PathParams { path: PATHBUF }
 
 CHAIN:			.db		CH_NONE			; a program's RUN, seen by HOOK and RUN
 HSTATE:			.db		HS_IDLE			; the hook's

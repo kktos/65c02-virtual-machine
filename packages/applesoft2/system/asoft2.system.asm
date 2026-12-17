@@ -192,7 +192,7 @@ PRINT:
 :end
 				rts
 
-QUITPARMS:		.res	prodos::QuitParams { count: prodos::QUIT_COUNT }
+QUITPARMS:		.res	prodos::QuitParams
 
 MSGHELLO:		cline	"ASOFT2.SYSTEM"
 MSGDONE:		cline	"RUNTIME INSTALLED"
