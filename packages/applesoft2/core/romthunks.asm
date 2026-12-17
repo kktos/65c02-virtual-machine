@@ -31,6 +31,7 @@ T_DRAW0			.equ	T_FIRST+5*THUNKLEN
 T_XDRAW0		.equ	T_FIRST+6*THUNKLEN
 ROMGET			.equ	STUB+$58		; A = the ROM's byte at (SA),y
 LCBACK			.equ	STUB+$5D		; maps the card back and returns (the thunks jump here)
+WORKSPACEADDR	.equ	STUB+$64		; extension entry: Y selects a workspace field
 T_LOG			.equ	T_FIRST+7*THUNKLEN
 T_SQR			.equ	T_FIRST+8*THUNKLEN
 T_EXP			.equ	T_FIRST+9*THUNKLEN
@@ -41,6 +42,9 @@ T_TAN			.equ	T_FIRST+13*THUNKLEN
 T_ATN			.equ	T_FIRST+14*THUNKLEN
 T_FOUT			.equ	T_FIRST+15*THUNKLEN
 FOUT			.equ	T_FOUT			; the FAC as text at $0100, ended by 0; A = 0, Y = 1
+
+; Public selectors for WORKSPACEADDR. Keep their order in the address table in cli/cli.asm.
+				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank, Count }
 
 /* Call the runtime with the program address in A/X, optionally loaded from a 16-bit pointer. */
 				.macro	callstub ...pointer

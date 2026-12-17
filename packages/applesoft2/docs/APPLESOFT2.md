@@ -249,6 +249,18 @@ Recompile older fast files to use this format.
   TXTPTR $B8, the ROM's FRMNUM, CHKCOM, GETADR entries): a shim table at those addresses. An Applesoft2 `&` routine
   returns with `A = 0` on success or an `ERRNUM` code in `A` to raise a BASIC error.
 
+Machine-code extensions can call `JSR $BD64` with a workspace selector in `Y`. The stub returns the address
+of a two-byte pointer in `A` (low) and `X` (high), with carry clear. An unknown selector returns carry set.
+The call leaves the memory banking unchanged. Selectors 1–4 refer to auxiliary zero page while the runtime is active.
+
+| Selector | Pointer stored at the returned address |
+| -------: | -------------------------------------- |
+| 0        | Current variable banks base (`LOMEM`)  |
+| 1        | Fast-form program header               |
+| 2        | Integer bank                           |
+| 3        | String bank                            |
+| 4        | Array bank                             |
+
 ## ASOFT2.SYSTEM (ProDOS only, no BASIC.SYSTEM)
 
 Decision: for now Applesoft2 targets **ProDOS alone**. No BASIC.SYSTEM, no DOS 3.3: the section "DOS and BASIC.SYSTEM"

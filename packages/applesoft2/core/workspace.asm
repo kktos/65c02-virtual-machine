@@ -1,10 +1,10 @@
-; Runtime scratch in main RAM, in address order.
-RTMP:			.ds		REAL_SIZE		; a real kept aside
-RV:				.ds		2				; the right integer operand, kept in case it turns into a real
+; Runtime scratch in main RAM
 
-				.align	$10				; start the array buffers on a 16-byte boundary
 SUBB:			.ds		2*MAX_DIMS		; the subscripts of the element being found, 16 bits each
 DIMB:			.ds		2*MAX_DIMS		; the dimensions DIM gives
+
+RTMP:			.ds		REAL_SIZE		; a real kept aside
+RV:				.ds		2				; the right integer operand, kept in case it turns into a real
 
 ; DATA/READ and INPUT
 RDTAB:			.ds		2				; READ: the next entry of the DATA table
@@ -21,7 +21,6 @@ IPROMPT:		.ds		1				; 1 if it has a prompt string
 ILINES:			.ds		1				; the lines read so far
 
 ; ONERR, RESUME, STOP/CONT
-				.align	$10				; start the error and resume state on a 16-byte boundary
 ONERRH:			.ds		2				; ONERR GOTO: the handler's line in the fast form
 ERRTP:			.ds		2				; the statement that failed, for RESUME
 ERRLP:			.ds		2				; its line (0 = no error yet)

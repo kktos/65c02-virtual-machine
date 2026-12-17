@@ -3,6 +3,7 @@
  *   LCENTER    JSR LCENTER with A/X = the fast program: switches to the aux zero page, stack and card, runs the runtime,
  *              switches back, RTS. Interrupts are masked while the runtime runs (ProDOS' handler is in the main card).
  *   ROMGET     A = the ROM's byte at (SA),y (the error messages)
+ *   WORKSPACEADDR  Y = workspace field, returns its address in A/X
  *   thunks     one per ROM routine the runtime calls (core/romthunks.asm gives their addresses)
  * The monitor's zero page ($20-$39: window, cursor, CSW, KSW) is the caller's: copied to the aux zero page on entry
  * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
@@ -67,6 +68,11 @@ LCENTER:
 				.assert	.pc == LCBACK, "LCBACK moved"
 				io::useLCBank1
 				rts
+
+				.assert	.pc <= WORKSPACEADDR, "LCBACK grew over WORKSPACEADDR"
+				.org	WORKSPACEADDR
+				jmp		cli::GETWORKSPACEADDR
+				.assert	.pc <= T_FIRST, "WORKSPACEADDR grew over the ROM thunks"
 
 				.org	T_FIRST
 				.assert	.pc == T_HGR1

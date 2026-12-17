@@ -52,13 +52,14 @@ asm $2400
 :CH       EQU $24
 :CV       EQU $25
 :INDEX    EQU $5E
-; Applesoft2's, for :A2...: the text pointer, the fast form's header, the banks' bases, the arrays' cells
+; Applesoft2's text pointer and the stub service that locates its private workspace fields
 :TXTPTR   EQU $B8
-:HDR      EQU $ED
-:INTB     EQU $6F
-:STRB     EQU $EB
-:ARRB     EQU $77
-:BANKSV   EQU $9D7E
+:WORKADDR EQU $BD64
+:WORKBANK EQU 0
+:WORKHDR  EQU 1
+:WORKINT  EQU 2
+:WORKSTR  EQU 3
+:WORKARR  EQU 4
 :RDALTZP  EQU $C016
 :BASL     EQU $28
 ; Zero page, Applesoft's free bytes: the column, the width, the colours (BG's bit 7: inverse), the
@@ -672,10 +673,10 @@ asm $2400
         CPX #1
         BEQ :VINT
         STA :K1
-        LDA :STRB
+        LDY #:WORKSTR
+        JSR :A2WORKPTR
         STA :B
-        LDA :STRB+1
-        STA :B+1
+        STX :B+1
         LDA :K1
         LDX #3
         JSR :PTRK
@@ -690,10 +691,10 @@ asm $2400
         STA :VA+1
 :VADONE RTS
 :VINT   STA :K1
-        LDA :INTB
+        LDY #:WORKINT
+        JSR :A2WORKPTR
         STA :B
-        LDA :INTB+1
-        STA :B+1
+        STX :B+1
         LDA :K1
         LDX #2
         JSR :PTRK
@@ -707,10 +708,10 @@ asm $2400
         ; A real: the packed float (exponent, then the mantissa's 4 bytes, its sign in bit 7 of the first), as the
         ; integer under 65536 it holds: its top E bits (E = exponent - $80); under 1: 0; negative or over: ?ILLEGAL QUANTITY
 :VREAL  STA :K1
-        LDA :BANKSV
+        LDY #:WORKBANK
+        JSR :A2WORKPTR
         STA :B
-        LDA :BANKSV+1
-        STA :B+1
+        STX :B+1
         LDA :K1
         LDX #5
         JSR :PTRK
@@ -743,14 +744,29 @@ asm $2400
         RTS
 :VRQ    JMP :A2QTY
 ;
+; Read the workspace pointer selected by Y into A/X and P.
+:A2WORKPTR JSR :WORKADDR
+        STA :P
+        STX :P+1
+        LDY #1
+        LDA (:P),Y
+        TAX
+        LDA (:P)
+        STA :P
+        STX :P+1
+        RTS
+;
 ; The declaration table's entry (class CLS, name NM1 NM2): carry set, A its slot; else carry clear. Entries are 4 bytes
 ; (class, 2 characters, slot) from the address in the header's byte 6, ended by $FF
-:LOOKUP LDY #6
-        LDA (:HDR),Y
-        STA :P
+:LOOKUP LDY #:WORKHDR
+        JSR :A2WORKPTR
+        LDY #6
+        LDA (:P),Y
+        TAX
         INY
-        LDA (:HDR),Y
+        LDA (:P),Y
         STA :P+1
+        STX :P
 :LK1    LDY #0
         LDA (:P),Y
         CMP #$FF
@@ -809,11 +825,13 @@ asm $2400
         BCS :AF1
 :AF0    JMP :A2SYN
 :AF1    PHA
+        LDY #:WORKHDR
+        JSR :A2WORKPTR
         LDY #11
-        LDA (:HDR),Y
+        LDA (:P),Y
         INY
         CLC
-        ADC (:HDR),Y
+        ADC (:P),Y
         STA :K1
         PLA
         CLC
@@ -822,11 +840,12 @@ asm $2400
         STZ :T+1
         ASL :T
         ROL :T+1
+        LDY #:WORKARR
+        JSR :A2WORKPTR
         CLC
-        LDA :ARRB
         ADC :T
         STA :P
-        LDA :ARRB+1
+        TXA
         ADC :T+1
         STA :P+1
         LDY #0
