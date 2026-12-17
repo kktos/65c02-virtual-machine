@@ -83,25 +83,25 @@ MSK				.equ	$F8				; comparison bits; a sign
 SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to it
 
 MAX_DIMS		.equ	16
-ESTK			.equ	$9E00			; the expression stack: 8-byte entries (operator, priority, left type, left value: 2 or 5 bytes)
+ESTK			.equ	$9E00			; the expression stack (ExprEntry records)
 CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).
 				.struct	FastHeader {
-Magic			.byte
-Version			.byte
-FirstLine		.word
-DataTable		.word
-NameTable		.word
-RealSlots		.byte
-IntSlots		.byte
-StrSlots		.byte
-RealArraySlots	.byte
-IntArraySlots	.byte
-StrArraySlots	.byte
-FnSlots			.byte
-End				.word
+					Magic			.byte
+					Version			.byte
+					FirstLine		.word
+					DataTable		.word
+					NameTable		.word
+					RealSlots		.byte
+					IntSlots		.byte
+					StrSlots		.byte
+					RealArraySlots	.byte
+					IntArraySlots	.byte
+					StrArraySlots	.byte
+					FnSlots			.byte
+					End				.word
 				}
 
 ; Fast-form DATA record tags shared by READ and LIST.
@@ -147,10 +147,14 @@ End				.word
 					Real = 3
 				.end
 
-ENTRY			.equ	8				; an ESTK entry's size
-
-; Field offsets within an ESTK entry.
-				.enum	ExprEntry { Operator = 0, Priority, Type, Value }
+; Each entry holds the operator, its priority, and the left operand.
+				.struct	ExprEntry {
+					Operator		.byte
+					Priority		.byte
+					Type			.byte
+					Value			.res	REAL_SIZE
+				}
+				.const	ENTRY = .size(ExprEntry)
 
 D_ADDR			.equ	1				; a string descriptor: the length at 0, the address from 1
 BLOCK_HEAD		.equ	3				; a heap block: owner (2), length, then the bytes

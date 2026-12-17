@@ -132,14 +132,14 @@ GC:
 				cpx		ES
 				bcs		:go
 
-				lda		ESTK+ExprEntry::Type,x
+				lda		ESTK+ExprEntry.Type,x
 				cmp		#ValueType::String
 				bne		:nx
 
 				phx
 				txa
 				clc
-				adc		#ExprEntry::Value	; (ESTK is page aligned)
+				adc		#ExprEntry.Value	; (ESTK is page aligned)
 				ldy		#>ESTK
 				jsr		ADDROOT
 				plx

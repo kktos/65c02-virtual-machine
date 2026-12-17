@@ -79,7 +79,7 @@ ASSIGNSTR:								; the string in V into the variable DST (a descriptor)
 
 SAPPLY:									; two strings: the top entry's operator, + or a comparison
 				ldx		ES
-				lda		ESTK-ENTRY+ExprEntry::Operator,x
+				lda		ESTK-ENTRY+ExprEntry.Operator,x
 				cmp		#TOK_PLUS
 				beq		CONCAT
 				cmp		#ExprOp::CompareFirst
@@ -94,7 +94,7 @@ SAPPLY:									; two strings: the top entry's operator, + or a comparison
 CONCAT:									; the entry's string then V
 				ldx		ES
 				clc
-				lda		ESTK-ENTRY+ExprEntry::Value,x
+				lda		ESTK-ENTRY+ExprEntry.Value,x
 				adc		V0
 				bcc		:ok
 				jmp		E_LONG
@@ -107,12 +107,12 @@ CONCAT:									; the entry's string then V
 				sta		ARGN
 				jsr		ALLOC			; (both strings are in flight)
 				ldx		ES
-				lda		ESTK-ENTRY+ExprEntry::Value+1,x
+				lda		ESTK-ENTRY+ExprEntry.Value+1,x
 				sta		SA
-				lda		ESTK-ENTRY+ExprEntry::Value+2,x
+				lda		ESTK-ENTRY+ExprEntry.Value+2,x
 				sta		SA+1
 				ldy		#0
-				lda		ESTK-ENTRY+ExprEntry::Value,x
+				lda		ESTK-ENTRY+ExprEntry.Value,x
 				sta		ARGP			; the left's length
 				beq		:right
 :left
@@ -157,11 +157,11 @@ CONCAT:									; the entry's string then V
 
 STRCMP:									; the entry's string against V: A = 1 (below), 2 (equal), 4 (above), as the numbers' comparisons
 				ldx		ES
-				lda		ESTK-ENTRY+ExprEntry::Value+1,x
+				lda		ESTK-ENTRY+ExprEntry.Value+1,x
 				sta		SA
-				lda		ESTK-ENTRY+ExprEntry::Value+2,x
+				lda		ESTK-ENTRY+ExprEntry.Value+2,x
 				sta		SA+1
-				lda		ESTK-ENTRY+ExprEntry::Value,x
+				lda		ESTK-ENTRY+ExprEntry.Value,x
 				sta		GN
 				lda		V1
 				sta		DA
@@ -348,16 +348,16 @@ FUNCS:
 				bcc		:room
 				jmp		E_FORMULA
 :room
-				stz		ESTK+ExprEntry::Operator,x
-				stz		ESTK+ExprEntry::Priority,x
+				stz		ESTK+ExprEntry.Operator,x
+				stz		ESTK+ExprEntry.Priority,x
 				lda		#ValueType::String
-				sta		ESTK+ExprEntry::Type,x
+				sta		ESTK+ExprEntry.Type,x
 				lda		V0
-				sta		ESTK+ExprEntry::Value,x
+				sta		ESTK+ExprEntry.Value,x
 				lda		V1
-				sta		ESTK+ExprEntry::Value+1,x
+				sta		ESTK+ExprEntry.Value+1,x
 				lda		V2
-				sta		ESTK+ExprEntry::Value+2,x
+				sta		ESTK+ExprEntry.Value+2,x
 				txa
 				clc
 				adc		#ENTRY
@@ -392,11 +392,11 @@ FUNCS:
 				sbc		#ENTRY
 				sta		ES
 				tax
-				lda		ESTK+ExprEntry::Value,x
+				lda		ESTK+ExprEntry.Value,x
 				sta		V0
-				lda		ESTK+ExprEntry::Value+1,x
+				lda		ESTK+ExprEntry.Value+1,x
 				sta		V1
-				lda		ESTK+ExprEntry::Value+2,x
+				lda		ESTK+ExprEntry.Value+2,x
 				sta		V2
 				lda		#ValueType::String
 				sta		TYPE

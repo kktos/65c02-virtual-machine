@@ -86,7 +86,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:push
-				lda		ESTK-ENTRY+ExprEntry::Priority,x
+				lda		ESTK-ENTRY+ExprEntry.Priority,x
 				cmp		PRI
 				bcc		:push
 				jsr		APPLY
@@ -111,24 +111,24 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				jmp		E_FORMULA
 :room
 				lda		OP
-				sta		ESTK+ExprEntry::Operator,x
+				sta		ESTK+ExprEntry.Operator,x
 				lda		PRI
-				sta		ESTK+ExprEntry::Priority,x
+				sta		ESTK+ExprEntry.Priority,x
 				lda		TYPE
-				sta		ESTK+ExprEntry::Type,x
+				sta		ESTK+ExprEntry.Type,x
 				cmp		#ValueType::Real
 				beq		:real
 				lda		V0
-				sta		ESTK+ExprEntry::Value,x
+				sta		ESTK+ExprEntry.Value,x
 				lda		V1
-				sta		ESTK+ExprEntry::Value+1,x
+				sta		ESTK+ExprEntry.Value+1,x
 				lda		V2				; (a string's third byte)
-				sta		ESTK+ExprEntry::Value+2,x
+				sta		ESTK+ExprEntry.Value+2,x
 				bra		:pushed
 :real									; the real, rounded, in the entry
 				txa
 				clc
-				adc		#ExprEntry::Value
+				adc		#ExprEntry.Value
 				tax
 				ldy		#>ESTK
 				jsr		MOVMF
@@ -142,7 +142,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:end
-				lda		ESTK-ENTRY+ExprEntry::Operator,x
+				lda		ESTK-ENTRY+ExprEntry.Operator,x
 				cmp		#ExprOp::Paren
 				beq		:closed
 				jsr		APPLY
@@ -158,7 +158,7 @@ EVAL:									; TP at the expression: its value in TYPE and V0-V2 or the FAC, TP
 				ldx		ES
 				cpx		BASE
 				beq		:done
-				lda		ESTK-ENTRY+ExprEntry::Operator,x
+				lda		ESTK-ENTRY+ExprEntry.Operator,x
 				cmp		#ExprOp::Paren
 				bne		:apply
 				jmp		E_SYNTAX		; a '(' with no ')'

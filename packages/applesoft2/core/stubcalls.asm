@@ -20,7 +20,7 @@ DISPATCHADDR	.equ	STUB			; JSR followed by a one-byte selector
 LCENTERADDR		.equ	STUB+3			; JSR with A/X holding the fast program address
 
 ; Y selectors for Service::Workspace. Keep their order in the address table in cli/cli.asm.
-				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank, Count }
+				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank }
 
 /* Call the runtime with the program address in A/X, optionally loaded from a 16-bit pointer. */
 				.macro	callstub ...pointer
@@ -33,8 +33,8 @@ LCENTERADDR		.equ	STUB+3			; JSR with A/X holding the fast program address
 				.end
 
 				.struct	ServiceEntry {
-Target			.word
-Flags			.byte
+					Target			.word
+					Flags			.byte
 				}
 
 MAP_RAM			.equ	%0000_0000

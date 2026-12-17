@@ -13,8 +13,8 @@
    core/stubcalls.asm               stub entry addresses and service selectors
    includes/firmware.asm            the Monitor and Applesoft ROM interface (included by asoft2.asm)
    includes/io.asm                  the Apple II soft switches (included by asoft2.asm)
-   core/defs.asm                    the names: zero page, workspace, tokens
    float/defs.asm                   the floating-point format and arithmetic constants
+   core/defs.asm                    the names: zero page, workspace, tokens
    core/loop.asm                    START, the statement loop
    statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
    statements/<name>.statement.asm  one file per statement: if rem end goto for next gosub return on print let def data input get
@@ -38,8 +38,8 @@
    core/dispatch.asm                the token -> handler tables
 */
 
-				.include	"core/defs.asm"
 				.include	"float/defs.asm"
+				.include	"core/defs.asm"
 				.include	"core/loop.asm"
 				.include	"statements/end.statement.asm"
 				.include	"statements/goto.statement.asm"
