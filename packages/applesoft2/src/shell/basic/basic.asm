@@ -2,7 +2,7 @@
    The runtime calls into this image while the BASIC command is active. */
 				.segment	BASIC
 BASICENTRY:
-				lda		#>ESTK			; the commands and BLOAD stop below the stacks, and the heap starts there
+				lda		#>BASICENTRY		; the commands and BLOAD stop below it, and the heap starts there
 				sta		HIMEMPAGE
 				.if		VM_MEMORY_MAP
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
@@ -386,4 +386,4 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				.include	"direct.asm"
 
 				.assert	BASICENTRY == BASIC_ORG, "BASIC must enter at its load address"
-				.assert	BASICEND < SHELL_ORG, "the BASIC command exceeds the overlay limit"
+				.assert	BASICEND <= ESTK, "the BASIC command runs into its stacks"

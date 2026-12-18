@@ -10,7 +10,7 @@ import {
 	boot,
 	buildRuntime,
 	residentBytes,
-	BASIC_HEAP_TOP,
+	BASIC_ESTK,
 	BASIC_ORG,
 	residentSymbols,
 	examples,
@@ -249,7 +249,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.delete("/VOL/BIN/BASIC");
 		expect(type(m, files, "BASIC")).toContain("?FILE NOT FOUND");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
-		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(SHELL_ORG - BASIC_ORG) });
+		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(BASIC_ESTK - BASIC_ORG) });
 		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
 		expect(m.hypercalls).toHaveLength(startupCalls);
 		files.files.set("/VOL/BIN/BASIC", basic);
@@ -259,11 +259,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
 			{
 				cmd: HC_ADD_REGION,
-				region: { name: "Asoft2 Expression Stack", start: BASIC_HEAP_TOP, size: 0x100, bank: 0 },
+				region: { name: "Asoft2 Expression Stack", start: BASIC_ESTK, size: 0x100, bank: 0 },
 			},
 			{
 				cmd: HC_ADD_REGION,
-				region: { name: "Asoft2 Control Stack", start: BASIC_ORG - 0x100, size: 0x100, bank: 0 },
+				region: { name: "Asoft2 Control Stack", start: BASIC_ESTK + 0x100, size: 0x100, bank: 0 },
 			},
 		]);
 		type(m, files, "N%=6*7");
@@ -579,7 +579,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
 		type(m, files, "BASIC");
-		expect(limit()).toBe(BASIC_HEAP_TOP >> 8);
+		expect(limit()).toBe(BASIC_ORG >> 8);
 		type(m, files, "EXIT");
 		expect(limit()).toBe(SHELL_ORG >> 8);
 	});

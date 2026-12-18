@@ -128,7 +128,7 @@ let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
 export const BASIC_ORG = 0xa000;
 export const SHELL_ORG = 0xad00;
-export const BASIC_HEAP_TOP = BASIC_ORG - 0x200; // the expression stack's page: below BASIC's two stacks
+export const BASIC_ESTK = SHELL_ORG - 0x200; // BASIC's expression stack, then its control stack, below the shell
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
@@ -227,7 +227,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	stubBytes.forEach((byte, i) => m.bus.write(STUB_BASE + i, byte));
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	shellBasic.forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
-	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_HEAP_TOP >> 8); // (BASICENTRY sets it when BASIC runs)
+	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_ORG >> 8); // (BASICENTRY sets it when BASIC runs)
 };
 
 /** The runtime's labels and global symbols from the assembler's symbol file. */

@@ -31,7 +31,7 @@ import {
 	SPIN,
 	typeKeys,
 	type Machine,
-	BASIC_HEAP_TOP,
+	BASIC_ORG,
 } from "./applesoft2.helpers";
 
 let runtime: Uint8Array;
@@ -151,9 +151,9 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("HIMEM: the heap's top moves, the variables are cleared; too high or too low: ?OUT OF MEMORY", () => {
-		expect(run("10 PRINT FRE(0)")).toBe(String(BASIC_HEAP_TOP - 0x8000));
-		expect(run(`10 HIMEM: ${BASIC_HEAP_TOP}: A$="4"+"2": PRINT "[";VAL(A$);"]"`)).toContain("[42]");
-		expect(run(`10 HIMEM: ${BASIC_HEAP_TOP + 1}`)).toContain("?OUT OF MEMORY ERROR");
+		expect(run("10 PRINT FRE(0)")).toBe(String(BASIC_ORG - 0x8000));
+		expect(run(`10 HIMEM: ${BASIC_ORG}: A$="4"+"2": PRINT "[";VAL(A$);"]"`)).toContain("[42]");
+		expect(run(`10 HIMEM: ${BASIC_ORG + 1}`)).toContain("?OUT OF MEMORY ERROR");
 		const program = '10 HIMEM: 39000\n20 A$="HELLO": B$=A$+" WORLD"\n30 PRINT B$;" ";PEEK(52)*256+PEEK(51)<=39000';
 		expect(run(program)).toContain("HELLO WORLD");
 		expect(run('10 HIMEM: 39000: A$="X": PRINT FRE(0)<39000')).toContain("1");

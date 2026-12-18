@@ -375,7 +375,7 @@ LOADFILE:
 				cmp		#>BASIC_ORG
 				bne		:badcmdaddr
 				sta		LOWPAGE
-				lda		#>SHELL_ORG
+				lda		#>ESTK			; the BASIC command's image stops below its stacks
 				bra		:setcmdlimit
 :smallcmd
 				sta		LOWPAGE
