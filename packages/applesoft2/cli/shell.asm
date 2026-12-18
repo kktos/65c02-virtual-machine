@@ -10,10 +10,7 @@ BIN_PATH_SIZE	.equ	1+prodos::NAME_LEN+.len(BIN_NAME)
 
 SHELL:
 				stz		SHELLEXIT
-				lda		BINPATH
-				bne		:prompt
-				jsr		SHELLBIN
-				bcs		:done
+				jsr		SHELLINIT
 :prompt
 				lda		#SHELL_PROMPT
 				sta		sys::PROMPT
@@ -21,19 +18,19 @@ SHELL:
 				jsr		SHELLEXEC
 				lda		SHELLEXIT
 				beq		:prompt
-:done
 				rts
 
-/* Pin the command directory to the volume of the first SHELL invocation. */
-SHELLBIN:
+SHELLCD:
+				jsr		PREFIX
+
+/* Pin BIN to the first volume available to the shell. A missing prefix only blocks disk commands. */
+SHELLINIT:
+				lda		BINPATH
+				bne		:done
 				prodos::GET_PREFIX	PREFIXPARMS
-				bcc		:prefix
-				jsr		FAIL
-				sec
-				rts
-:prefix
+				bcs		:done
 				lda		PATHBUF
-				beq		:missing
+				beq		:done
 				ldy		#0
 :volume
 				iny
@@ -61,11 +58,7 @@ SHELLBIN:
 				bra		:append
 :ready
 				sty		BINPATH
-				clc
-				rts
-:missing
-				printerror	MSGNOPREFIX
-				sec
+:done
 				rts
 
 SHELLEXEC:
@@ -82,6 +75,8 @@ SHELLEXEC:
 
 SHELLFILE:
 				ldy		BINPATH
+				bne		:base
+				errorout	MSGNOPREFIX
 :base
 				lda		BINPATH,y
 				sta		PATHBUF,y
@@ -163,7 +158,7 @@ SHELLHELP:
 
 SHELLCOMMANDS:
 				command	"BASIC", SHELLBASIC
-				command	"CD", PREFIX
+				command	"CD", SHELLCD
 				command	"CAT", CATALOG
 				command	"CATALOG", CATALOG
 				command	"HELP", SHELLHELP
@@ -171,7 +166,7 @@ SHELLCOMMANDS:
 				.db		NUL
 
 MSGSHELLHELP:	cline	"BASIC  CD  CAT  HELP  QUIT"
-MSGNOPREFIX:	cline	"SET A PRODOS PREFIX BEFORE SHELL"
+MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
 MSGCMDADDR:		cline	"COMMAND MUST LOAD AT ${.hex(DIRBUF)}"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
 MSGEXIT:		.cstr	"COMMAND EXIT $"

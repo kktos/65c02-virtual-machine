@@ -1,6 +1,6 @@
 /*
- * Applesoft2's command line (docs/APPLESOFT2.md, stage 4 step 2): the `]` prompt ASOFT2.SYSTEM jumps to once the
- * runtime is installed. Main RAM, the ROM mapped, ProDOS through the MLI; the runtime is entered through the stub.
+ * Applesoft2's BASIC command line (docs/APPLESOFT2.md). ASOFT2.SYSTEM starts the ProDOS shell, and BASIC opens
+ * this `]` prompt. Main RAM, the ROM mapped, ProDOS through the MLI; the runtime is entered through the stub.
  *
  *   LOAD "path"     loads a fast-form file (bas2tok --fast: ProDOS type $06, aux type = its load address)
  *   BLOAD "path"[,A addr]  a binary file (ProDOS type $06) at its own address, or at addr ($hex or decimal)
@@ -74,6 +74,7 @@ START:
 				io::useROM
 				jsr		sys::HOME		; a clean screen under the banner
 				say		MSGBANNER
+				jsr		SHELL
 LOOP:
 				lda		#PROMPT_CH
 				sta		sys::PROMPT
