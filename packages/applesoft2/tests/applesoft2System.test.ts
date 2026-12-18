@@ -11,6 +11,7 @@ import {
 	buildRuntime,
 	cliBytes,
 	BASIC_ORG,
+	cliSymbols,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -554,6 +555,21 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
 	});
 
+	it("keeps the BASIC command's memory from BLOAD only while it is active", () => {
+		const files = newFiles();
+		const code = new Uint8Array([0xa9, 0x42, 0x60]); // LDA #$42 / RTS
+		files.files.set("CODE", { type: TYPE_BIN, aux: BASIC_ORG, data: code });
+		const m = bootSystem(files);
+		const limit = () => m.bus.read(cliSymbols().HIMEMPAGE!);
+		expect(limit()).toBe(SHELL_ORG >> 8);
+		type(m, files, "BLOAD CODE");
+		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
+		type(m, files, "BASIC");
+		expect(limit()).toBe(BASIC_ORG >> 8);
+		type(m, files, "EXIT");
+		expect(limit()).toBe(SHELL_ORG >> 8);
+	});
+
 	it('takes a command from a program: PRINT CHR$(4);"BLOAD ..."', () => {
 		const files = newFiles();
 		const MARK = 0x6100;
@@ -653,7 +669,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "HELP")).toContain(
 			[
 				">HELP",
-					'BLOAD "PATH"[,A ADDR]',
+				'BLOAD "PATH"[,A ADDR]',
 				'BRUN "PATH"[,A ADDR]',
 				"CAT [PATH]",
 				"CATALOG [PATH]",

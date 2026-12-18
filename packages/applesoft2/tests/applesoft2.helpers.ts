@@ -223,6 +223,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
 	cliBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	shellBasic.forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
+	m.bus.write(symbols.CLI!.HIMEMPAGE!, BASIC_ORG >> 8); // (BASICENTRY sets it when BASIC runs)
 };
 
 /** The runtime's labels and global symbols from the assembler's symbol file. */
@@ -230,6 +231,9 @@ export const runtimeSymbols = (): Record<string, number> => {
 	const { global, RUNTIME } = symbols;
 	return { ...global, ...RUNTIME };
 };
+
+/** The resident shell's labels. */
+export const cliSymbols = (): Record<string, number> => symbols.CLI!;
 
 export const dispatcherSymbols = () => ({
 	entry: STUB,

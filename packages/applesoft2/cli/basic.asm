@@ -2,6 +2,8 @@
    The runtime calls into this image while the BASIC command is active. */
 				.segment	BASIC
 BASICENTRY:
+				lda		#>BASICENTRY		; the commands and BLOAD stop below it, and the heap starts there
+				sta		HIMEMPAGE
 				stz		BASICEXIT
 LOOP:
 				lda		#PROMPT_CH
@@ -10,6 +12,8 @@ LOOP:
 				jsr		EXEC
 				lda		BASICEXIT
 				beq		LOOP
+				lda		#>SHELL_ORG		; the shell may use the memory up to its own start again
+				sta		HIMEMPAGE
 				lda		#0
 				rts
 
@@ -368,5 +372,5 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 
 				.include	"direct.asm"
 
-				.assert	BASICENTRY == HIMEM, "BASIC must enter at its load address"
+				.assert	BASICENTRY == BASIC_ORG, "BASIC must enter at its load address"
 				.assert	BASICEND < SHELL_ORG, "the BASIC command exceeds the overlay limit"

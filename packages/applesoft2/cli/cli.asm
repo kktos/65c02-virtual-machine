@@ -1,7 +1,7 @@
 /* Resident command parsing, ProDOS I/O, and shared services for the shell and BIN/BASIC. */
 				.namespace	cli
 
-				.assert	.lobyte(HIMEM) == 0, "the binary load limit must be page-aligned"
+				.assert	.lobyte(BASIC_ORG) == 0, "the BASIC command must be page-aligned"
 				.assert	.lobyte(SHELL_ORG) == 0, "the shell must be page-aligned"
 
 				.include	"macros.asm"
@@ -274,20 +274,19 @@ QUITCMD:
 /* BLOAD "path"[,A addr]: a binary file into memory, at its own address or at addr (DEST); C set if it failed */
 BLOAD:
 				jsr		GETPATH
-				bne		:named
-				printerror	MSGSYNTAX
-				sec
-				rts
-:named
+				beq		:syntax
 				jsr		GETADDR
 				bcs		:out
 				lda		#1
 				sta		BINMODE
 				lda		#>BINFIRST
 				sta		LOWPAGE
-				lda		#>HIMEM			; below the BASIC command and resident shell
+				lda		HIMEMPAGE		; below the BASIC command (if active) and the resident shell
 				sta		LIMITPAGE
 				jmp		LOADFILE
+:syntax
+				printerror	MSGSYNTAX
+				sec
 :out
 				rts
 
@@ -416,7 +415,7 @@ LOADFILE:
 				lda		INFOPARMS.auxType+1
 				cmp		#>SHELL_COMMAND_ORG
 				beq		:smallcmd
-				cmp		#>HIMEM
+				cmp		#>BASIC_ORG
 				bne		:badcmdaddr
 				sta		LOWPAGE
 				lda		#>SHELL_ORG
@@ -757,6 +756,7 @@ DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
+HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take: the BASIC command's while it is active
 DIGITS:			.db		0				; hex digits read
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF

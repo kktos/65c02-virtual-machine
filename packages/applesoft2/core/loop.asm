@@ -32,9 +32,8 @@ INITRUN:
 				stz		sys::ONERRF		; (the ROM's RUN clears them too)
 				stz		ERRLP+1
 				stz		CONTLP+1
-				lda		#<HIMEM			; the defaults: HIMEM: and LOMEM: last until the next RUN
-				sta		HIMEMV
-				lda		#>HIMEM
+				stz		HIMEMV			; the defaults: HIMEM: and LOMEM: last until the next RUN
+				lda		cli::HIMEMPAGE
 				sta		HIMEMV+1
 				lda		#<BANKS
 				sta		BANKSV

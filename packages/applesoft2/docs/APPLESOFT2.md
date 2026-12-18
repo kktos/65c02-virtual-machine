@@ -365,7 +365,7 @@ and are limited to one ProDOS filename component.
 - `CD [path]` and `PREFIX [path]` read or change the working prefix.
 - `CAT [path]` and `CATALOG [path]` list a directory.
 - `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
-  The address can be hexadecimal (`$hex`) or decimal and must be within `$0300-$9FFF`. `BRUN` also calls the binary.
+  The address can be hexadecimal (`$hex`) or decimal and must be within `$0300` up to the BASIC command (`$9FFF`) while BASIC is active, or up to the shell (`$ABFF`) otherwise. `BRUN` also calls the binary.
 - `PR# slot` routes output to a slot. Slot `0` restores screen output. BASIC also has its own `PR#` statement.
 - `HELP` lists shell commands, and `QUIT` returns to ProDOS.
 
