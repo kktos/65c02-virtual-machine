@@ -1,6 +1,7 @@
 // $C800-$CFFF: the expansion ROM a slot's $Cn page selects, or the internal one (INTC8ROM, INTCXROM); $CFFF releases it.
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
+import { MEMORY_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import type { LoadedDevice } from "@/types/machine.interface";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
@@ -53,6 +54,39 @@ describe("AppleBus $C800-$CFFF", () => {
 		bus.read(0xc200);
 		expect(bus.read(0xcfff)).toBe(0x2f);
 		expect(bus.read(0xc800)).toBe(0);
+	});
+
+	it("shares the selected video card ROM with the debugger bus", () => {
+		const memory = new Uint8Array(apple2e.memory.size);
+		const registers = new DataView(new SharedArrayBuffer(MEMORY_OFFSET));
+		const options = { slots: { 1: "videocard" } };
+		const cpuBus = new AppleBus(memory, options);
+		const debuggerBus = new AppleBus(memory, options);
+		cpuBus.setRegistersView(registers);
+		cpuBus.installDevices(devices);
+
+		cpuBus.read(0xc105);
+		cpuBus.syncState();
+		debuggerBus.syncStateFromBuffer(registers);
+		const pc = 0xc846;
+		const opcode = cpuBus.read(pc);
+		expect(opcode).not.toBe(0);
+		expect(debuggerBus.readPhysical(pc)).toBe(opcode);
+		expect(debuggerBus.readPhysicalRange(pc, 3)).toEqual(
+			new Uint8Array([opcode, cpuBus.read(pc + 1), cpuBus.read(pc + 2)]),
+		);
+
+		debuggerBus.readPhysical(0xcfff);
+		expect(debuggerBus.readPhysical(pc)).toBe(opcode);
+		cpuBus.read(0xcfff);
+		cpuBus.syncState();
+		debuggerBus.syncStateFromBuffer(registers);
+		expect(debuggerBus.readPhysical(pc)).toBe(0);
+
+		cpuBus.read(0xc105);
+		cpuBus.reset();
+		debuggerBus.syncStateFromBuffer(registers);
+		expect(debuggerBus.readPhysical(pc)).toBe(0);
 	});
 
 	it("takes writes for the selected slot's card", () => {

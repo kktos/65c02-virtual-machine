@@ -41,6 +41,8 @@ import {
 	APPLE_ALTCHAR_MASK,
 	APPLE_ALTZP_MASK,
 	APPLE_DBLRES_MASK,
+	APPLE_EXPANSION_SLOT_MASK,
+	APPLE_EXPANSION_SLOT_SHIFT,
 	APPLE_HIRES_MASK,
 	APPLE_INTC8ROM_MASK,
 	APPLE_INTCXROM_MASK,
@@ -708,6 +710,7 @@ export class AppleBus implements IBus {
 		let byte3 = 0;
 		if (this.dblRes) byte3 |= APPLE_DBLRES_MASK;
 		byte3 |= (this.video7Register << APPLE_VIDEO7_REG_SHIFT) & APPLE_VIDEO7_REG_MASK;
+		byte3 |= (this.activeExpansionSlot << APPLE_EXPANSION_SLOT_SHIFT) & APPLE_EXPANSION_SLOT_MASK;
 		this.registers.setUint8(MACHINE_STATE_OFFSET3, byte3);
 
 		this.registers.setUint8(REG_TBCOLOR_OFFSET, this.tbColor);
@@ -732,6 +735,7 @@ export class AppleBus implements IBus {
 
 		this.intCxRom = false;
 		this.intC8Rom = false;
+		this.activeExpansionSlot = 0;
 		this.slotC3Rom = false;
 
 		this.col80 = false;
@@ -795,6 +799,7 @@ export class AppleBus implements IBus {
 
 			dblRes: (byte3 & APPLE_DBLRES_MASK) !== 0,
 			video7Register: (byte3 & APPLE_VIDEO7_REG_MASK) >> APPLE_VIDEO7_REG_SHIFT,
+			activeExpansionSlot: (byte3 & APPLE_EXPANSION_SLOT_MASK) >> APPLE_EXPANSION_SLOT_SHIFT,
 		};
 
 		// Load state into this bus instance
@@ -816,6 +821,7 @@ export class AppleBus implements IBus {
 		this.hires = state.hires;
 		this.dblRes = state.dblRes;
 		this.video7Register = state.video7Register;
+		this.activeExpansionSlot = state.activeExpansionSlot;
 
 		this.tbColor = view.getUint8(REG_TBCOLOR_OFFSET);
 		this.brdrColor = view.getUint8(REG_BORDERCOLOR_OFFSET);
