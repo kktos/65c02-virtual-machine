@@ -1,7 +1,7 @@
 // ASOFT2.SYSTEM (applesoft2/src/system/): the system program run on the headless //e as ProDOS would start it (loaded at
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
-import { HC_ADD_REGION, HC_REMOVE_REGION } from "@/lib/hypercalls.lib";
+import { HC_ADD_REGION, HC_REMOVE_REGION, HC_REMOVE_REGIONS } from "@/lib/hypercalls.lib";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
@@ -228,12 +228,18 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.hypercalls).toEqual([]);
 	});
 
-	it("quits from the startup shell to ProDOS", () => {
+	it("removes the startup memory regions before quitting to ProDOS", () => {
 		const files = newFiles();
 		const m = bootSystem(files);
+		const startupCalls = m.hypercalls.length;
+		const names = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region.name);
+
+		// The shell can reuse the memory where ProDOS loaded the system image.
+		system.forEach((_, i) => m.bus.write(SYSTEM + i, 0));
 		typeKeys(m, "quit\n");
 		go(m, files, () => false);
 		expect(files.quit).toBe(true);
+		expect(m.hypercalls.slice(startupCalls)).toMatchObject([{ cmd: HC_REMOVE_REGIONS, names }]);
 	});
 
 	it("loads BASIC from BIN after setting a prefix", () => {

@@ -32,13 +32,13 @@ try {
 		(existsSync(new URL(exports, project)) || link("placeholder", "-", exports)) &&
 		tsasm("asoft2.yaml", ...defines) &&
 		link("imports", "build/asoft2.sym", "build/asoft2.imports.asm") &&
-		tsasm("shell-basic.yaml", ...defines) &&
+		tsasm("src/shell/basic/basic.yaml", ...defines) &&
 		(() => {
 			const before = exported();
 			return link("exports", "build/basic.sym", exports) && (before === exported() || tsasm("asoft2.yaml", ...defines));
 		})() &&
-		tsasm("shell-echo.yaml") &&
-		tsasm("shell-catalog.yaml");
+		tsasm("src/shell/echo/echo.yaml") &&
+		tsasm("src/shell/catalog/catalog.yaml");
 	if (!ok) process.exitCode = 1;
 	if (!process.exitCode) {
 		writeFileSync(pending, JSON.stringify({ version, subversion }) + "\n");

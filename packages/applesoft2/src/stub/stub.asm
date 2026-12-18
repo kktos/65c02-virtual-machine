@@ -10,6 +10,21 @@
 
 				.segment	STUBTABLE
 				.include	"dispatch-table.asm"
+
+				.if		VM_MEMORY_MAP
+/* The region names are in aux bank 2. Restore the main stack and ROM before entering ProDOS. */
+QUITCMD:
+					php
+					sei
+					io::useAuxZPLC
+					io::useLCBank2
+					delRegions	lister::MAP_SHELL, lister::MAP_STUB, lister::MAP_STUBDATA, lister::MAP_SHELLARGS, lister::MAP_DIRBUF, lister::MAP_IOBUF, lister::MAP_RUNTIME, lister::MAP_LISTER, lister::MAP_MONITOR
+					io::useROM
+					io::useMainZPLC
+					plp
+					jmp		resident::QUITCMD
+				.end
+
 				.segment	STUB
 				.assert	.pc == DISPATCHADDR
 				jmp		DISPATCH
@@ -75,6 +90,3 @@ ARGX:			.ds		1
 MAINS:			.ds		1				; the caller's stack pointer
 AUXS:			.ds		1				; the runtime's, while the command line's hook is in the main world (resident.asm, CALLMAIN)
 ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit
-				.org	DIRECT			; (the command line's LIST range: core/stubcalls.asm)
-				.ds		4
-				.assert	.pc <= .segment("WORKSPACE").start, "stub data runs into runtime workspace"

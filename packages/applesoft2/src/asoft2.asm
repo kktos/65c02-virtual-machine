@@ -10,8 +10,7 @@
  *   LISTER    LISTER     LIST from the fast form (shell/basic/lister/lister.asm), aux language card bank 2
  *   STUBTABLE STUBBASE   the stub's service table, the page before its code
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
- *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
- *   WORKSPACE            runtime scratch and state within the stub data page
+ *   STUBDATA  STUBVARS   stub variables and runtime workspace, in the page after the stub: reserved, not in the file
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
@@ -40,9 +39,6 @@
 				.include	"segments.asm"
 				.include	"../build/basic.exports.asm"
 
-				.segment	WORKSPACE
-				.include	"shell/basic/core/workspace.asm"
-
 				.segment	RESIDENT
 				.include	"resident/resident.asm"
 
@@ -58,10 +54,23 @@
 
 				.assert	lister::LISTEREND <= LC_SHARED, "the lister exceeds language card bank 2"
 
+				.segment	STUBDATA
+STUBVARS:
+
 				.segment	STUB
 				.namespace	stub
 				.include	"stub/stub.asm"
 				.end	namespace
+
+				.segment	STUBDATA
+DIRECT_OFFSET	.equ	$40
+LIST_LINE_SIZE	.equ	2
+				.assert	.pc <= STUBVARS+DIRECT_OFFSET, "stub variables run into the BASIC mode and LIST range"
+				.org	STUBVARS+DIRECT_OFFSET
+DIRECT:			.ds		1				; the mode the caller sets before LCENTERADDR (zero for RUN)
+DIRECT_FIRST:	.ds		LIST_LINE_SIZE	; the first line number in the LIST range
+DIRECT_LAST:	.ds		LIST_LINE_SIZE	; the last line number in the LIST range
+				.include	"shell/basic/core/workspace.asm"
 
 				.segment	RUNTIME
 				.namespace	runtime

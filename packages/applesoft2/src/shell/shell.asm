@@ -232,7 +232,12 @@ SC_PREFIX:		command	"PREFIX", SHELLCD
 SHELLONLY:
 SC_CD:			command	"CD", SHELLCD
 SC_HELP:		command	"HELP", SHELLHELP
-SC_QUIT:		command	"QUIT", resident::QUITCMD
+SC_QUIT:
+				.if		VM_MEMORY_MAP
+					command	"QUIT", stub::QUITCMD
+				.else
+					command	"QUIT", resident::QUITCMD
+				.end
 SHELLCOMMANDS_END:
 				.db		resident::NUL
 
