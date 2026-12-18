@@ -5,13 +5,8 @@
 				.once
 STUBBASE		.equ	$BC00			; the stub's first page: shell helpers
 STUB			.equ	STUBBASE+$100	; the stub's code: the second of three pages below ProDOS' global page $BF00
-STUBPAGES		.equ	3				; helpers, entry code, then data (ASOFT2.SYSTEM marks the pages in the BITMAP)
-LISTER			.equ	$D000			; the lister's origin in aux language card bank 2
 MODE_LIST		.equ	1
 MODE_DIRECT		.equ	2
-STACKTOP		.equ	$FF				; the aux stack's start
-LC_ORG			.equ	$D000			; the runtime's origin (START)
-LC_SHARED		.equ	$E000			; both banks share RAM from here on
 
 DISPATCHADDR	.equ	STUB			; JSR followed by a one-byte selector
 LCENTERADDR		.equ	STUB+3			; JSR with A/X holding the fast program address
@@ -28,17 +23,6 @@ LCENTERADDR		.equ	STUB+3			; JSR with A/X holding the fast program address
 					.end
 					jsr		LCENTERADDR
 				.end
-
-				.struct	ServiceEntry {
-					Target			.word
-					Flags			.byte
-				}
-
-MAP_RAM			.equ	%0000_0000
-MAP_ROM			.equ	%1000_0000
-MAP_LC1			.equ	%0100_0000
-MAP_LC2			.equ	%1100_0000
-RETURN_LC2		.equ	%0000_0010
 
 ; Machine-code extensions use $12 for workspace lookup.
 				.enum	Service {

@@ -1,4 +1,14 @@
 ; The service table lives in STUBDATA, where it stays visible through language-card switches.
+				.struct	ServiceEntry {
+					Target			.word
+					Flags			.byte
+				}
+
+MAP_RAM			.equ	%0000_0000
+MAP_ROM			.equ	%1000_0000
+MAP_LC1			.equ	%0100_0000
+MAP_LC2			.equ	%1100_0000
+RETURN_LC2		.equ	%0000_0010
 				.macro	service selector, address, mapping
 					.assert	.pc-DISPATCHTABLE == .size(ServiceEntry)*selector
 					.res	ServiceEntry { Target: address, Flags: mapping }

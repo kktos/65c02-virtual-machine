@@ -40,18 +40,22 @@
 					jmp		FAIL
 				.end
 
+STACK			.equ	$0100
 PROBE			.equ	$FC				; a zero page byte for the aux test
 PTR				.equ	$FE				; the message being printed
 
 PROBE_MAIN		.equ	$A5
 PROBE_AUX		.equ	$5A
 
-STUBBYTE		.equ	prodos::BITMAP+(STUBBASE>>11)	; the BITMAP byte of the stub's first page
-STUBBIT			.equ	(STUBBASE>>8)&7		; and the first page's bit in it (from the high end)
+; helpers, entry code, then data (ASOFT2.SYSTEM marks the pages in the BITMAP)
+STUBPAGES		.equ	3
+
+STUBBYTE		.equ	prodos::BITMAP+(.segment("STUBHELPERS").start>>11)	; the BITMAP byte of the stub's first page
+STUBBIT			.equ	(.segment("STUBHELPERS").start>>8)&7	; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
-STUBCODELEN		.equ	STUBVARS-STUBBASE	; the helper and entry code pages
-				.assert	stub::STUBEND-STUB <= $100, "the stub's code is one page"
+STUBCODELEN		.equ	STUBVARS-.segment("STUBHELPERS").start	; the helper and entry code pages
+				.assert	stub::STUBEND-.segment("STUB").start <= $100, "the stub's code is one page"
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
 RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
@@ -99,7 +103,7 @@ SYSTEM:
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
-				copypages	t_stub+1, STUBBASE, STUBPAGES
+				copypages	t_stub+1, .segment("STUBHELPERS").start, STUBPAGES
 
     /* the monitor, lister and runtime, in the aux card */
 				php						; save status on the main stack before switching stacks
@@ -111,11 +115,11 @@ SYSTEM:
 
 				io::useLCBank2
 
-				copypages	t_lister+1, LISTER, LISTERPAGES
+				copypages	t_lister+1, .segment("LISTER").start, LISTERPAGES
 
 				io::useLCBank1
 
-				copypages	t_runtime+1, LC_ORG, RUNTIMEPAGES
+				copypages	t_runtime+1, .segment("RUNTIME").start, RUNTIMEPAGES
 
     /* the aux zero page */
 				ldx		#sys::RNDSEED_END-sys::CHRGET
@@ -136,11 +140,11 @@ SYSTEM:
 				clc
 				adc		#RUNTIMEPAGES-1
 				sta		:last+2
-				lda		LC_ORG
+				lda		.segment("RUNTIME").start
 :first
 				cmp		$FF00			; (the operand is the image's first byte, set above)
 				bne		:checked
-				lda		LC_ORG+RUNTIMEPAGES*256-1
+				lda		.segment("RUNTIME").start+RUNTIMEPAGES*256-1
 :last
 				cmp		$FFFF			; and its last
 				bne		:checked
@@ -163,20 +167,20 @@ SYSTEM:
 					io::useAuxZPLC
 					io::useLCBank2
 					addMemRegion	lister::MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
-					addMemRegion	lister::MAP_STUB, STUBBASE, STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	lister::MAP_STUB, .segment("STUBHELPERS").start, STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	lister::MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	lister::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	lister::MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
 					addMemRegion	lister::MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
-					addMemRegion	lister::MAP_RUNTIME, LC_ORG, RUNTIMEPAGES<<8, VM_AUX_BANK
-					addMemRegion	lister::MAP_LISTER, LISTER, LISTERPAGES<<8, VM_AUX_BANK
+					addMemRegion	lister::MAP_RUNTIME, .segment("RUNTIME").start, RUNTIMEPAGES<<8, VM_AUX_BANK
+					addMemRegion	lister::MAP_LISTER, .segment("LISTER").start, LISTERPAGES<<8, VM_AUX_BANK
 					addMemRegion	lister::MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
 					io::useROM
 					io::useMainZPLC
 					plp
 				.end
 				cld
-				ldx		#STACKTOP
+				ldx		#STACK-1
 				txs
 				jsr		sys::HOME
 				printmsg	MSGBANNER
@@ -243,7 +247,7 @@ CHRGETIMG:
  */
 t_stub:			.dw		0
 t_runtime:		.dw		0
-t_resident:			.dw		0
+t_resident:		.dw		0
 t_lister:		.dw		0
 
 				.end	namespace

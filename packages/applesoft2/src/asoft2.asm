@@ -26,12 +26,13 @@
 					.cstr	msg + "\r"
 				.end
 
+LC_SHARED		.equ	$E000			; both banks share RAM from here on
+
 				.include	"includes/firmware.asm"
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
 				.include	"includes/hypercalls.macro.asm"
 				.include	"includes/abi.asm"
-				.include	"shell/includes/stubcalls.asm"
 				.include	"shell/commands/basic/float/defs.asm"
 				.include	"shell/commands/basic/core/defs.asm"
 				.include	"shell/commands/basic/core/workspace.asm"
@@ -39,6 +40,9 @@
 
 				.include	"segments.asm"
 				.include	"../build/basic.exports.asm"
+/* The commands, assembled apart, know the stub only by these addresses: they must be the segments'. */
+				.assert	.segment("STUBHELPERS").start == STUBBASE, "STUBBASE (shell/includes/stubcalls.asm) is not the STUBHELPERS segment's start"
+				.assert	.segment("STUB").start == STUB, "STUB (shell/includes/stubcalls.asm) is not the STUB segment's start"
 
 				.segment	RESIDENT
 				.include	"resident/resident.asm"

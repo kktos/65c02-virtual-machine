@@ -10,6 +10,8 @@
 
 				.segment	STUBHELPERS
 
+STACK			.equ	$0100
+
 				.if		VM_MEMORY_MAP
 /* The region names are in aux bank 2. Restore the main stack and ROM before entering ProDOS. */
 QUITCMD:
@@ -77,12 +79,12 @@ LCENTER:
 				sta		sys::ZP_FIRST,x
 				dex
 				bpl		:zp
-				ldx		#STACKTOP
+				ldx		#STACK-1
 				txs
 				io::useLCBank1
 				lda		ARGA
 				ldx		ARGX
-				jsr		LC_ORG			; START
+				jsr		.segment("RUNTIME").start	; START
 				io::useROM
 				jsr		:saveZP
 				io::useMainZPLC

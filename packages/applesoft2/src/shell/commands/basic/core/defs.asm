@@ -73,7 +73,7 @@ ALN				.equ	$8F				; ALLOC's length
 
 BASIC_ORG		.equ	$A000			; where the disk-loaded BASIC CLI is linked and begins; its buffers are the two pages below the shell
 SHELL_ORG		.equ	$AD00			; resident kernel and shell above the BASIC CLI
-SBUF			.equ	resident::DIRBUF		; VAL's text and the collector's roots are dead when a shell command loads
+SBUF			.equ	resident::DIRBUF	; VAL's text and the collector's roots are dead when a shell command loads
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
 L				.equ	$F2				; an operand (the left one), 16 bits
 ES				.equ	$F4				; the expression stack's top (an index in ESTK)
