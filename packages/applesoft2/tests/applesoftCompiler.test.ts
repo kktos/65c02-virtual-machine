@@ -80,17 +80,33 @@ describe("Applesoft2 compiler", () => {
 		const { lines } = compile("10 PRINT $0000;$ff;$100;$dEf;$ffff;255");
 		expect(lines[0]?.body).toEqual([
 			fastToken("PRINT"),
-			FAST.HEX8, 0, 0x3b,
-			FAST.HEX8, 0xff, 0x3b,
-			FAST.HEX16, 0, 1, 0x3b,
-			FAST.HEX16, 0xef, 0x0d, 0x3b,
-			FAST.HEX16, 0xff, 0xff, 0x3b,
-			FAST.INT8, 255,
+			FAST.HEX8,
+			0,
+			0x3b,
+			FAST.HEX8,
+			0xff,
+			0x3b,
+			FAST.HEX16,
+			0,
+			1,
+			0x3b,
+			FAST.HEX16,
+			0xef,
+			0x0d,
+			0x3b,
+			FAST.HEX16,
+			0xff,
+			0xff,
+			0x3b,
+			FAST.INT8,
+			255,
 		]);
 	});
 
 	it.each(["$", "$G", "$1G", "$1.5", "$10000"])("rejects malformed or out-of-range hex %s", (source) => {
-		expect(() => compile(`10 PRINT ${source}`)).toThrow(/line 10: hexadecimal literal exceeds|line 10: invalid hexadecimal literal/);
+		expect(() => compile(`10 PRINT ${source}`)).toThrow(
+			/line 10: hexadecimal literal exceeds|line 10: invalid hexadecimal literal/,
+		);
 	});
 
 	it.each(["GOTO $20", "IF 1 THEN $20", "ON 1 GOSUB 20,$30"])("keeps line targets decimal in %s", (source) => {

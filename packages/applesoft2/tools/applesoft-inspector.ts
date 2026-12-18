@@ -1,4 +1,13 @@
-import { DATA_RECORD, FAST, FAST_KEYWORDS, fastToken, HEADER_SIZE, MAGIC, TOKEN_BASE, VarClass } from "./applesoft-compiler.ts";
+import {
+	DATA_RECORD,
+	FAST,
+	FAST_KEYWORDS,
+	fastToken,
+	HEADER_SIZE,
+	MAGIC,
+	TOKEN_BASE,
+	VarClass,
+} from "./applesoft-compiler.ts";
 const DATA = fastToken("DATA");
 const GOTO = fastToken("GOTO");
 const GOSUB = fastToken("GOSUB");
@@ -36,8 +45,7 @@ function unpackReal(bytes: Uint8Array, at: number): number {
 	const exponent = bytes[at];
 	if (exponent === 0) return 0;
 	const sign = bytes[at + 1] & 0x80 ? -1 : 1;
-	const fraction =
-		(bytes[at + 1] & 0x7f) * 0x1000000 + bytes[at + 2] * 0x10000 + bytes[at + 3] * 0x100 + bytes[at + 4];
+	const fraction = (bytes[at + 1] & 0x7f) * 0x1000000 + bytes[at + 2] * 0x10000 + bytes[at + 3] * 0x100 + bytes[at + 4];
 	return sign * (1 + fraction / 0x80000000) * 2 ** (exponent - 0x81);
 }
 
@@ -67,8 +75,7 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 	);
 
 	const location = (at: number) => [code(address(at)), code(address(base + at))];
-	const raw = (at: number, end: number) =>
-		code(Array.from(bytes.subarray(at, end), (byte) => hex(byte, 2)).join(" "));
+	const raw = (at: number, end: number) => code(Array.from(bytes.subarray(at, end), (byte) => hex(byte, 2)).join(" "));
 	const fieldColumns = ["File offset", "Address", "Bytes", "Field", "Value"];
 	const row = (at: number, size: number, field: string, value: string) => [
 		...location(at),
@@ -86,10 +93,7 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 			declarations.push(row(at, 1, "Terminator", code("$FF")));
 			break;
 		}
-		requireFormat(
-			at + 4 < dataAt && cls < CLASS_NAMES.length,
-			`invalid variable declaration at ${address(base + at)}`,
-		);
+		requireFormat(at + 4 < dataAt && cls < CLASS_NAMES.length, `invalid variable declaration at ${address(base + at)}`);
 		const name = byteText(bytes.subarray(at + 1, at + (bytes[at + 2] === 0 ? 2 : 3))) + NAME_SUFFIXES[cls];
 		const slot = bytes[at + 3];
 		variables.set(`${cls}:${slot}`, name);
@@ -248,8 +252,7 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 				} else if (marker === RUN && cursor + 4 <= limit) {
 					// RUN has no operand marker. A resolved address or a zero word distinguishes its target from a colon.
 					const destination = word(bytes, cursor);
-					if (bytes[cursor] !== COLON || lineNumbers.get(destination) === word(bytes, cursor + 2))
-						readTarget();
+					if (bytes[cursor] !== COLON || lineNumbers.get(destination) === word(bytes, cursor + 2)) readTarget();
 				} else if (marker === AMPERSAND) {
 					const payload = cursor;
 					let quoted = false;

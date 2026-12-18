@@ -1,0 +1,226 @@
+/* The ProDOS shell runs at the prompt with BASIC suspended. Its command image
+   uses the directory scratch buffer or the overlay below the resident shell. */
+				.assert	SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
+
+SHELL_PROMPT	.equ	'>'
+SHELL_LOAD		.equ	$80
+				.const	BIN_NAME = "/BIN/"
+BIN_PATH_SIZE	.equ	1+prodos::NAME_LEN+.len(BIN_NAME)
+				.if		VM_MEMORY_MAP
+MAP_COMMAND		.equ	WORKSPACE_END
+					.assert	MAP_COMMAND+prodos::NAME_LEN+1 <= resident::PENDLEN, "command name runs into pending input"
+				.end
+
+SHELL:
+				jsr		SHELLINIT
+:prompt
+				lda		#SHELL_PROMPT
+				sta		sys::PROMPT
+				jsr		sys::GETLN
+				jsr		SHELLEXEC
+				bra		:prompt
+
+SHELLCD:
+				jsr		resident::PREFIX
+				bit		resident::HSTATE
+				bpl		SHELLINIT
+				rts
+
+/* Pin BIN to the first volume available to the shell. A missing prefix only blocks disk commands. */
+SHELLINIT:
+				lda		BINPATH
+				bne		:done
+				prodos::GET_PREFIX	resident::PREFIXPARMS
+				bcs		:done
+				lda		resident::PATHBUF
+				beq		:done
+				ldy		#0
+:volume
+				iny
+				lda		resident::PATHBUF,y
+				sta		BINPATH,y
+				cpy		resident::PATHBUF
+				beq		:suffix
+				cpy		#1
+				beq		:volume
+				cmp		#'/' & resident::ASCII_MASK
+				bne		:volume
+:suffix
+				ldx		#0
+				lda		BINPATH,y
+				cmp		#'/' & resident::ASCII_MASK
+				beq		:append
+				iny
+:append
+				lda		BINSUFFIX,x
+				sta		BINPATH,y
+				inx
+				cpx		#.len(BIN_NAME)
+				beq		:ready
+				iny
+				bra		:append
+:ready
+				sty		BINPATH
+:done
+				rts
+
+SHELLEXEC:
+				jsr		resident::NORMALIZE
+				beq		:done
+				jsr		FINDSHELL
+				bcc		SHELLFILE
+				bra		SHELLDISPATCH
+:done
+				rts
+
+FINDSHELL:
+				lda		#<SHELLCOMMANDS
+				ldy		#>SHELLCOMMANDS
+				jmp		resident::FINDCOMMAND
+
+SHELLDISPATCH:
+				jsr		resident::UPPERARGS
+				jmp		(SHELLCOMMANDS,x)
+
+SHELLFILE:
+				ldy		BINPATH
+				bne		:base
+				errorout	MSGNOPREFIX
+:base
+				lda		BINPATH,y
+				sta		resident::PATHBUF,y
+				dey
+				bne		:base
+				ldy		BINPATH
+				ldx		resident::LS
+:name
+				lda		sys::IBUF,x
+				cmp		#resident::SPACE
+				beq		:args
+				cmp		#sys::CR
+				beq		:args
+				cmp		#'/'
+				beq		:badname
+				jsr		resident::UPPER
+				and		#resident::ASCII_MASK
+				iny
+				sta		resident::PATHBUF,y
+				inx
+				txa
+				sec
+				sbc		resident::LS
+				cmp		#prodos::NAME_LEN+1
+				bcc		:name
+:badname
+				errorout	resident::MSGSYNTAX
+:args
+				sty		resident::PATHBUF
+				jsr		resident::SPACES
+				/* ProDOS can overwrite IBUF. The expression stack is idle at the shell prompt. */
+				ldy		#0
+:copyargs
+				lda		sys::IBUF,x
+				sta		ESTK,y
+				cmp		#sys::CR
+				beq		:load
+				inx
+				iny
+				bra		:copyargs
+:load
+				sty		SHELLARGLEN
+				.if		VM_MEMORY_MAP
+					/* Keep the name while BASIC and other commands reuse the pathname buffer. */
+					ldy		BINPATH
+					ldx		#0
+:mapname
+					iny
+					lda		resident::PATHBUF,y
+					sta		MAP_COMMAND,x
+					inx
+					cpy		resident::PATHBUF
+					bcc		:mapname
+					stz		MAP_COMMAND,x
+				.end
+				stz		resident::ADDRSET
+				lda		#SHELL_LOAD
+				sta		resident::BINMODE
+				jsr		resident::LOADFILE
+				bcs		:done
+
+				lda		resident::READPARMS.transferred
+				.if		VM_MEMORY_MAP
+					sta		:region+ADD_REGION_LEN
+				.end
+				ora		resident::READPARMS.transferred+1
+				beq		:empty
+
+				.if		VM_MEMORY_MAP
+					/* LOADFILE accepts only page-aligned command addresses. */
+					lda		resident::DEST+1
+					sta		:region+ADD_REGION_ADDR+1
+					lda		resident::READPARMS.transferred+1
+					sta		:region+ADD_REGION_LEN+1
+:region
+					addMemRegion	MAP_COMMAND, 0, 0, VM_MAIN_BANK
+				.end
+
+				lda		SHELLARGLEN
+				ldx		#<ESTK
+				ldy		#>ESTK
+				jsr		resident::BINCALL
+				cld
+				io::useROM
+				.if		VM_MEMORY_MAP
+					delRegion	MAP_COMMAND
+				.end
+				cmp		#0
+				beq		:done
+
+				pha
+				lda		#<MSGEXIT
+				ldx		#>MSGEXIT
+				jmp		resident::PRINTERRORCODE
+:empty
+				errorout	MSGEMPTYCMD
+:done
+				rts
+
+SHELLHELP:
+				lda		#<MSGSHELLHELP
+				ldy		#>MSGSHELLHELP
+				jmp		resident::HELPFROM
+
+/* The program's DOS hook can call the commands before SHELLONLY. */
+SHELLCOMMANDS:
+SC_BLOAD:		command	"BLOAD", resident::BLOAD
+SC_BRUN:		command	"BRUN", resident::BRUN
+SC_PRNUM:		command	"PR#", resident::PRNUM
+SC_PREFIX:		command	"PREFIX", SHELLCD
+SHELLONLY:
+SC_CD:			command	"CD", SHELLCD
+SC_HELP:		command	"HELP", SHELLHELP
+SC_QUIT:		command	"QUIT", resident::QUITCMD
+SHELLCOMMANDS_END:
+				.db		resident::NUL
+
+MSGSHELLHELP:	helpentry	SC_BLOAD-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
+				helpentry	SC_BRUN-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
+				helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
+				helpentry	SC_PREFIX-SHELLCOMMANDS, " [PATH]"
+				helpentry	SC_PRNUM-SHELLCOMMANDS, " SLOT"
+				helpentry	SC_HELP-SHELLCOMMANDS, ""
+				helpentry	SC_QUIT-SHELLCOMMANDS, ""
+				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
+
+MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
+MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
+MSGEXIT:		.cstr	"COMMAND EXIT $"
+BINSUFFIX:
+				.for	ch of .split(BIN_NAME, "")
+					.db		ch & resident::ASCII_MASK
+				.end
+BINPATH:		.db		0
+				.res	BIN_PATH_SIZE
+SHELLARGLEN:	.db		0
+SHELLEND:
+				.assert	SHELLEND <= ESTK, "the shell runs into the expression stack"

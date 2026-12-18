@@ -1,4 +1,4 @@
-// ASOFT2.SYSTEM (applesoft2/system/): the system program run on the headless //e as ProDOS would start it (loaded at
+// ASOFT2.SYSTEM (applesoft2/src/system/): the system program run on the headless //e as ProDOS would start it (loaded at
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
 import { HC_ADD_REGION, HC_REMOVE_REGION } from "@/lib/hypercalls.lib";
@@ -9,9 +9,9 @@ import {
 	assembleMenuFx,
 	boot,
 	buildRuntime,
-	cliBytes,
+	residentBytes,
 	BASIC_ORG,
-	cliSymbols,
+	residentSymbols,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -29,6 +29,7 @@ import {
 	shellEcho,
 	SHELL_ORG,
 	STUB,
+	STUB_BASE,
 	STUB_RUN,
 	typeKeys,
 	type Machine,
@@ -41,7 +42,7 @@ const MLI_QUIT = 0x65;
 const LC_RAM_ON = 0xc08b;
 const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
-const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
+const STUB_PAGE_BITS = 0x0e; // $BC, $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
 const PROMPT = 0x33; // monitor prompt character
@@ -96,7 +97,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		else m.bus.write(parms + 5, 1);
 	} else if (call === 0xca && open.file) {
 		const buffer = word(m, parms + 2);
-		if ((buffer === 0xb700 || buffer === BASIC_ORG) && open.file.aux === buffer) {
+		if ((buffer === 0xb600 || buffer === BASIC_ORG) && open.file.aux === buffer) {
 			// Real ProDOS can use the monitor input page as scratch while loading a shell command.
 			for (let i = 0; i < 0x100; i++) m.bus.write(0x0200 + i, 0);
 		}
@@ -207,13 +208,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(BASIC_ORG)).not.toBe(shellBasic[0]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions).toEqual([
-			{ name: "Asoft2 Shell", start: SHELL_ORG, size: cliBytes.length, bank: 0 },
-			{ name: "Asoft2 Stub", start: STUB, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Shell", start: SHELL_ORG, size: residentBytes.length, bank: 0 },
+			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb700, size: 0x200, bank: 0 },
-			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb900, size: 0x400, bank: 0 },
+			{ name: "Asoft2 Expression Stack", start: 0xb400, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Control Stack", start: 0xb500, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
+			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
 			{ name: "Asoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
@@ -238,7 +239,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("loads BASIC from BIN after setting a prefix", () => {
 		const files = newFiles();
 		files.prefix = "";
-		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: 0xb700, data: shellEcho });
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: 0xb600, data: shellEcho });
 		const m = bootSystem(files);
 		const startupCalls = m.hypercalls.length;
 
@@ -263,7 +264,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGION, name: "BASIC" }]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
 		expect(m.hypercalls.slice(startupCalls + 2)).toMatchObject([
-			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb700, size: shellEcho.length, bank: 0 } },
+			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb600, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);
 		type(m, files, "BASIC");
@@ -494,7 +495,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft('10 A$="Retained": STOP\n20 PRINT A$');
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
-		const command = { type: TYPE_BIN, aux: 0xb700, data: shellEcho };
+		const command = { type: TYPE_BIN, aux: 0xb600, data: shellEcho };
 		files.files.set("/VOL/BIN/ECHO", command);
 		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM });
 		files.files.set("/VOL/BIN/EMPTY", { ...command, data: new Uint8Array() });
@@ -561,7 +562,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const code = new Uint8Array([0xa9, 0x42, 0x60]); // LDA #$42 / RTS
 		files.files.set("CODE", { type: TYPE_BIN, aux: BASIC_ORG, data: code });
 		const m = bootSystem(files);
-		const limit = () => m.bus.read(cliSymbols().HIMEMPAGE!);
+		const limit = () => m.bus.read(residentSymbols().HIMEMPAGE!);
 		expect(limit()).toBe(SHELL_ORG >> 8);
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
@@ -659,7 +660,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("lists a directory, shows and sets the prefix, and prints shell command help", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
-		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: 0xb700, data: shellCatalog });
+		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: 0xb600, data: shellCatalog });
 		const m = bootSystem(files);
 		const listing = type(m, files, "catalog");
 		expect(listing).toContain("HELLO\nSUB/\nWORLD");

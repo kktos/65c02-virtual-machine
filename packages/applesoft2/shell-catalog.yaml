@@ -1,9 +1,9 @@
 input:
     cpu: 65C02
-    source: shell/catalog.asm
+    source: src/shell/catalog/catalog.asm
 
 output:
     object:
-        path: build/CATALOG#06b700
+        path: build/CATALOG#06b600
     linker:
-        script: shell/catalog.linker.asm
+        script: src/shell/catalog/catalog.linker.asm
