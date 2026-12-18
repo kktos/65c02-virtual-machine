@@ -2,7 +2,7 @@
    directory file is read a field at a time: a block is 4 link bytes, 13 entries of 39 bytes, and 1 spare byte. */
 				.include	"../../includes/firmware.asm"
 				.include	"../../includes/prodos.asm"
-				.include	"../abi.asm"
+				.include	"../../includes/abi.asm"
 
 ARGPTR			.equ	$06				; shell commands may use $06/$07 as scratch
 CHAR_HIGH_BIT	.equ	$80

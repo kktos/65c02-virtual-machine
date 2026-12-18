@@ -1,6 +1,6 @@
 /* The ProDOS shell runs at the prompt with BASIC suspended. Its command image
    uses the directory scratch buffer or the overlay below the resident shell. */
-				.assert	resident::SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
+				.assert	SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
 
 SHELL_PROMPT	.equ	'>'
 SHELL_LOAD		.equ	$80

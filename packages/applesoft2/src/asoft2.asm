@@ -30,6 +30,7 @@
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
 				.include	"includes/hypercalls.macro.asm"
+				.include	"includes/abi.asm"
 				.include	"shell/basic/core/stubcalls.asm"
 				.include	"shell/basic/float/defs.asm"
 				.include	"shell/basic/core/defs.asm"
