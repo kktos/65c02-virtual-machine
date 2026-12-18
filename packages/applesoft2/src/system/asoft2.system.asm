@@ -161,8 +161,7 @@ SYSTEM:
 					addMemRegion	MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
 					addMemRegion	MAP_STUB, STUBBASE, STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
-					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
 					addMemRegion	MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
 					addMemRegion	MAP_RUNTIME, LC_ORG, RUNTIMEPAGES<<8, VM_AUX_BANK
@@ -228,8 +227,7 @@ MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 MAP_SHELL:			.cstr	"Asoft2 Shell"
 MAP_STUB:			.cstr	"Asoft2 Stub"
 MAP_STUBDATA:		.cstr	"Asoft2 Stub Data"
-MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
-MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
+MAP_SHELLARGS:		.cstr	"Asoft2 Shell Arguments"
 MAP_DIRBUF:			.cstr	"Asoft2 Directory and String Scratch Buf"
 MAP_IOBUF:			.cstr	"Asoft2 ProDOS I/O Buf"
 MAP_RUNTIME:		.cstr	"Asoft2 Runtime (LC Bank 1)"

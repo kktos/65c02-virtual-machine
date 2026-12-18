@@ -71,7 +71,7 @@ ND				.equ	$8C				; and its bytes
 GF				.equ	$8E				; the block has an owner
 ALN				.equ	$8F				; ALLOC's length
 
-BASIC_ORG		.equ	$A000			; where the disk-loaded BASIC CLI is linked and begins; its page is the heap's top (resident::HIMEMPAGE)
+BASIC_ORG		.equ	$A000			; where the disk-loaded BASIC CLI is linked and begins; its buffers are the two pages below it
 SHELL_ORG		.equ	$AC00			; resident kernel and shell above the BASIC CLI
 SBUF			.equ	resident::DIRBUF		; VAL's text and the collector's roots are dead when a shell command loads
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
@@ -85,7 +85,9 @@ SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to i
 
 MAX_DIMS		.equ	16
 PAGE_SIZE		.equ	$100
-CSTK			.equ	$B500			; FOR and GOSUB frames, immediately below the directory buffer
+/* BASIC's buffers, held by the BASIC command: the two pages below its image, which the shell never uses while BASIC is
+   active. The lower one is the heap's top (resident::HIMEMPAGE). */
+CSTK			.equ	BASIC_ORG-PAGE_SIZE	; FOR and GOSUB frames
 ESTK			.equ	CSTK-PAGE_SIZE	; the expression stack (ExprEntry records)
 PROMPT_Q		.equ	$BF				; '?'
 

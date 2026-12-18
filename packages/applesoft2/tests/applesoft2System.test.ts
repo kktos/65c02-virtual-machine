@@ -10,6 +10,7 @@ import {
 	boot,
 	buildRuntime,
 	residentBytes,
+	BASIC_HEAP_TOP,
 	BASIC_ORG,
 	residentSymbols,
 	examples,
@@ -211,8 +212,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: residentBytes.length, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Expression Stack", start: 0xb400, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Control Stack", start: 0xb500, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Shell Arguments", start: 0xb500, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
@@ -257,13 +257,25 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
 		expect(m.hypercalls.slice(startupCalls)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
+			{
+				cmd: HC_ADD_REGION,
+				region: { name: "Asoft2 Expression Stack", start: BASIC_HEAP_TOP, size: 0x100, bank: 0 },
+			},
+			{
+				cmd: HC_ADD_REGION,
+				region: { name: "Asoft2 Control Stack", start: BASIC_ORG - 0x100, size: 0x100, bank: 0 },
+			},
 		]);
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "EXIT");
-		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGION, name: "BASIC" }]);
+		expect(m.hypercalls.slice(startupCalls + 3)).toMatchObject([
+			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Expression Stack" },
+			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Control Stack" },
+			{ cmd: HC_REMOVE_REGION, name: "BASIC" },
+		]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
-		expect(m.hypercalls.slice(startupCalls + 2)).toMatchObject([
+		expect(m.hypercalls.slice(startupCalls + 6)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb600, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);
@@ -567,7 +579,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
 		type(m, files, "BASIC");
-		expect(limit()).toBe(BASIC_ORG >> 8);
+		expect(limit()).toBe(BASIC_HEAP_TOP >> 8);
 		type(m, files, "EXIT");
 		expect(limit()).toBe(SHELL_ORG >> 8);
 	});
