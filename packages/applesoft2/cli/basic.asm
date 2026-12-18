@@ -363,6 +363,7 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	CMD_LIST-COMMANDS, " [FIRST-LAST]"
 				helpentry	CMD_HELP-COMMANDS, ""
 				helpentry	CMD_EXIT-COMMANDS, ""
+				helpentry	CMD_QUIT-COMMANDS, ""
 				helpentry	COMMANDS_END-COMMANDS, ""
 
 				.include	"direct.asm"

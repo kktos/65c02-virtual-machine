@@ -37,7 +37,7 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 
 | Build output | ProDOS path | File type | Auxiliary type |
 | --- | --- | --- | --- |
-| `build/BASIC#06a200` | `BIN/BASIC` | `$06` | `$A200` |
+| `build/BASIC#06a000` | `BIN/BASIC` | `$06` | `$A000` |
 | `build/ECHO#06b700` | `BIN/ECHO` | `$06` | `$B700` |
 
 `ASOFT2.SYSTEM` opens the `>` prompt at startup. `BASIC` loads the BASIC command line from disk and opens the

@@ -125,7 +125,7 @@ export let cliBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
-export const BASIC_ORG = 0xa200;
+export const BASIC_ORG = 0xa000;
 export const SHELL_ORG = 0xac00;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
@@ -171,7 +171,7 @@ export const buildRuntime = (): Uint8Array => {
 		});
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
-		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#06a200")));
+		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#06a000")));
 		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#06b700")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 	} finally {
