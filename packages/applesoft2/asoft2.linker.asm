@@ -5,7 +5,7 @@
  */
 LOAD = .symbol("prodos::SYSTEM_ORG")
 
-# the relocator copies the images to CMDLINE and up: a longer file would be copied over before it is read
+# the relocator copies the images to SHELL_ORG and up: a longer file would be copied over before it is read
 .OUTPUT "build/ASOFT2.SYSTEM" MAX .segment("CLI").start - LOAD
 
 .macro place seg, field
@@ -23,7 +23,7 @@ place "LISTER", "t_lister"
 .ALIGN 256                      # the installer copies the lister's last full page
 
 .FOR s OF .UNWRITTEN_SEGMENTS
-    .IF s.name != "STUBDATA" && s.name != "WORKSPACE"  # reserved memory
+    .IF s.name != "STUBDATA" && s.name != "WORKSPACE" && s.name != "BASIC"  # reserved memory and the disk-loaded BASIC command
         .ERROR "segment ", s.name, " isn't in the file"
     .END
 .END

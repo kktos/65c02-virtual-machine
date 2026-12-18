@@ -1,0 +1,13 @@
+# Assemble BASIC and the resident shell together so both use the same addresses.
+input:
+    cpu: 65C02
+    source: asoft2.asm
+    symbols:
+        BUILD_SUBVERSION: 0
+        VM_MEMORY_MAP: 1
+
+output:
+    object:
+        path: build/BASIC#06a200
+    linker:
+        script: shell/basic.linker.asm

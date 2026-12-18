@@ -71,7 +71,8 @@ ND				.equ	$8C				; and its bytes
 GF				.equ	$8E				; the block has an owner
 ALN				.equ	$8F				; ALLOC's length
 
-HIMEM			.equ	$A200			; the heap's default and maximum top, where the CLI begins
+HIMEM			.equ	$A200			; the heap's default and maximum top, where the disk-loaded BASIC CLI begins
+SHELL_ORG		.equ	$AC00			; resident shell above the BASIC CLI
 SBUF			.equ	cli::DIRBUF		; VAL's text and the collector's roots are dead when CATALOG reads a block
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
 L				.equ	$F2				; an operand (the left one), 16 bits
