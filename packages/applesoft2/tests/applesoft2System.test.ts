@@ -206,7 +206,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
 		expect(m.bus.read(STUB)).toBe(0x4c); // JMP to DISPATCH
 		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
-		expect(m.bus.read(BASIC_ORG)).not.toBe(shellBasic[0]); // BASIC has not been loaded
+		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions).toEqual([
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: residentBytes.length, bank: 0 },
@@ -249,7 +249,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.delete("/VOL/BIN/BASIC");
 		expect(type(m, files, "BASIC")).toContain("?FILE NOT FOUND");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
-		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(BASIC_ESTK - BASIC_ORG) });
+		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(SHELL_ORG - BASIC_ORG) });
 		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
 		expect(m.hypercalls).toHaveLength(startupCalls);
 		files.files.set("/VOL/BIN/BASIC", basic);
@@ -509,7 +509,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
 		const command = { type: TYPE_BIN, aux: 0xb600, data: shellEcho };
 		files.files.set("/VOL/BIN/ECHO", command);
-		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM });
+		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM + 1 });
+		files.files.set("/VOL/BIN/HIGH", { ...command, aux: SHELL_ORG });
 		files.files.set("/VOL/BIN/EMPTY", { ...command, data: new Uint8Array() });
 		files.files.set("/VOL/BIN/LARGE", { ...command, data: new Uint8Array(0x201) });
 		files.files.set("/VOL/BIN/TEXT", { ...command, type: TYPE_TXT });
@@ -524,7 +525,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, 'echo Mixed  Case "as typed"')).toMatch(/\nMixed  Case "as typed"$/);
 		expect(type(m, files, "echo")).not.toContain("?SYNTAX ERROR");
 		expect(type(m, files, "missing")).toContain("?FILE NOT FOUND");
-		expect(type(m, files, "wrong")).toContain("?COMMAND MUST LOAD AT");
+		expect(type(m, files, "wrong")).toContain("?BAD COMMAND ADDRESS");
+		expect(type(m, files, "high")).toContain("?LOADS OUTSIDE");
 		expect(type(m, files, "empty")).toContain("?EMPTY COMMAND FILE");
 		expect(type(m, files, "large")).toContain("?PROGRAM TOO BIG");
 		expect(type(m, files, "text")).toContain("?NOT A BINARY FILE");

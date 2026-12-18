@@ -3,7 +3,7 @@
 				.assert	SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
 
 SHELL_PROMPT	.equ	'>'
-SHELL_LOAD		.equ	$80
+SHELL_LOAD		.equ	1				; BINMODE: a command is a binary file
 				.const	BIN_NAME = "/BIN/"
 BIN_PATH_SIZE	.equ	1+prodos::NAME_LEN+.len(BIN_NAME)
 				.if		VM_MEMORY_MAP
@@ -144,7 +144,29 @@ SHELLFILE:
 				stz		resident::ADDRSET
 				lda		#SHELL_LOAD
 				sta		resident::BINMODE
-				jsr		resident::LOADFILE
+				jsr		resident::FILEINFO
+				bcc		:info
+				rts
+:info
+
+				/* A small command loads at the command area. Any other loads below HIMEMPAGE, the top of the free memory. */
+				lda		resident::INFOPARMS.auxType
+				bne		:badcmdaddr
+
+				lda		resident::INFOPARMS.auxType+1
+				cmp		#>SHELL_COMMAND_ORG
+				beq		:smallcmd
+
+				ldx		#>resident::BINFIRST
+				stx		resident::LOWPAGE
+				lda		resident::HIMEMPAGE
+				bra		:setcmdlimit
+:smallcmd
+				sta		resident::LOWPAGE
+				lda		#>resident::IOBUF
+:setcmdlimit
+				sta		resident::LIMITPAGE
+				jsr		resident::READFILE
 				bcs		:done
 
 				lda		resident::READPARMS.transferred
@@ -155,7 +177,6 @@ SHELLFILE:
 				beq		:empty
 
 				.if		VM_MEMORY_MAP
-					/* LOADFILE accepts only page-aligned command addresses. */
 					lda		resident::DEST+1
 					sta		:region+ADD_REGION_ADDR+1
 					lda		resident::READPARMS.transferred+1
@@ -164,10 +185,20 @@ SHELLFILE:
 					addMemRegion	MAP_COMMAND, 0, 0, VM_MAIN_BANK
 				.end
 
+				/* The command takes the memory it loaded in, until it returns. */
+				lda		resident::HIMEMPAGE
+				pha
+				lda		resident::DEST+1
+				cmp		resident::HIMEMPAGE
+				bcs		:callcmd
+				sta		resident::HIMEMPAGE
+:callcmd
 				lda		SHELLARGLEN
 				ldx		#<SHELLARGS
 				ldy		#>SHELLARGS
 				jsr		resident::BINCALL
+				plx
+				stx		resident::HIMEMPAGE
 				cld
 				io::useROM
 				.if		VM_MEMORY_MAP
@@ -180,6 +211,8 @@ SHELLFILE:
 				lda		#<MSGEXIT
 				ldx		#>MSGEXIT
 				jmp		resident::PRINTERRORCODE
+:badcmdaddr
+				errorout	MSGCMDADDR
 :empty
 				errorout	MSGEMPTYCMD
 :done
@@ -212,6 +245,7 @@ MSGSHELLHELP:	helpentry	SC_BLOAD-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
 				helpentry	SC_QUIT-SHELLCOMMANDS, ""
 				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
 
+MSGCMDADDR:		cline	"BAD COMMAND ADDRESS"
 MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
 MSGEXIT:		.cstr	"COMMAND EXIT $"

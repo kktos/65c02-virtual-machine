@@ -2,8 +2,6 @@
    The runtime calls into this image while the BASIC command is active. */
 				.segment	BASIC
 BASICENTRY:
-				lda		#>BASICENTRY		; the commands and BLOAD stop below it, and the heap starts there
-				sta		HIMEMPAGE
 				.if		VM_MEMORY_MAP
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
@@ -16,8 +14,6 @@ LOOP:
 				jsr		EXEC
 				lda		BASICEXIT
 				beq		LOOP
-				lda		#>SHELL_ORG		; the shell may use the memory up to its own start again
-				sta		HIMEMPAGE
 				.if		VM_MEMORY_MAP
 					delRegion	MAP_EXPR_STACK
 					delRegion	MAP_CTRL_STACK
