@@ -315,10 +315,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, 'a$="mixed Case": a%=6')).not.toContain("ERROR");
 		expect(type(m, files, "home: ?a$;a%*7;1.25E-1")).toContain("mixed Case42.125");
 		expect(screenOutput(m).join("\n")).not.toContain("APPLESOFT2");
+		expect(type(m, files, 'PR# 0: PRINT "SCREEN"')).toMatch(/\nSCREEN$/);
 		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
-		expect(type(m, files, "help")).toContain("CATALOG [PATH]");
+		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nHELP\nSHELL$/);
 	});
 
 	it("LIST decodes ROM tokens in ampersand arguments through the next statement separator", () => {
@@ -472,7 +473,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
 		type(m, files, "shell");
-		expect(type(m, files, "help")).toContain("BASIC  CD  CAT  HELP  QUIT");
+		expect(type(m, files, "help")).toMatch(/\nBASIC\nBLOAD /);
 		type(m, files, "cd /OTHER/WORK");
 		expect(files.prefix).toBe("/OTHER/WORK/");
 		expect(type(m, files, 'echo Mixed  Case "as typed"')).toMatch(/\nMixed  Case "as typed"$/);
@@ -488,7 +489,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "LIST")).toContain("STOP");
 	});
 
-	it("BLOADs a binary file where it says, BRUNs it", () => {
+	it("loads and runs binary files from the shell", () => {
 		const files = newFiles();
 		const MARK = 0x6100;
 		const BIN_AT = 0x6000;
@@ -499,7 +500,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("CODE", { type: TYPE_BIN, aux: BIN_AT, data: code });
 		files.files.set("TEXT", { type: TYPE_TXT, aux: 0, data: new Uint8Array(4) });
 		files.files.set("LOW", { type: TYPE_BIN, aux: 0x0100, data: code });
-		const m = startBasic(files);
+		const m = bootSystem(files);
 		const loaded = (at: number) => code.every((b, i) => m.bus.read(at + i) === b);
 		expect(type(m, files, 'BLOAD "CODE"')).not.toContain("?");
 		expect(loaded(BIN_AT)).toBe(true);
@@ -608,10 +609,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(pc(m)).toBe(GETLN);
 	});
 
-	it("lists a directory, shows and sets the prefix, and prints command help", () => {
+	it("lists a directory, shows and sets the prefix, and prints shell command help", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
-		const m = startBasic(files);
+		const m = bootSystem(files);
 		const listing = type(m, files, "cat");
 		expect(listing).toContain("HELLO\nSUB/\nWORLD");
 		expect(listing).not.toContain("VOL\n");
@@ -621,21 +622,32 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "CATALOG /NOWHERE")).toContain("FILE NOT FOUND");
 		expect(type(m, files, "HELP")).toContain(
 			[
-				"]HELP",
-				'LOAD "PATH"',
-				'RUN ["PATH"]',
-				"LIST [FIRST-LAST]",
+				">HELP",
+				"BASIC",
 				'BLOAD "PATH"[,A ADDR]',
 				'BRUN "PATH"[,A ADDR]',
-				"PR# SLOT",
+				"CAT [PATH]",
 				"CATALOG [PATH]",
+				"CD [PATH]",
 				"PREFIX [PATH]",
+				"PR# SLOT",
 				"HELP",
 				"QUIT",
 			].join("\n"),
 		);
 	});
-	it("loads a program, lists it, runs it; PR# sends the output to a slot", () => {
+
+	it("keeps interactive disk commands out of the BASIC prompt", () => {
+		const files = newFiles();
+		const m = startBasic(files);
+		for (const command of ["BLOAD CODE", "BRUN CODE", "CAT", "CATALOG", "CD /OTHER", "PREFIX /OTHER", "QUIT"]) {
+			expect(type(m, files, command)).toMatch(/\n\?SYNTAX ERROR$/);
+		}
+		expect(files.prefix).toBe("/VOL/");
+		expect(files.quit).toBe(false);
+	});
+
+	it("loads, lists, and runs a BASIC program", () => {
 		const files = newFiles();
 		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM, data: new Uint8Array(40) });
 		const source = [
@@ -707,6 +719,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(last("LOAD FAST")).not.toContain("ERROR");
 		expect(last("RUN")).toContain("HI;:"); // the loaded one runs (the string N$(1) it prints)
 		expect(last("RUN")).not.toContain("NO PROGRAM");
+	});
+
+	it("redirects shell output with PR#", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
 		expect(type(m, files, "PR# 9")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "PR#")).toContain("?SYNTAX ERROR");
 		type(m, files, `PR#${SLOT}`);

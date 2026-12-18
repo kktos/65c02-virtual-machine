@@ -46,8 +46,10 @@ Hello from disk
 >
 ```
 
-Use `HELP` for the shell's built-ins. The shell uses the volume in the startup ProDOS prefix for command
-lookup. If the prefix is empty, type `CD /VOLUME` to set it before running a disk command. Later `CD` commands
+Use `HELP` at either prompt for its commands. `LOAD`, `RUN`, and `LIST` work at the BASIC prompt. Use the shell
+for `BLOAD`, `BRUN`, `CAT`/`CATALOG`, `CD`/`PREFIX`, `PR#` output routing, and `QUIT`.
+
+The shell uses the volume in the startup ProDOS prefix for command lookup. If the prefix is empty, type `CD /VOLUME` to set it before running a disk command. Later `CD` commands
 change the working prefix while command lookup keeps using the same `BIN` directory. See the
 [command file format and calling convention](docs/APPLESOFT2.md#prodos-shell-commands) to write more commands.
 

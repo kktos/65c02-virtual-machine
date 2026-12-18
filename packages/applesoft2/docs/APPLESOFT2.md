@@ -325,9 +325,9 @@ headless tests of the runtime keep their own loader (`installRuntime`) until the
 
 **Step 2, done** (`cli/cli.asm`; tests in `applesoft2System.test.ts`): the command line. The relocator copies it
 to `$A200` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and jumps to it. Startup opens the `>` shell.
-`BASIC` enters the `]` prompt, which uses the monitor's `GETLN` and supports `RUN "path"`, `CATALOG`/`CAT [path]`, `PREFIX [path]`, `HELP`, `QUIT`, through the MLI,
-using the ProDOS file I/O buffer at `$B900`. See the [installed memory map](#installed-memory-map) for the resident
-code and buffers.
+`BASIC` enters the `]` prompt, which supports `LOAD`, `RUN`, `LIST`, `HELP`, `SHELL`, and immediate BASIC.
+Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `$B900`. See the
+[installed memory map](#installed-memory-map) for the resident code and buffers.
 
 - `RUN` loads a **fast-form file** at the address in its ProDOS auxiliary type, checks the magic and version (`$A2 $07`), and calls
   the stub. `pnpm bas2tok --fast` defaults to `NAME.fast#060801` (ProDOS type `$06`, auxiliary type `$0801`).
@@ -335,9 +335,7 @@ code and buffers.
   `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
   prompt the text mode is restored.
 - Also `LOAD "path"` (a fast-form file into memory), `RUN` alone (the loaded program), `LIST [range]` (the loaded program, listed
-  back from the fast form by the runtime's own `LIST`: see `lister/lister.asm`) and `PR# slot`.
-- `BLOAD "path"[,A addr]` reads a binary file (ProDOS type `$06`) at its aux type address, or at `addr` (`$hex` or decimal, `A=` too),
-  within `$0300-$A1FF`; `BRUN` does the same then `JSR`s to it.
+  back from the fast form by the runtime's own `LIST`, implemented in `lister/lister.asm`).
 - At the `]` prompt, input outside the CLI command table goes through the ROM tokenizer and a one-line fast-form compiler.
   `HOME` clears the screen, `PRINT` evaluates an expression, and `GOTO 100` enters line 100 of the loaded program with
   its current variables. A freshly loaded program starts with cleared variables on its first immediate statement.
@@ -347,7 +345,8 @@ code and buffers.
   `HOOK`: output goes through to the real one, except a CTRL-D and what follows up to the CR, which is a command. It runs in
   the main world (`CALLMAIN`: the stub's way out and in again: main zero page, stack and ROM, the monitor's zero page copied both
   ways), so the MLI works; the command's own output goes through the hook. Only `BLOAD`, `BRUN`, `RUN`, `CATALOG`/`CAT`, `PREFIX` and `PR#`
-  (the hook keeps up with the new output) are taken; `LOAD`, `LIST`, `HELP`, `QUIT` say `NOT FROM A PROGRAM`.
+  (the hook keeps up with the new output) are taken. Commands that require an interactive prompt, such as `LOAD`,
+  `LIST`, `HELP`, and `QUIT`, report `NOT FROM A PROGRAM`.
   `RUN X` from a program is a chain: it loads `X` and flags `CHAIN`; the hook then drops the runtime's stack to `SP0` (an error's way out)
   and the command line's RUN loop starts `X` (variables are cleared, as a RUN does). The runtimes never nest. If `X` cannot be loaded the
   message is printed and the program goes on.
@@ -359,9 +358,15 @@ code and buffers.
 `ASOFT2.SYSTEM` starts at the `>` prompt. `BASIC` opens the `]` prompt, and `SHELL` reopens the shell with the
 BASIC session preserved. The shell uses the startup ProDOS prefix's volume for `/VOLUME/BIN` lookup. If the
 prefix is empty at startup, `CD /VOLUME` supplies the volume. Once set, the command directory stays fixed for
-the session. `CD [path]` reads or changes the working prefix, `CAT [path]` lists a directory, `HELP` lists
-built-ins, and `QUIT` returns to ProDOS. Built-in names take precedence over disk files. Disk command names
-are looked up in uppercase and are limited to one ProDOS filename component.
+the session. Built-in names take precedence over disk files. Disk command names are looked up in uppercase
+and are limited to one ProDOS filename component.
+
+- `CD [path]` and `PREFIX [path]` read or change the working prefix.
+- `CAT [path]` and `CATALOG [path]` list a directory.
+- `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
+  The address can be hexadecimal (`$hex`) or decimal and must be within `$0300-$A1FF`. `BRUN` also calls the binary.
+- `PR# slot` routes output to a slot. Slot `0` restores screen output. BASIC also has its own `PR#` statement.
+- `HELP` lists shell commands, and `QUIT` returns to ProDOS.
 
 A command file is a ProDOS `BIN` (`$06`) with auxiliary type `$B700` and a size of 1–511 bytes. It starts at
 `$B700` in main RAM after the loader closes the file. On entry, `A` holds the length of the argument tail and

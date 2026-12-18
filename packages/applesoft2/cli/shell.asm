@@ -22,6 +22,9 @@ SHELL:
 
 SHELLCD:
 				jsr		PREFIX
+				bit		HSTATE
+				bpl		SHELLINIT
+				rts
 
 /* Pin BIN to the first volume available to the shell. A missing prefix only blocks disk commands. */
 SHELLINIT:
@@ -64,14 +67,20 @@ SHELLINIT:
 SHELLEXEC:
 				jsr		NORMALIZE
 				beq		:done
-				lda		#<SHELLCOMMANDS
-				ldy		#>SHELLCOMMANDS
-				jsr		FINDCOMMAND
+				jsr		FINDSHELL
 				bcc		SHELLFILE
-				jsr		UPPERARGS
-				jmp		(SHELLCOMMANDS,x)
+				bra		SHELLDISPATCH
 :done
 				rts
+
+FINDSHELL:
+				lda		#<SHELLCOMMANDS
+				ldy		#>SHELLCOMMANDS
+				jmp		FINDCOMMAND
+
+SHELLDISPATCH:
+				jsr		UPPERARGS
+				jmp		(SHELLCOMMANDS,x)
 
 SHELLFILE:
 				ldy		BINPATH
@@ -153,19 +162,38 @@ SHELLBASIC:
 				rts
 
 SHELLHELP:
-				say		MSGSHELLHELP
-				rts
+				lda		#<MSGSHELLHELP
+				ldy		#>MSGSHELLHELP
+				jmp		HELPFROM
 
+/* The program's DOS hook can call the commands before SHELLONLY. */
 SHELLCOMMANDS:
-				command	"BASIC", SHELLBASIC
-				command	"CD", SHELLCD
-				command	"CAT", CATALOG
-				command	"CATALOG", CATALOG
-				command	"HELP", SHELLHELP
-				command	"QUIT", QUITCMD
+SC_BLOAD:		command	"BLOAD", BLOAD
+SC_BRUN:		command	"BRUN", BRUN
+SC_PRNUM:		command	"PR#", PRNUM
+SC_CATALOG:		command	"CATALOG", CATALOG
+SC_CAT:			command	"CAT", CATALOG
+SC_PREFIX:		command	"PREFIX", SHELLCD
+SHELLONLY:
+SC_BASIC:		command	"BASIC", SHELLBASIC
+SC_CD:			command	"CD", SHELLCD
+SC_HELP:		command	"HELP", SHELLHELP
+SC_QUIT:		command	"QUIT", QUITCMD
+SHELLCOMMANDS_END:
 				.db		NUL
 
-MSGSHELLHELP:	cline	"BASIC  CD  CAT  HELP  QUIT"
+MSGSHELLHELP:	helpentry	SC_BASIC-SHELLCOMMANDS, ""
+				helpentry	SC_BLOAD-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
+				helpentry	SC_BRUN-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
+				helpentry	SC_CAT-SHELLCOMMANDS, " [PATH]"
+				helpentry	SC_CATALOG-SHELLCOMMANDS, " [PATH]"
+				helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
+				helpentry	SC_PREFIX-SHELLCOMMANDS, " [PATH]"
+				helpentry	SC_PRNUM-SHELLCOMMANDS, " SLOT"
+				helpentry	SC_HELP-SHELLCOMMANDS, ""
+				helpentry	SC_QUIT-SHELLCOMMANDS, ""
+				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
+
 MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
 MSGCMDADDR:		cline	"COMMAND MUST LOAD AT ${.hex(DIRBUF)}"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"

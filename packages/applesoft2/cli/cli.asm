@@ -2,17 +2,11 @@
  * Applesoft2's BASIC command line (docs/APPLESOFT2.md). ASOFT2.SYSTEM starts the ProDOS shell, and BASIC opens
  * this `]` prompt. Main RAM, the ROM mapped, ProDOS through the MLI; the runtime is entered through the stub.
  *
- *   LOAD "path"     loads a fast-form file (bas2tok --fast: ProDOS type $06, aux type = its load address)
- *   BLOAD "path"[,A addr]  a binary file (ProDOS type $06) at its own address, or at addr ($hex or decimal)
- *   BRUN "path"[,A addr]   the same, then JSR to it
- *   RUN ["path"]    runs the program: loaded from the path, or the one LOAD (or an earlier RUN) left
- *   LIST [n[-|,][m]] the lines of the loaded program, listed back from the fast form by the aux bank 2 lister
- *   PR# slot        the output goes to the card in that slot (0: the screen)
- *   CATALOG [path]  the names in a directory (the prefix by default; a directory ends with /)
- *   PREFIX [path]   shows, or sets, the prefix
- *   HELP            the list
- *   SHELL          enter the ProDOS command shell
- *   QUIT            back to ProDOS
+ *   LOAD "path"     loads a fast-form BASIC program
+ *   RUN ["path"]    runs a named or loaded BASIC program
+ *   LIST [range]    lists the loaded BASIC program
+ *   HELP            lists the BASIC prompt commands
+ *   SHELL           returns to the ProDOS command shell
  *
  * It sits at HIMEM, above the heap and below the buffers and the stub: the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
@@ -64,7 +58,8 @@ SP0				.equ	$71				; the runtime's (aux zero page, core/defs.asm): the hardware 
 CASE_MASK		.equ	$DF				; lower case to upper
 ASCII_MASK		.equ	$7F
 PROMPT_CH		.equ	$DD				; ']'
-PTR				.equ	$06				; free in the main zero page: a string, a directory entry
+PTR				.equ	$06				; main zero page scratch pointer
+HELPPTR			.equ	$08				; help offsets and argument suffixes
 LS				.equ	$0A				; where the arguments start in IBUF
 
 START:
@@ -86,18 +81,28 @@ LOOP:
 EXEC:
 				jsr		NORMALIZE
 				beq		:empty
+				bit		HSTATE
+				bmi		:dos
+:basic
 				lda		#<COMMANDS
 				ldy		#>COMMANDS
 				jsr		FINDCOMMAND
 				bcc		:unknown
 				lda		HSTATE
 				bpl		:args
-				cpy		#RESTRICTED-COMMANDS
-				bcc		:args
-				errorout	MSGNOTHERE
+				cpy		#BASICONLY-COMMANDS
+				bcs		:restricted
 :args
 				jsr		UPPERARGS
 				jmp		(COMMANDS,x)
+:dos
+				jsr		FINDSHELL
+				bcc		:basic
+				cpy		#SHELLONLY-SHELLCOMMANDS
+				bcs		:restricted
+				jmp		SHELLDISPATCH
+:restricted
+				errorout	MSGNOTHERE
 :unknown
 				lda		HSTATE
 				bmi		:syntax			; a DOS command cannot reenter the BASIC runtime
@@ -221,23 +226,34 @@ PRINT:
 				bra		:char			; (a message is shorter than 256: no fall-through, so no RTS of its own)
 
 HELP:
+				lda		#<MSGHELP
+				ldy		#>MSGHELP
+/* PTR already points to the command table that supplied this HELP handler. */
+HELPFROM:
+				sta		HELPPTR
+				sty		HELPPTR+1
 				ldx		#0
 :next
-				ldy		MSGHELP,x
-				lda		COMMANDS,y
+				txa
+				tay
+				lda		(HELPPTR),y
+				tay
+				lda		(PTR),y
 				beq		DONE			; the last offset points at the command table's zero
 :name
 				bpl		:last
 				jsr		sys::COUT
 				iny
-				lda		COMMANDS,y
+				lda		(PTR),y
 				bra		:name
 :last
 				ora		#HIGHBIT
 				jsr		sys::COUT
 :suffix
 				inx
-				lda		MSGHELP,x
+				txa
+				tay
+				lda		(HELPPTR),y
 				bpl		:eol			; the next name offset ends the COUT suffix
 				jsr		sys::COUT
 				bra		:suffix
@@ -1046,47 +1062,27 @@ CATALOG:
 				prodos::CLOSE	CLOSEPARMS
 				rts
 
-/*
- * Each name has bit 7 clear on its last character and is followed by its handler address.
- * Commands from RESTRICTED onward are available only at the prompt.
- */
+/* RUN is also available to the program's DOS hook for chaining. */
 COMMANDS:
-CMD_BLOAD:		command	"BLOAD", BLOAD
-CMD_BRUN:		command	"BRUN", BRUN
-CMD_PRNUM:		command	"PR#", PRNUM
-CMD_CATALOG:	command	"CATALOG", CATALOG
-				command	"CAT", CATALOG
-CMD_PREFIX:		command	"PREFIX", PREFIX
 CMD_RUN:		command	"RUN", RUN
-RESTRICTED:
+BASICONLY:
 CMD_LOAD:		command	"LOAD", LOAD
 CMD_LIST:		command	"LIST", LIST
 CMD_HELP:		command	"HELP", HELP
-CMD_QUIT:		command	"QUIT", QUITCMD
 CMD_SHELL:		command	"SHELL", SHELL
 COMMANDS_END:
 				.db		NUL
-
-/* Help offsets have the high bit clear, leaving the following COUT suffix unambiguous. */
-				.assert	COMMANDS_END-COMMANDS < HIGHBIT, "command names exceed the help offset range"
 
 MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
 				line	"HELP FOR THE COMMANDS"
 				.db		0
 
-MSGHELP:		helpentry	CMD_LOAD, ' "PATH"'
-				helpentry	CMD_RUN, ' ["PATH"]'
-				helpentry	CMD_LIST, " [FIRST-LAST]"
-				helpentry	CMD_BLOAD, ' "PATH"[,A ADDR]'
-				helpentry	CMD_BRUN, ' "PATH"[,A ADDR]'
-				helpentry	CMD_PRNUM, " SLOT"
-				helpentry	CMD_CATALOG, " [PATH]"
-				helpentry	CMD_PREFIX, " [PATH]"
-				helpentry	CMD_HELP, ""
-				helpentry	CMD_QUIT, ""
-				helpentry	CMD_SHELL, ""
-				helpentry	COMMANDS_END, ""
-				.assert	*-MSGHELP <= HIGHBIT*2, "help table exceeds its index range"
+MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
+				helpentry	CMD_RUN-COMMANDS, ' ["PATH"]'
+				helpentry	CMD_LIST-COMMANDS, " [FIRST-LAST]"
+				helpentry	CMD_HELP-COMMANDS, ""
+				helpentry	CMD_SHELL-COMMANDS, ""
+				helpentry	COMMANDS_END-COMMANDS, ""
 
 MSGSYNTAX:		cline	"SYNTAX ERROR"
 MSGBADPATH:		cline	"BAD PATHNAME"
