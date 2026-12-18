@@ -259,7 +259,10 @@ FAIL:
 
 :code
 				pha
-				printerror	MSGERROR
+				lda		#<MSGERROR
+				ldx		#>MSGERROR
+PRINTERRORCODE:							; A/X = message, error byte on the stack
+				jsr		ERRMSG
 				pla
 				jsr		sys::PRBYTE
 				jmp		sys::CROUT

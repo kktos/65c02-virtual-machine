@@ -23,7 +23,7 @@ Each successful `pnpm build` increments the subversion. The first build after a 
 deleting the `build/` directory starts at 0.
 
 In vm6502, startup adds the installed regions to the debugger's Memory Map. The shell maps each disk command's
-loaded bytes until the command returns. Main RAM is Bank 0 and
+loaded bytes under its ProDOS name until the command returns. Main RAM is Bank 0 and
 auxiliary RAM is Bank 1, which shows both language-card banks. To build for physical hardware, run
 `pnpm --filter applesoft2 build --hardware` from the workspace root. Both builds write the same output path.
 

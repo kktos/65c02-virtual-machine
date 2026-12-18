@@ -35,3 +35,9 @@ ADD_REGION_LEN	.equ	4
 
 :
 				}
+
+				.macro	delRegion(name) {
+					brk
+					.db		$05
+					.dw		name
+				}

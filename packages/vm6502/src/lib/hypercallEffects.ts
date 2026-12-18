@@ -5,6 +5,7 @@ import {
 	HC_ADD_REGION,
 	HC_LOG_REGS,
 	HC_LOG_STRING,
+	HC_REMOVE_REGION,
 	HC_REMOVE_REGIONS,
 	type Hypercall,
 } from "@/lib/hypercalls.lib";
@@ -24,6 +25,9 @@ export function applyHypercall(call: Hypercall) {
 			break;
 		case HC_ADD_REGION:
 			useMemoryMap().addRegion({ ...call.region, removable: true });
+			break;
+		case HC_REMOVE_REGION:
+			useMemoryMap().removeRegion(call.name);
 			break;
 		case HC_REMOVE_REGIONS: {
 			const { removeRegions } = useMemoryMap();

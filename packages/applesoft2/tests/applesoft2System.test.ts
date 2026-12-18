@@ -1,7 +1,7 @@
 // ASOFT2.SYSTEM (applesoft2/system/): the system program run on the headless //e as ProDOS would start it (loaded at
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
-import { HC_ADD_REGION, HC_REMOVE_REGIONS } from "@/lib/hypercalls.lib";
+import { HC_ADD_REGION, HC_REMOVE_REGION } from "@/lib/hypercalls.lib";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
@@ -253,15 +253,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
 		expect(m.hypercalls.slice(startupCalls)).toMatchObject([
-			{ cmd: HC_ADD_REGION, region: { name: "Command", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
+			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
 		]);
 		type(m, files, "N%=6*7");
+		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "SHELL");
-		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGIONS, names: ["Command"] }]);
+		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGION, name: "BASIC" }]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
 		expect(m.hypercalls.slice(startupCalls + 2)).toMatchObject([
-			{ cmd: HC_ADD_REGION, region: { name: "Command", start: 0xb700, size: shellEcho.length, bank: 0 } },
-			{ cmd: HC_REMOVE_REGIONS, names: ["Command"] },
+			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb700, size: shellEcho.length, bank: 0 } },
+			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);
 		type(m, files, "BASIC");
 		expect(type(m, files, "PRINT N%")).toMatch(/\n42$/);

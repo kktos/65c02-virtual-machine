@@ -21,6 +21,7 @@ export const HC_LOG_STRING = 0x01;
 export const HC_LOG_REGS = 0x02;
 export const HC_ADD_REGION = 0x03;
 export const HC_REMOVE_REGIONS = 0x04;
+export const HC_REMOVE_REGION = 0x05;
 export const HC_STOP = 0x80;
 
 export const HYPERCALL_NAMES: Record<number, string> = {
@@ -28,6 +29,7 @@ export const HYPERCALL_NAMES: Record<number, string> = {
 	[HC_LOG_REGS]: "LOG_REGS",
 	[HC_ADD_REGION]: "ADD_REGION",
 	[HC_REMOVE_REGIONS]: "REMOVE_REGIONS",
+	[HC_REMOVE_REGION]: "REMOVE_REGION",
 };
 
 /** Is `byte` (the one after a BRK) a hypercall command, with or without the stop bit? */
@@ -51,6 +53,7 @@ export type Hypercall = HypercallBase &
 		| { cmd: typeof HC_LOG_REGS; regs?: HypercallRegs }
 		| { cmd: typeof HC_ADD_REGION; region: { name: string; start: number; size: number; bank: number } }
 		| { cmd: typeof HC_REMOVE_REGIONS; names: string[] }
+		| { cmd: typeof HC_REMOVE_REGION; name: string }
 	);
 
 type ReadByte = (address: number) => number;
@@ -140,6 +143,11 @@ export function decodeHypercall(readByte: ReadByte, address: number, registers?:
 			);
 			return { ...base, cmd: HC_REMOVE_REGIONS, length: 3 + count * 2, names };
 		}
+		case HC_REMOVE_REGION: {
+			// BRK cmd <name:word>
+			const name = readString(readByte, readWord(readByte, address + 2));
+			return { ...base, cmd: HC_REMOVE_REGION, length: 4, name };
+		}
 	}
 	return undefined;
 }
@@ -164,6 +172,8 @@ const disassemblyInfo = (call: Hypercall) => {
 			return `Start: $${toHex(call.region.start, 4)}, Size: $${toHex(call.region.size, 4)}`;
 		case HC_REMOVE_REGIONS:
 			return `Count: ${call.names.length} (${call.names.join(", ")})`;
+		case HC_REMOVE_REGION:
+			return call.name;
 		default:
 			return "";
 	}

@@ -7,6 +7,10 @@ SHELL_PROMPT	.equ	'>'
 SHELL_LOAD		.equ	$80
 				.const	BIN_NAME = "/BIN/"
 BIN_PATH_SIZE	.equ	1+prodos::NAME_LEN+.len(BIN_NAME)
+				.if		VM_MEMORY_MAP
+MAP_COMMAND		.equ	WORKSPACE_END
+					.assert	MAP_COMMAND+prodos::NAME_LEN+1 <= PENDLEN, "command name runs into pending input"
+				.end
 
 SHELL:
 				jsr		SHELLINIT
@@ -125,25 +129,42 @@ SHELLFILE:
 				bra		:copyargs
 :load
 				sty		SHELLARGLEN
+				.if		VM_MEMORY_MAP
+					/* Keep the name while BASIC and other commands reuse the pathname buffer. */
+					ldy		BINPATH
+					ldx		#0
+:mapname
+					iny
+					lda		PATHBUF,y
+					sta		MAP_COMMAND,x
+					inx
+					cpy		PATHBUF
+					bcc		:mapname
+					stz		MAP_COMMAND,x
+				.end
 				stz		ADDRSET
 				lda		#SHELL_LOAD
 				sta		BINMODE
 				jsr		LOADFILE
 				bcs		:done
+
 				lda		READPARMS.transferred
+				.if		VM_MEMORY_MAP
+					sta		:region+ADD_REGION_LEN
+				.end
 				ora		READPARMS.transferred+1
 				beq		:empty
+
 				.if		VM_MEMORY_MAP
 					/* LOADFILE accepts only page-aligned command addresses. */
 					lda		DEST+1
 					sta		:region+ADD_REGION_ADDR+1
-					lda		READPARMS.transferred
-					sta		:region+ADD_REGION_LEN
 					lda		READPARMS.transferred+1
 					sta		:region+ADD_REGION_LEN+1
 :region
 					addMemRegion	MAP_COMMAND, 0, 0, VM_MAIN_BANK
 				.end
+
 				lda		SHELLARGLEN
 				ldx		#<ESTK
 				ldy		#>ESTK
@@ -151,15 +172,15 @@ SHELLFILE:
 				cld
 				io::useROM
 				.if		VM_MEMORY_MAP
-					delRegions	MAP_COMMAND
+					delRegion	MAP_COMMAND
 				.end
 				cmp		#0
 				beq		:done
+
 				pha
-				printerror	MSGEXIT
-				pla
-				jsr		sys::PRBYTE
-				jmp		sys::CROUT
+				lda		#<MSGEXIT
+				ldx		#>MSGEXIT
+				jmp		PRINTERRORCODE
 :empty
 				errorout	MSGEMPTYCMD
 :done
@@ -207,6 +228,3 @@ BINSUFFIX:
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
-				.if		VM_MEMORY_MAP
-MAP_COMMAND:		.cstr	"Command"
-				.end
