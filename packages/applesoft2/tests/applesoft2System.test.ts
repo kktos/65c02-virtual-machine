@@ -23,6 +23,7 @@ import {
 	runUntil,
 	runtimeSymbols,
 	screenOutput,
+	shellEcho,
 	STUB,
 	STUB_RUN,
 	typeKeys,
@@ -39,6 +40,7 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
+const PROMPT = 0x33; // monitor prompt character
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -132,7 +134,7 @@ const directory = (names: string[]): Uint8Array => {
 };
 
 /** The machine with the system program started as ProDOS would, up to the first prompt (or the QUIT). */
-const start = (files: Files, bitmapByte = 0) => {
+const bootSystem = (files: Files, bitmapByte = 0) => {
 	const m = boot(true);
 	runUntil(m, () => pc(m) === KEYIN_LOOP);
 	system.forEach((byte, i) => m.bus.write(SYSTEM + i, byte));
@@ -162,6 +164,12 @@ const type = (m: Machine, files: Files, line: string) => {
 	return screenOutput(m).join("\n");
 };
 
+const startBasic = (files: Files) => {
+	const m = bootSystem(files);
+	type(m, files, "BASIC");
+	return m;
+};
+
 const newFiles = (): Files => ({ files: new Map(), prefix: "/VOL/", quit: false });
 
 describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
@@ -170,8 +178,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		system = systemFile;
 	});
 
-	it("installs the runtime and lister in separate aux card banks and the stub under ProDOS, then shows the prompt", () => {
-		const m = start(newFiles());
+	it("installs the runtime and lister in separate aux card banks and the stub under ProDOS, then shows the shell prompt", () => {
+		const m = bootSystem(newFiles());
+		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 		expect(screenOutput(m)).toContain(`APPLESOFT2 ${MAGIC[1]}.0`);
 		expect(m.bus.read(STUB_MAP_BYTE) & STUB_PAGE_BITS).toBe(STUB_PAGE_BITS);
 		m.bus.altZp = true;
@@ -186,32 +195,47 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(CMDLINE)).toBe(0xd8); // CLD: the command line, moved
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions).toEqual([
-			{ name: "Applesoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
-			{ name: "Applesoft2 Stub", start: STUB, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Directory and String Scratch Buffer", start: 0xb700, size: 0x200, bank: 0 },
-			{ name: "Applesoft2 ProDOS I/O Buffer", start: 0xb900, size: 0x400, bank: 0 },
-			{ name: "Applesoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
-			{ name: "Applesoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
-			{ name: "Applesoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
+			{ name: "Asoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
+			{ name: "Asoft2 Stub", start: STUB, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb700, size: 0x200, bank: 0 },
+			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb900, size: 0x400, bank: 0 },
+			{ name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
+			{ name: "Asoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
+			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
 		]);
 	});
 
 	it("refuses when the stub's pages are taken", () => {
-		const m = start(newFiles(), 0x02);
+		const m = bootSystem(newFiles(), 0x02);
 		expect(screenOutput(m).join("\n")).toContain("NO ROOM UNDER PRODOS");
 		expect(m.bus.read(STUB)).not.toBe(0x4c);
 		expect(m.hypercalls).toEqual([]);
 	});
 
-	it("quits to ProDOS", () => {
+	it("quits from the startup shell to ProDOS", () => {
 		const files = newFiles();
-		const m = start(files);
+		const m = bootSystem(files);
 		typeKeys(m, "quit\n");
 		go(m, files, () => false);
 		expect(files.quit).toBe(true);
+	});
+
+	it("boots to the shell without a ProDOS prefix and can enter BASIC or set a prefix", () => {
+		const files = newFiles();
+		files.prefix = "";
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: 0xb700, data: shellEcho });
+		const m = bootSystem(files);
+
+		expect(type(m, files, "echo hello")).toContain("?SET A PRODOS PREFIX WITH CD");
+		type(m, files, "BASIC");
+		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
+		expect(type(m, files, "PRINT 6*7")).toMatch(/\n42$/);
+		type(m, files, "SHELL");
+		type(m, files, "CD /VOL/WORK");
+		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
 	});
 
 	it("runs a program file, and comes back to the prompt", () => {
@@ -219,7 +243,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft('10 FOR I=1 TO 3: PRINT I;"A";: NEXT\n20 PRINT SQR(2);LEN("HI")');
 		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("HELLO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		const out = type(m, files, 'run "hello"');
 		expect(out).toContain("1A2A3A1.414213562");
 		expect(pc(m)).toBe(GETLN); // the prompt again
@@ -231,7 +255,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft('10 STOP\n20 PRINT "RESUMED"');
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
 		expect(type(m, files, "RUN NOPE")).toContain("FILE NOT FOUND");
 		expect(type(m, files, "LIST")).toContain(" 10  STOP");
@@ -253,7 +277,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft(source);
 		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		m.bus.write(call, 0x60); // RTS
 		typeKeys(m, "RUN DEMO\n");
 		go(m, files, () => pc(m) === call);
@@ -272,7 +296,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft('10 GET A$: PRINT "KEY=";A$');
 		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		typeKeys(m, "RUN DEMO\n");
 		const get = runtimeSymbols().S_GET;
 		go(m, files, () => m.bus.altZp && pc(m) === get);
@@ -287,14 +311,15 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("executes BASIC statements entered at the prompt", () => {
 		const files = newFiles();
-		const m = start(files);
+		const m = startBasic(files);
 		expect(type(m, files, 'a$="mixed Case": a%=6')).not.toContain("ERROR");
 		expect(type(m, files, "home: ?a$;a%*7;1.25E-1")).toContain("mixed Case42.125");
 		expect(screenOutput(m).join("\n")).not.toContain("APPLESOFT2");
+		expect(type(m, files, 'PR# 0: PRINT "SCREEN"')).toMatch(/\nSCREEN$/);
 		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
-		expect(type(m, files, "help")).toContain("CATALOG [PATH]");
+		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nHELP\nSHELL$/);
 	});
 
 	it("LIST decodes ROM tokens in ampersand arguments through the next statement separator", () => {
@@ -302,7 +327,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft('10 &A,1-2,"X:Y":PRINT 1');
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		type(m, files, "LOAD DEMO");
 		expect(type(m, files, "LIST").replaceAll(/\s/g, "")).toContain('10&A,1-2,"X:Y":PRINT1');
 	});
@@ -314,7 +339,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		);
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		type(m, files, "LOAD DEMO");
 		const listed = type(m, files, "LIST").replaceAll(/\s/g, "");
 		expect(listed).toContain('10DEFFNF(X)=X+$100+$3A+LEN("A:B"):PRINT"DEFINED"');
@@ -331,7 +356,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft('10 LIST 100-: PRINT "DONE": END\n100 REM\n110 PRINT "LAST LINE"');
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		type(m, files, "LOAD DEMO");
 		typeKeys(m, `${command}\n`);
 		const { LISTER } = runtimeSymbols();
@@ -357,7 +382,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const std = tokenizeApplesoft("10 A%=11: END\n100 A%=A%+1: PRINT A%\n200 END");
 		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		type(m, files, "LOAD DEMO");
 		expect(type(m, files, "goto 100")).toMatch(/\n1$/);
 		type(m, files, "RUN");
@@ -372,7 +397,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		bytes[1] = 4;
 		files.files.set("OLD", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
-		const m = start(files);
+		const m = startBasic(files);
 		expect(type(m, files, "LOAD OLD")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
 	});
@@ -386,7 +411,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const files = newFiles();
 		files.files.set("DEMO.FAST", { type: TYPE_BIN, aux: demo, data });
 		files.files.set("MENU.FX", { type: TYPE_BIN, aux: MENU_FX, data: assembleMenuFx() });
-		const m = start(files);
+		const m = startBasic(files);
 		typeKeys(m, "RUN DEMO.FAST\n");
 		runUntil(m, () => pc(m) !== GETLN);
 		const get = runtimeSymbols().S_GET;
@@ -419,7 +444,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("OLD", { type: TYPE_BIN, aux: PROGRAM, data: oldFast });
 		files.files.set("LOW", { type: TYPE_BIN, aux: 0x0300, data: new Uint8Array(40) });
 		files.files.set("BIG", { type: TYPE_BIN, aux: 0x7f00, data: new Uint8Array(0x400) });
-		const m = start(files);
+		const m = startBasic(files);
 		expect(type(m, files, 'RUN "NOPE"')).toContain("FILE NOT FOUND");
 		expect(type(m, files, "RUN TEXT")).toContain("NOT AN APPLESOFT2 PROGRAM");
 		expect(type(m, files, "RUN JUNK")).toContain("NOT AN APPLESOFT2 PROGRAM");
@@ -431,7 +456,40 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
 	});
 
-	it("BLOADs a binary file where it says, BRUNs it", () => {
+	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/WORK/";
+		const std = tokenizeApplesoft('10 A$="Retained": STOP\n20 PRINT A$');
+		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+		const command = { type: TYPE_BIN, aux: 0xb700, data: shellEcho };
+		files.files.set("/VOL/BIN/ECHO", command);
+		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM });
+		files.files.set("/VOL/BIN/EMPTY", { ...command, data: new Uint8Array() });
+		files.files.set("/VOL/BIN/LARGE", { ...command, data: new Uint8Array(0x201) });
+		files.files.set("/VOL/BIN/TEXT", { ...command, type: TYPE_TXT });
+		files.files.set("/VOL/BIN/FAIL", { ...command, data: Uint8Array.of(0xa9, 0x07, 0x60) });
+
+		const m = startBasic(files);
+		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
+		type(m, files, "shell");
+		expect(type(m, files, "help")).toMatch(/\nBASIC\nBLOAD /);
+		type(m, files, "cd /OTHER/WORK");
+		expect(files.prefix).toBe("/OTHER/WORK/");
+		expect(type(m, files, 'echo Mixed  Case "as typed"')).toMatch(/\nMixed  Case "as typed"$/);
+		expect(type(m, files, "echo")).not.toContain("?SYNTAX ERROR");
+		expect(type(m, files, "missing")).toContain("?FILE NOT FOUND");
+		expect(type(m, files, "wrong")).toContain("?COMMAND MUST LOAD AT");
+		expect(type(m, files, "empty")).toContain("?EMPTY COMMAND FILE");
+		expect(type(m, files, "large")).toContain("?PROGRAM TOO BIG");
+		expect(type(m, files, "text")).toContain("?NOT A BINARY FILE");
+		expect(type(m, files, "fail")).toContain("?COMMAND EXIT $07");
+		type(m, files, "basic");
+		expect(type(m, files, "CONT")).toMatch(/\nRetained$/);
+		expect(type(m, files, "LIST")).toContain("STOP");
+	});
+
+	it("loads and runs binary files from the shell", () => {
 		const files = newFiles();
 		const MARK = 0x6100;
 		const BIN_AT = 0x6000;
@@ -442,7 +500,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("CODE", { type: TYPE_BIN, aux: BIN_AT, data: code });
 		files.files.set("TEXT", { type: TYPE_TXT, aux: 0, data: new Uint8Array(4) });
 		files.files.set("LOW", { type: TYPE_BIN, aux: 0x0100, data: code });
-		const m = start(files);
+		const m = bootSystem(files);
 		const loaded = (at: number) => code.every((b, i) => m.bus.read(at + i) === b);
 		expect(type(m, files, 'BLOAD "CODE"')).not.toContain("?");
 		expect(loaded(BIN_AT)).toBe(true);
@@ -491,7 +549,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			aux: PROGRAM,
 			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
 		});
-		const m = start(files);
+		const m = startBasic(files);
 		const out = type(m, files, "RUN PROG");
 		expect(out).toContain("AB");
 		expect(out).toContain("HELLO"); // the command's own output is printed
@@ -524,7 +582,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			'100 PRINT "SUB";: RETURN',
 		]);
 		put("NEXT", ['10 PRINT "TWO"', '20 PRINT CHR$(4);"RUN NOPE"', '30 PRINT "STILL"']);
-		const m = start(files);
+		const m = startBasic(files);
 		const out = type(m, files, "RUN PROG");
 		expect(out).toContain("ONE");
 		expect(out).toContain("TWO");
@@ -544,17 +602,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			aux: PROGRAM,
 			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
 		});
-		const m = start(files);
+		const m = startBasic(files);
 		const out = type(m, files, "RUN PROG");
 		expect(out).toContain("[/VOL/]");
 		expect(out).not.toContain("?");
 		expect(pc(m)).toBe(GETLN);
 	});
 
-	it("lists a directory, shows and sets the prefix, and prints command help", () => {
+	it("lists a directory, shows and sets the prefix, and prints shell command help", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
-		const m = start(files);
+		const m = bootSystem(files);
 		const listing = type(m, files, "cat");
 		expect(listing).toContain("HELLO\nSUB/\nWORLD");
 		expect(listing).not.toContain("VOL\n");
@@ -564,21 +622,32 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "CATALOG /NOWHERE")).toContain("FILE NOT FOUND");
 		expect(type(m, files, "HELP")).toContain(
 			[
-				"]HELP",
-				'LOAD "PATH"',
-				'RUN ["PATH"]',
-				"LIST [FIRST-LAST]",
+				">HELP",
+				"BASIC",
 				'BLOAD "PATH"[,A ADDR]',
 				'BRUN "PATH"[,A ADDR]',
-				"PR# SLOT",
+				"CAT [PATH]",
 				"CATALOG [PATH]",
+				"CD [PATH]",
 				"PREFIX [PATH]",
+				"PR# SLOT",
 				"HELP",
 				"QUIT",
 			].join("\n"),
 		);
 	});
-	it("loads a program, lists it, runs it; PR# sends the output to a slot", () => {
+
+	it("keeps interactive disk commands out of the BASIC prompt", () => {
+		const files = newFiles();
+		const m = startBasic(files);
+		for (const command of ["BLOAD CODE", "BRUN CODE", "CAT", "CATALOG", "CD /OTHER", "PREFIX /OTHER", "QUIT"]) {
+			expect(type(m, files, command)).toMatch(/\n\?SYNTAX ERROR$/);
+		}
+		expect(files.prefix).toBe("/VOL/");
+		expect(files.quit).toBe(false);
+	});
+
+	it("loads, lists, and runs a BASIC program", () => {
 		const files = newFiles();
 		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM, data: new Uint8Array(40) });
 		const source = [
@@ -610,7 +679,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			aux: PROGRAM,
 			data: compileApplesoft(hello.bytes, hello.address, PROGRAM).bytes,
 		});
-		const m = start(files);
+		const m = startBasic(files);
 		const last = (command: string) => {
 			const out = type(m, files, command);
 			return out.slice(out.lastIndexOf(`]${command}`)); // (the screen holds the earlier commands too)
@@ -650,6 +719,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(last("LOAD FAST")).not.toContain("ERROR");
 		expect(last("RUN")).toContain("HI;:"); // the loaded one runs (the string N$(1) it prints)
 		expect(last("RUN")).not.toContain("NO PROGRAM");
+	});
+
+	it("redirects shell output with PR#", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
 		expect(type(m, files, "PR# 9")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "PR#")).toContain("?SYNTAX ERROR");
 		type(m, files, `PR#${SLOT}`);

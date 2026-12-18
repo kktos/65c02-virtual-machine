@@ -1,6 +1,6 @@
 /*
  * ASOFT2.SYSTEM, step 1 of stage 4 (docs/APPLESOFT2.md): a ProDOS system program (file type $FF, loaded at $2000)
- * that installs Applesoft2's runtime and its stub, then gives the command line (RUN, CATALOG, PREFIX, QUIT).
+ * that installs Applesoft2's runtime and its stub, then opens the ProDOS shell.
  *
  *   - the machine: an enhanced //e or a //c, with the aux 64K
  *   - the stub (the STUB segment) goes to STUB, just under ProDOS' global page: the pages are checked free in the

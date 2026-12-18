@@ -17,17 +17,17 @@ try {
 	const previous = existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : undefined;
 	const subversion = previous?.version === version ? previous.subversion + 1 : 0;
 	const defines = ["-D", `BUILD_SUBVERSION=${subversion}`, "-D", `VM_MEMORY_MAP=${values.hardware ? 0 : 1}`];
-	const result = spawnSync("tsasm", ["asoft2.yaml", ...defines], {
-		cwd: project,
-		stdio: "inherit",
-	});
-
-	if (result.error) throw result.error;
-	if (result.status === 0) {
+	for (const args of [["asoft2.yaml", ...defines], ["shell-echo.yaml"]]) {
+		const result = spawnSync("tsasm", args, { cwd: project, stdio: "inherit" });
+		if (result.error) throw result.error;
+		if (result.status !== 0) {
+			process.exitCode = result.status ?? 1;
+			break;
+		}
+	}
+	if (!process.exitCode) {
 		writeFileSync(pending, JSON.stringify({ version, subversion }) + "\n");
 		renameSync(pending, state);
-	} else {
-		process.exitCode = result.status ?? 1;
 	}
 } finally {
 	rmdirSync(lock);

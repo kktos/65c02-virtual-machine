@@ -125,7 +125,7 @@ export let cliBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
-export const CMDLINE = 0xa400;
+export const CMDLINE = 0xa200;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
@@ -159,6 +159,7 @@ const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
  * `installRuntime` installs the images and `systemFile` has the file.
  */
 export let systemFile: Uint8Array;
+export let shellEcho: Uint8Array;
 export const buildRuntime = (): Uint8Array => {
 	// Each suite builds from its own project directory so parallel runs have independent output files.
 	const scratch = mkdtempSync(join(tmpdir(), "applesoft2-"));
@@ -169,6 +170,7 @@ export const buildRuntime = (): Uint8Array => {
 		});
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
+		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#06b700")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 	} finally {
 		rmSync(scratch, { recursive: true });

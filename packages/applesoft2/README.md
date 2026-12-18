@@ -10,7 +10,7 @@ pnpm --filter applesoft2 bas2tok /path/to/program.bas --fast
 pnpm --filter applesoft2 test
 ```
 
-The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Start `ASOFT2.SYSTEM` and use `RUN "PROGRAM.FAST"`.
+The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt.
 
 The `]` prompt also accepts immediate BASIC statements. Type `HOME` to clear the screen or `PRINT 6*7` to evaluate an expression. After `LOAD "PROGRAM.FAST"`, type `GOTO 100` to start at line 100.
 
@@ -29,6 +29,29 @@ auxiliary RAM is Bank 1, which shows both language-card banks. To build for phys
 `pnpm test` in this package runs the compiler and inspector tests, plus the runtime, floating-point, and
 ProDOS system tests on the headless Apple IIe from `vm6502`. The integration tests use `tsasm` to build
 the system file and are skipped if it is unavailable.
+
+## Use the ProDOS shell
+
+Create a `BIN` directory at the root of your ProDOS volume. The build also produces `build/ECHO#06b700`.
+Install it as `BIN/ECHO` with ProDOS type `$06` and auxiliary type `$B700`. `ASOFT2.SYSTEM` opens the `>`
+prompt at startup. `BASIC` opens the `]` prompt, and `SHELL` returns to the shell.
+
+```text
+>ECHO Hello from disk
+Hello from disk
+>BASIC
+]PRINT 6*7
+42
+]SHELL
+>
+```
+
+Use `HELP` at either prompt for its commands. `LOAD`, `RUN`, and `LIST` work at the BASIC prompt. Use the shell
+for `BLOAD`, `BRUN`, `CAT`/`CATALOG`, `CD`/`PREFIX`, `PR#` output routing, and `QUIT`.
+
+The shell uses the volume in the startup ProDOS prefix for command lookup. If the prefix is empty, type `CD /VOLUME` to set it before running a disk command. Later `CD` commands
+change the working prefix while command lookup keeps using the same `BIN` directory. See the
+[command file format and calling convention](docs/APPLESOFT2.md#prodos-shell-commands) to write more commands.
 
 ## Inspect a fast-form program
 

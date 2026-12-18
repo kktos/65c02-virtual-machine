@@ -24,7 +24,8 @@
 					.dw		handler
 				.end
 
-				.macro	helpentry name, suffix
-					.db		name-COMMANDS
+				.macro	helpentry offset, suffix
+					.assert	offset < HIGHBIT, "help offset overlaps the argument suffix"
+					.db		offset
 					.text	suffix
 				.end
