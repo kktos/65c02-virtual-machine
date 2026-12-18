@@ -33,3 +33,5 @@ export const APPLE_INTC8ROM_MASK = 0b1000_0000;
 export const APPLE_DBLRES_MASK = 0b0000_0001;
 export const APPLE_VIDEO7_REG_MASK = 0b0000_0110; // bits 1,2
 export const APPLE_VIDEO7_REG_SHIFT = 1;
+export const APPLE_EXPANSION_SLOT_MASK = 0b0011_1000; // 0 = no slot, 1–7 = selected slot
+export const APPLE_EXPANSION_SLOT_SHIFT = 3;
