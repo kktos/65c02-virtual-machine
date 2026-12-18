@@ -638,4 +638,17 @@ KEYWORD_TEXT:
 				.end
 
 				.include	"../statements/list.statement.asm"
+
+/* The map names live here so the shell can reuse the startup image and keep its main RAM layout. */
+				.if		VM_MEMORY_MAP
+MAP_SHELL:			.cstr	"Asoft2 Shell"
+MAP_STUB:			.cstr	"Asoft2 Stub"
+MAP_STUBDATA:		.cstr	"Asoft2 Stub Data"
+MAP_SHELLARGS:		.cstr	"Asoft2 Shell Arguments"
+MAP_DIRBUF:			.cstr	"Asoft2 Directory and String Scratch Buf"
+MAP_IOBUF:			.cstr	"Asoft2 ProDOS I/O Buf"
+MAP_RUNTIME:		.cstr	"Asoft2 Runtime (LC Bank 1)"
+MAP_LISTER:			.cstr	"Asoft2 Lister (LC Bank 2)"
+MAP_MONITOR:		.cstr	"Asoft2 Aux Monitor"
+				.end
 LISTEREND:

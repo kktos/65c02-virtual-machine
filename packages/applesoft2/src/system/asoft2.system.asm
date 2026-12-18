@@ -50,7 +50,7 @@ STUBBYTE		.equ	prodos::BITMAP+(STUBBASE>>11)	; the BITMAP byte of the stub's fir
 STUBBIT			.equ	(STUBBASE>>8)&7		; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
-STUBCODELEN		.equ	$200			; the stub's table and code: two pages (the next one holds its variables)
+STUBCODELEN		.equ	STUBVARS-STUBBASE	; the helper and entry code pages
 				.assert	stub::STUBEND-STUB <= $100, "the stub's code is one page"
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
@@ -99,7 +99,7 @@ SYSTEM:
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
-				copypages	t_stub+1, STUBBASE, STUBCODELEN>>8
+				copypages	t_stub+1, STUBBASE, STUBPAGES
 
     /* the monitor, lister and runtime, in the aux card */
 				php						; save status on the main stack before switching stacks
@@ -158,15 +158,22 @@ SYSTEM:
     /* the resident shell, moved out of the way: $2000 is the hi-res page 1 */
 				copypages	t_resident+1, .segment("RESIDENT").start, RESIDENTPAGES
 				.if		VM_MEMORY_MAP
-					addMemRegion	MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
-					addMemRegion	MAP_STUB, STUBBASE, STUBCODELEN, VM_MAIN_BANK
-					addMemRegion	MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
-					addMemRegion	MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion	MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
-					addMemRegion	MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
-					addMemRegion	MAP_RUNTIME, LC_ORG, RUNTIMEPAGES<<8, VM_AUX_BANK
-					addMemRegion	MAP_LISTER, LISTER, LISTERPAGES<<8, VM_AUX_BANK
-					addMemRegion	MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
+					php
+					sei
+					io::useAuxZPLC
+					io::useLCBank2
+					addMemRegion	lister::MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
+					addMemRegion	lister::MAP_STUB, STUBBASE, STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	lister::MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	lister::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	lister::MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
+					addMemRegion	lister::MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
+					addMemRegion	lister::MAP_RUNTIME, LC_ORG, RUNTIMEPAGES<<8, VM_AUX_BANK
+					addMemRegion	lister::MAP_LISTER, LISTER, LISTERPAGES<<8, VM_AUX_BANK
+					addMemRegion	lister::MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
+					io::useROM
+					io::useMainZPLC
+					plp
 				.end
 				cld
 				ldx		#STACKTOP
@@ -222,18 +229,6 @@ MSGDONE:		cline	"RUNTIME INSTALLED"
 MSGMACHINE:		cline	"NEEDS AN ENHANCED //E OR //C, 128K"
 MSGBUSY:		cline	"NO ROOM UNDER PRODOS"
 MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
-
-				.if		VM_MEMORY_MAP
-MAP_SHELL:			.cstr	"Asoft2 Shell"
-MAP_STUB:			.cstr	"Asoft2 Stub"
-MAP_STUBDATA:		.cstr	"Asoft2 Stub Data"
-MAP_SHELLARGS:		.cstr	"Asoft2 Shell Arguments"
-MAP_DIRBUF:			.cstr	"Asoft2 Directory and String Scratch Buf"
-MAP_IOBUF:			.cstr	"Asoft2 ProDOS I/O Buf"
-MAP_RUNTIME:		.cstr	"Asoft2 Runtime (LC Bank 1)"
-MAP_LISTER:			.cstr	"Asoft2 Lister (LC Bank 2)"
-MAP_MONITOR:		.cstr	"Asoft2 Aux Monitor"
-				.end
 
 /* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
 CHRGETIMG:

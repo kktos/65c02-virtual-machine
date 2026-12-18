@@ -1,4 +1,4 @@
-; The service table: main RAM, so visible through language-card switches. It fills the stub's first page.
+; The service table lives in STUBDATA, where it stays visible through language-card switches.
 				.macro	service selector, address, mapping
 					.assert	.pc-DISPATCHTABLE == .size(ServiceEntry)*selector
 					.res	ServiceEntry { Target: address, Flags: mapping }

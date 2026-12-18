@@ -7,8 +7,7 @@ SHELL_LOAD		.equ	1				; BINMODE: a command is a binary file
 				.const	BIN_NAME = "/BIN/"
 BIN_PATH_SIZE	.equ	1+prodos::NAME_LEN+.len(BIN_NAME)
 				.if		VM_MEMORY_MAP
-MAP_COMMAND		.equ	WORKSPACE_END
-					.assert	MAP_COMMAND+prodos::NAME_LEN+1 <= resident::PENDLEN, "command name runs into pending input"
+MAP_COMMAND		.equ	resident::PENDLEN-prodos::NAME_LEN-1
 				.end
 
 SHELL:
@@ -232,7 +231,12 @@ SC_PREFIX:		command	"PREFIX", SHELLCD
 SHELLONLY:
 SC_CD:			command	"CD", SHELLCD
 SC_HELP:		command	"HELP", SHELLHELP
-SC_QUIT:		command	"QUIT", resident::QUITCMD
+SC_QUIT:
+				.if		VM_MEMORY_MAP
+					command	"QUIT", stub::QUITCMD
+				.else
+					command	"QUIT", resident::QUITCMD
+				.end
 SHELLCOMMANDS_END:
 				.db		resident::NUL
 

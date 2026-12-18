@@ -13,12 +13,18 @@
 				.include	"float/defs.asm"
 				.include	"expressions/defs.asm"
 				.include	"core/defs.asm"
+				.include	"core/workspace.asm"
 				.include	"core/tokens.asm"
 				.include	"../../../build/asoft2.imports.asm"
 
+				.segment	BASICWORKSPACE { start: BASIC_WORKSPACE, size: 0 }
 				.segment	BASIC { start: BASIC_ORG, size: 0 }
 				.namespace	resident
 				.include	"../../resident/macros.asm"
 				.include	"../../resident/defs.asm"
 				.include	"basic.asm"
 				.end	namespace
+
+/* Like the stacks, this storage is outside the disk image so reloading BASIC preserves its state. */
+				.segment	BASICWORKSPACE
+				.res	RuntimeWorkspace

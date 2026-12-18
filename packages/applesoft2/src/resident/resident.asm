@@ -409,11 +409,7 @@ READFILE:
 				stz		LOADED			; the read can now overwrite the current program
 				stz		READY
 :readfile
-				prodos::READ	READPARMS
-				stz		READERR
-				bcc		:read
-				sta		READERR
-:read
+				jsr		stub::READFILEDATA
 				prodos::CLOSE	CLOSEPARMS
 				lda		READERR
 				beq		:short

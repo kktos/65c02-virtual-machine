@@ -27,7 +27,6 @@ STUBVARS_SIZE	.equ	$100
 
 				.const	PENDMAX = prodos::PATHMAX	; a prefix is a pathname
 				.const	PENDLEN = STUBVARS+STUBVARS_SIZE-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
-				.assert	WORKSPACE_END <= PENDLEN, "runtime workspace runs into pending input"
 PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
