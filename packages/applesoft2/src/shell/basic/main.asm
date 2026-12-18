@@ -9,11 +9,11 @@
 				.include	"../../includes/io.asm"
 				.include	"../../includes/prodos.asm"
 				.include	"../../includes/hypercalls.macro.asm"
-				.include	"../../core/stubcalls.asm"
-				.include	"../../float/defs.asm"
-				.include	"../../expressions/defs.asm"
-				.include	"../../core/defs.asm"
-				.include	"../../core/tokens.asm"
+				.include	"core/stubcalls.asm"
+				.include	"float/defs.asm"
+				.include	"expressions/defs.asm"
+				.include	"core/defs.asm"
+				.include	"core/tokens.asm"
 				.include	"../../../build/asoft2.imports.asm"
 
 				.segment	BASIC { start: BASIC_ORG, size: 0 }

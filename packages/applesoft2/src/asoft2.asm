@@ -6,8 +6,8 @@
  *   RELOCATOR prodos::SYSTEM_ORG  relocates the images after ProDOS loads the file
  *   RESIDENT  SHELL_ORG  the resident shell and shared services in main RAM
  *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC
- *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
- *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
+ *   LISTER    LISTER     LIST from the fast form (shell/basic/lister/lister.asm), aux language card bank 2
+ *   STUB      STUB       the entry and the service dispatcher (shell/basic/stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
  *   WORKSPACE            runtime scratch and state within the stub data page
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
@@ -29,29 +29,29 @@
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
 				.include	"includes/hypercalls.macro.asm"
-				.include	"core/stubcalls.asm"
-				.include	"float/defs.asm"
-				.include	"core/defs.asm"
-				.include	"core/tokens.asm"
+				.include	"shell/basic/core/stubcalls.asm"
+				.include	"shell/basic/float/defs.asm"
+				.include	"shell/basic/core/defs.asm"
+				.include	"shell/basic/core/tokens.asm"
 
 				.include	"segments.asm"
 				.include	"../build/basic.exports.asm"
 
 				.segment	WORKSPACE
-				.include	"core/workspace.asm"
+				.include	"shell/basic/core/workspace.asm"
 
 				.segment	RESIDENT
 				.include	"resident/resident.asm"
 				.segment	LISTER
 				.namespace	lister
-				.include	"lister/lister.asm"
+				.include	"shell/basic/lister/lister.asm"
 				.end	namespace
 
 				.assert	lister::LISTEREND <= LC_SHARED, "the lister exceeds language card bank 2"
 
 				.segment	STUB
 				.namespace	stub
-				.include	"stub/stub.asm"
+				.include	"shell/basic/stub/stub.asm"
 				.end	namespace
 
 				.segment	RUNTIME

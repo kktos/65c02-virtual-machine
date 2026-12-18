@@ -11,7 +11,7 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
   for related values that share a namespace. Let consecutive enum members auto-increment.
 - **Scope the constants**: one used by a single `.proc` is defined inside it (a `.proc` is a namespace: no
   collision); one shared by a file's procs, at the top of that file; only what several files use goes in
-  `src/core/defs.asm` (for example, `FastMarker` and `ExprEntry`).
+  `src/shell/basic/core/defs.asm` (for example, `FastMarker` and `ExprEntry`).
 - **Check a refactor is byte-exact**: build before and after (`git stash`), `cmp build/ASOFT2.SYSTEM`.
 - Multi-line comments: `/* */`.
 - **Zero-page indirect**: use `lda (ptr)` and the other 65C02 `(zp)` forms for offset zero when the index

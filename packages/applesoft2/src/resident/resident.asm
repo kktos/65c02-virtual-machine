@@ -676,7 +676,7 @@ GETWORKSPACEADDR:
 
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
-				.include	"../stub/dispatch-table.asm"
+				.include	"../shell/basic/stub/dispatch-table.asm"
 				.include	"../shell/shell.asm"
 /* Keep the immediate-mode name table across reloads of BIN/BASIC. */
 EMPTY_NAMES:	.db		NAME_END

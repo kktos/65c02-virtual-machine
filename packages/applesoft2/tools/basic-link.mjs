@@ -8,7 +8,6 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
 
 const root = new URL("../", import.meta.url).pathname;
-const BASIC_DIR = "src/shell/basic/";
 const BASIC_ROOT = "src/shell/basic/main.asm";
 /** What ASOFT2.SYSTEM uses of BASIC: its entry points and the end of its tokenized line. */
 const EXPORTS = ["HOOK", "EXECBASIC", "ROM_TO_FAST", "BASICBODY", "BASICEND"];
@@ -87,7 +86,6 @@ if (mode === "imports") {
 	for (const s of symbols) {
 		if (
 			own.has(s.file) ||
-			s.file.startsWith(BASIC_DIR) ||
 			s.file.endsWith("basic.exports.asm") ||
 			s.name.includes(".") ||
 			!used.has(s.name.toLowerCase())
@@ -103,10 +101,11 @@ if (mode === "imports") {
 		if (!global) lines.push("\t\t\t\t.end\tnamespace");
 	}
 } else if (mode === "exports") {
+	const own = includedFiles(BASIC_ROOT);
 	lines.push(`\t\t\t\t.namespace\t${EXPORT_NAMESPACE}`);
 	for (const name of EXPORTS) {
 		const found = symbols.find(
-			(s) => s.namespace.toLowerCase() === EXPORT_NAMESPACE && s.name === name && s.file.startsWith(BASIC_DIR),
+			(s) => s.namespace.toLowerCase() === EXPORT_NAMESPACE && s.name === name && own.has(s.file),
 		);
 		if (!found) throw new Error(`${name} is not defined by the BASIC command`);
 		lines.push(`${name}\t.equ\t$${found.value}`);

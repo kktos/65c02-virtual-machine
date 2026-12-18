@@ -24,10 +24,7 @@ try {
 		if (positionals.length !== 1) throw new Error(usage);
 		const supplied = values.address;
 		const address = supplied === undefined ? undefined : Number(supplied.replace(/^\$/, "0x"));
-		if (
-			address !== undefined &&
-			(!supplied.trim() || !Number.isInteger(address) || address < 0 || address > 0xffff)
-		) {
+		if (address !== undefined && (!supplied.trim() || !Number.isInteger(address) || address < 0 || address > 0xffff)) {
 			throw new Error(`invalid load address ${supplied}`);
 		}
 		const output = inspectApplesoft2(readFileSync(positionals[0]), address);

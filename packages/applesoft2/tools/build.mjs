@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import fastFormat from "../src/core/fast-format.json" with { type: "json" };
+import fastFormat from "../src/shell/basic/core/fast-format.json" with { type: "json" };
 
 const { values } = parseArgs({ options: { hardware: { type: "boolean", default: false } } });
 const { version } = fastFormat;
@@ -23,13 +23,11 @@ try {
 		return result.status === 0;
 	};
 	const link = (mode, input, output) =>
-		spawnSync("node", ["tools/basic-link.mjs", mode, input, output], { cwd: project, stdio: "inherit" }).status ===
-		0;
+		spawnSync("node", ["tools/basic-link.mjs", mode, input, output], { cwd: project, stdio: "inherit" }).status === 0;
 	// ASOFT2.SYSTEM and the BASIC command are assembled apart and take each other's addresses from symbol files
 	// (tools/basic-link.mjs). Moving an address does not move code, so ASOFT2.SYSTEM is built again only if BASIC's moved.
 	const exports = "build/basic.exports.asm";
-	const exported = () =>
-		existsSync(new URL(exports, project)) ? readFileSync(new URL(exports, project), "utf8") : "";
+	const exported = () => (existsSync(new URL(exports, project)) ? readFileSync(new URL(exports, project), "utf8") : "");
 	const ok =
 		(existsSync(new URL(exports, project)) || link("placeholder", "-", exports)) &&
 		tsasm("asoft2.yaml", ...defines) &&
@@ -37,10 +35,7 @@ try {
 		tsasm("shell-basic.yaml", ...defines) &&
 		(() => {
 			const before = exported();
-			return (
-				link("exports", "build/basic.sym", exports) &&
-				(before === exported() || tsasm("asoft2.yaml", ...defines))
-			);
+			return link("exports", "build/basic.sym", exports) && (before === exported() || tsasm("asoft2.yaml", ...defines));
 		})() &&
 		tsasm("shell-echo.yaml") &&
 		tsasm("shell-catalog.yaml");
