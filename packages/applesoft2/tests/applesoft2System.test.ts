@@ -189,7 +189,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Applesoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
 			{ name: "Applesoft2 Stub", start: STUB, size: 0x100, bank: 0 },
 			{ name: "Applesoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 String Scratch Buffer", start: 0x9c00, size: 0x100, bank: 0 },
+			{ name: "Applesoft2 String Scratch Buffer", start: 0xb300, size: 0x100, bank: 0 },
 			{ name: "Applesoft2 Workspace", start: 0xb400, size: 0x100, bank: 0 },
 			{ name: "Applesoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
 			{ name: "Applesoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },

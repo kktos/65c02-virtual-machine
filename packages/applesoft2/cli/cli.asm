@@ -1130,7 +1130,7 @@ GETWORKSPACEADDR:
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 				.include	"../stub/dispatch-table.asm"
 CLIEND:
-				.assert	CLIEND <= .segment("WORKSPACE").start, "the command line runs into the runtime workspace"
+				.assert	CLIEND <= SBUF, "the command line runs into the string scratch buffer"
 				.assert	CSTK+PAGE_SIZE == DIRBUF, "the directory buffer must follow the control stack"
 
 				.end	namespace
