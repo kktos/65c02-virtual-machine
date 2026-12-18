@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HC_STOP } from "@/lib/hypercalls.lib";
 import { addBreakpoint, breakOnBrk, clearBreakpoints, setBreakOnBrk } from "../breakpoints";
 import {
 	initCPU,
@@ -19,6 +20,9 @@ const FLAG_D = 0x08;
 const FLAG_I = 0x04;
 const FLAG_B = 0x10;
 const FLAG_5 = 0x20;
+
+// Pick an unassigned signature at the top of the seven-bit command range.
+const PLAIN_BRK_SIGNATURE = 0x7f;
 
 describe("CPU 65C02 - BRK", () => {
 	let memory: Uint8Array;
@@ -140,7 +144,7 @@ describe("CPU 65C02 - BRK", () => {
 
 		it("run without stopping: decoded in the worker, PC moved past, effect handed to the main thread", () => {
 			memory.set([0x00, 0x02], 0x300); // BRK $02: LOG_REGS
-			memory.set([0x00, 0x05], 0x302); // plain BRK, to end the run
+			memory.set([0x00, PLAIN_BRK_SIGNATURE], 0x302); // plain BRK, to end the run
 			registersView.setUint8(REG_A_OFFSET, 0x2a);
 			runFrom(0x300);
 			expect(hypercallMessages()).toEqual([
@@ -162,7 +166,7 @@ describe("CPU 65C02 - BRK", () => {
 		it("LOG_STRING: the message is formatted in the worker, from memory at the time of the call", () => {
 			memory.set([0x00, 0x01, 0x00, 0x20, 0x2a], 0x300); // BRK $01 <$2000> <arg $2A>
 			memory.set([0xc1, 0xbd, 0x25, 0xe8, 0x00], 0x2000); // "A=%h" in high-bit ASCII
-			memory.set([0x00, 0x05], 0x305);
+			memory.set([0x00, PLAIN_BRK_SIGNATURE], 0x305);
 			runFrom(0x300);
 			expect(hypercallMessages()[0].call).toMatchObject({ cmd: 0x01, message: "A=2a", length: 5 });
 			expect(stop()).toEqual({ reason: "brk", address: 0x305 });
@@ -223,10 +227,10 @@ describe("CPU 65C02 - BRK", () => {
 		});
 
 		it("BRK followed by another byte is a normal BRK, stop bit or not", () => {
-			memory.set([0x00, 0x05], 0x300);
+			memory.set([0x00, PLAIN_BRK_SIGNATURE], 0x300);
 			runFrom(0x300);
 			expect(stop()).toEqual({ reason: "brk", address: 0x300 });
-			memory.set([0x00, 0x85], 0x300);
+			memory.set([0x00, PLAIN_BRK_SIGNATURE | HC_STOP], 0x300);
 			runFrom(0x300);
 			expect(stop()).toEqual({ reason: "brk", address: 0x300 });
 			expect(hypercallMessages()).toHaveLength(0);

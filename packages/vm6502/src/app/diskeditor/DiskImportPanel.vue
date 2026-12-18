@@ -40,6 +40,12 @@
 						</td>
 						<td>
 							<select v-model.number="f.fileType" class="field font-mono">
+								<option
+									v-if="!target?.fileTypes.some((t) => t.value === f.fileType)"
+									:value="f.fileType"
+								>
+									{{ hex(f.fileType, 2) }}
+								</option>
 								<option v-for="t in target?.fileTypes ?? []" :key="t.value" :value="t.value">
 									{{ t.label }}
 								</option>
@@ -47,7 +53,7 @@
 						</td>
 						<td>
 							<input
-								:value="hex4(f.auxType)"
+								:value="hex(f.auxType, 4)"
 								class="field w-16 font-mono"
 								spellcheck="false"
 								@change="f.auxType = parseHex(($event.target as HTMLInputElement).value, f.auxType)"
@@ -103,6 +109,7 @@
 import { FileUp, X } from "lucide-vue-next";
 import { computed, reactive, ref } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
+import { parseCiderName } from "@/lib/disk/diskFile.lib";
 import type { DiskCopyResult } from "@/lib/disk/diskFormat.type";
 
 const TXT = 0x04;
@@ -120,7 +127,7 @@ const error = ref<string | null>(null);
 const results = ref<DiskCopyResult[]>([]);
 const conflicts = ref<string[]>([]);
 
-const hex4 = (value: number) => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
+const hex = (value: number, width: number) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
 const parseHex = (text: string, fallback: number) => {
 	const value = Number.parseInt(text.trim().replace(/^\$|^0x/i, ""), 16);
 	return Number.isNaN(value) ? fallback : value & 0xffff;
@@ -128,8 +135,10 @@ const parseHex = (text: string, fallback: number) => {
 
 const addPicked = (list: File[]) => {
 	for (const file of list) {
-		const type = target.value?.typeFor(file.name) ?? { fileType: 0x06, auxType: 0 };
-		files.push({ file, name: target.value?.fileName(file.name) ?? file.name, ...type });
+		const cider = parseCiderName(file.name);
+		const name = cider?.name ?? file.name;
+		const { fileType, auxType } = cider ?? target.value?.typeFor(name) ?? { fileType: 0x06, auxType: 0 };
+		files.push({ file, name: target.value?.fileName(name) ?? name, fileType, auxType });
 	}
 };
 
