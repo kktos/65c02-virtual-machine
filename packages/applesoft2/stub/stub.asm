@@ -70,7 +70,7 @@ STUBEND:
 ARGA:			.ds		1				; the program's address, kept while the stacks change
 ARGX:			.ds		1
 MAINS:			.ds		1				; the caller's stack pointer
-AUXS:			.ds		1				; the runtime's, while the command line's hook is in the main world (cli.asm, CALLMAIN)
+AUXS:			.ds		1				; the runtime's, while the command line's hook is in the main world (resident.asm, CALLMAIN)
 ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit
 				.org	DIRECT			; (the command line's LIST range: core/stubcalls.asm)
 				.ds		4

@@ -17,19 +17,34 @@ try {
 	const previous = existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : undefined;
 	const subversion = previous?.version === version ? previous.subversion + 1 : 0;
 	const defines = ["-D", `BUILD_SUBVERSION=${subversion}`, "-D", `VM_MEMORY_MAP=${values.hardware ? 0 : 1}`];
-	for (const args of [
-		["asoft2.yaml", ...defines],
-		["shell-basic.yaml", ...defines],
-		["shell-echo.yaml"],
-		["shell-catalog.yaml"],
-	]) {
+	const tsasm = (...args) => {
 		const result = spawnSync("tsasm", args, { cwd: project, stdio: "inherit" });
 		if (result.error) throw result.error;
-		if (result.status !== 0) {
-			process.exitCode = result.status ?? 1;
-			break;
-		}
-	}
+		return result.status === 0;
+	};
+	const link = (mode, input, output) =>
+		spawnSync("node", ["tools/basic-link.mjs", mode, input, output], { cwd: project, stdio: "inherit" }).status ===
+		0;
+	// ASOFT2.SYSTEM and the BASIC command are assembled apart and take each other's addresses from symbol files
+	// (tools/basic-link.mjs). Moving an address does not move code, so ASOFT2.SYSTEM is built again only if BASIC's moved.
+	const exports = "build/basic.exports.asm";
+	const exported = () =>
+		existsSync(new URL(exports, project)) ? readFileSync(new URL(exports, project), "utf8") : "";
+	const ok =
+		(existsSync(new URL(exports, project)) || link("placeholder", "-", exports)) &&
+		tsasm("asoft2.yaml", ...defines) &&
+		link("imports", "build/asoft2.sym", "build/asoft2.imports.asm") &&
+		tsasm("shell-basic.yaml", ...defines) &&
+		(() => {
+			const before = exported();
+			return (
+				link("exports", "build/basic.sym", exports) &&
+				(before === exported() || tsasm("asoft2.yaml", ...defines))
+			);
+		})() &&
+		tsasm("shell-echo.yaml") &&
+		tsasm("shell-catalog.yaml");
+	if (!ok) process.exitCode = 1;
 	if (!process.exitCode) {
 		writeFileSync(pending, JSON.stringify({ version, subversion }) + "\n");
 		renameSync(pending, state);

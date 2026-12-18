@@ -18,12 +18,12 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
   setup is unnecessary. Use indexed addressing for the remaining offsets.
 - **Flags instead of CMP**: `LDA` sets N and Z, so a state variable of up to three values is chosen as `0` (Z: `beq`/`bne`),
   `$80` (N: `bmi`/`bpl`) and `1` (the rest), and tested right after the load with no `cmp #value` (`HSTATE` in
-  `cli/cli.asm`: `HS_IDLE`/`HS_COLLECT`/`HS_EXEC`). The flags survive a branch, so a `bne :busy` target can `bmi` at once.
+  `resident/resident.asm`: `HS_IDLE`/`HS_COLLECT`/`HS_EXEC`). The flags survive a branch, so a `bne :busy` target can `bmi` at once.
   Only a state that is read after a load of it, nothing between.
 - **Reuse an RTS**: when an `rts` is reachable by a `Bxx` (±127 bytes), branch to it rather than adding one. Local labels
-  don't cross a global label's scope: make the `rts`'s label global (`DONE:` in `cli/cli.asm`). A loop's own `rts` after
+  don't cross a global label's scope: make the `rts`'s label global (`DONE:` in `resident/resident.asm`). A loop's own `rts` after
   a `bne :loop` is a fall-through: `bra :loop` removes it when the loop can't end by the wrap.
 - **Tail call**: `jsr X` then `rts` is `jmp X` (one byte and 6 cycles less), when the `rts` isn't a branch target. For a
-  CLI error, `errorout MSG` (macro in `cli/macros.asm`) replaces `printerror MSG` + `rts`.
+  CLI error, `errorout MSG` (macro in `resident/macros.asm`) replaces `printerror MSG` + `rts`.
 - **Test first, then increment**: `iny` between a `lda` and its branch overwrites Z, forcing a `cmp #0`. Start Y at
   `$FF` and `iny` before the `lda` so the branch reads the load's flags (one more `iny` after the loop).

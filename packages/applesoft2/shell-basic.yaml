@@ -1,7 +1,8 @@
-# Assemble BASIC and the resident shell together so both use the same addresses.
+# The BASIC command (shell/basic/main.asm), assembled apart from ASOFT2.SYSTEM: the build links them through symbol files
+# (tools/basic-link.mjs).
 input:
     cpu: 65C02
-    source: asoft2.asm
+    source: shell/basic/main.asm
     symbols:
         BUILD_SUBVERSION: 0
         VM_MEMORY_MAP: 1
@@ -11,3 +12,6 @@ output:
         path: build/BASIC#06a000
     linker:
         script: shell/basic/basic.linker.asm
+    symbols:
+        enabled: true
+        path: build/basic.sym

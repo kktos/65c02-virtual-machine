@@ -19,7 +19,7 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 DISPATCHADDR	.equ	STUB			; JSR followed by a one-byte selector
 LCENTERADDR		.equ	STUB+3			; JSR with A/X holding the fast program address
 
-; Y selectors for Service::Workspace. Keep their order in the address table in cli/cli.asm.
+; Y selectors for Service::Workspace. Keep their order in the address table in resident/resident.asm.
 				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank }
 
 /* Call the runtime with the program address in A/X, optionally loaded from a 16-bit pointer. */

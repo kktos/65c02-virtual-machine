@@ -9,9 +9,9 @@ import {
 	assembleMenuFx,
 	boot,
 	buildRuntime,
-	cliBytes,
+	residentBytes,
 	BASIC_ORG,
-	cliSymbols,
+	residentSymbols,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -207,7 +207,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(BASIC_ORG)).not.toBe(shellBasic[0]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions).toEqual([
-			{ name: "Asoft2 Shell", start: SHELL_ORG, size: cliBytes.length, bank: 0 },
+			{ name: "Asoft2 Shell", start: SHELL_ORG, size: residentBytes.length, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
@@ -561,7 +561,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const code = new Uint8Array([0xa9, 0x42, 0x60]); // LDA #$42 / RTS
 		files.files.set("CODE", { type: TYPE_BIN, aux: BASIC_ORG, data: code });
 		const m = bootSystem(files);
-		const limit = () => m.bus.read(cliSymbols().HIMEMPAGE!);
+		const limit = () => m.bus.read(residentSymbols().HIMEMPAGE!);
 		expect(limit()).toBe(SHELL_ORG >> 8);
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);

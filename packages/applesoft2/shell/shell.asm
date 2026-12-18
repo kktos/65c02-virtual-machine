@@ -1,6 +1,6 @@
 /* The ProDOS shell runs at the prompt with BASIC suspended. Its command image
    uses the directory scratch buffer or the overlay below the resident shell. */
-				.include	"../shell/abi.asm"
+				.include	"abi.asm"
 				.assert	SHELL_COMMAND_ORG == DIRBUF, "shell command address must match the directory buffer"
 
 SHELL_PROMPT	.equ	'>'

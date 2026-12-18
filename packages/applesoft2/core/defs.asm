@@ -71,9 +71,9 @@ ND				.equ	$8C				; and its bytes
 GF				.equ	$8E				; the block has an owner
 ALN				.equ	$8F				; ALLOC's length
 
-BASIC_ORG		.equ	$A000			; where the disk-loaded BASIC CLI is linked and begins; its page is the heap's top (cli::HIMEMPAGE)
+BASIC_ORG		.equ	$A000			; where the disk-loaded BASIC CLI is linked and begins; its page is the heap's top (resident::HIMEMPAGE)
 SHELL_ORG		.equ	$AC00			; resident shell above the BASIC CLI
-SBUF			.equ	cli::DIRBUF		; VAL's text and the collector's roots are dead when a shell command loads
+SBUF			.equ	resident::DIRBUF		; VAL's text and the collector's roots are dead when a shell command loads
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
 L				.equ	$F2				; an operand (the left one), 16 bits
 ES				.equ	$F4				; the expression stack's top (an index in ESTK)

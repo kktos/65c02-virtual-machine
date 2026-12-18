@@ -6,7 +6,7 @@
 LOAD = .symbol("prodos::SYSTEM_ORG")
 
 # the relocator copies the images to SHELL_ORG and up: a longer file would be copied over before it is read
-.OUTPUT "build/ASOFT2.SYSTEM" MAX .segment("CLI").start - LOAD
+.OUTPUT "build/ASOFT2.SYSTEM" MAX .segment("RESIDENT").start - LOAD
 
 .macro place seg, field
     .ALIGN 256
@@ -18,7 +18,7 @@ LOAD = .symbol("prodos::SYSTEM_ORG")
 .WRITE SEGMENT "RELOCATOR"
 place "STUB", "t_stub"
 place "RUNTIME", "t_runtime"
-place "CLI", "t_cli"
+place "RESIDENT", "t_resident"
 place "LISTER", "t_lister"
 .ALIGN 256                      # the installer copies the lister's last full page
 

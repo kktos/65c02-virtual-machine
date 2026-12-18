@@ -7,13 +7,10 @@
 				.option	charmap none
 
 LINE_NUMBER		.equ	2				; after the next-line link
-NAME_ENTRY		.equ	4				; class, 2 characters, slot
-NAME_END		.equ	$FF
 FN_CLASS		.equ	6
 
 				.assert	FastMarker::FnName-FastMarker::RealVar == FN_CLASS, "FN marker does not match the slot class"
 
-STANDALONE_SLOTS	.equ	24			; maximum distinct names before a program is loaded
 DIRECT_BYTES	.equ	$2D0			; room for three bytes per source character plus the terminator
 PACKED_REAL_BYTES	.equ	5
 
@@ -552,13 +549,6 @@ EMPTY_PROGRAM:	.res	FastHeader {
 					NameTable: EMPTY_NAMES,
 				}, STANDALONE_SLOTS
 EMPTY_DATA:		.dw		0
-/* Keep the immediate-mode name table across reloads of BIN/BASIC. */
-				.segment	CLI
-EMPTY_NAMES:	.db		NAME_END
-				.ds		STANDALONE_SLOTS*NAME_ENTRY-1
-EMPTY_NAMES_END:	.ds	1
-
-				.segment	BASIC
 ONLIST:			.ds		1
 SOURCESTART:	.ds		1
 SOURCEEND:		.ds		1

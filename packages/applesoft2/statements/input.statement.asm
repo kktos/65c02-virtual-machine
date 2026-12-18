@@ -101,16 +101,16 @@ S_INPUT:
 READLINE:								; a line into IBUF, the high bits dropped, ended by 0: IPTR its start, IEND its end
 				lda		#PROMPT_Q
 				sta		sys::PROMPT
-				lda		cli::PENDLEN	; a line left by a command (PREFIX): the keyboard is not asked
+				lda		resident::PENDLEN	; a line left by a command (PREFIX): the keyboard is not asked
 				beq		:keys
 				ldx		#0
 :take
-				lda		cli::PENDBUF,x
+				lda		resident::PENDBUF,x
 				sta		sys::IBUF,x
 				inx
-				cpx		cli::PENDLEN
+				cpx		resident::PENDLEN
 				bne		:take
-				stz		cli::PENDLEN
+				stz		resident::PENDLEN
 				bra		:got
 :keys
 				lda		ILINES

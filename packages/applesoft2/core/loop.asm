@@ -20,9 +20,9 @@ START:
 				cmp		#MODE_LIST
 				beq		:list
 
-				jmp		cli::EXECBASIC
+				jmp		resident::EXECBASIC
 :list
-				jmp		cli::LISTBANK	; the prompt returns straight to the stub, even on Ctrl-C
+				jmp		resident::LISTBANK	; the prompt returns straight to the stub, even on Ctrl-C
 :run
 				jsr		INITRUN
 				bra		LINE
@@ -33,7 +33,7 @@ INITRUN:
 				stz		ERRLP+1
 				stz		CONTLP+1
 				stz		HIMEMV			; the defaults: HIMEM: and LOMEM: last until the next RUN
-				lda		cli::HIMEMPAGE
+				lda		resident::HIMEMPAGE
 				sta		HIMEMV+1
 				lda		#<BANKS
 				sta		BANKSV
@@ -60,10 +60,10 @@ INITRUN:
 				rts
 
 DIRECTLINE:
-				lda		cli::BASICBODY
+				lda		resident::BASICBODY
 				cmp		#TOK_CONT
 				bne		:statement
-				lda		cli::BASICBODY+1
+				lda		resident::BASICBODY+1
 				bne		:syntax
 				jmp		CONTINUE
 :syntax
@@ -149,6 +149,6 @@ ENDCHK:									; the statement must end here (a ':' or the end of the line), or
 				jmp		E_SYNTAX
 
 S_LIST:
-				jsr		cli::LISTBANK
+				jsr		resident::LISTBANK
 				bcs		BREAKKEY
 				bra		STMT

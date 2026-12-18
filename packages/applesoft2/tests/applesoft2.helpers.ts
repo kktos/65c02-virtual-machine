@@ -121,7 +121,7 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 };
 
 let stubBytes: Uint8Array;
-export let cliBytes: Uint8Array;
+export let residentBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
@@ -179,9 +179,9 @@ export const buildRuntime = (): Uint8Array => {
 	} finally {
 		rmSync(scratch, { recursive: true });
 	}
-	const { RUNTIME, CLI, LISTER: lister, STUB: stub } = symbols;
+	const { RUNTIME, RESIDENT, LISTER: lister, STUB: stub } = symbols;
 	stubBytes = image(systemFile, "t_stub", pagesOf(STUB, stub!.STUBEND!));
-	cliBytes = image(systemFile, "t_cli", pagesOf(SHELL_ORG, CLI!.CLIEND!));
+	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, RESIDENT!.RESIDENTEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));
 };
@@ -200,7 +200,7 @@ export const cardOn = (m: Machine) => {
 };
 /**
  * The runtime where ASOFT2.SYSTEM puts it: in the aux language card (bank 1) with the monitor copied under it
- * ($F800-$FFFF), the lister in bank 2, and the stub and CLI in main RAM. With `aux: false` the runtime goes in
+ * ($F800-$FFFF), the lister in bank 2, and the stub and resident layer in main RAM. With `aux: false` the runtime goes in
  * the main card (the float tests call the routines with the main zero page).
  */
 export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
@@ -223,9 +223,9 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	romOn(m);
 	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
-	cliBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
+	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	shellBasic.forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
-	m.bus.write(symbols.CLI!.HIMEMPAGE!, BASIC_ORG >> 8); // (BASICENTRY sets it when BASIC runs)
+	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_ORG >> 8); // (BASICENTRY sets it when BASIC runs)
 };
 
 /** The runtime's labels and global symbols from the assembler's symbol file. */
@@ -235,7 +235,7 @@ export const runtimeSymbols = (): Record<string, number> => {
 };
 
 /** The resident shell's labels. */
-export const cliSymbols = (): Record<string, number> => symbols.CLI!;
+export const residentSymbols = (): Record<string, number> => symbols.RESIDENT!;
 
 export const dispatcherSymbols = () => ({
 	entry: STUB,

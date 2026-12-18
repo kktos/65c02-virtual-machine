@@ -4,7 +4,7 @@
  * (system/asoft2.system.asm) copies them to their places.
  *
  *   RELOCATOR prodos::SYSTEM_ORG  relocates the images after ProDOS loads the file
- *   CLI       SHELL_ORG  the resident shell and shared services in main RAM
+ *   RESIDENT  SHELL_ORG  the resident shell and shared services in main RAM
  *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
@@ -14,9 +14,7 @@
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
-HIGHBIT			.equ	$80
-				.fn		coutChar(c) = c | HIGHBIT
-
+				.include	"includes/prelude.asm"
 ; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
 				.option	charmap coutChar
 				.macro	line msg
@@ -37,12 +35,13 @@ HIGHBIT			.equ	$80
 				.include	"core/tokens.asm"
 
 				.include	"segments.asm"
+				.include	"build/basic.exports.asm"
 
 				.segment	WORKSPACE
 				.include	"core/workspace.asm"
 
-				.segment	CLI
-				.include	"cli/cli.asm"
+				.segment	RESIDENT
+				.include	"resident/resident.asm"
 				.segment	LISTER
 				.namespace	lister
 				.include	"lister/lister.asm"
