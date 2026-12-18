@@ -41,7 +41,7 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 | `build/ECHO#06b700` | `BIN/ECHO` | `$06` | `$B700` |
 
 `ASOFT2.SYSTEM` opens the `>` prompt at startup. `BASIC` loads the BASIC command line from disk and opens the
-`]` prompt. `SHELL` returns to the shell and preserves the BASIC session.
+`]` prompt. `EXIT` (or `QUIT`) returns to the shell and preserves the BASIC session.
 
 ```text
 >ECHO Hello from disk
@@ -49,7 +49,7 @@ Hello from disk
 >BASIC
 ]PRINT 6*7
 42
-]SHELL
+]EXIT
 >
 ```
 

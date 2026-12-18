@@ -326,7 +326,7 @@ headless tests of the runtime keep their own loader (`installRuntime`) until the
 
 **Step 2, done** (`cli/shell.asm` and `cli/basic.asm`; tests in `applesoft2System.test.ts`): the command lines.
 The relocator installs the resident shell at `$AC00` and opens the `>` prompt. The shell loads `BIN/BASIC` at
-`$A200`. It opens the `]` prompt, which supports `LOAD`, `RUN`, `LIST`, `HELP`, `SHELL`, and immediate BASIC.
+`$A200`. It opens the `]` prompt, which supports `LOAD`, `RUN`, `LIST`, `HELP`, `EXIT`/`QUIT`, and immediate BASIC.
 Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `$B900`. See the
 [installed memory map](#installed-memory-map) for the resident code and buffers.
 
@@ -357,7 +357,7 @@ Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `
 ### ProDOS shell commands
 
 `ASOFT2.SYSTEM` starts at the `>` prompt. `BASIC` loads `BIN/BASIC` from disk and opens the `]` prompt.
-`SHELL` returns to the shell with the BASIC session preserved. The shell uses the startup ProDOS prefix's volume for `/VOLUME/BIN` lookup. If the
+`EXIT` (or `QUIT`) at the `]` prompt returns to the shell with the BASIC session preserved. The shell uses the startup ProDOS prefix's volume for `/VOLUME/BIN` lookup. If the
 prefix is empty at startup, `CD /VOLUME` supplies the volume. Once set, the command directory stays fixed for
 the session. Built-in names take precedence over disk files. Disk command names are looked up in uppercase
 and are limited to one ProDOS filename component.

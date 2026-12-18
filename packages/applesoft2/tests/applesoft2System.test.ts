@@ -257,7 +257,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		]);
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
-		type(m, files, "SHELL");
+		type(m, files, "EXIT");
 		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGION, name: "BASIC" }]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
 		expect(m.hypercalls.slice(startupCalls + 2)).toMatchObject([
@@ -349,7 +349,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
-		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nHELP\nSHELL$/);
+		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nHELP\nEXIT$/);
 	});
 
 	it("LIST decodes ROM tokens in ampersand arguments through the next statement separator", () => {
@@ -502,7 +502,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 		const m = startBasic(files);
 		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
-		type(m, files, "shell");
+		type(m, files, "exit");
 		expect(type(m, files, "help")).toMatch(/\nBLOAD /);
 		type(m, files, "cd /OTHER/WORK");
 		expect(files.prefix).toBe("/OTHER/WORK/");
@@ -669,11 +669,19 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("keeps interactive disk commands out of the BASIC prompt", () => {
 		const files = newFiles();
 		const m = startBasic(files);
-		for (const command of ["BLOAD CODE", "BRUN CODE", "CAT", "CATALOG", "CD /OTHER", "PREFIX /OTHER", "QUIT"]) {
+		for (const command of ["BLOAD CODE", "BRUN CODE", "CAT", "CATALOG", "CD /OTHER", "PREFIX /OTHER"]) {
 			expect(type(m, files, command)).toMatch(/\n\?SYNTAX ERROR$/);
 		}
 		expect(files.prefix).toBe("/VOL/");
 		expect(files.quit).toBe(false);
+	});
+
+	it("leaves BASIC for the shell on QUIT, without quitting ProDOS", () => {
+		const files = newFiles();
+		const m = startBasic(files);
+		type(m, files, "QUIT");
+		expect(files.quit).toBe(false);
+		expect(type(m, files, "help")).toMatch(/\nBLOAD /);
 	});
 
 	it("loads, lists, and runs a BASIC program", () => {

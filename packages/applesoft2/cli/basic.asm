@@ -353,7 +353,8 @@ BASICONLY:
 CMD_LOAD:		command	"LOAD", LOAD
 CMD_LIST:		command	"LIST", LIST
 CMD_HELP:		command	"HELP", HELP
-CMD_SHELL:		command	"SHELL", LEAVEBASIC
+CMD_EXIT:		command	"EXIT", LEAVEBASIC
+CMD_QUIT:		command	"QUIT", LEAVEBASIC
 COMMANDS_END:
 				.db		NUL
 
@@ -361,7 +362,7 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	CMD_RUN-COMMANDS, ' ["PATH"]'
 				helpentry	CMD_LIST-COMMANDS, " [FIRST-LAST]"
 				helpentry	CMD_HELP-COMMANDS, ""
-				helpentry	CMD_SHELL-COMMANDS, ""
+				helpentry	CMD_EXIT-COMMANDS, ""
 				helpentry	COMMANDS_END-COMMANDS, ""
 
 				.include	"direct.asm"
