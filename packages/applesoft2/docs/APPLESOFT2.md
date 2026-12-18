@@ -370,7 +370,8 @@ and are limited to one ProDOS filename component.
 
 A command file is a ProDOS `BIN` (`$06`) with auxiliary type `$B700` and a size of 1–511 bytes. It starts at
 `$B700` in main RAM after the loader closes the file. On entry, `A` holds the length of the argument tail and
-`X`/`Y` hold its low/high address in the monitor input buffer. Bytes have bit 7 set, and the tail ends in `$8D`.
+`X`/`Y` hold its low/high address in a buffer separate from the monitor input buffer, which ProDOS can overwrite.
+Bytes have bit 7 set, and the tail ends in `$8D`.
 The shell skips spaces before the tail and preserves the remaining characters, including quotes and case.
 `RTS` returns with status in `A`. Zero means success. The shell displays a nonzero status in hex.
 

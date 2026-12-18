@@ -92,6 +92,10 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		else m.bus.write(parms + 5, 1);
 	} else if (call === 0xca && open.file) {
 		const buffer = word(m, parms + 2);
+		if (buffer === 0xb700 && open.file.aux === buffer) {
+			// Real ProDOS can use the monitor input page as scratch while loading a shell command.
+			for (let i = 0; i < 0x100; i++) m.bus.write(0x0200 + i, 0);
+		}
 		const request = word(m, parms + 4);
 		const chunk = open.file.data.subarray(open.at, open.at + request);
 		chunk.forEach((byte, i) => m.bus.write(buffer + i, byte));
