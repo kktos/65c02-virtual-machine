@@ -14,7 +14,7 @@
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
-				.include	"src/includes/prelude.asm"
+				.include	"includes/prelude.asm"
 ; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
 				.option	charmap coutChar
 				.macro	line msg
@@ -25,33 +25,33 @@
 					.cstr	msg + "\r"
 				.end
 
-				.include	"src/includes/firmware.asm"
-				.include	"src/includes/io.asm"
-				.include	"src/includes/prodos.asm"
-				.include	"src/includes/hypercalls.macro.asm"
-				.include	"src/core/stubcalls.asm"
-				.include	"src/float/defs.asm"
-				.include	"src/core/defs.asm"
-				.include	"src/core/tokens.asm"
+				.include	"includes/firmware.asm"
+				.include	"includes/io.asm"
+				.include	"includes/prodos.asm"
+				.include	"includes/hypercalls.macro.asm"
+				.include	"core/stubcalls.asm"
+				.include	"float/defs.asm"
+				.include	"core/defs.asm"
+				.include	"core/tokens.asm"
 
 				.include	"segments.asm"
-				.include	"build/basic.exports.asm"
+				.include	"../build/basic.exports.asm"
 
 				.segment	WORKSPACE
-				.include	"src/core/workspace.asm"
+				.include	"core/workspace.asm"
 
 				.segment	RESIDENT
-				.include	"src/resident/resident.asm"
+				.include	"resident/resident.asm"
 				.segment	LISTER
 				.namespace	lister
-				.include	"src/lister/lister.asm"
+				.include	"lister/lister.asm"
 				.end	namespace
 
 				.assert	lister::LISTEREND <= LC_SHARED, "the lister exceeds language card bank 2"
 
 				.segment	STUB
 				.namespace	stub
-				.include	"src/stub/stub.asm"
+				.include	"stub/stub.asm"
 				.end	namespace
 
 				.segment	RUNTIME
@@ -60,4 +60,4 @@
 				.end	namespace
 
 				.segment	RELOCATOR
-				.include	"src/system/asoft2.system.asm"
+				.include	"system/asoft2.system.asm"

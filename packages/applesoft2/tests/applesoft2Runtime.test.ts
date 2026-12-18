@@ -1,4 +1,4 @@
-// The Applesoft2 runtime (applesoft2/runtime.asm, tsAsm) run on the headless //e: a program compiled by the host
+// The Applesoft2 runtime (applesoft2/src/runtime.asm, tsAsm) run on the headless //e: a program compiled by the host
 // compiler, the screen read back. Needs `tsasm` on the PATH to build the runtime (skipped without it).
 import { beforeAll, describe, expect, it } from "vitest";
 import { REG_PC_OFFSET } from "@/virtualmachine/cpu/shared-memory";

@@ -317,9 +317,9 @@ main card (both banks of `$D000`, `$E000-$FFFF`: kernel, drivers, interrupt hand
   card: every file statement goes through a stub entry), interrupts (masked while the runtime runs), `$3F5` `&`.
 
 From the workspace root, `pnpm --filter applesoft2 build` writes `ASOFT2.SYSTEM` and the disk commands to `packages/applesoft2/build/`. Following
-tsAsm's `examples/asoft2`, `asoft2.asm`
+tsAsm's `examples/asoft2`, `src/asoft2.asm`
 defines the segments (`RELOCATOR`, `RESIDENT`, `BASIC`, `LISTER`, `STUB`, `RUNTIME`, each assembled at its run address, in a namespace) and
-includes the parts; `asoft2.linker.asm` writes the file and each image's address in the relocator's table (`t_*`);
+includes the parts; `src/asoft2.linker.asm` writes the file and each image's address in the relocator's table (`t_*`);
 the test puts it on a ProDOS disk (`send_file`, type
 `$FF`, `NAME#ff2000`) and boots it in the emulator (the `vm6502` MCP tools), then runs the corpus through it. The
 headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.
@@ -572,7 +572,7 @@ line are a few thousand). A dedicated square root:
            (>= 0), `EXP` (< 127 ln 2 = 88.0297, `LN127`) are checked first, `^` stays ours (its guards are LOG's and
            EXP's). The runtime reads error messages directly from the ROM with `Service::RomGet` (`ERRNUM` is the code
            from the ROM's table, `$D260 + code`). Saved: 1.6K (11,881 to 10,240
-           bytes: **the card's 10K, to the byte**: any addition needs another saving first; `.assert` in `runtime.asm`).
+           bytes: **the card's 10K, to the byte**: any addition needs another saving first; `.assert` in `src/runtime.asm`).
            Known: `EXP` of an argument within an ulp of 88.0297 may differ from the ROM's. The tests install the card
            as it will be (`installRuntime`) and run the ROM's side with the ROM mapped.
         7. The corpus (`examples/*.bas`, the classic benchmarks, the quirks suite) run on both, screens and errors
