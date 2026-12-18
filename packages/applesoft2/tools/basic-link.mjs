@@ -8,8 +8,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
 
 const root = new URL("../", import.meta.url).pathname;
-const BASIC_DIR = "shell/basic/";
-const BASIC_ROOT = "shell/basic/main.asm";
+const BASIC_DIR = "src/shell/basic/";
+const BASIC_ROOT = "src/shell/basic/main.asm";
 /** What ASOFT2.SYSTEM uses of BASIC: its entry points and the end of its tokenized line. */
 const EXPORTS = ["HOOK", "EXECBASIC", "ROM_TO_FAST", "BASICBODY", "BASICEND"];
 const EXPORT_NAMESPACE = "resident";

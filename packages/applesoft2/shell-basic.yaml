@@ -1,8 +1,8 @@
-# The BASIC command (shell/basic/main.asm), assembled apart from ASOFT2.SYSTEM: the build links them through symbol files
+# The BASIC command (src/shell/basic/main.asm), assembled apart from ASOFT2.SYSTEM: the build links them through symbol files
 # (tools/basic-link.mjs).
 input:
     cpu: 65C02
-    source: shell/basic/main.asm
+    source: src/shell/basic/main.asm
     symbols:
         BUILD_SUBVERSION: 0
         VM_MEMORY_MAP: 1
@@ -11,7 +11,7 @@ output:
     object:
         path: build/BASIC#06a000
     linker:
-        script: shell/basic/basic.linker.asm
+        script: src/shell/basic/basic.linker.asm
     symbols:
         enabled: true
         path: build/basic.sym

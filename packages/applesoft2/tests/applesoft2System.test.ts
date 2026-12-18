@@ -1,4 +1,4 @@
-// ASOFT2.SYSTEM (applesoft2/system/): the system program run on the headless //e as ProDOS would start it (loaded at
+// ASOFT2.SYSTEM (applesoft2/src/system/): the system program run on the headless //e as ProDOS would start it (loaded at
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
 import { HC_ADD_REGION, HC_REMOVE_REGION } from "@/lib/hypercalls.lib";

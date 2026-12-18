@@ -71,7 +71,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("the keywords LIST prints are the tokenizer's", () => {
-		const listed = JSON.parse(new TextDecoder().decode(readFileSync(new URL("core/keywords.json", project))));
+		const listed = JSON.parse(new TextDecoder().decode(readFileSync(new URL("src/core/keywords.json", project))));
 		expect(listed).toEqual(TOKENS);
 	});
 

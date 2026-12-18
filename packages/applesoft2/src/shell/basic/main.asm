@@ -14,7 +14,7 @@
 				.include	"../../expressions/defs.asm"
 				.include	"../../core/defs.asm"
 				.include	"../../core/tokens.asm"
-				.include	"../../build/asoft2.imports.asm"
+				.include	"../../../build/asoft2.imports.asm"
 
 				.segment	BASIC { start: BASIC_ORG, size: 0 }
 				.namespace	resident
