@@ -18,8 +18,8 @@
 	},
 	"scripts": {
 		"build": "node tools/build.mjs",
-		"lint:ci": "tsasm fmt --check asoft2.yaml",
-		"lint": "tsasm fmt asoft2.yaml",
+		"lint:ci": "tsasm fmt --check asoft2.yaml && tsasm fmt --check shell-echo.yaml",
+		"lint": "tsasm fmt asoft2.yaml && tsasm fmt shell-echo.yaml",
 		"bas2md": "node tools/bas2md.mjs",
 		"bas2tok": "node tools/bas2tok.mjs",
 		"tok2md": "node tools/tok2md.mjs",

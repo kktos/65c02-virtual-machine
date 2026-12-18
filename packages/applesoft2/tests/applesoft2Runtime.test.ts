@@ -148,9 +148,9 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("HIMEM: the heap's top moves, the variables are cleared; too high or too low: ?OUT OF MEMORY", () => {
-		expect(run("10 PRINT FRE(0)")).toContain("9216");
-		expect(run('10 HIMEM: $A400: A$="4"+"2": PRINT "[";VAL(A$);"]"')).toContain("[42]");
-		expect(run("10 HIMEM: $A401")).toContain("?OUT OF MEMORY ERROR");
+		expect(run("10 PRINT FRE(0)")).toBe("8704");
+		expect(run('10 HIMEM: $A200: A$="4"+"2": PRINT "[";VAL(A$);"]"')).toContain("[42]");
+		expect(run("10 HIMEM: $A201")).toContain("?OUT OF MEMORY ERROR");
 		const program = '10 HIMEM: 39000\n20 A$="HELLO": B$=A$+" WORLD"\n30 PRINT B$;" ";PEEK(52)*256+PEEK(51)<=39000';
 		expect(run(program)).toContain("HELLO WORLD");
 		expect(run('10 HIMEM: 39000: A$="X": PRINT FRE(0)<39000')).toContain("1");

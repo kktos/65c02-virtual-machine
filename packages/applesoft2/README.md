@@ -30,6 +30,24 @@ auxiliary RAM is Bank 1, which shows both language-card banks. To build for phys
 ProDOS system tests on the headless Apple IIe from `vm6502`. The integration tests use `tsasm` to build
 the system file and are skipped if it is unavailable.
 
+## Use the ProDOS shell
+
+Create a `BIN` directory at the root of your ProDOS volume. The build also produces `build/ECHO#06b700`.
+Install it as `BIN/ECHO` with ProDOS type `$06` and auxiliary type `$B700`. With the ProDOS prefix set to a path
+on that volume, type `SHELL` at the BASIC prompt.
+
+```text
+]SHELL
+>ECHO Hello from disk
+Hello from disk
+>BASIC
+]
+```
+
+Use `HELP` for the shell's built-ins. The shell takes its command directory from the volume in the prefix when
+first entered. `CD` changes the working prefix while command lookup keeps using that directory. See the
+[command file format and calling convention](docs/APPLESOFT2.md#prodos-shell-commands) to write more commands.
+
 ## Inspect a fast-form program
 
 Use `bas2md` to tokenize a BASIC source file and inspect its compiled structure in one command.

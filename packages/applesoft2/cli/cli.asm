@@ -11,6 +11,7 @@
  *   CATALOG [path]  the names in a directory (the prefix by default; a directory ends with /)
  *   PREFIX [path]   shows, or sets, the prefix
  *   HELP            the list
+ *   SHELL          enter the ProDOS command shell
  *   QUIT            back to ProDOS
  *
  * It sits at HIMEM, above the heap and below the buffers and the stub: the system file's own place, $2000, is
@@ -82,31 +83,58 @@ LOOP:
 
 /* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
 EXEC:
-    /* Set the high bit for both dispatch paths. Keep the case for BASIC string literals. */
+				jsr		NORMALIZE
+				beq		:empty
+				lda		#<COMMANDS
+				ldy		#>COMMANDS
+				jsr		FINDCOMMAND
+				bcc		:unknown
+				lda		HSTATE
+				bpl		:args
+				cpy		#RESTRICTED-COMMANDS
+				bcc		:args
+				errorout	MSGNOTHERE
+:args
+				jsr		UPPERARGS
+				jmp		(COMMANDS,x)
+:unknown
+				lda		HSTATE
+				bmi		:syntax			; a DOS command cannot reenter the BASIC runtime
+				jmp		BASIC
+:syntax
+				errorout	MSGSYNTAX
+:empty
+				rts
+
+/* Set the high bit for both dispatch paths. Keep the case for BASIC string literals. */
+NORMALIZE:
 				ldx		#0
-:norm
+:byte
 				lda		sys::IBUF,x
 				ora		#HIGHBIT
 				sta		sys::IBUF,x
 				inx
 				cmp		#sys::CR
-				bne		:norm
+				bne		:byte
 				ldx		#0
 				jsr		SPACES
 				cmp		#sys::CR
-				bne		:lookup
 				rts
-:lookup
-				ldy		#0				; byte offset in COMMANDS
+
+/* Search the table at A/Y for the name at X. Carry set on a match, with Y at the handler. */
+FINDCOMMAND:
+				sta		PTR
+				sty		PTR+1
+				ldy		#0
 				stx		LS
 :next
 				ldx		LS
-				lda		COMMANDS,y
-				beq		:unknown
+				lda		(PTR),y
+				beq		:miss
 :cmp
 				lda		sys::IBUF,x
 				jsr		UPPER
-				eor		COMMANDS,y
+				eor		(PTR),y
 				asl						; C marks the last letter, Z means the ASCII bits match
 				bne		:skip
 				inx
@@ -121,7 +149,9 @@ EXEC:
 				beq		:hit
 				cmp		#QUOTE
 				beq		:hit
-				lda		COMMANDS-1,y
+				dey
+				lda		(PTR),y
+				iny
 				cmp		#'#' & ASCII_MASK
 				beq		:hit
 :skiphandler
@@ -132,37 +162,32 @@ EXEC:
 				dey
 :tail
 				iny
-				lda		COMMANDS,y
+				lda		(PTR),y
 				bmi		:tail
 				iny
 				bra		:skiphandler
 :hit
 				stx		LS
-				lda		HSTATE			; from a program, only the commands before RESTRICTED: the others would pull the program from under it
-				bpl		:args			; (N: EXEC)
-				cpy		#RESTRICTED-COMMANDS
-				bcc		:args
+				sec
+				rts
+:miss
+				clc
+				rts
 
-				errorout	MSGNOTHERE
-
-:args
+/* Uppercase a built-in's arguments, leaving X at its handler offset. */
+UPPERARGS:
+:next
 				lda		sys::IBUF,x
 				cmp		#sys::CR
-				beq		:dispatch
+				beq		:done
 				jsr		UPPER
 				sta		sys::IBUF,x
 				inx
-				bra		:args
-:dispatch
+				bra		:next
+:done
 				tya
 				tax
-				jmp		(COMMANDS,x)	; (the handler returns to EXEC's caller)
-:unknown
-				lda		HSTATE
-				bmi		:syntax			; a DOS command cannot reenter the BASIC runtime
-				jmp		BASIC
-:syntax
-				errorout	MSGSYNTAX
+				rts
 
 DONE:									; (a global label: the branches of the routines below use this RTS, as PRINT does)
 				rts
@@ -666,6 +691,18 @@ LOADFILE:
 				beq		:isbin
 				jmp		:notprog
 :isbin
+				bit		BINMODE
+				bpl		:address
+				lda		INFOPARMS.auxType
+				bne		:badcmdaddr
+				lda		INFOPARMS.auxType+1
+				cmp		#>SHELL_COMMAND_ORG
+				beq		:address
+:badcmdaddr
+				printerror	MSGCMDADDR
+				sec
+				rts
+:address
 				lda		ADDRSET
 				bne		:given
 				ldx		INFOPARMS.auxType	; its own address: the aux type
@@ -1025,6 +1062,7 @@ CMD_LOAD:		command	"LOAD", LOAD
 CMD_LIST:		command	"LIST", LIST
 CMD_HELP:		command	"HELP", HELP
 CMD_QUIT:		command	"QUIT", QUITCMD
+CMD_SHELL:		command	"SHELL", SHELL
 COMMANDS_END:
 				.db		NUL
 
@@ -1045,6 +1083,7 @@ MSGHELP:		helpentry	CMD_LOAD, ' "PATH"'
 				helpentry	CMD_PREFIX, " [PATH]"
 				helpentry	CMD_HELP, ""
 				helpentry	CMD_QUIT, ""
+				helpentry	CMD_SHELL, ""
 				helpentry	COMMANDS_END, ""
 				.assert	*-MSGHELP <= HIGHBIT*2, "help table exceeds its index range"
 
@@ -1130,6 +1169,7 @@ GETWORKSPACEADDR:
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 				.include	"../stub/dispatch-table.asm"
+				.include	"shell.asm"
 CLIEND:
 				.assert	CLIEND <= ESTK, "the command line runs into the expression stack"
 				.assert	CSTK+PAGE_SIZE == DIRBUF, "the directory buffer must follow the control stack"

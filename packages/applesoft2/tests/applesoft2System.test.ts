@@ -23,6 +23,7 @@ import {
 	runUntil,
 	runtimeSymbols,
 	screenOutput,
+	shellEcho,
 	STUB,
 	STUB_RUN,
 	typeKeys,
@@ -186,16 +187,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(CMDLINE)).toBe(0xd8); // CLD: the command line, moved
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions).toEqual([
-			{ name: "Applesoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
-			{ name: "Applesoft2 Stub", start: STUB, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Directory and String Scratch Buffer", start: 0xb700, size: 0x200, bank: 0 },
-			{ name: "Applesoft2 ProDOS I/O Buffer", start: 0xb900, size: 0x400, bank: 0 },
-			{ name: "Applesoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
-			{ name: "Applesoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
-			{ name: "Applesoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
+			{ name: "Asoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
+			{ name: "Asoft2 Stub", start: STUB, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb700, size: 0x200, bank: 0 },
+			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb900, size: 0x400, bank: 0 },
+			{ name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
+			{ name: "Asoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
+			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
 		]);
 	});
 
@@ -429,6 +430,39 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUN")).toContain("NO PROGRAM");
 		expect(type(m, files, "LOAD")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
+	});
+
+	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/WORK/";
+		const std = tokenizeApplesoft('10 A$="Retained": STOP\n20 PRINT A$');
+		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+		const command = { type: TYPE_BIN, aux: 0xb700, data: shellEcho };
+		files.files.set("/VOL/BIN/ECHO", command);
+		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM });
+		files.files.set("/VOL/BIN/EMPTY", { ...command, data: new Uint8Array() });
+		files.files.set("/VOL/BIN/LARGE", { ...command, data: new Uint8Array(0x201) });
+		files.files.set("/VOL/BIN/TEXT", { ...command, type: TYPE_TXT });
+		files.files.set("/VOL/BIN/FAIL", { ...command, data: Uint8Array.of(0xa9, 0x07, 0x60) });
+
+		const m = start(files);
+		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
+		type(m, files, "shell");
+		expect(type(m, files, "help")).toContain("BASIC  CD  CAT  HELP  QUIT");
+		type(m, files, "cd /OTHER/WORK");
+		expect(files.prefix).toBe("/OTHER/WORK/");
+		expect(type(m, files, 'echo Mixed  Case "as typed"')).toMatch(/\nMixed  Case "as typed"$/);
+		expect(type(m, files, "echo")).not.toContain("?SYNTAX ERROR");
+		expect(type(m, files, "missing")).toContain("?FILE NOT FOUND");
+		expect(type(m, files, "wrong")).toContain("?COMMAND MUST LOAD AT");
+		expect(type(m, files, "empty")).toContain("?EMPTY COMMAND FILE");
+		expect(type(m, files, "large")).toContain("?PROGRAM TOO BIG");
+		expect(type(m, files, "text")).toContain("?NOT A BINARY FILE");
+		expect(type(m, files, "fail")).toContain("?COMMAND EXIT $07");
+		type(m, files, "basic");
+		expect(type(m, files, "CONT")).toMatch(/\nRetained$/);
+		expect(type(m, files, "LIST")).toContain("STOP");
 	});
 
 	it("BLOADs a binary file where it says, BRUNs it", () => {
