@@ -11,7 +11,7 @@
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
  *
- * Then it moves the resident shell (the RESIDENT segment) to SHELL_ORG and jumps to it.
+ * Then it moves the resident kernel and shell (the RESIDENT and SHELL segments) to SHELL_ORG and jumps to it.
  *
  * The relocator is the RELOCATOR segment. With `pnpm build`, asoft2.asm assembles every part in its segment, asoft2.linker.asm
  * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
@@ -55,6 +55,7 @@ STUBCODELEN		.equ	$100			; the stub's code: one page (the next one holds its var
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
 RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
+RESIDENTPAGES	.equ	(shell::SHELLEND-SHELL_ORG+255)>>8	; the kernel and the shell, side by side
 LISTERPAGES		.equ	segmentPages("LISTER")
 
 /* VM memory map banks are 64K banks. Both aux language card banks are in aux RAM. */
@@ -155,9 +156,9 @@ SYSTEM:
 				printmsg	MSGDONE
 
     /* the resident shell, moved out of the way: $2000 is the hi-res page 1 */
-				copypages	t_resident+1, .segment("RESIDENT").start, segmentPages("RESIDENT")
+				copypages	t_resident+1, .segment("RESIDENT").start, RESIDENTPAGES
 				.if		VM_MEMORY_MAP
-					addMemRegion	MAP_SHELL, SHELL_ORG, segmentPages("RESIDENT")<<8, VM_MAIN_BANK
+					addMemRegion	MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
 					addMemRegion	MAP_STUB, STUB, STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
@@ -173,7 +174,7 @@ SYSTEM:
 				txs
 				jsr		sys::HOME
 				printmsg	MSGBANNER
-				jmp		resident::SHELL
+				jmp		shell::SHELL
 
 /* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
 COPY:

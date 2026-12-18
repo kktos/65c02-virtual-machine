@@ -179,9 +179,9 @@ export const buildRuntime = (): Uint8Array => {
 	} finally {
 		rmSync(scratch, { recursive: true });
 	}
-	const { RUNTIME, RESIDENT, LISTER: lister, STUB: stub } = symbols;
+	const { RUNTIME, RESIDENT, SHELL, LISTER: lister, STUB: stub } = symbols;
 	stubBytes = image(systemFile, "t_stub", pagesOf(STUB, stub!.STUBEND!));
-	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, RESIDENT!.RESIDENTEND!));
+	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, SHELL!.SHELLEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));
 };

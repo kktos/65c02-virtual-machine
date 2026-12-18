@@ -19,6 +19,7 @@ LOAD = .symbol("prodos::SYSTEM_ORG")
 place "STUB", "t_stub"
 place "RUNTIME", "t_runtime"
 place "RESIDENT", "t_resident"
+.WRITE SEGMENT "SHELL"               # right behind the kernel, in memory as in the file
 place "LISTER", "t_lister"
 .ALIGN 256                      # the installer copies the lister's last full page
 

@@ -1,7 +1,6 @@
 /* The ProDOS shell runs at the prompt with BASIC suspended. Its command image
    uses the directory scratch buffer or the overlay below the resident shell. */
-				.include	"abi.asm"
-				.assert	SHELL_COMMAND_ORG == DIRBUF, "shell command address must match the directory buffer"
+				.assert	resident::SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
 
 SHELL_PROMPT	.equ	'>'
 SHELL_LOAD		.equ	$80
@@ -9,7 +8,7 @@ SHELL_LOAD		.equ	$80
 BIN_PATH_SIZE	.equ	1+prodos::NAME_LEN+.len(BIN_NAME)
 				.if		VM_MEMORY_MAP
 MAP_COMMAND		.equ	WORKSPACE_END
-					.assert	MAP_COMMAND+prodos::NAME_LEN+1 <= PENDLEN, "command name runs into pending input"
+					.assert	MAP_COMMAND+prodos::NAME_LEN+1 <= resident::PENDLEN, "command name runs into pending input"
 				.end
 
 SHELL:
@@ -22,8 +21,8 @@ SHELL:
 				bra		:prompt
 
 SHELLCD:
-				jsr		PREFIX
-				bit		HSTATE
+				jsr		resident::PREFIX
+				bit		resident::HSTATE
 				bpl		SHELLINIT
 				rts
 
@@ -31,25 +30,25 @@ SHELLCD:
 SHELLINIT:
 				lda		BINPATH
 				bne		:done
-				prodos::GET_PREFIX	PREFIXPARMS
+				prodos::GET_PREFIX	resident::PREFIXPARMS
 				bcs		:done
-				lda		PATHBUF
+				lda		resident::PATHBUF
 				beq		:done
 				ldy		#0
 :volume
 				iny
-				lda		PATHBUF,y
+				lda		resident::PATHBUF,y
 				sta		BINPATH,y
-				cpy		PATHBUF
+				cpy		resident::PATHBUF
 				beq		:suffix
 				cpy		#1
 				beq		:volume
-				cmp		#'/' & ASCII_MASK
+				cmp		#'/' & resident::ASCII_MASK
 				bne		:volume
 :suffix
 				ldx		#0
 				lda		BINPATH,y
-				cmp		#'/' & ASCII_MASK
+				cmp		#'/' & resident::ASCII_MASK
 				beq		:append
 				iny
 :append
@@ -66,7 +65,7 @@ SHELLINIT:
 				rts
 
 SHELLEXEC:
-				jsr		NORMALIZE
+				jsr		resident::NORMALIZE
 				beq		:done
 				jsr		FINDSHELL
 				bcc		SHELLFILE
@@ -77,10 +76,10 @@ SHELLEXEC:
 FINDSHELL:
 				lda		#<SHELLCOMMANDS
 				ldy		#>SHELLCOMMANDS
-				jmp		FINDCOMMAND
+				jmp		resident::FINDCOMMAND
 
 SHELLDISPATCH:
-				jsr		UPPERARGS
+				jsr		resident::UPPERARGS
 				jmp		(SHELLCOMMANDS,x)
 
 SHELLFILE:
@@ -89,34 +88,34 @@ SHELLFILE:
 				errorout	MSGNOPREFIX
 :base
 				lda		BINPATH,y
-				sta		PATHBUF,y
+				sta		resident::PATHBUF,y
 				dey
 				bne		:base
 				ldy		BINPATH
-				ldx		LS
+				ldx		resident::LS
 :name
 				lda		sys::IBUF,x
-				cmp		#SPACE
+				cmp		#resident::SPACE
 				beq		:args
 				cmp		#sys::CR
 				beq		:args
 				cmp		#'/'
 				beq		:badname
-				jsr		UPPER
-				and		#ASCII_MASK
+				jsr		resident::UPPER
+				and		#resident::ASCII_MASK
 				iny
-				sta		PATHBUF,y
+				sta		resident::PATHBUF,y
 				inx
 				txa
 				sec
-				sbc		LS
+				sbc		resident::LS
 				cmp		#prodos::NAME_LEN+1
 				bcc		:name
 :badname
-				errorout	MSGSYNTAX
+				errorout	resident::MSGSYNTAX
 :args
-				sty		PATHBUF
-				jsr		SPACES
+				sty		resident::PATHBUF
+				jsr		resident::SPACES
 				/* ProDOS can overwrite IBUF. The expression stack is idle at the shell prompt. */
 				ldy		#0
 :copyargs
@@ -135,31 +134,31 @@ SHELLFILE:
 					ldx		#0
 :mapname
 					iny
-					lda		PATHBUF,y
+					lda		resident::PATHBUF,y
 					sta		MAP_COMMAND,x
 					inx
-					cpy		PATHBUF
+					cpy		resident::PATHBUF
 					bcc		:mapname
 					stz		MAP_COMMAND,x
 				.end
-				stz		ADDRSET
+				stz		resident::ADDRSET
 				lda		#SHELL_LOAD
-				sta		BINMODE
-				jsr		LOADFILE
+				sta		resident::BINMODE
+				jsr		resident::LOADFILE
 				bcs		:done
 
-				lda		READPARMS.transferred
+				lda		resident::READPARMS.transferred
 				.if		VM_MEMORY_MAP
 					sta		:region+ADD_REGION_LEN
 				.end
-				ora		READPARMS.transferred+1
+				ora		resident::READPARMS.transferred+1
 				beq		:empty
 
 				.if		VM_MEMORY_MAP
 					/* LOADFILE accepts only page-aligned command addresses. */
-					lda		DEST+1
+					lda		resident::DEST+1
 					sta		:region+ADD_REGION_ADDR+1
-					lda		READPARMS.transferred+1
+					lda		resident::READPARMS.transferred+1
 					sta		:region+ADD_REGION_LEN+1
 :region
 					addMemRegion	MAP_COMMAND, 0, 0, VM_MAIN_BANK
@@ -168,7 +167,7 @@ SHELLFILE:
 				lda		SHELLARGLEN
 				ldx		#<ESTK
 				ldy		#>ESTK
-				jsr		BINCALL
+				jsr		resident::BINCALL
 				cld
 				io::useROM
 				.if		VM_MEMORY_MAP
@@ -180,7 +179,7 @@ SHELLFILE:
 				pha
 				lda		#<MSGEXIT
 				ldx		#>MSGEXIT
-				jmp		PRINTERRORCODE
+				jmp		resident::PRINTERRORCODE
 :empty
 				errorout	MSGEMPTYCMD
 :done
@@ -189,20 +188,20 @@ SHELLFILE:
 SHELLHELP:
 				lda		#<MSGSHELLHELP
 				ldy		#>MSGSHELLHELP
-				jmp		HELPFROM
+				jmp		resident::HELPFROM
 
 /* The program's DOS hook can call the commands before SHELLONLY. */
 SHELLCOMMANDS:
-SC_BLOAD:		command	"BLOAD", BLOAD
-SC_BRUN:		command	"BRUN", BRUN
-SC_PRNUM:		command	"PR#", PRNUM
+SC_BLOAD:		command	"BLOAD", resident::BLOAD
+SC_BRUN:		command	"BRUN", resident::BRUN
+SC_PRNUM:		command	"PR#", resident::PRNUM
 SC_PREFIX:		command	"PREFIX", SHELLCD
 SHELLONLY:
 SC_CD:			command	"CD", SHELLCD
 SC_HELP:		command	"HELP", SHELLHELP
-SC_QUIT:		command	"QUIT", QUITCMD
+SC_QUIT:		command	"QUIT", resident::QUITCMD
 SHELLCOMMANDS_END:
-				.db		NUL
+				.db		resident::NUL
 
 MSGSHELLHELP:	helpentry	SC_BLOAD-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
 				helpentry	SC_BRUN-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
@@ -214,13 +213,14 @@ MSGSHELLHELP:	helpentry	SC_BLOAD-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
 				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
 
 MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
-MSGCMDADDR:		cline	"COMMAND MUST LOAD AT ${.hex(DIRBUF)} OR ${.hex(BASIC_ORG)}"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
 MSGEXIT:		.cstr	"COMMAND EXIT $"
 BINSUFFIX:
 				.for	ch of .split(BIN_NAME, "")
-					.db		ch & ASCII_MASK
+					.db		ch & resident::ASCII_MASK
 				.end
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
+SHELLEND:
+				.assert	SHELLEND <= ESTK, "the shell runs into the expression stack"

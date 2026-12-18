@@ -674,16 +674,16 @@ GETWORKSPACEADDR:
 				.dw		BANKSV, HDR, INTB, STRB, ARRB
 				.assert	.pc-:fields == 2*.size(WorkspaceField)
 
+MSGCMDADDR:		cline	"COMMAND MUST LOAD AT ${.hex(DIRBUF)} OR ${.hex(BASIC_ORG)}"
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 				.include	"../shell/basic/stub/dispatch-table.asm"
-				.include	"../shell/shell.asm"
+				.include	"../shell/abi.asm"
 /* Keep the immediate-mode name table across reloads of BIN/BASIC. */
 EMPTY_NAMES:	.db		NAME_END
 				.ds		STANDALONE_SLOTS*NAME_ENTRY-1
 EMPTY_NAMES_END:	.ds	1
 RESIDENTEND:
-				.assert	RESIDENTEND <= ESTK, "the resident shell runs into the expression stack"
 				.assert	CSTK+PAGE_SIZE == DIRBUF, "the directory buffer must follow the control stack"
 
 				.end	namespace

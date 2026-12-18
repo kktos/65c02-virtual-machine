@@ -4,7 +4,8 @@
  * (system/asoft2.system.asm) copies them to their places.
  *
  *   RELOCATOR prodos::SYSTEM_ORG  relocates the images after ProDOS loads the file
- *   RESIDENT  SHELL_ORG  the resident shell and shared services in main RAM
+ *   RESIDENT  SHELL_ORG  the resident kernel: shared services for the shell and BASIC, in main RAM
+ *   SHELL     after RESIDENT  the ProDOS shell, which uses the kernel
  *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC
  *   LISTER    LISTER     LIST from the fast form (shell/basic/lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the service dispatcher (shell/basic/stub/stub.asm), main RAM just under ProDOS' global page
@@ -42,6 +43,12 @@
 
 				.segment	RESIDENT
 				.include	"resident/resident.asm"
+
+/* The shell follows the kernel, wherever it ends: its segment starts there, and the file keeps them side by side. */
+				.segment	SHELL { start: resident::RESIDENTEND, size: 0 }
+				.namespace	shell
+				.include	"shell/shell.asm"
+				.end	namespace
 				.segment	LISTER
 				.namespace	lister
 				.include	"shell/basic/lister/lister.asm"

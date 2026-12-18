@@ -1,20 +1,20 @@
 				.macro	say msg
 					lda		#<msg
 					ldx		#>msg
-					jsr		PRINT
+					jsr		resident::PRINT
 				.end
 
 				.macro	printerror msg
 					lda		#<msg
 					ldx		#>msg
-					jsr		ERRMSG
+					jsr		resident::ERRMSG
 				.end
 
 /* Report the error and return directly to the caller. */
 				.macro	errorout msg
 					lda		#<msg
 					ldx		#>msg
-					jmp		ERRMSG
+					jmp		resident::ERRMSG
 				.end
 
 				.macro	command name, handler

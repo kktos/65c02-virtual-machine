@@ -42,11 +42,11 @@ EXEC:
 				jsr		UPPERARGS
 				jmp		(COMMANDS,x)
 :dos
-				jsr		FINDSHELL
+				jsr		shell::FINDSHELL
 				bcc		:basic
-				cpy		#SHELLONLY-SHELLCOMMANDS
+				cpy		#shell::SHELLONLY-shell::SHELLCOMMANDS
 				bcs		:restricted
-				jmp		SHELLDISPATCH
+				jmp		shell::SHELLDISPATCH
 :restricted
 				errorout	MSGNOTHERE
 :unknown
