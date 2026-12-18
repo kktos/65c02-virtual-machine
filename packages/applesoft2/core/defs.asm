@@ -83,8 +83,9 @@ MSK				.equ	$F8				; comparison bits; a sign
 SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to it
 
 MAX_DIMS		.equ	16
-ESTK			.equ	$9E00			; the expression stack (ExprEntry records)
-CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
+PAGE_SIZE		.equ	$100
+CSTK			.equ	$B600			; FOR and GOSUB frames, immediately below the directory buffer
+ESTK			.equ	CSTK-PAGE_SIZE	; the expression stack (ExprEntry records)
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).
