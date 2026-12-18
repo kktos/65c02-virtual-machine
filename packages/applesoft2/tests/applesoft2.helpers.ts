@@ -182,7 +182,7 @@ export const buildRuntime = (): Uint8Array => {
 		rmSync(scratch, { recursive: true });
 	}
 	const { RUNTIME, SHELL, LISTER: lister, global } = symbols;
-	stubBytes = image(systemFile, "t_stub", global!.STUBPAGES!);
+	stubBytes = image(systemFile, "t_stub", symbols.SYSTEM!.STUBPAGES!);
 	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, SHELL!.SHELLEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));

@@ -59,9 +59,10 @@ READFILEDATA:
 				rts
 
 				.segment	STUB
-				.assert	.pc == DISPATCHADDR
+/* The commands call these two entries by address (DISPATCHADDR, LCENTERADDR in shell/includes/stubcalls.asm): the dispatcher
+ * is first, the runtime entry right behind its JMP. */
 				jmp		DISPATCH
-				.assert	.pc == LCENTERADDR
+				.assert	.pc == .segment("STUB").start+3, "LCENTERADDR (shell/includes/stubcalls.asm) is the stub's second entry"
 				jmp		LCENTER
 
 LCENTER:

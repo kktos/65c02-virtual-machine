@@ -9,11 +9,14 @@ last				=		.len(name) - 1
 						.db		.iif(i == last, chars[i] | $80, chars[i])
 					.end
 				.end
+
 				.define	romKeywords from "keywords.json" as json
 				.define	keywords from "fast-keywords.json" as json
+
 TOKEN_BASE		.equ	$80
 TOKEN_COUNT		.equ	.len(keywords)
 TOKEN_END		.equ	TOKEN_BASE+TOKEN_COUNT
+
 				.assert	TOKEN_END <= FastMarker::Int8, "keywords overlap fast operands"
 
 				.function	keywordToken(words, word)

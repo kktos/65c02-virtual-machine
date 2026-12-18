@@ -84,7 +84,6 @@ MSK				.equ	$F8				; comparison bits; a sign
 SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to it
 
 MAX_DIMS		.equ	16
-PAGE_SIZE		.equ	$100
 /* BASIC's buffers, held by the BASIC command: the two pages below the shell, above the image, which grows up to them.
    Their size is fixed, the image's is not. */
 CSTK			.equ	SHELL_ORG-PAGE_SIZE	; FOR and GOSUB frames
@@ -173,7 +172,6 @@ Y_WRAP			.equ	$FF				; Y after a count down past 0
 
 MEMP			.equ	$AF
 
-				.include	"../../../includes/stubcalls.asm"
 
 ; Names for what another one holds (defined after it: a forward name would make the code absolute)
 LSTART			.equ	ACC				; LIST: the first line, the last

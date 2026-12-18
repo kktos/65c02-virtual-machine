@@ -2,7 +2,6 @@
    Included inside `namespace resident`. */
 
 /* Scratch memory: pending input in the stub workspace, file and directory buffers below the stub. */
-IOBUF			.equ	STUBBASE-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
 DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
 LIMIT			.equ	$8000			; a program ends below the variable banks
 

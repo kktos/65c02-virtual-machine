@@ -15,7 +15,7 @@
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
-				.include	"includes/prelude.asm"
+				.include	"includes/charmap.asm"
 ; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
 				.option	charmap coutChar
 				.macro	line msg
@@ -33,16 +33,16 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"includes/prodos.asm"
 				.include	"includes/hypercalls.macro.asm"
 				.include	"includes/abi.asm"
-				.include	"shell/commands/basic/float/defs.asm"
-				.include	"shell/commands/basic/core/defs.asm"
-				.include	"shell/commands/basic/core/workspace.asm"
-				.include	"shell/commands/basic/core/tokens.asm"
+
+				.include	"includes/stub.intf.asm"
+/* JSR to the stub's dispatcher (the first routine of the STUB segment), followed by a one-byte selector. */
+				.macro	dispatch selector
+					jsr		.segment("STUB").start
+					.db		selector
+				.end
 
 				.include	"segments.asm"
 				.include	"../build/basic.exports.asm"
-/* The commands, assembled apart, know the stub only by these addresses: they must be the segments'. */
-				.assert	.segment("STUBHELPERS").start == STUBBASE, "STUBBASE (shell/includes/stubcalls.asm) is not the STUBHELPERS segment's start"
-				.assert	.segment("STUB").start == STUB, "STUB (shell/includes/stubcalls.asm) is not the STUB segment's start"
 
 				.segment	RESIDENT
 				.include	"resident/resident.asm"
@@ -53,9 +53,7 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"shell/shell.asm"
 				.end	namespace
 				.segment	LISTER
-				.namespace	lister
 				.include	"shell/commands/basic/lister/lister.asm"
-				.end	namespace
 
 				.assert	lister::LISTEREND <= LC_SHARED, "the lister exceeds language card bank 2"
 

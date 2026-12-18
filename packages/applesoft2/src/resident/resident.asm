@@ -2,7 +2,7 @@
 				.namespace	resident
 
 				.include	"macros.asm"
-
+IOBUF			.equ	.segment("STUBHELPERS").start-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
 				.include	"defs.asm"
 
 /* Set the high bit for both dispatch paths. Keep the case for BASIC string literals. */
