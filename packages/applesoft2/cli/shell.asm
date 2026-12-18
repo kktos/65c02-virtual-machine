@@ -116,7 +116,18 @@ SHELLFILE:
 :args
 				sty		PATHBUF
 				jsr		SPACES
-				stx		SHELLARGS
+				/* ProDOS can overwrite IBUF. The expression stack is idle at the shell prompt. */
+				ldy		#0
+:copyargs
+				lda		sys::IBUF,x
+				sta		ESTK,y
+				cmp		#sys::CR
+				beq		:load
+				inx
+				iny
+				bra		:copyargs
+:load
+				sty		SHELLARGLEN
 				stz		ADDRSET
 				lda		#SHELL_LOAD
 				sta		BINMODE
@@ -129,19 +140,9 @@ SHELLFILE:
 				lda		READPARMS.transferred
 				ora		READPARMS.transferred+1
 				beq		:empty
-				ldx		SHELLARGS
-:count
-				lda		sys::IBUF,x
-				cmp		#sys::CR
-				beq		:invoke
-				inx
-				bra		:count
-:invoke
-				txa
-				sec
-				sbc		SHELLARGS
-				ldx		SHELLARGS
-				ldy		#>sys::IBUF
+				lda		SHELLARGLEN
+				ldx		#<ESTK
+				ldy		#>ESTK
 				jsr		DIRBUF
 				cld
 				io::useROM
@@ -205,4 +206,4 @@ BINSUFFIX:
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLEXIT:		.db		0
-SHELLARGS:		.db		0
+SHELLARGLEN:	.db		0
