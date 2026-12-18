@@ -25,6 +25,7 @@ import {
 	runtimeSymbols,
 	screenOutput,
 	shellBasic,
+	shellCatalog,
 	shellEcho,
 	SHELL_ORG,
 	STUB,
@@ -598,7 +599,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		const out = type(m, files, "RUN PROG");
 		expect(out).toContain("AB");
-		expect(out).toContain("HELLO"); // the command's own output is printed
+		expect(out).not.toContain("HELLO"); // CATALOG is a disk command: a program cannot give it
 		expect(out).toContain("[42,CATALOG]"); // collection and VAL reuse the directory buffer, with C$ still live
 		expect(out).toContain("NOT FROM A PROGRAM");
 		expect(out).toContain("?SYNTAX ERROR");
@@ -658,21 +659,20 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("lists a directory, shows and sets the prefix, and prints shell command help", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
+		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: 0xb700, data: shellCatalog });
 		const m = bootSystem(files);
-		const listing = type(m, files, "cat");
+		const listing = type(m, files, "catalog");
 		expect(listing).toContain("HELLO\nSUB/\nWORLD");
 		expect(listing).not.toContain("VOL\n");
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");
 		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");
 		expect(type(m, files, "PREFIX")).toContain("/OTHER/");
-		expect(type(m, files, "CATALOG /NOWHERE")).toContain("FILE NOT FOUND");
+		expect(type(m, files, "CATALOG /NOWHERE")).toContain("COMMAND EXIT $46");
 		expect(type(m, files, "HELP")).toContain(
 			[
 				">HELP",
 				'BLOAD "PATH"[,A ADDR]',
 				'BRUN "PATH"[,A ADDR]',
-				"CAT [PATH]",
-				"CATALOG [PATH]",
 				"CD [PATH]",
 				"PREFIX [PATH]",
 				"PR# SLOT",
@@ -685,7 +685,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("keeps interactive disk commands out of the BASIC prompt", () => {
 		const files = newFiles();
 		const m = startBasic(files);
-		for (const command of ["BLOAD CODE", "BRUN CODE", "CAT", "CATALOG", "CD /OTHER", "PREFIX /OTHER"]) {
+		for (const command of ["BLOAD CODE", "BRUN CODE", "CD /OTHER", "PREFIX /OTHER"]) {
 			expect(type(m, files, command)).toMatch(/\n\?SYNTAX ERROR$/);
 		}
 		expect(files.prefix).toBe("/VOL/");

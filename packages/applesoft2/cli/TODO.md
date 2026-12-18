@@ -6,5 +6,5 @@
 - [ ] Reuse `GETPATH` in [cli.asm](cli.asm) for relative and absolute paths. Require a pathname and reject extra arguments. Leave the working prefix as it was.
 - [ ] Add the ProDOS MLI `CREATE` parameter block in [prodos.asm](../includes/prodos.asm). Set the directory file type and storage type, and use the existing shell error handler for failures such as a duplicate name or missing parent.
 - [ ] Check the resident CLI size against the expression stack boundary when building.
-- [ ] Add system tests for relative and absolute paths, missing arguments, duplicate names, and missing parents. In the emulator, create `BIN` on a volume that lacks it, confirm it with `CAT`, install `BIN/ECHO`, and run `ECHO hello`.
+- [ ] Add system tests for relative and absolute paths, missing arguments, duplicate names, and missing parents. In the emulator, create `BIN` on a volume that lacks it, confirm it with `CATALOG`, install `BIN/ECHO`, and run `ECHO hello`.
 - [ ] Update the [shell setup instructions](../README.md#use-the-prodos-shell) to show how to create `BIN` from the prompt.

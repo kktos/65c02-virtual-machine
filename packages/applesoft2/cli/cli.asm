@@ -642,88 +642,6 @@ PREFIX:
 				sty		PENDLEN
 				rts
 
-/* CATALOG [path]: the names in a directory file, a block (512 bytes) at a time */
-CATALOG:
-				jsr		GETPATH
-				bne		:open
-				prodos::GET_PREFIX	PREFIXPARMS
-				bcc		:prefix
-				jmp		FAIL
-:prefix
-				ldy		PATHBUF			; the prefix ends with a /, which a path to open does not
-				beq		:open
-				lda		PATHBUF,y
-				cmp		#'/' & ASCII_MASK
-				bne		:open
-				dec		PATHBUF
-:open
-				prodos::OPEN	OPENPARMS
-				bcc		:opened
-				jmp		FAIL
-:opened
-				lda		OPENPARMS.refNum
-				sta		CLOSEPARMS.refNum
-				sta		DIRPARMS.refNum
-				lda		#1
-				sta		HEADER
-:block
-				prodos::READ	DIRPARMS
-				bcs		:done
-				lda		DIRPARMS.transferred
-				ora		DIRPARMS.transferred+1
-				beq		:done
-				lda		#<(DIRBUF+prodos::FIRST_ENTRY)
-				sta		PTR
-				lda		#>(DIRBUF+prodos::FIRST_ENTRY)
-				sta		PTR+1
-				ldx		#prodos::ENTRIES
-:entry
-				lda		HEADER			; the first entry of the first block is the directory's own header
-				beq		:used
-				stz		HEADER
-				bra		:step
-:used
-				lda		(PTR)
-				and		#prodos::TYPE_MASK
-				beq		:step			; deleted
-				lda		(PTR)
-				and		#prodos::NAME_LEN
-				sta		NAMELEN
-				ldy		#prodos::NAME_OFFSET
-:name
-				cpy		NAMELEN
-				beq		:last
-				bcs		:named
-:last
-				lda		(PTR),y
-				ora		#HIGHBIT
-				jsr		sys::COUT
-				iny
-				bra		:name
-:named
-				lda		(PTR)
-				and		#prodos::TYPE_MASK
-				cmp		#prodos::STORAGE_DIR
-				bne		:eol
-				lda		#'/'
-				jsr		sys::COUT
-:eol
-				jsr		sys::CROUT
-:step
-				clc
-				lda		PTR
-				adc		#prodos::ENTRY_SIZE
-				sta		PTR
-				bcc		:more
-				inc		PTR+1
-:more
-				dex
-				bne		:entry
-				bra		:block
-:done
-				prodos::CLOSE	CLOSEPARMS
-				rts
-
 MSGSYNTAX:		cline	"SYNTAX ERROR"
 MSGBADPATH:		cline	"BAD PATHNAME"
 MSGNOPATH:		cline	"PATH NOT FOUND"
@@ -740,7 +658,6 @@ QUITPARMS:		.res	prodos::QuitParams
 INFOPARMS:		.res	prodos::FileInfoParams { path: PATHBUF }
 OPENPARMS:		.res	prodos::OpenParams { path: PATHBUF, buffer: IOBUF }
 READPARMS:		.res	prodos::ReadParams
-DIRPARMS:		.res	prodos::ReadParams { buffer: DIRBUF, request: prodos::BLOCK_SIZE }
 CLOSEPARMS:		.res	prodos::CloseParams
 PATHPARMS:		.res	prodos::PathParams { path: PATHBUF }
 PREFIXPARMS:	.res	prodos::PathParams { path: PATHBUF }
@@ -761,12 +678,10 @@ DIGITS:			.db		0				; hex digits read
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
-HEADER:			.db		0
 LOADED:			.db		0				; a program is loaded (at LOADAT)
 NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0
 QUOTED:			.db		0
-NAMELEN:		.db		0
 READY:			.db		0				; variable banks initialized for the current program
 /* LIST runs in bank 2 with the aux zero page and stack still active. */
 LISTBANK:
