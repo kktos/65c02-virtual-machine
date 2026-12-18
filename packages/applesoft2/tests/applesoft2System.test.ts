@@ -10,6 +10,7 @@ import {
 	boot,
 	buildRuntime,
 	cliBytes,
+	CMDLINE,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -38,7 +39,6 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
-const CMDLINE = 0xa000;
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -462,6 +462,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD CODE,A$6000 X")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
+		type(m, files, "BLOAD CODE,A$A100");
+		expect(loaded(0xa100)).toBe(true);
 		expect(type(m, files, `BLOAD CODE,A$${CMDLINE.toString(16)}`)).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
 	});
