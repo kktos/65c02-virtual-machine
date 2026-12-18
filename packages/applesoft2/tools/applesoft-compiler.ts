@@ -13,8 +13,8 @@
 //   - a class holds 256 slots at most (the open question's "error" side): more is a CompileError.
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
 // No DOM, no `@/` import: the CLI imports it as it is.
-import fastKeywords from "../src/shell/basic/core/fast-keywords.json" with { type: "json" };
-import fastFormat from "../src/shell/basic/core/fast-format.json" with { type: "json" };
+import fastKeywords from "../src/shell/commands/basic/core/fast-keywords.json" with { type: "json" };
+import fastFormat from "../src/shell/commands/basic/core/fast-format.json" with { type: "json" };
 import { TOKENS } from "./applesoft.utils.ts";
 import { FloatOverflowError, packApplesoftFloat, readDataFloat } from "./applesoft-float.ts";
 import { TXTTAB } from "./applesoft-tokenizer.ts";

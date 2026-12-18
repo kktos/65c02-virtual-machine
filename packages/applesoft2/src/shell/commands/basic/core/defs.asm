@@ -173,7 +173,7 @@ Y_WRAP			.equ	$FF				; Y after a count down past 0
 
 MEMP			.equ	$AF
 
-				.include	"stubcalls.asm"
+				.include	"../../../includes/stubcalls.asm"
 
 ; Names for what another one holds (defined after it: a forward name would make the code absolute)
 LSTART			.equ	ACC				; LIST: the first line, the last
