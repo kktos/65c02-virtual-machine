@@ -721,7 +721,7 @@ GETWORKSPACEADDR:
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 				.include	"../stub/dispatch-table.asm"
 				.include	"shell.asm"
-				.include	"basic.asm"
+				.include	"../shell/basic/basic.asm"
 				.segment	CLI
 CLIEND:
 				.assert	CLIEND <= ESTK, "the resident shell runs into the expression stack"

@@ -10,4 +10,4 @@ output:
     object:
         path: build/BASIC#06a000
     linker:
-        script: shell/basic.linker.asm
+        script: shell/basic/basic.linker.asm

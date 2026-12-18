@@ -324,7 +324,7 @@ the test puts it on a ProDOS disk (`send_file`, type
 `$FF`, `NAME#ff2000`) and boots it in the emulator (the `vm6502` MCP tools), then runs the corpus through it. The
 headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.
 
-**Step 2, done** (`cli/shell.asm` and `cli/basic.asm`; tests in `applesoft2System.test.ts`): the command lines.
+**Step 2, done** (`cli/shell.asm` and `shell/basic/basic.asm`; tests in `applesoft2System.test.ts`): the command lines.
 The relocator installs the resident shell at `$AC00` and opens the `>` prompt. The shell loads `BIN/BASIC` at
 `$A000`. It opens the `]` prompt, which supports `LOAD`, `RUN`, `LIST`, `HELP`, `EXIT`/`QUIT`, and immediate BASIC.
 Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `$B900`. See the
