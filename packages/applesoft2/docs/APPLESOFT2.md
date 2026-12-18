@@ -345,7 +345,7 @@ Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `
 - **Commands from a program**, the DOS way: `PRINT CHR$(4);"BLOAD X,A$6000"`. While a program runs, `CSW` points at the command line's
   `HOOK`: output goes through to the real one, except a CTRL-D and what follows up to the CR, which is a command. It runs in
   the main world (`CALLMAIN`: the stub's way out and in again: main zero page, stack and ROM, the monitor's zero page copied both
-  ways), so the MLI works; the command's own output goes through the hook. Only `BLOAD`, `BRUN`, `RUN`, `CATALOG`/`CAT`, `PREFIX` and `PR#`
+  ways), so the MLI works; the command's own output goes through the hook. Only `BLOAD`, `BRUN`, `RUN`, `PREFIX` and `PR#`
   (the hook keeps up with the new output) are taken. Commands that require an interactive prompt, such as `LOAD`,
   `LIST`, `HELP`, and `QUIT`, report `NOT FROM A PROGRAM`.
   `RUN X` from a program is a chain: it loads `X` and flags `CHAIN`; the hook then drops the runtime's stack to `SP0` (an error's way out)
@@ -363,7 +363,7 @@ the session. Built-in names take precedence over disk files. Disk command names 
 and are limited to one ProDOS filename component.
 
 - `CD [path]` and `PREFIX [path]` read or change the working prefix.
-- `CAT [path]` and `CATALOG [path]` list a directory.
+- `CATALOG [path]` lists a directory. It is a disk command (`BIN/CATALOG`), so a program cannot give it; copy the file as `BIN/CAT` for the short name.
 - `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
   The address can be hexadecimal (`$hex`) or decimal and must be within `$0300` up to the BASIC command (`$9FFF`) while BASIC is active, or up to the shell (`$ABFF`) otherwise. `BRUN` also calls the binary.
 - `PR# slot` routes output to a slot. Slot `0` restores screen output. BASIC also has its own `PR#` statement.

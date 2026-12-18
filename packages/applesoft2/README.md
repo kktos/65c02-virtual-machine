@@ -39,6 +39,7 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 | --- | --- | --- | --- |
 | `build/BASIC#06a000` | `BIN/BASIC` | `$06` | `$A000` |
 | `build/ECHO#06b700` | `BIN/ECHO` | `$06` | `$B700` |
+| `build/CATALOG#06b700` | `BIN/CATALOG` | `$06` | `$B700` |
 
 `ASOFT2.SYSTEM` opens the `>` prompt at startup. `BASIC` loads the BASIC command line from disk and opens the
 `]` prompt. `EXIT` (or `QUIT`) returns to the shell and preserves the BASIC session.
@@ -54,7 +55,7 @@ Hello from disk
 ```
 
 Use `HELP` at either prompt for its commands. `LOAD`, `RUN`, and `LIST` work at the BASIC prompt. Use the shell
-for `BLOAD`, `BRUN`, `CAT`/`CATALOG`, `CD`/`PREFIX`, `PR#` output routing, and `QUIT`.
+for `BLOAD`, `BRUN`, `CD`/`PREFIX`, `PR#` output routing, and `QUIT`.
 
 The shell uses the volume in the startup ProDOS prefix for command lookup. If the prefix is empty, type `CD /VOLUME` to set it before running a disk command. Later `CD` commands
 change the working prefix while command lookup keeps using the same `BIN` directory. See the
