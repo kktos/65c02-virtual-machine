@@ -74,3 +74,4 @@ AUXS:			.ds		1				; the runtime's, while the command line's hook is in the main 
 ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit
 				.org	DIRECT			; (the command line's LIST range: core/stubcalls.asm)
 				.ds		4
+				.assert	.pc <= .segment("WORKSPACE").start, "stub data runs into runtime workspace"

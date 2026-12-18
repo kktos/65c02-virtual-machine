@@ -159,18 +159,16 @@ SYSTEM:
     /* the command line, moved out of the way: $2000 is the hi-res page 1 */
 				copypages	t_cli+1, .segment("CLI").start, segmentPages("CLI")
 				.if		VM_MEMORY_MAP
-					addMemRegion MAP_CLI, .segment("CLI").start, segmentPages("CLI")<<8, VM_MAIN_BANK
-					addMemRegion MAP_STUB, STUB, STUBCODELEN, VM_MAIN_BANK
-					addMemRegion MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
-					addMemRegion MAP_SBUF, SBUF, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion MAP_WORKSPACE, .segment("WORKSPACE").start, .segment("WORKSPACE").size, VM_MAIN_BANK
-					addMemRegion MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion MAP_DIRBUF, cli::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
-					addMemRegion MAP_IOBUF, cli::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
-					addMemRegion MAP_RUNTIME, LC_ORG, RUNTIMEPAGES<<8, VM_AUX_BANK
-					addMemRegion MAP_LISTER, LISTER, LISTERPAGES<<8, VM_AUX_BANK
-					addMemRegion MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
+					addMemRegion	MAP_CLI, .segment("CLI").start, segmentPages("CLI")<<8, VM_MAIN_BANK
+					addMemRegion	MAP_STUB, STUB, STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	MAP_DIRBUF, cli::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
+					addMemRegion	MAP_IOBUF, cli::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
+					addMemRegion	MAP_RUNTIME, LC_ORG, RUNTIMEPAGES<<8, VM_AUX_BANK
+					addMemRegion	MAP_LISTER, LISTER, LISTERPAGES<<8, VM_AUX_BANK
+					addMemRegion	MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
 				.end
 				jmp		cli::START
 
@@ -221,18 +219,16 @@ MSGBUSY:		cline	"NO ROOM UNDER PRODOS"
 MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 
 				.if		VM_MEMORY_MAP
-MAP_CLI:		.cstr	"Applesoft2 CLI"
-MAP_STUB:		.cstr	"Applesoft2 Stub"
-MAP_STUBDATA:	.cstr	"Applesoft2 Stub Data"
-MAP_SBUF:		.cstr	"Applesoft2 String Scratch Buffer"
-MAP_WORKSPACE:	.cstr	"Applesoft2 Workspace"
-MAP_EXPR_STACK:	.cstr	"Applesoft2 Expression Stack"
-MAP_CTRL_STACK:	.cstr	"Applesoft2 Control Stack"
-MAP_DIRBUF:		.cstr	"Applesoft2 Directory Buffer"
-MAP_IOBUF:		.cstr	"Applesoft2 ProDOS I/O Buffer"
-MAP_RUNTIME:	.cstr	"Applesoft2 Runtime (LC Bank 1)"
-MAP_LISTER:		.cstr	"Applesoft2 Lister (LC Bank 2)"
-MAP_MONITOR:	.cstr	"Applesoft2 Aux Monitor"
+MAP_CLI:			.cstr	"Applesoft2 CLI"
+MAP_STUB:			.cstr	"Applesoft2 Stub"
+MAP_STUBDATA:		.cstr	"Applesoft2 Stub Data"
+MAP_EXPR_STACK:		.cstr	"Applesoft2 Expression Stack"
+MAP_CTRL_STACK:		.cstr	"Applesoft2 Control Stack"
+MAP_DIRBUF:			.cstr	"Applesoft2 Directory and String Scratch Buffer"
+MAP_IOBUF:			.cstr	"Applesoft2 ProDOS I/O Buffer"
+MAP_RUNTIME:		.cstr	"Applesoft2 Runtime (LC Bank 1)"
+MAP_LISTER:			.cstr	"Applesoft2 Lister (LC Bank 2)"
+MAP_MONITOR:		.cstr	"Applesoft2 Aux Monitor"
 				.end
 
 /* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
