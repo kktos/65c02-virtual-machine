@@ -16,7 +16,9 @@ LOAD = .symbol("prodos::SYSTEM_ORG")
 .end
 
 .WRITE SEGMENT "RELOCATOR"
-place "STUB", "t_stub"
+place "STUBTABLE", "t_stub"           # the table's page, then the stub's code right after it
+.ALIGN 256
+.WRITE SEGMENT "STUB"
 place "RUNTIME", "t_runtime"
 place "RESIDENT", "t_resident"
 .WRITE SEGMENT "SHELL"               # right behind the kernel, in memory as in the file

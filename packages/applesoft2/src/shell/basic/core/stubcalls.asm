@@ -3,8 +3,9 @@
  * The banked services use the runtime's aux zero page and stack.
  */
 				.once
-STUB			.equ	$BD00			; the stub: two pages below ProDOS' global page $BF00
-STUBPAGES		.equ	2				; the pages it takes, code then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
+STUBBASE		.equ	$BC00			; the stub's first page: its service table (dispatch-table.asm)
+STUB			.equ	STUBBASE+$100	; the stub's code: the second of three pages below ProDOS' global page $BF00
+STUBPAGES		.equ	3				; the pages it takes: table, code, then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
 STUBVARS		.equ	STUB+$100		; the variables (stub.asm): not in the file, main RAM
 LISTER			.equ	$D000			; the lister's origin in aux language card bank 2
 DIRECT			.equ	STUBVARS+$40	; the caller sets the mode before calling LCENTERADDR: 0 for RUN

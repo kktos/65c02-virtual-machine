@@ -57,7 +57,8 @@ const RUNTIME_ORG = RUNTIME;
 const TXTTAB = 0x67; // the standard program's start: the runtime's own zero page (aux) has to be told
 const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the ROM's cold start in the main zero page
 const RNDSEED_END = 0xcd;
-export const STUB = 0xbd00; // main RAM: JMP to the dispatcher
+export const STUB_BASE = 0xbc00; // the stub's first page: its service table
+export const STUB = STUB_BASE + 0x100; // main RAM: JMP to the dispatcher
 export const STUB_RUN = STUB + 3; // JMP to the runtime entry
 export const PROGRAM = 0x6800; // between the test driver and the graphics shape table
 export const DRIVER = 0x6000;
@@ -126,7 +127,7 @@ export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
 export const BASIC_ORG = 0xa000;
-export const SHELL_ORG = 0xac00;
+export const SHELL_ORG = 0xab00;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
@@ -173,14 +174,14 @@ export const buildRuntime = (): Uint8Array => {
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
 		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#06a000")));
-		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#06b700")));
-		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#06b700")));
+		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#06b600")));
+		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#06b600")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 	} finally {
 		rmSync(scratch, { recursive: true });
 	}
-	const { RUNTIME, RESIDENT, SHELL, LISTER: lister, STUB: stub } = symbols;
-	stubBytes = image(systemFile, "t_stub", pagesOf(STUB, stub!.STUBEND!));
+	const { RUNTIME, SHELL, LISTER: lister, STUB: stub } = symbols;
+	stubBytes = image(systemFile, "t_stub", pagesOf(STUB_BASE, stub!.STUBEND!));
 	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, SHELL!.SHELLEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));
@@ -222,7 +223,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	}
 	romOn(m);
 	m.bus.altZp = false;
-	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
+	stubBytes.forEach((byte, i) => m.bus.write(STUB_BASE + i, byte));
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	shellBasic.forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
 	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_ORG >> 8); // (BASICENTRY sets it when BASIC runs)

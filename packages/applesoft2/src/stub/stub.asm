@@ -8,6 +8,9 @@
  * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
  */
 
+				.segment	STUBTABLE
+				.include	"dispatch-table.asm"
+				.segment	STUB
 				.assert	.pc == DISPATCHADDR
 				jmp		DISPATCH
 				.assert	.pc == LCENTERADDR

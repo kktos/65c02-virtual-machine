@@ -4,6 +4,6 @@ input:
 
 output:
     object:
-        path: build/ECHO#06b700
+        path: build/ECHO#06b600
     linker:
         script: src/shell/echo/echo.linker.asm

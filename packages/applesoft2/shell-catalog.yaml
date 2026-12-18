@@ -4,6 +4,6 @@ input:
 
 output:
     object:
-        path: build/CATALOG#06b700
+        path: build/CATALOG#06b600
     linker:
         script: src/shell/catalog/catalog.linker.asm

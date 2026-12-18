@@ -8,7 +8,8 @@
  *   SHELL     after RESIDENT  the ProDOS shell, which uses the kernel
  *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC
  *   LISTER    LISTER     LIST from the fast form (shell/basic/lister/lister.asm), aux language card bank 2
- *   STUB      STUB       the entry and the service dispatcher (shell/basic/stub/stub.asm), main RAM just under ProDOS' global page
+ *   STUBTABLE STUBBASE   the stub's service table, the page before its code
+ *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
  *   WORKSPACE            runtime scratch and state within the stub data page
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
@@ -59,7 +60,7 @@
 
 				.segment	STUB
 				.namespace	stub
-				.include	"shell/basic/stub/stub.asm"
+				.include	"stub/stub.asm"
 				.end	namespace
 
 				.segment	RUNTIME

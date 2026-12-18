@@ -1,4 +1,4 @@
-; The resident layer keeps this table visible through language-card switches.
+; The service table: main RAM, so visible through language-card switches. It fills the stub's first page.
 				.macro	service selector, address, mapping
 					.assert	.pc-DISPATCHTABLE == .size(ServiceEntry)*selector
 					.res	ServiceEntry { Target: address, Flags: mapping }
@@ -25,7 +25,7 @@ DISPATCHTABLE:
 				service	Service::ListFout, sys::FOUT, MAP_ROM | RETURN_LC2
 				service	Service::List, lister::LISTSTMT, MAP_LC2
 				service	Service::Workspace, resident::GETWORKSPACEADDR, MAP_RAM
-				service	Service::RomGet, stub::ROMGET, MAP_ROM
+				service	Service::RomGet, ROMGET, MAP_ROM
 
 				.const	SERVICE_COUNT = .size(Service)
 

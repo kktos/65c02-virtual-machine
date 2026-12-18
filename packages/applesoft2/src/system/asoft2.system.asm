@@ -46,12 +46,12 @@ PTR				.equ	$FE				; the message being printed
 PROBE_MAIN		.equ	$A5
 PROBE_AUX		.equ	$5A
 
-STUBBYTE		.equ	prodos::BITMAP+(STUB>>11)	; the BITMAP byte of the stub's first page
-STUBBIT			.equ	(STUB>>8)&7		; and the first page's bit in it (from the high end)
+STUBBYTE		.equ	prodos::BITMAP+(STUBBASE>>11)	; the BITMAP byte of the stub's first page
+STUBBIT			.equ	(STUBBASE>>8)&7		; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
-STUBCODELEN		.equ	$100			; the stub's code: one page (the next one holds its variables)
-				.assert	stub::STUBEND-STUB <= STUBCODELEN, "the stub is one page of code"
+STUBCODELEN		.equ	$200			; the stub's table and code: two pages (the next one holds its variables)
+				.assert	stub::STUBEND-STUB <= $100, "the stub's code is one page"
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
 RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
@@ -99,7 +99,7 @@ SYSTEM:
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
-				copypages	t_stub+1, STUB, STUBCODELEN>>8
+				copypages	t_stub+1, STUBBASE, STUBCODELEN>>8
 
     /* the monitor, lister and runtime, in the aux card */
 				php						; save status on the main stack before switching stacks
@@ -159,7 +159,7 @@ SYSTEM:
 				copypages	t_resident+1, .segment("RESIDENT").start, RESIDENTPAGES
 				.if		VM_MEMORY_MAP
 					addMemRegion	MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
-					addMemRegion	MAP_STUB, STUB, STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	MAP_STUB, STUBBASE, STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK

@@ -53,7 +53,7 @@ ENTRY:
 					sta		:fetch+2
 :fetch
 					lda		PATCHED_ADDRESS
-					cmp		#resident::SERVICE_COUNT
+					cmp		#SERVICE_COUNT
 					bcs		:invalid
 					sta		:scale+1
 					asl					; A = 2*selector, carry clear for a valid selector
@@ -61,13 +61,13 @@ ENTRY:
 					adc		#0
 					tax
 
-					lda		resident::DISPATCHTABLE+ServiceEntry.Target,x
+					lda		DISPATCHTABLE+ServiceEntry.Target,x
 					sta		:invoke+1
-					lda		resident::DISPATCHTABLE+ServiceEntry.Target+1,x
+					lda		DISPATCHTABLE+ServiceEntry.Target+1,x
 					sta		:invoke+2
 
 					lda		#RETURN_LC2
-					bit		resident::DISPATCHTABLE+ServiceEntry.Flags,x
+					bit		DISPATCHTABLE+ServiceEntry.Flags,x
 					bmi		:rom_or_lc2
 					bvs		:lc1
 					lda		#<(:return-1)
@@ -84,7 +84,7 @@ ENTRY:
 :returnbank
 					; The switch access changed N, V and Z. Reload bit 1.
 					lda		#RETURN_LC2
-					bit		resident::DISPATCHTABLE+ServiceEntry.Flags,x
+					bit		DISPATCHTABLE+ServiceEntry.Flags,x
 					beq		:call
 					lda		#<(:bank2-1)
 :setreturn
