@@ -1,6 +1,6 @@
 /* Shell command entry: A = argument length, X/Y = low/high address. */
-				.include	"../includes/firmware.asm"
-				.include	"abi.asm"
+				.include	"../../includes/firmware.asm"
+				.include	"../abi.asm"
 
 ARGPTR			.equ	$06				; shell commands may use $06/$07 as scratch
 CHAR_HIGH_BIT	.equ	$80

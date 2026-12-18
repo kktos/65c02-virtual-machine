@@ -1,9 +1,9 @@
 input:
     cpu: 65C02
-    source: shell/echo.asm
+    source: shell/echo/echo.asm
 
 output:
     object:
         path: build/ECHO#06b700
     linker:
-        script: shell/echo.linker.asm
+        script: shell/echo/echo.linker.asm

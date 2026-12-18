@@ -384,7 +384,7 @@ The shell skips spaces before the tail and preserves the remaining characters, i
 
 Commands run with main zero page and stack selected and the monitor ROM mapped. They may use `$06`–`$07` as
 scratch. Leave the stack balanced, the main banks selected, and BASIC state intact. The ProDOS I/O buffer at
-`$B900` is available for the command's own file operations. Close those files before returning. See `shell/echo.asm`
+`$B900` is available for the command's own file operations. Close those files before returning. See `shell/echo/echo.asm`
 for a complete command.
 
 ## DOS and BASIC.SYSTEM
