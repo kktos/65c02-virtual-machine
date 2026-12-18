@@ -1,19 +1,8 @@
-/*
- * Applesoft2's BASIC command line (docs/APPLESOFT2.md). ASOFT2.SYSTEM starts the ProDOS shell, and BASIC opens
- * this `]` prompt. Main RAM, the ROM mapped, ProDOS through the MLI; the runtime is entered through the stub.
- *
- *   LOAD "path"     loads a fast-form BASIC program
- *   RUN ["path"]    runs a named or loaded BASIC program
- *   LIST [range]    lists the loaded BASIC program
- *   HELP            lists the BASIC prompt commands
- *   SHELL           returns to the ProDOS command shell
- *
- * It sits at HIMEM, above the heap and below the buffers and the stub: the system file's own place, $2000, is
- * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
- */
+/* Resident command parsing, ProDOS I/O, and shared services for the shell and BIN/BASIC. */
 				.namespace	cli
 
-				.assert	.lobyte(.segment.start) == 0, "the binary load limit must be page-aligned"
+				.assert	.lobyte(HIMEM) == 0, "the binary load limit must be page-aligned"
+				.assert	.lobyte(SHELL_ORG) == 0, "the shell must be page-aligned"
 
 				.include	"macros.asm"
 
@@ -61,56 +50,6 @@ PROMPT_CH		.equ	$DD				; ']'
 PTR				.equ	$06				; main zero page scratch pointer
 HELPPTR			.equ	$08				; help offsets and argument suffixes
 LS				.equ	$0A				; where the arguments start in IBUF
-
-START:
-				cld
-				ldx		#STACKTOP
-				txs
-				io::useROM
-				jsr		sys::HOME		; a clean screen under the banner
-				say		MSGBANNER
-				jsr		SHELL
-LOOP:
-				lda		#PROMPT_CH
-				sta		sys::PROMPT
-				jsr		sys::GETLN
-				jsr		EXEC
-				jmp		LOOP
-
-/* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
-EXEC:
-				jsr		NORMALIZE
-				beq		:empty
-				bit		HSTATE
-				bmi		:dos
-:basic
-				lda		#<COMMANDS
-				ldy		#>COMMANDS
-				jsr		FINDCOMMAND
-				bcc		:unknown
-				lda		HSTATE
-				bpl		:args
-				cpy		#BASICONLY-COMMANDS
-				bcs		:restricted
-:args
-				jsr		UPPERARGS
-				jmp		(COMMANDS,x)
-:dos
-				jsr		FINDSHELL
-				bcc		:basic
-				cpy		#SHELLONLY-SHELLCOMMANDS
-				bcs		:restricted
-				jmp		SHELLDISPATCH
-:restricted
-				errorout	MSGNOTHERE
-:unknown
-				lda		HSTATE
-				bmi		:syntax			; a DOS command cannot reenter the BASIC runtime
-				jmp		BASIC
-:syntax
-				errorout	MSGSYNTAX
-:empty
-				rts
 
 /* Set the high bit for both dispatch paths. Keep the case for BASIC string literals. */
 NORMALIZE:
@@ -225,9 +164,6 @@ PRINT:
 				iny
 				bra		:char			; (a message is shorter than 256: no fall-through, so no RTS of its own)
 
-HELP:
-				lda		#<MSGHELP
-				ldy		#>MSGHELP
 /* PTR already points to the command table that supplied this HELP handler. */
 HELPFROM:
 				sta		HELPPTR
@@ -323,7 +259,10 @@ FAIL:
 
 :code
 				pha
-				printerror	MSGERROR
+				lda		#<MSGERROR
+				ldx		#>MSGERROR
+PRINTERRORCODE:							; A/X = message, error byte on the stack
+				jsr		ERRMSG
 				pla
 				jsr		sys::PRBYTE
 				jmp		sys::CROUT
@@ -331,44 +270,6 @@ FAIL:
 QUITCMD:
 				prodos::QUIT	QUITPARMS
 				brk						; (QUIT does not return)
-
-/* LOAD "path": a fast-form program into memory, at its own address (the one RUN and LIST use after it) */
-LOAD:
-				jsr		GETPATH
-				bne		LOADNAMED
-				errorout	MSGSYNTAX
-
-LOADNAMED:								; PATHBUF is set, C set on failure
-				stz		ADDRSET
-				stz		BINMODE
-				lda		#>sys::PROGSTART
-				sta		LOWPAGE
-				lda		#>LIMIT
-				sta		LIMITPAGE
-				jsr		LOADFILE
-				bcs		:out
-
-				lda		(PTR)
-				cmp		#MAGIC0
-				bne		:notprog
-
-				ldy		#FastHeader.Version
-				lda		(PTR),y
-				cmp		#MAGIC1
-				bne		:notprog
-
-				lda		DEST			; the program's address, for RUN and LIST
-				sta		LOADAT
-				lda		DEST+1
-				sta		LOADAT+1
-				inc		LOADED
-				clc
-:out
-				rts
-:notprog
-				printerror	MSGNOTPROG
-				sec
-				rts
 
 /* BLOAD "path"[,A addr]: a binary file into memory, at its own address or at addr (DEST); C set if it failed */
 BLOAD:
@@ -384,7 +285,7 @@ BLOAD:
 				sta		BINMODE
 				lda		#>BINFIRST
 				sta		LOWPAGE
-				lda		#>.segment.start	; up to the CLI segment
+				lda		#>HIMEM			; below the BASIC command and resident shell
 				sta		LIMITPAGE
 				jmp		LOADFILE
 :out
@@ -394,11 +295,11 @@ BLOAD:
 BRUN:
 				jsr		BLOAD
 				bcs		:out
-				jsr		:call
+				jsr		BINCALL
 				io::useROM
 :out
 				rts
-:call
+BINCALL:
 				jmp		(DEST)
 
 /* Parse ,A addr at AFTER into NUM and set ADDRSET. On a syntax error, print the message and return with C set. */
@@ -483,139 +384,6 @@ ADDRNUM:
 				clc
 				rts
 
-/* The output hook while a program runs (CSW points here): what is printed goes to ORIGCSW, except a CTRL-D and what follows it up
-   to the CR: that is a command, run by EXEC in the main world (CALLMAIN). Called from the runtime's world, so: absolute
-   variables only (the zero page is the aux one), X and Y kept. */
-HOOK:
-				sta		HOOKA
-				lda		HSTATE
-				bne		:busy
-				lda		HOOKA
-				and		#ASCII_MASK
-				cmp		#CTRL_D
-				beq		:begin
-:pass
-				lda		HOOKA
-				jsr		:out
-				pha
-				lda		sys::CSW		; the output routine may point CSW elsewhere: PR#n's first character goes to $Cn00, which sets CSW to $Cn07
-				cmp		#<HOOK			; (as DOS does, it is taken as the new output and the hook comes back)
-				bne		:moved
-				lda		sys::CSW+1
-				cmp		#>HOOK
-				beq		:same
-:moved
-				lda		sys::CSW
-				sta		ORIGCSW
-				lda		sys::CSW+1
-				sta		ORIGCSW+1
-				lda		#<HOOK
-				sta		sys::CSW
-				lda		#>HOOK
-				sta		sys::CSW+1
-:same
-				pla
-				rts
-
-:out
-				jmp		(ORIGCSW)		; (returns to :pass)
-
-:begin
-				lda		#HS_COLLECT
-				sta		HSTATE
-				stz		CMDLEN
-				lda		HOOKA
-				rts
-
-:busy									; (the flags are still HSTATE's)
-				bmi		:pass
-				lda		HOOKA
-				ora		#HIGHBIT
-				cmp		#sys::CR
-				beq		:run
-				ldx		CMDLEN
-				cpx		#CMDMAX
-				bcs		:taken
-				cmp		#LOWER_A
-				bcc		:store
-				cmp		#LOWER_Z+1
-				bcs		:store
-				and		#CASE_MASK
-:store
-				sta		sys::IBUF,x
-				inc		CMDLEN
-:taken
-				lda		HOOKA
-				rts
-
-:run
-				phx
-				phy
-				ldx		CMDLEN
-				lda		#sys::CR
-				sta		sys::IBUF,x
-				lda		#HS_EXEC
-				sta		HSTATE
-				lda		#<EXEC
-				ldx		#>EXEC
-				jsr		CALLMAIN
-				stz		HSTATE
-				lda		CHAIN
-				beq		:resume
-				ldx		SP0				; a RUN: the program is gone, the runtime's stack too (as an error does): back to RUN's loop
-				txs
-				rts
-
-:resume
-				ply
-				plx
-				lda		HOOKA
-				rts
-
-/* A/X = a routine of this file, called in the main world (the main zero page and stack, the ROM) from the runtime's, and back:
-   LCENTER's way out and in again (stub/stub.asm). The monitor's zero page goes both ways ($20-$39: a PR# changes CSW). */
-CALLMAIN:
-				sta		CALLVEC
-				stx		CALLVEC+1
-				tsx
-				stx		stub::AUXS
-				ldx		#sys::ZP_LEN-1
-:save
-				lda		sys::ZP_FIRST,x
-				sta		stub::ZBUF,x
-				dex
-				bpl		:save
-				io::useROM
-				io::useMainZPLC
-				ldx		#sys::ZP_LEN-1
-:main
-				lda		stub::ZBUF,x
-				sta		sys::ZP_FIRST,x
-				dex
-				bpl		:main
-				ldx		stub::MAINS
-				txs
-				jsr		:call
-				ldx		#sys::ZP_LEN-1
-:back
-				lda		sys::ZP_FIRST,x
-				sta		stub::ZBUF,x
-				dex
-				bpl		:back
-				io::useAuxZPLC
-				ldx		#sys::ZP_LEN-1
-:aux
-				lda		stub::ZBUF,x
-				sta		sys::ZP_FIRST,x
-				dex
-				bpl		:aux
-				ldx		stub::AUXS
-				txs
-				io::useLCBank1
-				rts
-:call
-				jmp		(CALLVEC)
-
 /* the output through HOOK (what it passes on: the output as it is now) */
 HOOKON:
 				stz		PENDLEN			; (nothing left over from an earlier run)
@@ -628,73 +396,6 @@ HOOKON:
 				lda		#>HOOK
 				sta		sys::CSW+1
 				rts
-
-/* the output as it was, unless the program changed it */
-HOOKOFF:
-				lda		sys::CSW
-				cmp		#<HOOK
-				bne		:out
-				lda		sys::CSW+1
-				cmp		#>HOOK
-				bne		:out
-				lda		ORIGCSW
-				sta		sys::CSW
-				lda		ORIGCSW+1
-				sta		sys::CSW+1
-:out
-				rts
-
-/* RUN ["path"]: the program (loaded now from the path, else the one LOAD left) through the runtime.
-   Given by a program (a chain), it only loads and flags: HOOK leaves the runtime, and the loop here starts the next one,
-   so the runtimes do not nest. */
-RUN:
-				jsr		GETPATH
-				beq		:loaded
-				jsr		LOADNAMED
-				bcc		:run
-				rts						; (LOAD said why)
-:loaded
-				lda		LOADED
-				bne		:run
-				errorout	MSGNOPROG
-:run
-				lda		HSTATE
-				bpl		RUNLOADED
-				lda		#CH_RUN
-				sta		CHAIN
-				rts
-
-RUNLOADED:
-				jsr		RUNLOOP
-				jsr		sys::SETTXT		; a program may leave the hi-res on
-				lda		sys::CH
-				beq		:out
-				jsr		sys::CROUT
-:out
-				rts
-
-RUNLOOP:
-				stz		DIRECT
-				lda		#1
-				sta		READY
-				jsr		ENTERBASIC
-				lda		CHAIN
-				bne		RUNLOOP
-				rts
-
-ENTERBASIC:
-				stz		HSTATE
-				stz		CHAIN
-				jsr		HOOKON
-				lda		LOADAT
-				ldx		LOADAT+1
-				ldy		LOADED
-				bne		:enter
-				lda		#<EMPTY_PROGRAM
-				ldx		#>EMPTY_PROGRAM
-:enter
-				callstub
-				jmp		HOOKOFF
 
 /* Read PATHBUF's file at its load address, or at NUM when ADDRSET is set, within LOWPAGE through LIMITPAGE-1.
    Return with C clear and PTR = DEST on success. On failure, print the message and return with C set. */
@@ -714,7 +415,18 @@ LOADFILE:
 				bne		:badcmdaddr
 				lda		INFOPARMS.auxType+1
 				cmp		#>SHELL_COMMAND_ORG
-				beq		:address
+				beq		:smallcmd
+				cmp		#>HIMEM
+				bne		:badcmdaddr
+				sta		LOWPAGE
+				lda		#>SHELL_ORG
+				bra		:setcmdlimit
+:smallcmd
+				sta		LOWPAGE
+				lda		#>IOBUF
+:setcmdlimit
+				sta		LIMITPAGE
+				bra		:address
 :badcmdaddr
 				printerror	MSGCMDADDR
 				sec
@@ -807,55 +519,6 @@ LOADFILE:
 				jsr		ERRMSG
 				sec
 				rts
-
-/* LIST [first][-|,][last]: the loaded program's lines (the runtime's LIST, through the stub, with the range in DIRECT) */
-LIST:
-				lda		LOADED
-				bne		:loaded
-				errorout	MSGNOPROG
-:loaded
-				ldx		LS
-				stz		DIRECT_FIRST	; from the first line, to the last one
-				stz		DIRECT_FIRST+1
-				lda		#LIST_END_FILL
-				sta		DIRECT_LAST
-				sta		DIRECT_LAST+1
-				jsr		NUMBER			; a number alone is that line
-				bcc		:separator
-				lda		NUM
-				sta		DIRECT_FIRST
-				sta		DIRECT_LAST
-				lda		NUM+1
-				sta		DIRECT_FIRST+1
-				sta		DIRECT_LAST+1
-				jsr		SPACES
-:separator
-				cmp		#'-'
-				beq		:range
-				cmp		#COMMA
-				bne		:go
-:range
-				inx						; to the end, or to the number that follows
-				lda		#LIST_END_FILL
-				sta		DIRECT_LAST
-				sta		DIRECT_LAST+1
-				jsr		NUMBER
-				bcc		:go
-				lda		NUM
-				sta		DIRECT_LAST
-				lda		NUM+1
-				sta		DIRECT_LAST+1
-:go
-				jsr		SPACES
-				cmp		#sys::CR
-				beq		:list
-				errorout	MSGSYNTAX	; (something else after the range)
-:list
-				lda		#MODE_LIST
-				sta		DIRECT
-				callstub	LOADAT
-				stz		DIRECT
-				jmp		sys::SETTXT
 
 /* Skip spaces at X in IBUF and return the first non-space character in A. */
 NEXT_NONSPACE:
@@ -1062,28 +725,6 @@ CATALOG:
 				prodos::CLOSE	CLOSEPARMS
 				rts
 
-/* RUN is also available to the program's DOS hook for chaining. */
-COMMANDS:
-CMD_RUN:		command	"RUN", RUN
-BASICONLY:
-CMD_LOAD:		command	"LOAD", LOAD
-CMD_LIST:		command	"LIST", LIST
-CMD_HELP:		command	"HELP", HELP
-CMD_SHELL:		command	"SHELL", SHELL
-COMMANDS_END:
-				.db		NUL
-
-MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
-				line	"HELP FOR THE COMMANDS"
-				.db		0
-
-MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
-				helpentry	CMD_RUN-COMMANDS, ' ["PATH"]'
-				helpentry	CMD_LIST-COMMANDS, " [FIRST-LAST]"
-				helpentry	CMD_HELP-COMMANDS, ""
-				helpentry	CMD_SHELL-COMMANDS, ""
-				helpentry	COMMANDS_END-COMMANDS, ""
-
 MSGSYNTAX:		cline	"SYNTAX ERROR"
 MSGBADPATH:		cline	"BAD PATHNAME"
 MSGNOPATH:		cline	"PATH NOT FOUND"
@@ -1127,8 +768,6 @@ TEN:			.dw		0
 QUOTED:			.db		0
 NAMELEN:		.db		0
 READY:			.db		0				; variable banks initialized for the current program
-				.include	"direct.asm"
-
 /* LIST runs in bank 2 with the aux zero page and stack still active. */
 LISTBANK:
 				dispatch	Service::List
@@ -1167,8 +806,10 @@ GETWORKSPACEADDR:
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 				.include	"../stub/dispatch-table.asm"
 				.include	"shell.asm"
+				.include	"basic.asm"
+				.segment	CLI
 CLIEND:
-				.assert	CLIEND <= ESTK, "the command line runs into the expression stack"
+				.assert	CLIEND <= ESTK, "the resident shell runs into the expression stack"
 				.assert	CSTK+PAGE_SIZE == DIRBUF, "the directory buffer must follow the control stack"
 
 				.end	namespace

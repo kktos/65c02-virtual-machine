@@ -10,7 +10,7 @@ pnpm --filter applesoft2 bas2tok /path/to/program.bas --fast
 pnpm --filter applesoft2 test
 ```
 
-The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt.
+The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Install `BIN/BASIC` from the same build as described below. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt.
 
 The `]` prompt also accepts immediate BASIC statements. Type `HOME` to clear the screen or `PRINT 6*7` to evaluate an expression. After `LOAD "PROGRAM.FAST"`, type `GOTO 100` to start at line 100.
 
@@ -22,7 +22,8 @@ The runtime and inspector require version 7 fast files. Recompile version 5 and 
 Each successful `pnpm build` increments the subversion. The first build after a format version change or after
 deleting the `build/` directory starts at 0.
 
-In vm6502, startup adds the installed regions to the debugger's Memory Map. Main RAM is Bank 0 and
+In vm6502, startup adds the installed regions to the debugger's Memory Map. The shell maps each disk command's
+loaded bytes under its ProDOS name until the command returns. Main RAM is Bank 0 and
 auxiliary RAM is Bank 1, which shows both language-card banks. To build for physical hardware, run
 `pnpm --filter applesoft2 build --hardware` from the workspace root. Both builds write the same output path.
 
@@ -32,9 +33,15 @@ the system file and are skipped if it is unavailable.
 
 ## Use the ProDOS shell
 
-Create a `BIN` directory at the root of your ProDOS volume. The build also produces `build/ECHO#06b700`.
-Install it as `BIN/ECHO` with ProDOS type `$06` and auxiliary type `$B700`. `ASOFT2.SYSTEM` opens the `>`
-prompt at startup. `BASIC` opens the `]` prompt, and `SHELL` returns to the shell.
+Create a `BIN` directory at the root of your ProDOS volume and install the command files from the build.
+
+| Build output | ProDOS path | File type | Auxiliary type |
+| --- | --- | --- | --- |
+| `build/BASIC#06a200` | `BIN/BASIC` | `$06` | `$A200` |
+| `build/ECHO#06b700` | `BIN/ECHO` | `$06` | `$B700` |
+
+`ASOFT2.SYSTEM` opens the `>` prompt at startup. `BASIC` loads the BASIC command line from disk and opens the
+`]` prompt. `SHELL` returns to the shell and preserves the BASIC session.
 
 ```text
 >ECHO Hello from disk

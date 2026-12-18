@@ -21,10 +21,11 @@ beforeEach(() => {
 });
 
 describe("decodeHypercall", () => {
-	it("recognizes commands $01-$04, with or without the stop bit", () => {
-		for (const byte of [0x01, 0x02, 0x03, 0x04, 0x81, 0x82, 0x83, 0x84]) expect(isHypercallByte(byte)).toBe(true);
-		for (const byte of [0x00, 0x05, 0x7f, 0x80, 0x85, 0xff]) expect(isHypercallByte(byte)).toBe(false);
-		memory.set([0x00, 0x05], 0x300);
+	it("recognizes commands $01-$05, with or without the stop bit", () => {
+		for (const byte of [0x01, 0x02, 0x03, 0x04, 0x05, 0x81, 0x82, 0x83, 0x84, 0x85])
+			expect(isHypercallByte(byte)).toBe(true);
+		for (const byte of [0x00, 0x06, 0x7f, 0x80, 0x86, 0xff]) expect(isHypercallByte(byte)).toBe(false);
+		memory.set([0x00, 0x06], 0x300);
 		expect(decodeHypercall(readByte, 0x300)).toBeUndefined();
 	});
 
@@ -140,6 +141,20 @@ describe("applyHypercall (main thread)", () => {
 		expect(regions.value).toMatchObject([{ name: "GAME", start: 0x800, size: 0x100, bank: 0, removable: true }]);
 		applyHypercall(call({ cmd: 0x04, names: ["GAME"] }));
 		expect(regions.value).toEqual([]);
+	});
+
+	it("removes a region by exact name", () => {
+		const { regions, addRegion, clearRegions } = useMemoryMap();
+		clearRegions();
+		addRegion({ name: "A", start: 0x800, size: 0x100 });
+		addRegion({ name: "Asoft2 Shell", start: 0xac00, size: 0x900 });
+		memory.set([0x00, 0x05, 0x00, 0x20], 0x300);
+		memory.set(str("A"), 0x2000);
+		const remove = decodeHypercall(readByte, 0x300)!;
+		expect(remove).toMatchObject({ cmd: 0x05, length: 4, name: "A" });
+		applyHypercall(remove);
+		expect(regions.value.map((region) => region.name)).toEqual(["Asoft2 Shell"]);
+		clearRegions();
 	});
 });
 

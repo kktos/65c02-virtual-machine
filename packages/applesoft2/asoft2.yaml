@@ -1,4 +1,4 @@
-# ASOFT2.SYSTEM (docs/APPLESOFT2.md): the relocator, the command line, the lister, the stub and the runtime, linked
+# ASOFT2.SYSTEM (docs/APPLESOFT2.md): the relocator, the resident shell, the lister, the stub and the runtime, linked
 # in one ProDOS system file. The segments are in asoft2.asm. Build with `pnpm build` in this folder.
 input:
     cpu: 65C02

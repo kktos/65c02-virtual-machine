@@ -1,7 +1,7 @@
 // ASOFT2.SYSTEM (applesoft2/system/): the system program run on the headless //e as ProDOS would start it (loaded at
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
-import { HC_ADD_REGION } from "@/lib/hypercalls.lib";
+import { HC_ADD_REGION, HC_REMOVE_REGION } from "@/lib/hypercalls.lib";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
@@ -10,7 +10,7 @@ import {
 	boot,
 	buildRuntime,
 	cliBytes,
-	CMDLINE,
+	BASIC_ORG,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -23,7 +23,9 @@ import {
 	runUntil,
 	runtimeSymbols,
 	screenOutput,
+	shellBasic,
 	shellEcho,
+	SHELL_ORG,
 	STUB,
 	STUB_RUN,
 	typeKeys,
@@ -92,7 +94,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		else m.bus.write(parms + 5, 1);
 	} else if (call === 0xca && open.file) {
 		const buffer = word(m, parms + 2);
-		if (buffer === 0xb700 && open.file.aux === buffer) {
+		if ((buffer === 0xb700 || buffer === BASIC_ORG) && open.file.aux === buffer) {
 			// Real ProDOS can use the monitor input page as scratch while loading a shell command.
 			for (let i = 0; i < 0x100; i++) m.bus.write(0x0200 + i, 0);
 		}
@@ -174,7 +176,11 @@ const startBasic = (files: Files) => {
 	return m;
 };
 
-const newFiles = (): Files => ({ files: new Map(), prefix: "/VOL/", quit: false });
+const newFiles = (): Files => ({
+	files: new Map([["/VOL/BIN/BASIC", { type: TYPE_BIN, aux: BASIC_ORG, data: shellBasic }]]),
+	prefix: "/VOL/",
+	quit: false,
+});
 
 describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	beforeAll(() => {
@@ -196,10 +202,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
 		expect(m.bus.read(STUB)).toBe(0x4c); // JMP to DISPATCH
 		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
-		expect(m.bus.read(CMDLINE)).toBe(0xd8); // CLD: the command line, moved
+		expect(m.bus.read(BASIC_ORG)).not.toBe(shellBasic[0]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions).toEqual([
-			{ name: "Asoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
+			{ name: "Asoft2 Shell", start: SHELL_ORG, size: cliBytes.length, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
@@ -227,19 +233,39 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(files.quit).toBe(true);
 	});
 
-	it("boots to the shell without a ProDOS prefix and can enter BASIC or set a prefix", () => {
+	it("loads BASIC from BIN after setting a prefix", () => {
 		const files = newFiles();
 		files.prefix = "";
 		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: 0xb700, data: shellEcho });
 		const m = bootSystem(files);
+		const startupCalls = m.hypercalls.length;
 
-		expect(type(m, files, "echo hello")).toContain("?SET A PRODOS PREFIX WITH CD");
+		expect(type(m, files, "BASIC")).toContain("?SET A PRODOS PREFIX WITH CD");
+		type(m, files, "CD /VOL/WORK");
+		const basic = files.files.get("/VOL/BIN/BASIC")!;
+		files.files.delete("/VOL/BIN/BASIC");
+		expect(type(m, files, "BASIC")).toContain("?FILE NOT FOUND");
+		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
+		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(SHELL_ORG - BASIC_ORG) });
+		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
+		expect(m.hypercalls).toHaveLength(startupCalls);
+		files.files.set("/VOL/BIN/BASIC", basic);
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
-		expect(type(m, files, "PRINT 6*7")).toMatch(/\n42$/);
+		expect(m.hypercalls.slice(startupCalls)).toMatchObject([
+			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
+		]);
+		type(m, files, "N%=6*7");
+		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "SHELL");
-		type(m, files, "CD /VOL/WORK");
+		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGION, name: "BASIC" }]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
+		expect(m.hypercalls.slice(startupCalls + 2)).toMatchObject([
+			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb700, size: shellEcho.length, bank: 0 } },
+			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
+		]);
+		type(m, files, "BASIC");
+		expect(type(m, files, "PRINT N%")).toMatch(/\n42$/);
 	});
 
 	it("runs a program file, and comes back to the prompt", () => {
@@ -477,7 +503,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
 		type(m, files, "shell");
-		expect(type(m, files, "help")).toMatch(/\nBASIC\nBLOAD /);
+		expect(type(m, files, "help")).toMatch(/\nBLOAD /);
 		type(m, files, "cd /OTHER/WORK");
 		expect(files.prefix).toBe("/OTHER/WORK/");
 		expect(type(m, files, 'echo Mixed  Case "as typed"')).toMatch(/\nMixed  Case "as typed"$/);
@@ -524,7 +550,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
 		type(m, files, "BLOAD CODE,A$A100");
 		expect(loaded(0xa100)).toBe(true);
-		expect(type(m, files, `BLOAD CODE,A$${CMDLINE.toString(16)}`)).toContain("LOADS OUTSIDE");
+		expect(type(m, files, `BLOAD CODE,A$${BASIC_ORG.toString(16)}`)).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
 	});
 
@@ -565,7 +591,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		for (let i = 0; i < code.length; i++) expect(m.bus.read(BIN_AT + i)).toBe(code[i]);
 		expect(m.bus.read(MARK)).toBe(MARKER);
 		expect(pc(m)).toBe(GETLN);
-		expect(m.bus.read(CSW + 1)).not.toBe(CMDLINE >> 8); // the hook is off at the prompt
+		expect(m.bus.read(CSW + 1)).not.toBe(BASIC_ORG >> 8); // the hook is off at the prompt
 	});
 
 	it('chains: PRINT CHR$(4);"RUN NEXT" leaves the program for the other, which runs flat', () => {
@@ -594,7 +620,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).toContain("FILE NOT FOUND"); // a RUN that fails: the program goes on
 		expect(out).toContain("STILL");
 		expect(pc(m)).toBe(GETLN);
-		expect(m.bus.read(CSW + 1)).not.toBe(CMDLINE >> 8);
+		expect(m.bus.read(CSW + 1)).not.toBe(BASIC_ORG >> 8);
 	});
 
 	it('gives the prefix to the INPUT after PRINT CHR$(4);"PREFIX", as BASIC.SYSTEM does', () => {
@@ -627,8 +653,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "HELP")).toContain(
 			[
 				">HELP",
-				"BASIC",
-				'BLOAD "PATH"[,A ADDR]',
+					'BLOAD "PATH"[,A ADDR]',
 				'BRUN "PATH"[,A ADDR]',
 				"CAT [PATH]",
 				"CATALOG [PATH]",

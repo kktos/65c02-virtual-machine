@@ -552,10 +552,13 @@ EMPTY_PROGRAM:	.res	FastHeader {
 					NameTable: EMPTY_NAMES,
 				}, STANDALONE_SLOTS
 EMPTY_DATA:		.dw		0
+/* Keep the immediate-mode name table across reloads of BIN/BASIC. */
+				.segment	CLI
 EMPTY_NAMES:	.db		NAME_END
 				.ds		STANDALONE_SLOTS*NAME_ENTRY-1
 EMPTY_NAMES_END:	.ds	1
 
+				.segment	BASIC
 ONLIST:			.ds		1
 SOURCESTART:	.ds		1
 SOURCEEND:		.ds		1

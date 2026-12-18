@@ -125,7 +125,8 @@ export let cliBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
-export const CMDLINE = 0xa200;
+export const BASIC_ORG = 0xa200;
+export const SHELL_ORG = 0xac00;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
@@ -154,11 +155,11 @@ const image = (file: Uint8Array, table: string, pages: number): Uint8Array => {
 const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
 
 /**
- * Builds ASOFT2.SYSTEM (tsasm: the relocator, the command line, the lister, the stub and the runtime in one file) and cuts
- * the images out of it, as the relocator copies them. Returns the runtime's bytes, whole pages.
- * `installRuntime` installs the images and `systemFile` has the file.
+ * Builds ASOFT2.SYSTEM and the disk commands, then extracts the relocated images.
+ * Returns the runtime image in whole pages. `installRuntime` also installs the disk-loaded BASIC CLI.
  */
 export let systemFile: Uint8Array;
+export let shellBasic: Uint8Array;
 export let shellEcho: Uint8Array;
 export const buildRuntime = (): Uint8Array => {
 	// Each suite builds from its own project directory so parallel runs have independent output files.
@@ -170,6 +171,7 @@ export const buildRuntime = (): Uint8Array => {
 		});
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
+		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#06a200")));
 		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#06b700")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 	} finally {
@@ -177,7 +179,7 @@ export const buildRuntime = (): Uint8Array => {
 	}
 	const { RUNTIME, CLI, LISTER: lister, STUB: stub } = symbols;
 	stubBytes = image(systemFile, "t_stub", pagesOf(STUB, stub!.STUBEND!));
-	cliBytes = image(systemFile, "t_cli", pagesOf(CMDLINE, CLI!.CLIEND!));
+	cliBytes = image(systemFile, "t_cli", pagesOf(SHELL_ORG, CLI!.CLIEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));
 };
@@ -219,7 +221,8 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	romOn(m);
 	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
-	cliBytes.forEach((byte, i) => m.bus.write(CMDLINE + i, byte));
+	cliBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
+	shellBasic.forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
 };
 
 /** The runtime's labels and global symbols from the assembler's symbol file. */

@@ -11,14 +11,13 @@
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
  *
- * Then it moves the command line (the CLI segment, cli/cli.asm) to CMDLINE and jumps to it.
+ * Then it moves the resident shell (the CLI segment) to SHELL_ORG and jumps to it.
  *
  * The relocator is the RELOCATOR segment. With `pnpm build`, asoft2.asm assembles every part in its segment, asoft2.linker.asm
  * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
  */
 
 				.namespace	system
-				.include	"../includes/hypercalls.macro.asm"
 
 				.function	segmentPages(name) = (.segment(name).size+255)>>8
 /* srcPage is the LDA operand for the source address's high byte. */
@@ -59,7 +58,6 @@ RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
 LISTERPAGES		.equ	segmentPages("LISTER")
 
 /* VM memory map banks are 64K banks. Both aux language card banks are in aux RAM. */
-VM_MAIN_BANK	.equ	0
 VM_AUX_BANK		.equ	1
 
 SYSTEM:
@@ -156,10 +154,10 @@ SYSTEM:
 :done
 				printmsg	MSGDONE
 
-    /* the command line, moved out of the way: $2000 is the hi-res page 1 */
+    /* the resident shell, moved out of the way: $2000 is the hi-res page 1 */
 				copypages	t_cli+1, .segment("CLI").start, segmentPages("CLI")
 				.if		VM_MEMORY_MAP
-					addMemRegion	MAP_CLI, .segment("CLI").start, segmentPages("CLI")<<8, VM_MAIN_BANK
+					addMemRegion	MAP_SHELL, SHELL_ORG, segmentPages("CLI")<<8, VM_MAIN_BANK
 					addMemRegion	MAP_STUB, STUB, STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
@@ -170,7 +168,12 @@ SYSTEM:
 					addMemRegion	MAP_LISTER, LISTER, LISTERPAGES<<8, VM_AUX_BANK
 					addMemRegion	MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
 				.end
-				jmp		cli::START
+				cld
+				ldx		#STACKTOP
+				txs
+				jsr		sys::HOME
+				printmsg	MSGBANNER
+				jmp		cli::SHELL
 
 /* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
 COPY:
@@ -212,6 +215,8 @@ PRINT:
 
 QUITPARMS:		.res	prodos::QuitParams
 
+MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
+				cline	"HELP FOR THE COMMANDS"
 MSGHELLO:		cline	"ASOFT2.SYSTEM"
 MSGDONE:		cline	"RUNTIME INSTALLED"
 MSGMACHINE:		cline	"NEEDS AN ENHANCED //E OR //C, 128K"
@@ -219,7 +224,7 @@ MSGBUSY:		cline	"NO ROOM UNDER PRODOS"
 MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 
 				.if		VM_MEMORY_MAP
-MAP_CLI:			.cstr	"Asoft2 CLI"
+MAP_SHELL:			.cstr	"Asoft2 Shell"
 MAP_STUB:			.cstr	"Asoft2 Stub"
 MAP_STUBDATA:		.cstr	"Asoft2 Stub Data"
 MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"

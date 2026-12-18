@@ -4,14 +4,15 @@
  * (system/asoft2.system.asm) copies them to their places.
  *
  *   RELOCATOR prodos::SYSTEM_ORG  relocates the images after ProDOS loads the file
- *   CLI       CMDLINE    the command line (cli/cli.asm), main RAM, out of the hi-res pages
+ *   CLI       SHELL_ORG  the resident shell and shared services in main RAM
+ *   BASIC     HIMEM      the BASIC prompt and compiler, linked separately as BIN/BASIC
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
  *   WORKSPACE            runtime scratch and state within the stub data page
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
  *
- * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.
+ * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
 HIGHBIT			.equ	$80
 				.fn		coutChar(c) = c | HIGHBIT
@@ -29,6 +30,7 @@ HIGHBIT			.equ	$80
 				.include	"includes/firmware.asm"
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
+				.include	"includes/hypercalls.macro.asm"
 				.include	"core/stubcalls.asm"
 				.include	"float/defs.asm"
 				.include	"core/defs.asm"
