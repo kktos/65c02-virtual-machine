@@ -8,8 +8,7 @@
  * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
  */
 
-				.segment	STUBTABLE
-				.include	"dispatch-table.asm"
+				.segment	STUBHELPERS
 
 				.if		VM_MEMORY_MAP
 /* The region names are in aux bank 2. Restore the main stack and ROM before entering ProDOS. */
@@ -114,11 +113,3 @@ ROMGET:
 
 				.include	"dispatcher.asm"
 STUBEND:
-
-/* the variables: the page after the code, in main RAM. The segment is not in the file (the linker script leaves it out) */
-				.segment	STUBDATA
-ARGA:			.ds		1				; the program's address, kept while the stacks change
-ARGX:			.ds		1
-MAINS:			.ds		1				; the caller's stack pointer
-AUXS:			.ds		1				; the runtime's, while the command line's hook is in the main world (resident.asm, CALLMAIN)
-ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit

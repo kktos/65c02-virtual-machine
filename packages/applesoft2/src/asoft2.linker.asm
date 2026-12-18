@@ -16,9 +16,11 @@ LOAD = .symbol("prodos::SYSTEM_ORG")
 .end
 
 .WRITE SEGMENT "RELOCATOR"
-place "STUBTABLE", "t_stub"           # the table's page, then the stub's code right after it
+place "STUBHELPERS", "t_stub"         # the three stub pages in their RAM order
 .ALIGN 256
 .WRITE SEGMENT "STUB"
+.ALIGN 256
+.WRITE SEGMENT "STUBDATA"
 place "RUNTIME", "t_runtime"
 place "RESIDENT", "t_resident"
 .WRITE SEGMENT "SHELL"               # right behind the kernel, in memory as in the file
@@ -26,7 +28,7 @@ place "LISTER", "t_lister"
 .ALIGN 256                      # the installer copies the lister's last full page
 
 .FOR s OF .UNWRITTEN_SEGMENTS
-    .IF s.name != "STUBDATA" && s.name != "BASIC"  # reserved memory and the disk-loaded BASIC command
+    .IF s.name != "BASIC"  # the disk-loaded BASIC command
         .ERROR "segment ", s.name, " isn't in the file"
     .END
 .END

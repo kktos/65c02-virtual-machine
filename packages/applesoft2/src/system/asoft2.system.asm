@@ -50,7 +50,7 @@ STUBBYTE		.equ	prodos::BITMAP+(STUBBASE>>11)	; the BITMAP byte of the stub's fir
 STUBBIT			.equ	(STUBBASE>>8)&7		; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
-STUBCODELEN		.equ	$200			; the stub's table and code: two pages (the next one holds its variables)
+STUBCODELEN		.equ	STUBVARS-STUBBASE	; the helper and entry code pages
 				.assert	stub::STUBEND-STUB <= $100, "the stub's code is one page"
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 
@@ -99,7 +99,7 @@ SYSTEM:
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
-				copypages	t_stub+1, STUBBASE, STUBCODELEN>>8
+				copypages	t_stub+1, STUBBASE, STUBPAGES
 
     /* the monitor, lister and runtime, in the aux card */
 				php						; save status on the main stack before switching stacks

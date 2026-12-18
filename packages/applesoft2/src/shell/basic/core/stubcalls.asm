@@ -3,9 +3,9 @@
  * The banked services use the runtime's aux zero page and stack.
  */
 				.once
-STUBBASE		.equ	$BC00			; the stub's first page: its service table (dispatch-table.asm)
+STUBBASE		.equ	$BC00			; the stub's first page: shell helpers
 STUB			.equ	STUBBASE+$100	; the stub's code: the second of three pages below ProDOS' global page $BF00
-STUBPAGES		.equ	3				; the pages it takes: table, code, then its variables (ASOFT2.SYSTEM marks them in the BITMAP)
+STUBPAGES		.equ	3				; helpers, entry code, then data (ASOFT2.SYSTEM marks the pages in the BITMAP)
 LISTER			.equ	$D000			; the lister's origin in aux language card bank 2
 MODE_LIST		.equ	1
 MODE_DIRECT		.equ	2
