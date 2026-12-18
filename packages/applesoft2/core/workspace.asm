@@ -29,3 +29,4 @@ CONTTP:			.ds		2				; where CONT goes on after STOP or Ctrl-C
 CONTLP:			.ds		2				; its line (0 = nothing to continue)
 HIMEMV:			.ds		2				; the heap's top, reset at each RUN
 BANKSV:			.ds		2				; the variable banks' base, reset at each RUN
+WORKSPACE_END:

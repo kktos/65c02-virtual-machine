@@ -8,7 +8,7 @@
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
- *   WORKSPACE $B400      runtime scratch in main RAM, reserved by the linker
+ *   WORKSPACE            runtime scratch and state within the stub data page
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.

@@ -59,7 +59,7 @@ const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the 
 const RNDSEED_END = 0xcd;
 export const STUB = 0xbd00; // main RAM: JMP to the dispatcher
 export const STUB_RUN = STUB + 3; // JMP to the runtime entry
-export const PROGRAM = 0xb100; // above the installed command line
+export const PROGRAM = 0x6800; // between the test driver and the graphics shape table
 export const DRIVER = 0x6000;
 export const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned
 export const KEYIN_LOOP = 0xc28b;
@@ -125,7 +125,7 @@ export let cliBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
-const CMDLINE = 0xa000;
+export const CMDLINE = 0xa400;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 

@@ -10,6 +10,7 @@ import {
 	boot,
 	buildRuntime,
 	cliBytes,
+	CMDLINE,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -38,7 +39,6 @@ const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x06; // $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
-const CMDLINE = 0xa000;
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
@@ -189,11 +189,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Applesoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
 			{ name: "Applesoft2 Stub", start: STUB, size: 0x100, bank: 0 },
 			{ name: "Applesoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 String Scratch Buffer", start: 0xb300, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Workspace", start: 0xb400, size: 0x100, bank: 0 },
 			{ name: "Applesoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
 			{ name: "Applesoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },
-			{ name: "Applesoft2 Directory Buffer", start: 0xb700, size: 0x200, bank: 0 },
+			{ name: "Applesoft2 Directory and String Scratch Buffer", start: 0xb700, size: 0x200, bank: 0 },
 			{ name: "Applesoft2 ProDOS I/O Buffer", start: 0xb900, size: 0x400, bank: 0 },
 			{ name: "Applesoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
 			{ name: "Applesoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
@@ -462,6 +460,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD CODE,A$6000 X")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
+		type(m, files, "BLOAD CODE,A$A100");
+		expect(loaded(0xa100)).toBe(true);
 		expect(type(m, files, `BLOAD CODE,A$${CMDLINE.toString(16)}`)).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
 	});
@@ -477,8 +477,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const source = [
 			'10 PRINT "A";',
 			'20 PRINT CHR$(4);"bload code"',
-			'30 PRINT "B";CHR$(4);"CATALOG";',
+			'30 C$ = CHR$(4) + "CATALOG": PRINT "B";C$;',
 			'35 PRINT ""',
+			'36 X = FRE(C$): PRINT "[";VAL("42");",";MID$(C$,2);"]"',
 			'40 PRINT CHR$(4);"BRUN CODE"',
 			'50 PRINT CHR$(4);"LOAD CODE"',
 			'60 PRINT CHR$(4);"HOME"',
@@ -494,6 +495,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const out = type(m, files, "RUN PROG");
 		expect(out).toContain("AB");
 		expect(out).toContain("HELLO"); // the command's own output is printed
+		expect(out).toContain("[42,CATALOG]"); // collection and VAL reuse the directory buffer, with C$ still live
 		expect(out).toContain("NOT FROM A PROGRAM");
 		expect(out).toContain("?SYNTAX ERROR");
 		expect(out).toContain("Z"); // and the program went on

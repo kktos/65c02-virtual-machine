@@ -13,7 +13,7 @@
  *   HELP            the list
  *   QUIT            back to ProDOS
  *
- * It sits at CMDLINE ($A000, above what a program can take, below the buffers and the stub): the system file's own place, $2000, is
+ * It sits at HIMEM, above the heap and below the buffers and the stub: the system file's own place, $2000, is
  * the hi-res page 1 and the first `HGR` would wipe it. The CLI segment of asoft2.asm.
  */
 				.namespace	cli
@@ -48,6 +48,7 @@ STUBVARS_SIZE	.equ	$100
 
 				.const	PENDMAX = prodos::PATHMAX	; a prefix is a pathname
 				.const	PENDLEN = STUBVARS+STUBVARS_SIZE-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
+				.assert	WORKSPACE_END <= PENDLEN, "runtime workspace runs into pending input"
 PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
@@ -1130,7 +1131,7 @@ GETWORKSPACEADDR:
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 				.include	"../stub/dispatch-table.asm"
 CLIEND:
-				.assert	CLIEND <= SBUF, "the command line runs into the string scratch buffer"
+				.assert	CLIEND <= ESTK, "the command line runs into the expression stack"
 				.assert	CSTK+PAGE_SIZE == DIRBUF, "the directory buffer must follow the control stack"
 
 				.end	namespace
