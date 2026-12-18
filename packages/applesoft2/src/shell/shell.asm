@@ -116,11 +116,11 @@ SHELLFILE:
 :args
 				sty		resident::PATHBUF
 				jsr		resident::SPACES
-				/* ProDOS can overwrite IBUF. The expression stack is idle at the shell prompt. */
+				/* ProDOS can overwrite IBUF, so the arguments wait in their own page. */
 				ldy		#0
 :copyargs
 				lda		sys::IBUF,x
-				sta		ESTK,y
+				sta		SHELLARGS,y
 				cmp		#sys::CR
 				beq		:load
 				inx
@@ -165,8 +165,8 @@ SHELLFILE:
 				.end
 
 				lda		SHELLARGLEN
-				ldx		#<ESTK
-				ldy		#>ESTK
+				ldx		#<SHELLARGS
+				ldy		#>SHELLARGS
 				jsr		resident::BINCALL
 				cld
 				io::useROM
@@ -223,4 +223,5 @@ BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
 SHELLEND:
-				.assert	SHELLEND <= ESTK, "the shell runs into the expression stack"
+SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
+				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"

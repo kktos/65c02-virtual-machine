@@ -10,6 +10,7 @@ import {
 	boot,
 	buildRuntime,
 	residentBytes,
+	BASIC_ESTK,
 	BASIC_ORG,
 	residentSymbols,
 	examples,
@@ -211,8 +212,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: residentBytes.length, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Expression Stack", start: 0xb400, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Control Stack", start: 0xb500, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Shell Arguments", start: 0xb500, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
@@ -249,7 +249,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.delete("/VOL/BIN/BASIC");
 		expect(type(m, files, "BASIC")).toContain("?FILE NOT FOUND");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
-		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(SHELL_ORG - BASIC_ORG) });
+		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(BASIC_ESTK - BASIC_ORG) });
 		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
 		expect(m.hypercalls).toHaveLength(startupCalls);
 		files.files.set("/VOL/BIN/BASIC", basic);
@@ -257,13 +257,25 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
 		expect(m.hypercalls.slice(startupCalls)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
+			{
+				cmd: HC_ADD_REGION,
+				region: { name: "Asoft2 Expression Stack", start: BASIC_ESTK, size: 0x100, bank: 0 },
+			},
+			{
+				cmd: HC_ADD_REGION,
+				region: { name: "Asoft2 Control Stack", start: BASIC_ESTK + 0x100, size: 0x100, bank: 0 },
+			},
 		]);
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "EXIT");
-		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGION, name: "BASIC" }]);
+		expect(m.hypercalls.slice(startupCalls + 3)).toMatchObject([
+			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Expression Stack" },
+			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Control Stack" },
+			{ cmd: HC_REMOVE_REGION, name: "BASIC" },
+		]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
-		expect(m.hypercalls.slice(startupCalls + 2)).toMatchObject([
+		expect(m.hypercalls.slice(startupCalls + 6)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb600, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);

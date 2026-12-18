@@ -375,7 +375,7 @@ LOADFILE:
 				cmp		#>BASIC_ORG
 				bne		:badcmdaddr
 				sta		LOWPAGE
-				lda		#>SHELL_ORG
+				lda		#>ESTK			; the BASIC command's image stops below its stacks
 				bra		:setcmdlimit
 :smallcmd
 				sta		LOWPAGE
@@ -682,6 +682,5 @@ EMPTY_NAMES:	.db		NAME_END
 				.ds		STANDALONE_SLOTS*NAME_ENTRY-1
 EMPTY_NAMES_END:	.ds	1
 RESIDENTEND:
-				.assert	CSTK+PAGE_SIZE == DIRBUF, "the directory buffer must follow the control stack"
 
 				.end	namespace

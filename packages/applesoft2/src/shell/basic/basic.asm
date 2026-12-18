@@ -4,6 +4,10 @@
 BASICENTRY:
 				lda		#>BASICENTRY		; the commands and BLOAD stop below it, and the heap starts there
 				sta		HIMEMPAGE
+				.if		VM_MEMORY_MAP
+					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
+				.end
 				stz		BASICEXIT
 LOOP:
 				lda		#PROMPT_CH
@@ -14,6 +18,10 @@ LOOP:
 				beq		LOOP
 				lda		#>SHELL_ORG		; the shell may use the memory up to its own start again
 				sta		HIMEMPAGE
+				.if		VM_MEMORY_MAP
+					delRegion	MAP_EXPR_STACK
+					delRegion	MAP_CTRL_STACK
+				.end
 				lda		#0
 				rts
 
@@ -22,6 +30,11 @@ LEAVEBASIC:
 				rts
 
 BASICEXIT:		.db		0
+
+				.if		VM_MEMORY_MAP
+MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
+MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
+				.end
 
 /* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
 EXEC:
@@ -373,4 +386,4 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				.include	"direct.asm"
 
 				.assert	BASICENTRY == BASIC_ORG, "BASIC must enter at its load address"
-				.assert	BASICEND < SHELL_ORG, "the BASIC command exceeds the overlay limit"
+				.assert	BASICEND <= ESTK, "the BASIC command runs into its stacks"
