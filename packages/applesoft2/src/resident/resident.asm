@@ -1,9 +1,6 @@
 /* Resident command parsing, ProDOS I/O, and shared services for the shell and BIN/BASIC. */
 				.namespace	resident
 
-				.assert	.lobyte(BASIC_ORG) == 0, "the BASIC command must be page-aligned"
-				.assert	.lobyte(SHELL_ORG) == 0, "the shell must be page-aligned"
-
 				.include	"macros.asm"
 
 				.include	"defs.asm"
@@ -353,43 +350,33 @@ HOOKON:
 				sta		sys::CSW+1
 				rts
 
-/* Read PATHBUF's file at its load address, or at NUM when ADDRSET is set, within LOWPAGE through LIMITPAGE-1.
-   Return with C clear and PTR = DEST on success. On failure, print the message and return with C set. */
-LOADFILE:
+/* Get PATHBUF's file info into INFOPARMS (its aux type is the file's own load address) and check it is a BIN file.
+   Return with C clear on success. On failure, print the message and return with C set. */
+FILEINFO:
 				prodos::GET_FILE_INFO	INFOPARMS
 				bcc		:info
-				jmp		:fail
+				jmp		LOADFAIL
 :info
 				lda		INFOPARMS.fileType
 				cmp		#prodos::FT_BIN
-				beq		:isbin
-				jmp		:notprog
-:isbin
-				bit		BINMODE
-				bpl		:address
-				lda		INFOPARMS.auxType
-				bne		:badcmdaddr
-				lda		INFOPARMS.auxType+1
-				cmp		#>SHELL_COMMAND_ORG
-				beq		:smallcmd
-				cmp		#>BASIC_ORG
-				bne		:badcmdaddr
-				sta		LOWPAGE
-				lda		#>ESTK			; the BASIC command's image stops below its stacks
-				bra		:setcmdlimit
-:smallcmd
-				sta		LOWPAGE
-				lda		#>IOBUF
-:setcmdlimit
-				sta		LIMITPAGE
-				bra		:address
-:badcmdaddr
-				printerror	MSGCMDADDR
-				sec
+				bne		:notbin
+				clc
 				rts
-:address
+:notbin
+				jmp		NOTPROG
+
+/* Read PATHBUF's file at its load address, or at NUM when ADDRSET is set, within LOWPAGE through LIMITPAGE-1.
+   Return with C clear and PTR = DEST on success. On failure, print the message and return with C set. */
+LOADFILE:
+				jsr		FILEINFO
+				bcc		READFILE
+				rts
+
+/* LOADFILE once FILEINFO is done: a caller that checks the file info first sets its own LOWPAGE and LIMITPAGE. */
+READFILE:
 				lda		ADDRSET
 				bne		:given
+
 				ldx		INFOPARMS.auxType	; its own address: the aux type
 				lda		INFOPARMS.auxType+1
 				bra		:placed
@@ -402,9 +389,9 @@ LOADFILE:
 				stx		READPARMS.buffer
 				sta		READPARMS.buffer+1
 				cmp		LOWPAGE
-				bcc		:badaddr
+				bcc		BADADDR
 				cmp		LIMITPAGE
-				bcs		:badaddr
+				bcs		BADADDR
 				sec						; what the file may take: up to LIMIT
 				lda		#0
 				sbc		DEST
@@ -413,7 +400,7 @@ LOADFILE:
 				sbc		DEST+1
 				sta		READPARMS.request+1
 				prodos::OPEN	OPENPARMS
-				bcs		:fail
+				bcs		LOADFAIL
 				lda		OPENPARMS.refNum
 				sta		READPARMS.refNum
 				sta		CLOSEPARMS.refNum
@@ -431,18 +418,18 @@ LOADFILE:
 				lda		READERR
 				beq		:short
 				cmp		#prodos::EOF_ERROR
-				bne		:fail
+				bne		LOADFAIL
 				bra		:loaded			; nothing left to read
 :short
     /* ProDOS reports a short read with no error: the end of the file is in what fits when fewer bytes came than asked */
 				lda		READPARMS.transferred+1
 				cmp		READPARMS.request+1
 				bcc		:loaded
-				bne		:toobig
+				bne		TOOBIG
 				lda		READPARMS.transferred
 				cmp		READPARMS.request
 				bcc		:loaded
-				bra		:toobig			; the whole request came back: the file goes on
+				bra		TOOBIG			; the whole request came back: the file goes on
 :loaded
 				lda		DEST
 				sta		PTR
@@ -450,28 +437,28 @@ LOADFILE:
 				sta		PTR+1
 				clc
 				rts
-:fail
+LOADFAIL:
 				jsr		FAIL
 				sec
 				rts
-:badaddr
+BADADDR:
 				lda		#<MSGBADADDR
 				ldx		#>MSGBADADDR
-				bra		:message
-:notprog
+				bra		LOADMSG
+NOTPROG:
 				lda		BINMODE
-				bne		:notbin
+				bne		NOTBIN
 				lda		#<MSGNOTPROG
 				ldx		#>MSGNOTPROG
-				bra		:message
-:notbin
+				bra		LOADMSG
+NOTBIN:
 				lda		#<MSGNOTBIN
 				ldx		#>MSGNOTBIN
-				bra		:message
-:toobig
+				bra		LOADMSG
+TOOBIG:
 				lda		#<MSGTOOBIG
 				ldx		#>MSGTOOBIG
-:message
+LOADMSG:
 				jsr		ERRMSG
 				sec
 				rts
@@ -674,7 +661,6 @@ GETWORKSPACEADDR:
 				.dw		BANKSV, HDR, INTB, STRB, ARRB
 				.assert	.pc-:fields == 2*.size(WorkspaceField)
 
-MSGCMDADDR:		cline	"COMMAND MUST LOAD AT ${.hex(DIRBUF)} OR ${.hex(BASIC_ORG)}"
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 /* Keep the immediate-mode name table across reloads of BIN/BASIC. */
