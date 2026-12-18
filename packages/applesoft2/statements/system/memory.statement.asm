@@ -1,6 +1,6 @@
 ; HIMEM: address, LOMEM: address, CLEAR: where the string heap starts and where the variables do.
 ; Like the ROM's, each one clears the variables, the arrays and the strings, and empties the control stack.
-; HIMEM: the heap's top, at most HIMEM (the start of the command line).
+; HIMEM: the heap's top, at most cli::HIMEMPAGE (the start of the command line).
 ; LOMEM: the banks' base, never inside the fast form: an address in it (its end is in the header, FastHeader.End) puts them at its end.
 ; Both are back to their defaults at each RUN.
 
@@ -11,7 +11,7 @@ S_CLEAR:
 S_HIMEM:
 				jsr		EVADDR
 				lda		V1
-				cmp		#>HIMEM
+				cmp		cli::HIMEMPAGE
 				bcc		:ok
 				bne		:bad
 				lda		V0

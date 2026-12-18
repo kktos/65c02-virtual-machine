@@ -11,6 +11,7 @@ import {
 	buildRuntime,
 	cliBytes,
 	BASIC_ORG,
+	cliSymbols,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -257,7 +258,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		]);
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
-		type(m, files, "SHELL");
+		type(m, files, "EXIT");
 		expect(m.hypercalls.slice(startupCalls + 1)).toMatchObject([{ cmd: HC_REMOVE_REGION, name: "BASIC" }]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
 		expect(m.hypercalls.slice(startupCalls + 2)).toMatchObject([
@@ -349,7 +350,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
-		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nHELP\nSHELL$/);
+		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nHELP\nEXIT\nQUIT$/);
 	});
 
 	it("LIST decodes ROM tokens in ampersand arguments through the next statement separator", () => {
@@ -502,7 +503,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 		const m = startBasic(files);
 		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
-		type(m, files, "shell");
+		type(m, files, "exit");
 		expect(type(m, files, "help")).toMatch(/\nBLOAD /);
 		type(m, files, "cd /OTHER/WORK");
 		expect(files.prefix).toBe("/OTHER/WORK/");
@@ -548,10 +549,25 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD CODE,A$6000 X")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
-		type(m, files, "BLOAD CODE,A$A100");
-		expect(loaded(0xa100)).toBe(true);
+		type(m, files, "BLOAD CODE,A$9F00");
+		expect(loaded(0x9f00)).toBe(true);
 		expect(type(m, files, `BLOAD CODE,A$${BASIC_ORG.toString(16)}`)).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
+	});
+
+	it("keeps the BASIC command's memory from BLOAD only while it is active", () => {
+		const files = newFiles();
+		const code = new Uint8Array([0xa9, 0x42, 0x60]); // LDA #$42 / RTS
+		files.files.set("CODE", { type: TYPE_BIN, aux: BASIC_ORG, data: code });
+		const m = bootSystem(files);
+		const limit = () => m.bus.read(cliSymbols().HIMEMPAGE!);
+		expect(limit()).toBe(SHELL_ORG >> 8);
+		type(m, files, "BLOAD CODE");
+		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
+		type(m, files, "BASIC");
+		expect(limit()).toBe(BASIC_ORG >> 8);
+		type(m, files, "EXIT");
+		expect(limit()).toBe(SHELL_ORG >> 8);
 	});
 
 	it('takes a command from a program: PRINT CHR$(4);"BLOAD ..."', () => {
@@ -653,7 +669,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "HELP")).toContain(
 			[
 				">HELP",
-					'BLOAD "PATH"[,A ADDR]',
+				'BLOAD "PATH"[,A ADDR]',
 				'BRUN "PATH"[,A ADDR]',
 				"CAT [PATH]",
 				"CATALOG [PATH]",
@@ -669,11 +685,19 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("keeps interactive disk commands out of the BASIC prompt", () => {
 		const files = newFiles();
 		const m = startBasic(files);
-		for (const command of ["BLOAD CODE", "BRUN CODE", "CAT", "CATALOG", "CD /OTHER", "PREFIX /OTHER", "QUIT"]) {
+		for (const command of ["BLOAD CODE", "BRUN CODE", "CAT", "CATALOG", "CD /OTHER", "PREFIX /OTHER"]) {
 			expect(type(m, files, command)).toMatch(/\n\?SYNTAX ERROR$/);
 		}
 		expect(files.prefix).toBe("/VOL/");
 		expect(files.quit).toBe(false);
+	});
+
+	it("leaves BASIC for the shell on QUIT, without quitting ProDOS", () => {
+		const files = newFiles();
+		const m = startBasic(files);
+		type(m, files, "QUIT");
+		expect(files.quit).toBe(false);
+		expect(type(m, files, "help")).toMatch(/\nBLOAD /);
 	});
 
 	it("loads, lists, and runs a BASIC program", () => {

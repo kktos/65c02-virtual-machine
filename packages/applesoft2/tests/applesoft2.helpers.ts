@@ -125,7 +125,7 @@ export let cliBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
-export const BASIC_ORG = 0xa200;
+export const BASIC_ORG = 0xa000;
 export const SHELL_ORG = 0xac00;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
@@ -171,7 +171,7 @@ export const buildRuntime = (): Uint8Array => {
 		});
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
-		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#06a200")));
+		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#06a000")));
 		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#06b700")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 	} finally {
@@ -223,6 +223,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	stubBytes.forEach((byte, i) => m.bus.write(STUB + i, byte));
 	cliBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	shellBasic.forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
+	m.bus.write(symbols.CLI!.HIMEMPAGE!, BASIC_ORG >> 8); // (BASICENTRY sets it when BASIC runs)
 };
 
 /** The runtime's labels and global symbols from the assembler's symbol file. */
@@ -230,6 +231,9 @@ export const runtimeSymbols = (): Record<string, number> => {
 	const { global, RUNTIME } = symbols;
 	return { ...global, ...RUNTIME };
 };
+
+/** The resident shell's labels. */
+export const cliSymbols = (): Record<string, number> => symbols.CLI!;
 
 export const dispatcherSymbols = () => ({
 	entry: STUB,

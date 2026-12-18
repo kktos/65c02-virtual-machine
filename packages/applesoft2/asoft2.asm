@@ -5,7 +5,7 @@
  *
  *   RELOCATOR prodos::SYSTEM_ORG  relocates the images after ProDOS loads the file
  *   CLI       SHELL_ORG  the resident shell and shared services in main RAM
- *   BASIC     HIMEM      the BASIC prompt and compiler, linked separately as BIN/BASIC
+ *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
