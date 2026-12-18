@@ -35,11 +35,6 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"includes/abi.asm"
 
 				.include	"includes/stub.intf.asm"
-/* JSR to the stub's dispatcher (the first routine of the STUB segment), followed by a one-byte selector. */
-				.macro	dispatch selector
-					jsr		.segment("STUB").start
-					.db		selector
-				.end
 
 				.include	"segments.asm"
 				.include	"../build/basic.exports.asm"

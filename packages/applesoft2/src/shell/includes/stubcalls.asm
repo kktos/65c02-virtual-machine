@@ -21,8 +21,3 @@ LCENTERADDR		.equ	STUB+3			; JSR with A/X holding the fast program address
 					.end
 					jsr		LCENTERADDR
 				.end
-
-				.macro	dispatch selector
-					jsr		DISPATCHADDR
-					.db		selector
-				.end

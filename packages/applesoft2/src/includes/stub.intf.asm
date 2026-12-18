@@ -11,3 +11,14 @@ MODE_DIRECT		.equ	2
 
 ; Y selectors for Service::Workspace. Keep their order in the address table in resident/resident.asm.
 				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank }
+
+/* JSR to the stub's dispatcher, followed by a one-byte selector. The commands know its address (DISPATCHADDR, defined
+   before they include this file); the image, which has the segments, takes it from the STUB segment. */
+				.macro	dispatch selector
+					.if		.def(DISPATCHADDR)
+						jsr		DISPATCHADDR
+					.else
+						jsr		.segment("STUB").start
+					.end
+					.db		selector
+				.end
