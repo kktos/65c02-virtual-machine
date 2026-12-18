@@ -90,7 +90,7 @@ ESTK			.equ	CSTK-PAGE_SIZE	; the expression stack (ExprEntry records)
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).
-				.define	fastFormat as JSON from "../../fast-format.json"
+				.define	fastFormat as JSON from "fast-format.json"
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
 MAGIC1			.equ	fastFormat.version
 

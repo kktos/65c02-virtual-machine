@@ -14,7 +14,7 @@
 //   - a line number above 63999 as a target keeps address $0000 (the ROM's ?SYNTAX ERROR when it runs is the runtime's).
 // No DOM, no `@/` import: the CLI imports it as it is.
 import fastKeywords from "../src/core/fast-keywords.json" with { type: "json" };
-import fastFormat from "../fast-format.json" with { type: "json" };
+import fastFormat from "../src/core/fast-format.json" with { type: "json" };
 import { TOKENS } from "./applesoft.utils.ts";
 import { FloatOverflowError, packApplesoftFloat, readDataFloat } from "./applesoft-float.ts";
 import { TXTTAB } from "./applesoft-tokenizer.ts";
