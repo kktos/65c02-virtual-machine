@@ -1,4 +1,4 @@
-				.segment	LOADER { start: prodos::SYSTEM_ORG, size: 0 }
+				.segment	RELOCATOR { start: prodos::SYSTEM_ORG, size: 0 }
 				.segment	CLI { start: $A000, size: 0 }
 				.segment	LISTER { start: LISTER, size: 0 }
 				.segment	STUB { start: STUB, size: 0, banksize: $100 }

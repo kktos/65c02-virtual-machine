@@ -1,11 +1,11 @@
 /*
- * The system file: the loader first (ProDOS runs it), then the images it copies to their places. Each image is on a
- * page boundary and its address in memory, once the file is loaded, is written in the loader's table (t_*): the loader
+ * The system file: the relocator first (ProDOS runs it), then the images it copies to their places. Each image is on a
+ * page boundary and its address in memory, once the file is loaded, is written in the relocator's table (t_*): the relocator
  * reads its high byte. The images' lengths and their destinations are the assembler's.
  */
 LOAD = .symbol("prodos::SYSTEM_ORG")
 
-# the loader copies the images to CMDLINE and up: a longer file would be copied over before it is read
+# the relocator copies the images to CMDLINE and up: a longer file would be copied over before it is read
 .OUTPUT "build/ASOFT2.SYSTEM" MAX .segment("CLI").start - LOAD
 
 .macro place seg, field
@@ -15,7 +15,7 @@ LOAD = .symbol("prodos::SYSTEM_ORG")
     .WRITE SEGMENT seg
 .end
 
-.WRITE SEGMENT "LOADER"
+.WRITE SEGMENT "RELOCATOR"
 place "STUB", "t_stub"
 place "RUNTIME", "t_runtime"
 place "CLI", "t_cli"

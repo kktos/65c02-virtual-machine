@@ -271,7 +271,7 @@ below is parked (it matters again if we ever sit under BASIC.SYSTEM). What we sh
 
 What it holds and does:
 
-- **The image**: the loader (this file's code, at `$2000`), then the payloads it installs: the runtime (the `RUNTIME`
+- **The image**: the relocator (this file's code, at `$2000`), then the payloads it installs: the runtime (the `RUNTIME`
   segment), the stub (the `STUB` segment), the command line and the lister, later the on-machine compiler and editor. One file, the
   payloads as segments linked in it (tsAsm segments, a linker script if the origins and the file layout differ).
 - **Start**: checks the machine (an enhanced //e or //c with 128K), installs the stub and the payloads (below), sets the
@@ -296,39 +296,39 @@ Open points, to settle before the first line (all marked **(verify)** until read
    access (not a product). (a) means the zero page and the stack are the aux ones while the runtime runs, so every
    MLI call and every monitor/CSW call that reaches ProDOS's hooks goes through the stub (ALTZP off, call, ALTZP on): the
    stub also handles `ALTZP` switches.
-2. **Where the stub goes**. The loader reserves the stub at `$BD00–$BEFF` using ProDOS's bitmap. Its code occupies
+2. **Where the stub goes**. The relocator reserves the stub at `$BD00–$BEFF` using ProDOS's bitmap. Its code occupies
    the first page, and its variables occupy the second. The dispatcher table lives in the CLI's main RAM.
 3. **`$0300-$03FF` vectors**: ProDOS sets `$3D0` (warm start) and `$3F0-$3FF` (BRK, RESET, `&` at `$3F5`, the
    interrupt vector): the `&` shim must live with them.
 4. **Interrupts**: ProDOS's interrupt dispatcher is in the main card; with the card (or `ALTZP`) switched, an IRQ
-   during the runtime must find a handler: the loader installs a ProDOS interrupt handler (`ALLOC_INTERRUPT`) that
+   during the runtime must find a handler: the relocator installs a ProDOS interrupt handler (`ALLOC_INTERRUPT`) that
    is in main RAM and restores our state, or the runtime runs with interrupts masked outside the stub.
-5. **The file's origin**: a `.SYSTEM` file runs at `$2000`, and the loader moves the payloads out (the runtime into the
-   card, the stub up): the image is bigger than `$2000-$9600`? (it is ~11K + the loader: it fits below `$9600`).
+5. **The file's origin**: a `.SYSTEM` file runs at `$2000`, and the relocator moves the payloads out (the runtime into the
+   card, the stub up): the image is bigger than `$2000-$9600`? (it is ~11K plus the relocator: it fits below `$9600`).
 
 **Step 1, done** (`system/asoft2.system.asm`, `asoft2.yaml`; tests `applesoft2System.test.ts`): ProDOS uses the whole
 main card (both banks of `$D000`, `$E000-$FFFF`: kernel, drivers, interrupt handlers), so point 1 is settled as (a):
 
 - The runtime and the monitor's copy go to the **aux language card** (bank 1). The stub moved to `STUB = $BD00` (one
-  page of code, a page of variables after it at `$BE00`): the loader checks both pages free in the BITMAP, marks them,
+  page of code, a page of variables after it at `$BE00`): the relocator checks both pages free in the BITMAP, marks them,
   copies the stub. (Point 2: still a fixed address, now checked.)
 - The stub switches `ALTZP` on entry (the aux zero page, stack and card), `SEI`, and back on exit (`PLP`). The monitor's
   zero page `$20-$39` (window, cursor, CSW, KSW) is copied in and out; the rest of the aux zero page is the runtime's
   and lasts between calls (CONT). Programs' `PEEK`/`POKE` of the zero page and the stack see the aux ones.
-- The loader gives the aux zero page what no ProDOS start leaves there: the ROM's CHRGET (`$B1-$C8`), the seed
+- The relocator gives the aux zero page what no ProDOS start leaves there: the ROM's CHRGET (`$B1-$C8`), the seed
   (`$C9-$CD`), TXTTAB. A machine without the aux 64K or the enhanced ROM is refused.
 - Not yet: running a program (prompt, `RUN`), the MLI through the stub (an MLI call with `ALTZP` on reaches the aux
   card: every file statement goes through a stub entry), interrupts (masked while the runtime runs), `$3F5` `&`.
 
 From the workspace root, `pnpm --filter applesoft2 build` writes `packages/applesoft2/build/ASOFT2.SYSTEM`. Following
 tsAsm's `examples/asoft2`, `asoft2.asm`
-defines the segments (`LOADER`, `CLI`, `LISTER`, `STUB`, `RUNTIME`, each assembled at its run address, in a namespace) and
-includes the parts; `asoft2.linker.asm` writes the file and each image's address in the loader's table (`t_*`);
+defines the segments (`RELOCATOR`, `CLI`, `LISTER`, `STUB`, `RUNTIME`, each assembled at its run address, in a namespace) and
+includes the parts; `asoft2.linker.asm` writes the file and each image's address in the relocator's table (`t_*`);
 the test puts it on a ProDOS disk (`send_file`, type
 `$FF`, `NAME#ff2000`) and boots it in the emulator (the `vm6502` MCP tools), then runs the corpus through it. The
 headless tests of the runtime keep their own loader (`installRuntime`) until the system program replaces it.
 
-**Step 2, done** (`cli/cli.asm`; tests in `applesoft2System.test.ts`): the command line. The loader copies it
+**Step 2, done** (`cli/cli.asm`; tests in `applesoft2System.test.ts`): the command line. The relocator copies it
 to `$A000` (the system file's `$2000` is hi-res page 1, which `HGR` wipes) and jumps to it. A `]` prompt (the monitor's
 `GETLN`) with `RUN "path"`, `CATALOG`/`CAT [path]`, `PREFIX [path]`, `HELP`, `QUIT`, through the MLI,
 using the ProDOS file I/O buffer at `$B800`. See the [installed memory map](#installed-memory-map) for the resident
