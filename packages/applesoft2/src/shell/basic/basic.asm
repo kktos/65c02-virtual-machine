@@ -3,6 +3,7 @@
 				.segment	BASIC
 BASICENTRY:
 				.if		VM_MEMORY_MAP
+					addMemRegion	MAP_WORKSPACE, BASIC_WORKSPACE, .size(RuntimeWorkspace), VM_MAIN_BANK
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
 				.end
@@ -15,6 +16,7 @@ LOOP:
 				lda		BASICEXIT
 				beq		LOOP
 				.if		VM_MEMORY_MAP
+					delRegion	MAP_WORKSPACE
 					delRegion	MAP_EXPR_STACK
 					delRegion	MAP_CTRL_STACK
 				.end
@@ -28,6 +30,7 @@ LEAVEBASIC:
 BASICEXIT:		.db		0
 
 				.if		VM_MEMORY_MAP
+MAP_WORKSPACE:		.cstr	"Asoft2 BASIC Workspace"
 MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
 MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
 				.end
@@ -382,4 +385,4 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				.include	"direct.asm"
 
 				.assert	BASICENTRY == BASIC_ORG, "BASIC must enter at its load address"
-				.assert	BASICEND <= ESTK, "the BASIC command runs into its stacks"
+				.assert	BASICEND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"

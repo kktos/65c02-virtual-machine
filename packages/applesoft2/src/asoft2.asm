@@ -10,7 +10,7 @@
  *   LISTER    LISTER     LIST from the fast form (shell/basic/lister/lister.asm), aux language card bank 2
  *   STUBTABLE STUBBASE   the stub's service table, the page before its code
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
- *   STUBDATA  STUBVARS   stub variables and runtime workspace, in the page after the stub: reserved, not in the file
+ *   STUBDATA  STUBVARS   stub variables, in the page after the stub: reserved, not in the file
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
@@ -34,6 +34,7 @@
 				.include	"shell/basic/core/stubcalls.asm"
 				.include	"shell/basic/float/defs.asm"
 				.include	"shell/basic/core/defs.asm"
+				.include	"shell/basic/core/workspace.asm"
 				.include	"shell/basic/core/tokens.asm"
 
 				.include	"segments.asm"
@@ -70,7 +71,6 @@ LIST_LINE_SIZE	.equ	2
 DIRECT:			.ds		1				; the mode the caller sets before LCENTERADDR (zero for RUN)
 DIRECT_FIRST:	.ds		LIST_LINE_SIZE	; the first line number in the LIST range
 DIRECT_LAST:	.ds		LIST_LINE_SIZE	; the last line number in the LIST range
-				.include	"shell/basic/core/workspace.asm"
 
 				.segment	RUNTIME
 				.namespace	runtime

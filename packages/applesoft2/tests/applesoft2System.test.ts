@@ -261,8 +261,18 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("/VOL/BIN/BASIC", basic);
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
+		const workspace = runtimeSymbols().BASIC_WORKSPACE!;
 		expect(m.hypercalls.slice(startupCalls)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
+			{
+				cmd: HC_ADD_REGION,
+				region: {
+					name: "Asoft2 BASIC Workspace",
+					start: workspace,
+					size: BASIC_ESTK - workspace,
+					bank: 0,
+				},
+			},
 			{
 				cmd: HC_ADD_REGION,
 				region: { name: "Asoft2 Expression Stack", start: BASIC_ESTK, size: 0x100, bank: 0 },
@@ -275,13 +285,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "EXIT");
-		expect(m.hypercalls.slice(startupCalls + 3)).toMatchObject([
+		expect(m.hypercalls.slice(startupCalls + 4)).toMatchObject([
+			{ cmd: HC_REMOVE_REGION, name: "Asoft2 BASIC Workspace" },
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Expression Stack" },
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Control Stack" },
 			{ cmd: HC_REMOVE_REGION, name: "BASIC" },
 		]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
-		expect(m.hypercalls.slice(startupCalls + 6)).toMatchObject([
+		expect(m.hypercalls.slice(startupCalls + 8)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb600, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);
@@ -590,6 +601,26 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(limit()).toBe(BASIC_ORG >> 8);
 		type(m, files, "EXIT");
 		expect(limit()).toBe(SHELL_ORG >> 8);
+	});
+
+	it("reinitializes BASIC after a shell binary load overwrites its workspace", () => {
+		const files = newFiles();
+		const m = startBasic(files);
+		const workspace = runtimeSymbols().BASIC_WORKSPACE!;
+		expect(workspace).toBeGreaterThanOrEqual(BASIC_ORG + shellBasic.length);
+		expect(workspace).toBeLessThan(BASIC_ESTK);
+		type(m, files, "N%=42");
+		type(m, files, "EXIT");
+
+		files.files.set("CODE", {
+			type: TYPE_BIN,
+			aux: workspace - 1,
+			data: new Uint8Array(BASIC_ESTK - workspace + 1).fill(0xff),
+		});
+		type(m, files, "BLOAD CODE");
+		expect(m.bus.read(workspace)).toBe(0xff);
+		type(m, files, "BASIC");
+		expect(type(m, files, "PRINT N%")).toMatch(/\n0$/);
 	});
 
 	it('takes a command from a program: PRINT CHR$(4);"BLOAD ..."', () => {
