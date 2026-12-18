@@ -593,3 +593,9 @@ line are a few thousand). A dedicated square root:
 - A variable above 255 per class: kept (the `ExtendedVar` escape) or an error `?OUT OF MEMORY`? (Real programs rarely
   have 256 reals.)
 - Aux RAM for the fast form and the variables, to leave the main RAM to the program: when.
+- TODO, BASIC's origin from its size: `BASIC_ORG` (`core/defs.asm`) is picked by hand (`$A000`). It could be
+  `SHELL_ORG` less BASIC's size, rounded down to a page, so the command never needs a manual move when it grows.
+  The size depends on the origin, so the build needs two passes (`tools/build.mjs`): assemble, measure
+  `BASICEND-BASICENTRY` (most of it is the direct-compile buffer, `DIRECT_BYTES`: decide whether that counts), then
+  assemble again with `BASIC_ORG` passed as a symbol from `shell-basic.yaml`. The file's aux type, the load-address check
+  (`cli::LOADFILE`), the test helpers' `BASIC_ORG` and the `BASIC#06xxxx` output name follow the computed value.
