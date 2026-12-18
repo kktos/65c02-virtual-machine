@@ -71,8 +71,8 @@ ND				.equ	$8C				; and its bytes
 GF				.equ	$8E				; the block has an owner
 ALN				.equ	$8F				; ALLOC's length
 
-HIMEM			.equ	$9C00			; the heap's highest top (HIMEM: lowers it); SBUF above it, 256 bytes: VAL's text, the collector's roots
-SBUF			.equ	$9C00
+HIMEM			.equ	$A000			; the heap's default and maximum top, where the CLI begins
+SBUF			.equ	.segment("WORKSPACE").start-PAGE_SIZE	; VAL's text and the collector's roots
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
 L				.equ	$F2				; an operand (the left one), 16 bits
 ES				.equ	$F4				; the expression stack's top (an index in ESTK)
@@ -83,8 +83,9 @@ MSK				.equ	$F8				; comparison bits; a sign
 SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to it
 
 MAX_DIMS		.equ	16
-ESTK			.equ	$9E00			; the expression stack (ExprEntry records)
-CSTK			.equ	$9F00			; the control stack: FOR and GOSUB frames, their tag last
+PAGE_SIZE		.equ	$100
+CSTK			.equ	$B600			; FOR and GOSUB frames, immediately below the directory buffer
+ESTK			.equ	CSTK-PAGE_SIZE	; the expression stack (ExprEntry records)
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).

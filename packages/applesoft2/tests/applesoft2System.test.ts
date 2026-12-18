@@ -1,6 +1,7 @@
 // ASOFT2.SYSTEM (applesoft2/system/): the system program run on the headless //e as ProDOS would start it (loaded at
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
+import { HC_ADD_REGION } from "@/lib/hypercalls.lib";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
@@ -8,6 +9,7 @@ import {
 	assembleMenuFx,
 	boot,
 	buildRuntime,
+	cliBytes,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -182,12 +184,28 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(STUB)).toBe(0x4c); // JMP to DISPATCH
 		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
 		expect(m.bus.read(CMDLINE)).toBe(0xd8); // CLD: the command line, moved
+		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
+		expect(regions).toEqual([
+			{ name: "Applesoft2 CLI", start: CMDLINE, size: cliBytes.length, bank: 0 },
+			{ name: "Applesoft2 Stub", start: STUB, size: 0x100, bank: 0 },
+			{ name: "Applesoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
+			{ name: "Applesoft2 String Scratch Buffer", start: 0xb300, size: 0x100, bank: 0 },
+			{ name: "Applesoft2 Workspace", start: 0xb400, size: 0x100, bank: 0 },
+			{ name: "Applesoft2 Expression Stack", start: 0xb500, size: 0x100, bank: 0 },
+			{ name: "Applesoft2 Control Stack", start: 0xb600, size: 0x100, bank: 0 },
+			{ name: "Applesoft2 Directory Buffer", start: 0xb700, size: 0x200, bank: 0 },
+			{ name: "Applesoft2 ProDOS I/O Buffer", start: 0xb900, size: 0x400, bank: 0 },
+			{ name: "Applesoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
+			{ name: "Applesoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
+			{ name: "Applesoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
+		]);
 	});
 
 	it("refuses when the stub's pages are taken", () => {
 		const m = start(newFiles(), 0x02);
 		expect(screenOutput(m).join("\n")).toContain("NO ROOM UNDER PRODOS");
 		expect(m.bus.read(STUB)).not.toBe(0x4c);
+		expect(m.hypercalls).toEqual([]);
 	});
 
 	it("quits to ProDOS", () => {

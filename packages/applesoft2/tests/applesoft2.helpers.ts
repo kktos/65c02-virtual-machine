@@ -1,8 +1,9 @@
 // Shared by the Applesoft2 runtime's tests: the runtime built with tsasm, a headless //e booted to the BASIC prompt.
 import { vi } from "vitest";
 import { parseHexData } from "@/lib/array.utils";
+import { isHypercallByte, type Hypercall } from "@/lib/hypercalls.lib";
 import { assembleListing } from "@/lib/mini-assembler/listing";
-import { initCPU, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
+import { initCPU, setHypercalls, setRunning, stepInstruction } from "@/virtualmachine/cpu/cpu.65c02";
 import {
 	MEMORY_OFFSET,
 	REG_PC_OFFSET,
@@ -72,14 +73,19 @@ export const hasTsasm = (() => {
 	}
 })();
 
-export type Machine = { bus: AppleBus; regs: DataView };
+export type Machine = { bus: AppleBus; regs: DataView; hypercalls: Hypercall[] };
 export const pc = (m: Machine) => m.regs.getUint16(REG_PC_OFFSET, true);
 
 const keyboardDevices = (await loadDevices(apple2e.devices)).filter((d) => d.config.id === "keyboard");
 
 /** A headless //e; `keyboard` installs the keyboard (INPUT and GET read it): `typeKeys` then types. */
 export const boot = (keyboard = false): Machine => {
-	vi.stubGlobal("self", { postMessage: () => {} });
+	const hypercalls: Hypercall[] = [];
+	vi.stubGlobal("self", {
+		postMessage: (message: { type: string; call: Hypercall }) => {
+			if (message.type === "hypercall") hypercalls.push(message.call);
+		},
+	});
 	vi.stubGlobal("performance", { now: () => 0 });
 	const size = apple2e.memory.size;
 	const buffer = new SharedArrayBuffer(MEMORY_OFFSET + size);
@@ -91,8 +97,9 @@ export const boot = (keyboard = false): Machine => {
 	for (const c of apple2e.memory.chunks ?? [])
 		bus.load(c.addr, typeof c.data === "string" ? parseHexData(c.data) : (c.data as Uint8Array), c.bank, c.tag);
 	initCPU(bus, regs, null, mem, new Uint8Array(buffer, STACK_METADATA_OFFSET, 256));
+	setHypercalls(!!apple2e.hypercalls);
 	setRunning(false);
-	return { bus, regs };
+	return { bus, regs, hypercalls };
 };
 
 /** Types keys for the program (\n is Return): once the BASIC prompt is up, or the prompt would take them. */
@@ -101,14 +108,20 @@ export const typeKeys = (m: Machine, keys: string) => m.bus.keyboard?.typeText(k
 export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000) => {
 	for (let i = 0; i < maxSteps; i++) {
 		if (until()) return;
-		if (m.bus.readAsCpu(pc(m)) === 0x00) throw new Error(`BRK at $${pc(m).toString(16)}`);
+		const address = pc(m);
+		if (
+			m.bus.readAsCpu(address) === 0x00 &&
+			!(apple2e.hypercalls && isHypercallByte(m.bus.readAsCpu((address + 1) & 0xffff)))
+		) {
+			throw new Error(`BRK at $${address.toString(16)}`);
+		}
 		stepInstruction();
 	}
 	throw new Error(`not reached (PC=$${pc(m).toString(16)})`);
 };
 
 let stubBytes: Uint8Array;
-let cliBytes: Uint8Array;
+export let cliBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 const LISTER = 0xd000; // aux language card bank 2
@@ -132,7 +145,7 @@ const symbolSections = (text: string): Record<string, Record<string, number>> =>
 	return sections;
 };
 
-/** The image the loader's table `table` points at (SYSTEM's `t_*`, upper-cased in the symbol file, set by the linker script): `pages` pages of the file. */
+/** The image the relocator's table `table` points at (SYSTEM's `t_*`, upper-cased in the symbol file, set by the linker script): `pages` pages of the file. */
 const image = (file: Uint8Array, table: string, pages: number): Uint8Array => {
 	const at = symbols.SYSTEM![table.toUpperCase()]! - SYSTEM_ORG;
 	const start = (file[at]! | (file[at + 1]! << 8)) - SYSTEM_ORG;
@@ -141,8 +154,8 @@ const image = (file: Uint8Array, table: string, pages: number): Uint8Array => {
 const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
 
 /**
- * Builds ASOFT2.SYSTEM (tsasm: the loader, the command line, the lister, the stub and the runtime in one file) and cuts
- * the images out of it, as the loader copies them. Returns the runtime's bytes, whole pages.
+ * Builds ASOFT2.SYSTEM (tsasm: the relocator, the command line, the lister, the stub and the runtime in one file) and cuts
+ * the images out of it, as the relocator copies them. Returns the runtime's bytes, whole pages.
  * `installRuntime` installs the images and `systemFile` has the file.
  */
 export let systemFile: Uint8Array;

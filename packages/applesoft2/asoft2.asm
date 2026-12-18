@@ -1,14 +1,14 @@
 /*
  * ASOFT2.SYSTEM (docs/APPLESOFT2.md): Applesoft2 in one ProDOS system file. Each part is assembled at the
- * address it runs at, in a segment; the linker script (asoft2.linker.asm) lays them out in the file, and the loader
+ * address it runs at, in a segment; the linker script (asoft2.linker.asm) lays them out in the file, and the relocator
  * (system/asoft2.system.asm) copies them to their places.
  *
- *   LOADER    prodos::SYSTEM_ORG  the loader: ProDOS reads the file there and jumps to it
+ *   RELOCATOR prodos::SYSTEM_ORG  relocates the images after ProDOS loads the file
  *   CLI       CMDLINE    the command line (cli/cli.asm), main RAM, out of the hi-res pages
  *   LISTER    LISTER     LIST from the fast form (lister/lister.asm), aux language card bank 2
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   the stub's variables, the page after it: reserved, not in the file
- *   WORKSPACE $9D00      runtime scratch in main RAM, reserved by the linker
+ *   WORKSPACE $B400      runtime scratch in main RAM, reserved by the linker
  *   RUNTIME   LC_ORG     the runtime (runtime.asm), the aux language card, bank 1
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM.
@@ -58,7 +58,5 @@ HIGHBIT			.equ	$80
 				.include	"runtime.asm"
 				.end	namespace
 
-				.segment	LOADER
-				.namespace	system
+				.segment	RELOCATOR
 				.include	"system/asoft2.system.asm"
-				.end	namespace
