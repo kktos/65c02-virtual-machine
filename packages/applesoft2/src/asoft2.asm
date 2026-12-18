@@ -7,7 +7,7 @@
  *   RESIDENT  SHELL_ORG  the resident kernel: shared services for the shell and BASIC, in main RAM
  *   SHELL     after RESIDENT  the ProDOS shell, which uses the kernel
  *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC
- *   LISTER    LISTER     LIST from the fast form (shell/basic/lister/lister.asm), aux language card bank 2
+ *   LISTER    LISTER     LIST from the fast form (shell/commands/basic/lister/lister.asm), aux language card bank 2
  *   STUBHELPERS STUBBASE the shell's quit and file-read helpers, in the page before the stub code
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBVARS   stub variables and service table, in the page after the stub code
@@ -15,7 +15,7 @@
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
-				.include	"includes/prelude.asm"
+				.include	"includes/charmap.asm"
 ; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
 				.option	charmap coutChar
 				.macro	line msg
@@ -26,16 +26,15 @@
 					.cstr	msg + "\r"
 				.end
 
+LC_SHARED		.equ	$E000			; both banks share RAM from here on
+
 				.include	"includes/firmware.asm"
 				.include	"includes/io.asm"
 				.include	"includes/prodos.asm"
 				.include	"includes/hypercalls.macro.asm"
 				.include	"includes/abi.asm"
-				.include	"shell/basic/core/stubcalls.asm"
-				.include	"shell/basic/float/defs.asm"
-				.include	"shell/basic/core/defs.asm"
-				.include	"shell/basic/core/workspace.asm"
-				.include	"shell/basic/core/tokens.asm"
+
+				.include	"includes/stub.intf.asm"
 
 				.include	"segments.asm"
 				.include	"../build/basic.exports.asm"
@@ -49,9 +48,7 @@
 				.include	"shell/shell.asm"
 				.end	namespace
 				.segment	LISTER
-				.namespace	lister
-				.include	"shell/basic/lister/lister.asm"
-				.end	namespace
+				.include	"shell/commands/basic/lister/lister.asm"
 
 				.assert	lister::LISTEREND <= LC_SHARED, "the lister exceeds language card bank 2"
 

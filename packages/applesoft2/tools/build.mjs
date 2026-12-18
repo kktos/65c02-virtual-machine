@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import fastFormat from "../src/shell/basic/core/fast-format.json" with { type: "json" };
+import fastFormat from "../src/shell/commands/basic/core/fast-format.json" with { type: "json" };
 
 const { values } = parseArgs({ options: { hardware: { type: "boolean", default: false } } });
 const { version } = fastFormat;
@@ -32,13 +32,13 @@ try {
 		(existsSync(new URL(exports, project)) || link("placeholder", "-", exports)) &&
 		tsasm("asoft2.yaml", ...defines) &&
 		link("imports", "build/asoft2.sym", "build/asoft2.imports.asm") &&
-		tsasm("src/shell/basic/basic.yaml", ...defines) &&
+		tsasm("src/shell/commands/basic/basic.yaml", ...defines) &&
 		(() => {
 			const before = exported();
 			return link("exports", "build/basic.sym", exports) && (before === exported() || tsasm("asoft2.yaml", ...defines));
 		})() &&
-		tsasm("src/shell/echo/echo.yaml") &&
-		tsasm("src/shell/catalog/catalog.yaml");
+		tsasm("src/shell/commands/echo/echo.yaml") &&
+		tsasm("src/shell/commands/catalog/catalog.yaml");
 	if (!ok) process.exitCode = 1;
 	if (!process.exitCode) {
 		writeFileSync(pending, JSON.stringify({ version, subversion }) + "\n");

@@ -10,6 +10,8 @@
 
 				.segment	STUBHELPERS
 
+STACK			.equ	$0100
+
 				.if		VM_MEMORY_MAP
 /* The region names are in aux bank 2. Restore the main stack and ROM before entering ProDOS. */
 QUITCMD:
@@ -57,9 +59,10 @@ READFILEDATA:
 				rts
 
 				.segment	STUB
-				.assert	.pc == DISPATCHADDR
+/* The commands call these two entries by address (DISPATCHADDR, LCENTERADDR in shell/includes/stubcalls.asm): the dispatcher
+ * is first, the runtime entry right behind its JMP. */
 				jmp		DISPATCH
-				.assert	.pc == LCENTERADDR
+				.assert	.pc == .segment("STUB").start+3, "LCENTERADDR (shell/includes/stubcalls.asm) is the stub's second entry"
 				jmp		LCENTER
 
 LCENTER:
@@ -77,12 +80,12 @@ LCENTER:
 				sta		sys::ZP_FIRST,x
 				dex
 				bpl		:zp
-				ldx		#STACKTOP
+				ldx		#STACK-1
 				txs
 				io::useLCBank1
 				lda		ARGA
 				ldx		ARGX
-				jsr		LC_ORG			; START
+				jsr		.segment("RUNTIME").start	; START
 				io::useROM
 				jsr		:saveZP
 				io::useMainZPLC

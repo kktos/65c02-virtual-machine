@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
 
 const root = new URL("../", import.meta.url).pathname;
-const BASIC_ROOT = "src/shell/basic/main.asm";
+const BASIC_ROOT = "src/shell/commands/basic/main.asm";
 /** What ASOFT2.SYSTEM uses of BASIC: its entry points and the end of its tokenized line. */
 const EXPORTS = ["HOOK", "EXECBASIC", "ROM_TO_FAST", "BASICBODY", "BASICEND"];
 const EXPORT_NAMESPACE = "resident";
@@ -46,7 +46,9 @@ const usedNames = (files) => {
 const parseSymbols = (path, base) => {
 	const symbols = [];
 	let namespace = "";
-	for (const line of readFileSync(path, "utf8").split("\n")) {
+	/* a long entry is folded onto three lines ("NAME: >-", then its value and its location): join them back */
+	const text = readFileSync(path, "utf8").replace(/: >-\n\s+(.*)\n\s+(.*)/g, ": $1 $2");
+	for (const line of text.split("\n")) {
 		if (/^\S/.test(line)) namespace = line.replace(/:\s*$/, "");
 		const match = line.match(/^\s+(\S+): (label|const) number = \$([0-9A-Fa-f]+) ;(\S+?):\d+/);
 		if (match)

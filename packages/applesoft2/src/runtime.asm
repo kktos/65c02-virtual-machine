@@ -9,8 +9,8 @@
  the ROM's routines called through the stub dispatcher. Entry: JSR START with A/X = the fast program's address (lo/hi). END, or an error, RTS back to the caller.
  Everything is reached by JMP, so the caller's return address stays on top of the stack.
 
- The files, by what they hold (START must come first: it is the entry): (core/, statements/, expressions/, float/ are in shell/basic/; includes/ is in src/)
-   core/stubcalls.asm               stub entry addresses and service selectors
+ The files, by what they hold (START must come first: it is the entry): (core/, statements/, expressions/, float/ are in shell/commands/basic/; includes/ is in src/)
+   shell/includes/stubcalls.asm  stub entry addresses and service selectors
    includes/firmware.asm            the Monitor and Applesoft ROM interface (included by asoft2.asm)
    includes/io.asm                  the Apple II soft switches (included by asoft2.asm)
    float/defs.asm                   the floating-point format and arithmetic constants
@@ -38,40 +38,40 @@
    core/dispatch.asm                the token -> handler tables
 */
 
-				.include	"shell/basic/float/defs.asm"
-				.include	"shell/basic/core/defs.asm"
-				.include	"shell/basic/core/loop.asm"
-				.include	"shell/basic/statements/end.statement.asm"
-				.include	"shell/basic/statements/goto.statement.asm"
-				.include	"shell/basic/statements/cstack.asm"
-				.include	"shell/basic/statements/if.statement.asm"
-				.include	"shell/basic/statements/rem.statement.asm"
-				.include	"shell/basic/statements/for.statement.asm"
-				.include	"shell/basic/statements/next.statement.asm"
-				.include	"shell/basic/statements/gosub.statement.asm"
-				.include	"shell/basic/statements/return.statement.asm"
-				.include	"shell/basic/statements/on.statement.asm"
-				.include	"shell/basic/statements/print.statement.asm"
-				.include	"shell/basic/statements/let.statement.asm"
-				.include	"shell/basic/statements/def.statement.asm"
-				.include	"shell/basic/statements/data.statement.asm"
-				.include	"shell/basic/statements/input.statement.asm"
-				.include	"shell/basic/statements/get.statement.asm"
-				.include	"shell/basic/statements/onerr.statement.asm"
-				.include	"shell/basic/statements/resume.statement.asm"
-				.include	"shell/basic/statements/stop.statement.asm"
-				.include	"shell/basic/statements/system/statements.asm"
-				.include	"shell/basic/statements/screen/statements.asm"
-				.include	"shell/basic/statements/hires/statements.asm"
-				.include	"shell/basic/core/vars.asm"
-				.include	"shell/basic/core/heap.asm"
-				.include	"shell/basic/core/arrays.asm"
-				.include	"shell/basic/expressions/index.asm"
-				.include	"shell/basic/float/float.asm"
-				.include	"shell/basic/float/numout.asm"
-				.include	"shell/basic/float/mathfn.asm"
-				.include	"shell/basic/core/errors.asm"
-				.include	"shell/basic/core/dispatch.asm"
+				.include	"shell/commands/basic/float/defs.asm"
+				.include	"shell/commands/basic/core/defs.asm"
+				.include	"shell/commands/basic/core/loop.asm"
+				.include	"shell/commands/basic/statements/end.statement.asm"
+				.include	"shell/commands/basic/statements/goto.statement.asm"
+				.include	"shell/commands/basic/statements/cstack.asm"
+				.include	"shell/commands/basic/statements/if.statement.asm"
+				.include	"shell/commands/basic/statements/rem.statement.asm"
+				.include	"shell/commands/basic/statements/for.statement.asm"
+				.include	"shell/commands/basic/statements/next.statement.asm"
+				.include	"shell/commands/basic/statements/gosub.statement.asm"
+				.include	"shell/commands/basic/statements/return.statement.asm"
+				.include	"shell/commands/basic/statements/on.statement.asm"
+				.include	"shell/commands/basic/statements/print.statement.asm"
+				.include	"shell/commands/basic/statements/let.statement.asm"
+				.include	"shell/commands/basic/statements/def.statement.asm"
+				.include	"shell/commands/basic/statements/data.statement.asm"
+				.include	"shell/commands/basic/statements/input.statement.asm"
+				.include	"shell/commands/basic/statements/get.statement.asm"
+				.include	"shell/commands/basic/statements/onerr.statement.asm"
+				.include	"shell/commands/basic/statements/resume.statement.asm"
+				.include	"shell/commands/basic/statements/stop.statement.asm"
+				.include	"shell/commands/basic/statements/system/statements.asm"
+				.include	"shell/commands/basic/statements/screen/statements.asm"
+				.include	"shell/commands/basic/statements/hires/statements.asm"
+				.include	"shell/commands/basic/core/vars.asm"
+				.include	"shell/commands/basic/core/heap.asm"
+				.include	"shell/commands/basic/core/arrays.asm"
+				.include	"shell/commands/basic/expressions/index.asm"
+				.include	"shell/commands/basic/float/float.asm"
+				.include	"shell/commands/basic/float/numout.asm"
+				.include	"shell/commands/basic/float/mathfn.asm"
+				.include	"shell/commands/basic/core/errors.asm"
+				.include	"shell/commands/basic/core/dispatch.asm"
 
 /* Token pointer helpers callable from either language card bank. */
 				.assert	.pc >= LC_SHARED, "token pointer helpers must be visible in both banks"

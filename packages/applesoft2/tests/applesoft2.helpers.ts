@@ -125,7 +125,7 @@ let stubBytes: Uint8Array;
 export let residentBytes: Uint8Array;
 export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
-const LISTER = 0xd000; // aux language card bank 2
+export const LISTER = 0xd000; // aux language card bank 2
 export const BASIC_ORG = 0xa000;
 export const SHELL_ORG = 0xad00;
 export const BASIC_ESTK = SHELL_ORG - 0x200; // BASIC's expression stack, then its control stack, below the shell
@@ -182,7 +182,7 @@ export const buildRuntime = (): Uint8Array => {
 		rmSync(scratch, { recursive: true });
 	}
 	const { RUNTIME, SHELL, LISTER: lister, global } = symbols;
-	stubBytes = image(systemFile, "t_stub", global!.STUBPAGES!);
+	stubBytes = image(systemFile, "t_stub", symbols.SYSTEM!.STUBPAGES!);
 	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, SHELL!.SHELLEND!));
 	listerBytes = image(systemFile, "t_lister", pagesOf(LISTER, lister!.LISTEREND!));
 	return image(systemFile, "t_runtime", pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!));

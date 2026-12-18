@@ -10,6 +10,12 @@
  * and to the left of an assignment's '='. A line wraps at column LIST_WRAP, indented by LIST_INDENT.
  */
 
+				.include	"../float/defs.asm"
+				.include	"../core/defs.asm"
+				.include	"../core/workspace.asm"
+				.include	"../core/tokens.asm"
+
+				.namespace	lister
 ; Fast-form literals and keyword table entries use raw character codes.
 				.option	charmap none
 
@@ -652,3 +658,4 @@ MAP_LISTER:			.cstr	"Asoft2 Lister (LC Bank 2)"
 MAP_MONITOR:		.cstr	"Asoft2 Aux Monitor"
 				.end
 LISTEREND:
+				.end	namespace

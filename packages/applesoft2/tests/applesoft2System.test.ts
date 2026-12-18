@@ -28,6 +28,7 @@ import {
 	shellBasic,
 	shellCatalog,
 	shellEcho,
+	LISTER,
 	SHELL_ORG,
 	STUB,
 	STUB_BASE,
@@ -421,7 +422,6 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		type(m, files, "LOAD DEMO");
 		typeKeys(m, `${command}\n`);
-		const { LISTER } = runtimeSymbols();
 		const { COUT } = firmwareSymbols();
 		go(m, files, () => pc(m) === LISTER && m.bus.altZp && m.bus.lcBank2);
 		go(m, files, () => pc(m) === COUT);

@@ -9,9 +9,9 @@ input:
 
 output:
     object:
-        path: ../../../build/BASIC#06a000
+        path: ../../../../build/BASIC#06a000
     linker:
         script: basic.linker.asm
     symbols:
         enabled: true
-        path: ../../../build/basic.sym
+        path: ../../../../build/basic.sym
