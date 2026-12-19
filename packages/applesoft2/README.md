@@ -33,11 +33,12 @@ the system file and are skipped if it is unavailable.
 
 ## Use the ProDOS shell
 
-Create a `BIN` directory at the root of your ProDOS volume and install the command files from the build.
+Create a `BIN` directory at the root of your ProDOS volume. When upgrading, replace `ASOFT2.SYSTEM` and the
+command files below together. `BASIC`, `BASIC.LC`, `BLOAD`, `BRUN`, and `ALIAS` use addresses from the same build.
 
 | Build output | ProDOS path | File type | Auxiliary type |
 | --- | --- | --- | --- |
-| `build/BASIC#069d00` | `BIN/BASIC` | `$06` | `$9D00` |
+| `build/BASIC#069c00` | `BIN/BASIC` | `$06` | `$9C00` |
 | `build/BASIC.LC#06d000` | `BIN/BASIC.LC` | `$06` | `$D000` |
 | `build/ECHO#060000` | `BIN/ECHO` | `$06` | `$0000` |
 | `build/CATALOG#060000` | `BIN/CATALOG` | `$06` | `$0000` |
@@ -46,8 +47,8 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 | `build/BLOAD#060000` | `BIN/BLOAD` | `$06` | `$0000` |
 | `build/BRUN#060000` | `BIN/BRUN` | `$06` | `$0000` |
 
-`ASOFT2.SYSTEM` opens the `>` prompt at startup. `BASIC` loads the BASIC command line from disk and opens the
-`]` prompt. `EXIT` (or `QUIT`) returns to the shell and preserves the BASIC session.
+`ASOFT2.SYSTEM` opens the `>` prompt at startup. `BASIC` starts a fresh session at the `]` prompt.
+You can pass the first line as arguments, for example `BASIC RUN DEMO`. `EXIT` (or `QUIT`) returns to the shell.
 
 ```text
 >ECHO Hello from disk
