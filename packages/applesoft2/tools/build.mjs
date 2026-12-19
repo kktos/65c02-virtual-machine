@@ -22,8 +22,8 @@ try {
 		if (result.error) throw result.error;
 		return result.status === 0;
 	};
-	const link = (mode, input, output) =>
-		spawnSync("node", ["tools/basic-link.mjs", mode, input, output], { cwd: project, stdio: "inherit" }).status === 0;
+	const link = (...args) =>
+		spawnSync("node", ["tools/basic-link.mjs", ...args], { cwd: project, stdio: "inherit" }).status === 0;
 	// ASOFT2.SYSTEM and the BASIC command are assembled apart and take each other's addresses from symbol files
 	// (tools/basic-link.mjs). Moving an address does not move code, so ASOFT2.SYSTEM is built again only if BASIC's moved.
 	const exports = "build/basic.exports.asm";
@@ -40,6 +40,9 @@ try {
 				(before === exported() || tsasm("src/system/asoft2.yaml", ...defines))
 			);
 		})() &&
+		link("imports", "build/asoft2.sym", "build/binload.imports.asm", "src/shell/commands/binload/binload.asm") &&
+		tsasm("src/shell/commands/binload/binload.yaml") &&
+		tsasm("src/shell/commands/binload/binload.yaml", "-D", "RUN_BINARY=1") &&
 		tsasm("src/shell/commands/echo/echo.yaml") &&
 		tsasm("src/shell/commands/catalog/catalog.yaml");
 	if (!ok) process.exitCode = 1;

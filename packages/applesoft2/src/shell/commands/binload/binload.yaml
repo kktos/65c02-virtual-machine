@@ -1,0 +1,9 @@
+input:
+    cpu: 65C02
+    source: binload.asm
+    symbols:
+        RUN_BINARY: 0
+
+output:
+    linker:
+        script: binload.linker.asm

@@ -29,6 +29,8 @@ import {
 	runtimeSize,
 	screenOutput,
 	shellBasic,
+	shellBload,
+	shellBrun,
 	shellCatalog,
 	shellEcho,
 	LISTER,
@@ -217,6 +219,8 @@ const newFiles = (): Files => ({
 	files: new Map([
 		["/VOL/BIN/BASIC", { type: TYPE_BIN, aux: BASIC_ORG, data: shellBasic }],
 		["/VOL/BIN/BASIC.LC", { type: TYPE_BIN, aux: LC_ORG, data: basicLc }],
+		["/VOL/BIN/BLOAD", { type: TYPE_BIN, aux: RELOCATABLE, data: shellBload }],
+		["/VOL/BIN/BRUN", { type: TYPE_BIN, aux: RELOCATABLE, data: shellBrun }],
 	]),
 	prefix: "/VOL/",
 	quit: false,
@@ -648,7 +652,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		const out = type(m, files, 'SHELL "help"');
 		expect(out).not.toContain("NOT FROM A PROGRAM");
-		expect(out).toContain("BLOAD");
+		expect(out).toContain("CD [PATH]");
 	});
 
 	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
@@ -680,7 +684,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
 		type(m, files, "exit");
-		expect(type(m, files, "help")).toMatch(/\nBLOAD /);
+		expect(type(m, files, "help")).toMatch(/\nCD \[PATH\]/);
 		type(m, files, "cd /OTHER/WORK");
 		expect(files.prefix).toBe("/OTHER/WORK/");
 		expect(type(m, files, 'echo Mixed  Case "as typed"')).toMatch(/\nMixed  Case "as typed"$/);
@@ -746,7 +750,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("LOW", { type: TYPE_BIN, aux: 0x0100, data: code });
 		const m = bootSystem(files);
 		const loaded = (at: number) => code.every((b, i) => m.bus.read(at + i) === b);
-		expect(type(m, files, 'BLOAD "CODE"')).not.toContain("?");
+		expect(type(m, files, "bload -h")).toMatch(/\nBLOAD "PATH"\[,A ADDR\]$/);
+		expect(type(m, files, "brun -H")).toMatch(/\nBRUN "PATH"\[,A ADDR\]$/);
+		expect(type(m, files, 'bload"code"')).not.toContain("?");
 		expect(loaded(BIN_AT)).toBe(true);
 		type(m, files, "BLOAD CODE,A$6200");
 		expect(loaded(OTHER)).toBe(true);
@@ -762,10 +768,30 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD CODE,A$6000 X")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
-		type(m, files, "BLOAD CODE,A$9F00");
-		expect(loaded(0x9f00)).toBe(true);
+		const lastPage = SHELL_ORG - 0x100;
+		type(m, files, `BLOAD CODE,A=${lastPage}`);
+		expect(loaded(lastPage)).toBe(true);
+		const commandAt = SHELL_ORG - BLOCK_SIZE; // Both command files occupy one ProDOS block.
+		type(m, files, `BLOAD CODE,A=${commandAt}`);
+		expect(loaded(commandAt)).toBe(true);
 		expect(type(m, files, `BLOAD CODE,A$${BASIC_ORG.toString(16)}`)).toContain("LOADS OUTSIDE");
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
+		// A launched binary can overwrite BRUN's image and return a nonzero accumulator.
+		const overwritesCommand = Uint8Array.of(
+			0xa2, 0x00, // LDX #0
+			0xa9, 0xea, // LDA #$EA
+			0x9d, commandAt & 0xff, commandAt >> 8, // STA commandAt,X
+			0xe8, // INX
+			0xd0, 0xfa, // BNE to STA
+			0x60, // RTS
+		);
+		files.files.set("REUSE", { type: TYPE_BIN, aux: BIN_AT, data: overwritesCommand });
+		expect(type(m, files, "BRUN REUSE")).toMatch(/>BRUN REUSE$/);
+		expect(m.bus.read(commandAt)).toBe(0xea);
+		files.files.delete("/VOL/BIN/BLOAD");
+		files.files.delete("/VOL/BIN/BRUN");
+		expect(type(m, files, "BLOAD CODE")).toContain("FILE NOT FOUND");
+		expect(type(m, files, "BRUN CODE")).toContain("FILE NOT FOUND");
 	});
 
 	it("keeps the BASIC command's memory from BLOAD only while it is active", () => {
@@ -834,7 +860,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("HELLO"); // CATALOG is a disk command: a program cannot give it
 		expect(out).toContain("[42,CATALOG]"); // collection and VAL reuse the directory buffer, with C$ still live
 		expect(out).toContain("NOT FROM A PROGRAM");
-		expect(out).toContain("?FILE NOT FOUND"); // BRUN is no command of ours: a file in BIN, which is not there
+		expect(out).toContain("?FILE NOT FOUND"); // HOME falls through to a missing disk command.
 		expect(out).toContain("Z"); // and the program went on
 		expect(out).not.toContain("\u0004");
 		for (let i = 0; i < code.length; i++) expect(m.bus.read(BIN_AT + i)).toBe(code[i]);
@@ -909,8 +935,6 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "HELP")).toContain(
 			[
 				">HELP",
-				'BLOAD "PATH"[,A ADDR]',
-				'BRUN "PATH"[,A ADDR]',
 				"CD [PATH]",
 				"PREFIX [PATH]",
 				"PR# SLOT",
@@ -1051,7 +1075,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		type(m, files, "QUIT");
 		expect(files.quit).toBe(false);
-		expect(type(m, files, "help")).toMatch(/\nBLOAD /);
+		expect(type(m, files, "help")).toMatch(/\nCD \[PATH\]/);
 	});
 
 	it("loads, lists, and runs a BASIC program", () => {

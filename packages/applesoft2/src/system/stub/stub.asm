@@ -97,6 +97,18 @@ RELOCBOUNDS:
 				sec
 				rts
 
+/* Finish BLOAD and BRUN outside the command image, which the binary can overwrite. */
+BINRUN:
+				jsr		resident::LOADFILE
+				bcs		BINDONE
+				jsr		resident::BINCALL
+				bra		BINDONE
+BINLOAD:
+				jsr		resident::LOADFILE
+BINDONE:
+				lda		#0
+				rts
+
 				.segment	STUB
 /* The commands call these two entries by address (DISPATCHADDR, LCENTERADDR in shell/includes/stubcalls.asm): the dispatcher
  * is first, the runtime entry right behind its JMP. */

@@ -102,6 +102,8 @@ SHELLFILE:
 				lda		sys::IBUF,x
 				cmp		#resident::SPACE
 				beq		:args
+				cmp		#resident::QUOTE
+				beq		:args
 				cmp		#sys::CR
 				beq		:args
 				cmp		#'/'
@@ -241,6 +243,7 @@ SHELLFILE:
 
 				/* The command takes the memory it loaded in, until it returns. */
 				lda		resident::HIMEMPAGE
+				sta		COMMANDHIMEM
 				pha
 				lda		resident::DEST+1
 				cmp		resident::HIMEMPAGE
@@ -345,8 +348,6 @@ SHELLHELP:
 
 /* The program's DOS hook can call the commands before SHELLONLY. */
 SHELLCOMMANDS:
-SC_BLOAD:		command	"BLOAD", resident::BLOAD
-SC_BRUN:		command	"BRUN", resident::BRUN
 SC_PRNUM:		command	"PR#", resident::PRNUM
 SC_PREFIX:		command	"PREFIX", SHELLCD
 SC_CD:			command	"CD", SHELLCD
@@ -361,9 +362,7 @@ SC_QUIT:
 SHELLCOMMANDS_END:
 				.db		resident::NUL
 
-MSGSHELLHELP:	helpentry	SC_BLOAD-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
-				helpentry	SC_BRUN-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
-				helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
+MSGSHELLHELP:	helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_PREFIX-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_PRNUM-SHELLCOMMANDS, " SLOT"
 				helpentry	SC_HELP-SHELLCOMMANDS, ""
@@ -380,6 +379,7 @@ BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
 RELOCATABLE:	.db		0				; the command being loaded is a relocatable one
+COMMANDHIMEM:	.db		0				; HIMEM before reserving the command image
 SHELLEND:
 SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"
