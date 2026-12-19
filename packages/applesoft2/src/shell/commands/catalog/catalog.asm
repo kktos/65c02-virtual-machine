@@ -97,18 +97,29 @@ CATALOG:
 :named
 				stx		PATH
 				cpx		#0
-				bne		:open
+				bne		:checkpath
 				prodos::GET_PREFIX	PATHPARMS
 				bcc		:prefix
 :pathfail
 				rts
 :prefix
 				ldx		PATH
-				beq		:open
+				beq		:checkpath
 				lda		PATH,x			; the prefix ends with a /, which a path to open does not
 				cmp		#'/'
-				bne		:open
+				bne		:checkpath
 				dec		PATH
+:checkpath
+				prodos::GET_FILE_INFO	INFOPARMS
+				bcs		:pathfail
+				lda		INFOPARMS.storageType
+				cmp		#prodos::STORAGE_KIND_VOLUME
+				beq		:open
+				cmp		#prodos::STORAGE_KIND_DIR
+				beq		:open
+				lda		#prodos::ERR_STORAGE
+				ldy		#NOT_DIRECTORY-ERROR_TEXT
+				jmp		PRINT_ERROR
 :open
 				prodos::OPEN	OPENPARMS
 				bcs		:pathfail
@@ -123,13 +134,16 @@ CATALOG:
 :block
 				lda		#prodos::FIRST_ENTRY	; the block's links
 				jsr		READ
-				bcs		:done
+				bcs		:blockend
+				lda		ENTRY+prodos::NEXT_BLOCK_AT
+				ora		ENTRY+prodos::NEXT_BLOCK_AT+1
+				sta		NEXT_LINK
 				lda		#prodos::ENTRIES
 				sta		COUNT
 :entry
 				lda		#prodos::ENTRY_SIZE
 				jsr		READ
-				bcs		:done
+				bcs		:required
 				lda		HEADER			; the first entry of the first block is the directory's own header
 				beq		:used
 				stz		HEADER
@@ -172,15 +186,63 @@ CATALOG:
 				lda		#BLOCK_SPARE
 				jsr		READ
 				bcc		:block
-:done
+:required
+				cmp		#prodos::EOF_ERROR
+				bne		:finish
+				bra		:damaged
+:blockend
+				cmp		#prodos::EOF_ERROR
+				bne		:finish
+				lda		HEADER			; clean EOF requires a complete final block
+				ora		NEXT_LINK
+				beq		:finish
+:damaged
+				lda		#prodos::ERR_DIR_DAMAGE
+:finish
+				pha
 				prodos::CLOSE	CLOSEPARMS
+				plx
+				bne		:readerror
+				bcs		:status
 				lda		#0
+:status
+				rts
+:readerror
+				txa
+				cmp		#prodos::ERR_DIR_DAMAGE
+				bne		:status
+				ldy		#DAMAGED_DIRECTORY-ERROR_TEXT
+				jmp		PRINT_ERROR
+
+/* Print a CATALOG diagnostic, preserving the status for the shell. */
+PRINT_ERROR:
+				pha
+:char
+				lda		ERROR_TEXT,y
+				beq		:done
+				ora		#CHAR_HIGH_BIT
+				jsr		sys::COUT
+				iny
+				bra		:char
+:done
+				jsr		sys::CROUT
+				pla
 				rts
 
-/* A = the byte count to read into ENTRY */
+/* Read exactly A bytes into ENTRY. Return C set with the ProDOS status or a damaged-directory status. */
 READ:
 				sta		READPARMS.request
 				prodos::READ	READPARMS
+				bcs		:done
+				lda		READPARMS.transferred
+				cmp		READPARMS.request
+				beq		:complete
+				lda		#prodos::ERR_DIR_DAMAGE
+				sec
+:done
+				rts
+:complete
+				clc
 				rts
 
 PRINT_COLUMNS:
@@ -426,14 +488,19 @@ TYPE_NAMES_END:
 LIST_TEXT:
 COLUMNS:		.cstr	"name             typ    bytes modified"
 WIDE_COLUMNS:	.cstr	"name             typ aux     bytes modified"
+ERROR_TEXT:
+NOT_DIRECTORY:	.cstr	"NOT A DIRECTORY"
+DAMAGED_DIRECTORY:	.cstr	"DIRECTORY STRUCTURE DAMAGED"
 DECIMAL_VALUE:	.res	EOF_BYTES
 LONG_LIST:		.db		0
 WIDE_LIST:		.db		0
 IS_DIR:			.db		0
 HEADER:			.db		0
+NEXT_LINK:		.db		0
 COUNT:			.db		0
 NAMELEN:		.db		0
 PATHPARMS:		.res	prodos::PathParams { path: PATH }
+INFOPARMS:		.res	prodos::FileInfoParams { path: PATH }
 OPENPARMS:		.res	prodos::OpenParams { path: PATH, buffer: IOBUF }
 READPARMS:		.res	prodos::ReadParams { buffer: ENTRY }
 CLOSEPARMS:		.res	prodos::CloseParams

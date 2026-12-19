@@ -407,6 +407,8 @@ and are limited to one ProDOS filename component.
 
 - `CD [path]` and `PREFIX [path]` read or change the working prefix.
 - `CATALOG [-l] [path]` lists a directory from the shell. Use `-l` before the path to show the ProDOS type mnemonic, decimal byte length, and modification time on one row per entry. The 40-column format uses `YYMMDD HH`; wider displays show `YYYY-MM-DD HH:MM` and the hexadecimal auxiliary type. Directory names end in `/` and their size and auxiliary type fields are blank. An unset date appears as `-`, and unrecognized type codes appear in hexadecimal. If you omit the path, it lists the current prefix. Copy `BIN/CATALOG` as `BIN/CAT` for the short name.
+  A regular file produces `NOT A DIRECTORY`. An incomplete directory produces `DIRECTORY STRUCTURE DAMAGED`.
+  The shell prints a nonzero command exit status for either case and for ProDOS read or close failures.
 - `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
   The address can be hexadecimal (`$hex`) or decimal and must be within `$0300` up to the BASIC command (`$9CFF`) while BASIC is active, or up to the shell (`$ABFF`) otherwise. `BRUN` also calls the binary.
 - `PR# slot` routes output to a slot. Slot `0` restores screen output. BASIC also has its own `PR#` statement.

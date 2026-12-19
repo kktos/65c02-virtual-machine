@@ -20,18 +20,23 @@ ERR_BADPATH		.equ	$40
 ERR_NOPATH		.equ	$44
 ERR_NODIR		.equ	$45
 ERR_NOFILE		.equ	$46
+ERR_STORAGE		.equ	$4B
 EOF_ERROR		.equ	$4C
+ERR_DIR_DAMAGE	.equ	$51
 
 /* Files and directories */
 PATHMAX			.equ	64
 FT_BIN			.equ	$06				; the file type of a program
-STORAGE_DIR		.equ	$D0				; a subdirectory's entry, storage type in the high nibble
+STORAGE_KIND_DIR	.equ	$0D			; unshifted storage types from GET_FILE_INFO
+STORAGE_KIND_VOLUME	.equ	$0F
+STORAGE_DIR		.equ	STORAGE_KIND_DIR << 4	; a subdirectory's entry, storage type in the high nibble
 NAME_LEN		.equ	$0F
 NAME_OFFSET		.equ	1				; after the storage type and name length byte
 TYPE_MASK		.equ	$F0
 ENTRY_SIZE		.equ	$27
 ENTRIES			.equ	13				; a directory block holds 13 entries (its header, in the first block, is the first)
 FIRST_ENTRY		.equ	4				; after the block's two links
+NEXT_BLOCK_AT	.equ	2				; offset of a directory block's forward link
 IOBUF_SIZE		.equ	$400			; OPEN buffer size
 BLOCK_SIZE		.equ	$200			; disk block size
 
