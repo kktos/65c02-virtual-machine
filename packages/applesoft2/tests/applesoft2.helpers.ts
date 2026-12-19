@@ -136,7 +136,8 @@ const PAGE = 0x100;
 const symbolSections = (text: string): Record<string, Record<string, number>> => {
 	const sections: Record<string, Record<string, number>> = {};
 	let section: Record<string, number> = {};
-	for (const line of text.split("\n")) {
+	/* a long entry is folded onto three lines ("NAME: >-", then its value and its location): join them back */
+	for (const line of text.replace(/: >-\n\s+(.*)\n\s+(.*)/g, ": $1 $2").split("\n")) {
 		const header = /^(\w+):$/.exec(line);
 		if (header) {
 			section = sections[header[1]!] = {};
