@@ -13,6 +13,9 @@ MAP_COMMAND			.equ	resident::PENDLEN-prodos::NAME_LEN-1
 SHELL:
 				jsr		SHELLINIT
 :prompt
+				.if		VM_MEMORY_MAP
+					jsr		MARKHIMEM	; back to the free memory's top once a command has returned
+				.end
 				lda		#SHELL_PROMPT
 				sta		sys::PROMPT
 				jsr		sys::GETLN
@@ -192,6 +195,9 @@ SHELLFILE:
 				bcs		:callcmd
 				sta		resident::HIMEMPAGE
 :callcmd
+				.if		VM_MEMORY_MAP
+					jsr		MARKHIMEM
+				.end
 				lda		SHELLARGLEN
 				ldx		#<SHELLARGS
 				ldy		#>SHELLARGS

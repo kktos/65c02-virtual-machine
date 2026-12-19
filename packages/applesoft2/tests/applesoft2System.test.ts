@@ -56,6 +56,9 @@ const EOF_ERROR = 0x4c;
 const BAD_BUFFER = 0x56;
 const PREFIX_BUFFER_SIZE = 64;
 const TYPE_BIN = 0x06;
+const HIMEM_MARKER = "HIMEM";
+const isHimemMarker = (call: { cmd: number; region?: { name: string } }) =>
+	call.cmd === HC_ADD_REGION && call.region?.name === HIMEM_MARKER;
 const TYPE_TXT = 0x04;
 const CSW = 0x36;
 const SLOT_PAGE_BASE = 0xc0;
@@ -207,7 +210,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
 		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
-		expect(regions).toEqual([
+		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: residentBytes.length, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
@@ -216,6 +219,20 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
 		]);
+	});
+
+	it("marks HIMEM on the memory map, and moves it while a command is loaded", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
+		const marks = () =>
+			m.hypercalls
+				.filter((call) => isHimemMarker(call))
+				.map((call) => (call as { region: { start: number } }).region.start);
+		expect(marks()).toEqual([SHELL_ORG]);
+		type(m, files, "BASIC");
+		expect(marks()).toContain(BASIC_ORG);
+		type(m, files, "EXIT");
+		expect(marks().at(-1)).toBe(SHELL_ORG);
 	});
 
 	it("refuses when the stub's pages are taken", () => {
@@ -246,7 +263,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.prefix = "";
 		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: 0xb600, data: shellEcho });
 		const m = bootSystem(files);
-		const startupCalls = m.hypercalls.length;
+		const calls = () => m.hypercalls.filter((call) => !isHimemMarker(call));
+		const startupCalls = calls().length;
 
 		expect(type(m, files, "BASIC")).toContain("?SET A PRODOS PREFIX WITH CD");
 		type(m, files, "CD /VOL/WORK");
@@ -256,12 +274,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(SHELL_ORG - BASIC_ORG) });
 		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
-		expect(m.hypercalls).toHaveLength(startupCalls);
+		expect(calls()).toHaveLength(startupCalls);
 		files.files.set("/VOL/BIN/BASIC", basic);
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
 		const workspace = runtimeSymbols().BASIC_WORKSPACE!;
-		expect(m.hypercalls.slice(startupCalls)).toMatchObject([
+		expect(calls().slice(startupCalls)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
 			// the first time, BASIC's relocator installs the runtime and the lister in the aux card
 			{
@@ -300,14 +318,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "EXIT");
-		expect(m.hypercalls.slice(startupCalls + 6)).toMatchObject([
+		expect(calls().slice(startupCalls + 6)).toMatchObject([
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 BASIC Workspace" },
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Expression Stack" },
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Control Stack" },
 			{ cmd: HC_REMOVE_REGION, name: "BASIC" },
 		]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
-		expect(m.hypercalls.slice(startupCalls + 10)).toMatchObject([
+		expect(calls().slice(startupCalls + 10)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb600, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);

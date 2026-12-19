@@ -19,7 +19,7 @@ QUITCMD:
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
-					delRegions	regions::MAP_SHELL, regions::MAP_STUB, regions::MAP_STUBDATA, regions::MAP_SHELLARGS, regions::MAP_DIRBUF, regions::MAP_IOBUF, regions::MAP_RUNTIME, regions::MAP_LISTER, regions::MAP_MONITOR
+					delRegions	regions::MAP_SHELL, regions::MAP_STUB, regions::MAP_STUBDATA, regions::MAP_SHELLARGS, regions::MAP_DIRBUF, regions::MAP_IOBUF, regions::MAP_RUNTIME, regions::MAP_LISTER, regions::MAP_MONITOR, MAP_HIMEM
 					io::useROM
 					io::useMainZPLC
 					plp
