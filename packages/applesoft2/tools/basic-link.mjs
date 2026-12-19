@@ -79,7 +79,7 @@ if (mode === "placeholder") {
 	write();
 	process.exit(0);
 }
-const symbols = parseSymbols(input, mode === "exports" ? dirname(BASIC_ROOT) : "src");
+const symbols = parseSymbols(input, mode === "exports" ? dirname(BASIC_ROOT) : "src/system");
 
 if (mode === "imports") {
 	const own = includedFiles(BASIC_ROOT);

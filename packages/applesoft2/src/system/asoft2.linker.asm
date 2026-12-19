@@ -3,10 +3,10 @@
  * page boundary and its address in memory, once the file is loaded, is written in the relocator's table (t_*): the relocator
  * reads its high byte. The images' lengths and their destinations are the assembler's.
  */
-LOAD = .symbol("prodos::SYSTEM_ORG")
+LOAD = $2000
 
 # the relocator copies the images to SHELL_ORG and up: a longer file would be copied over before it is read
-.OUTPUT "build/ASOFT2.SYSTEM" MAX .segment("RESIDENT").start - LOAD
+.OUTPUT "../../build/ASOFT2.SYSTEM" MAX .segment("RESIDENT").start - LOAD
 
 .macro place seg, field
     .ALIGN 256

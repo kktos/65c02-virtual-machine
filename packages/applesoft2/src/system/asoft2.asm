@@ -1,9 +1,9 @@
 /*
  * ASOFT2.SYSTEM (docs/APPLESOFT2.md): Applesoft2 in one ProDOS system file. Each part is assembled at the
  * address it runs at, in a segment; the linker script (asoft2.linker.asm) lays them out in the file, and the relocator
- * (system/asoft2.system.asm) copies them to their places.
+ * (system/relocator.asm) copies them to their places.
  *
- *   RELOCATOR prodos::SYSTEM_ORG  relocates the images after ProDOS loads the file
+ *   RELOCATOR $2000             relocates the images after ProDOS loads the file
  *   RESIDENT  SHELL_ORG  the resident kernel: shared services for the shell and BASIC, in main RAM
  *   SHELL     after RESIDENT  the ProDOS shell, which uses the kernel
  *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC
@@ -15,7 +15,7 @@
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
-				.include	"includes/charmap.asm"
+				.include	"../includes/charmap.asm"
 ; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
 				.option	charmap coutChar
 				.macro	line msg
@@ -28,16 +28,16 @@
 
 LC_SHARED		.equ	$E000			; both banks share RAM from here on
 
-				.include	"includes/firmware.asm"
-				.include	"includes/io.asm"
-				.include	"includes/prodos.asm"
-				.include	"includes/hypercalls.macro.asm"
-				.include	"includes/abi.asm"
+				.include	"../includes/firmware.asm"
+				.include	"../includes/io.asm"
+				.include	"../includes/prodos.asm"
+				.include	"../includes/hypercalls.macro.asm"
+				.include	"../includes/abi.asm"
 
-				.include	"includes/stub.intf.asm"
+				.include	"../includes/stub.intf.asm"
 
 				.include	"segments.asm"
-				.include	"../build/basic.exports.asm"
+				.include	"../../build/basic.exports.asm"
 
 				.segment	RESIDENT
 				.include	"resident/resident.asm"
@@ -45,10 +45,10 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 /* The shell follows the kernel, wherever it ends: its segment starts there, and the file keeps them side by side. */
 				.segment	SHELL { start: resident::RESIDENTEND, size: 0 }
 				.namespace	shell
-				.include	"shell/shell.asm"
+				.include	"../shell/shell.asm"
 				.end	namespace
 				.segment	LISTER
-				.include	"shell/commands/basic/lister/lister.asm"
+				.include	"../shell/commands/basic/lister/lister.asm"
 
 				.assert	lister::LISTEREND <= LC_SHARED, "the lister exceeds language card bank 2"
 
@@ -61,8 +61,8 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 
 				.segment	RUNTIME
 				.namespace	runtime
-				.include	"runtime.asm"
+				.include	"../shell/commands/basic/runtime.asm"
 				.end	namespace
 
 				.segment	RELOCATOR
-				.include	"system/asoft2.system.asm"
+				.include	"relocator.asm"

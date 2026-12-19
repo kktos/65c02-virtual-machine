@@ -20,8 +20,8 @@
 				.segment	BASICWORKSPACE { start: BASIC_WORKSPACE, size: 0 }
 				.segment	BASIC { start: BASIC_ORG, size: 0 }
 				.namespace	resident
-				.include	"../../../resident/macros.asm"
-				.include	"../../../resident/defs.asm"
+				.include	"../../../system/resident/macros.asm"
+				.include	"../../../system/resident/defs.asm"
 				.include	"basic.asm"
 				.end	namespace
 
