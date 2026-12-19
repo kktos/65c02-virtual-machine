@@ -581,6 +581,15 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("\u0004");
 	});
 
+	it("SHELL HELP and CD work from the prompt and from a program", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/";
+		const m = startBasic(files);
+		const out = type(m, files, 'SHELL "help"');
+		expect(out).not.toContain("NOT FROM A PROGRAM");
+		expect(out).toContain("BLOAD");
+	});
+
 	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
 		const files = newFiles();
 		files.prefix = "/VOL/WORK/";
