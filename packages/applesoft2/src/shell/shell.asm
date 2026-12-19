@@ -155,31 +155,43 @@ SHELLFILE:
 				rts
 :info
 
-				/* A small command loads at the command area. Any other loads below HIMEMPAGE, the top of the free memory. */
 				lda		resident::INFOPARMS.auxType
 				beq		:aligned
 				errorout	MSGCMDADDR
 :aligned
+				ldx		#>resident::BINFIRST
+				lda		resident::HIMEMPAGE
+				bit		resident::HSTATE
+				bpl		:bounds
+				ldx		resident::LOADBASE
+				lda		resident::LOADTOP
+:bounds
+				stx		resident::LOWPAGE
+				sta		resident::LIMITPAGE
+
 				lda		resident::INFOPARMS.auxType+1
 				beq		:relocatable
 				cmp		#>SHELL_COMMAND_ORG
 				beq		:smallcmd
+				bit		resident::HSTATE
+				bpl		:readfile
 
-				ldx		#>resident::BINFIRST
-				stx		resident::LOWPAGE
-				lda		resident::HIMEMPAGE
-				bra		:setcmdlimit
-:smallcmd
+				cmp		resident::LOWPAGE
+				bcc		:badcmdaddr
+				cmp		resident::LIMITPAGE
+				bcc		:readfile
+:badcmdaddr
+				errorout	MSGCMDADDR
+:smallcmd								; the command buffer is outside live BASIC memory
 				sta		resident::LOWPAGE
 				lda		#>resident::IOBUF
-:setcmdlimit
 				sta		resident::LIMITPAGE
+:readfile
 				jsr		resident::READFILE
 				bcc		:read
 				rts
 
-/* A relocatable command goes just below HIMEMPAGE, as many pages as its file has blocks (twice): the file's size is not
-   known before it is read. Its table of addresses is then patched (RELOCATE). */
+/* A relocatable command goes just below the load limit, reserving two pages per ProDOS block. */
 :relocatable
 				lda		resident::INFOPARMS.blocksUsed+1
 				bne		:toobig
@@ -190,28 +202,17 @@ SHELLFILE:
 
 				sta		resident::NUM
 				sec
-				lda		resident::LOADTOP
-				bne		:top
-
-				lda		resident::HIMEMPAGE
-:top
+				lda		resident::LIMITPAGE
 				sbc		resident::NUM
+				bcc		:toobig
+				cmp		resident::LOWPAGE
 				bcc		:toobig
 
 				sta		resident::NUM+1
 				stz		resident::NUM
 				inc		resident::ADDRSET
 				inc		RELOCATABLE
-				ldx		resident::LOADBASE
-				bne		:low
-				ldx		#>resident::BINFIRST
-:low
-				stx		resident::LOWPAGE
-				lda		resident::LOADTOP
-				bne		:setcmdlimit
-
-				lda		resident::HIMEMPAGE
-				bra		:setcmdlimit
+				bra		:readfile
 :toobig
 				jmp		resident::TOOBIG
 :read
@@ -274,61 +275,62 @@ SHELLFILE:
 :done
 				rts
 
-/* The command is at DEST (PTR), READPARMS.transferred bytes of it: its header (RELOC_HEADER bytes), its code up to the table's
-   offset, then the table of the distances from one high byte of an address to the next, 0 at the end. The page it is at is
-   added to each, and DEST becomes the entry. C set if the header is not the one expected or the table is not inside the file. */
+/* The page-aligned command at DEST (also PTR) has a header, code, and a zero-terminated table of fixup distances.
+   Validate the whole table before adding the load page to any fixup. Return C set on failure, or DEST at the entry. */
 RELOCATE:
-				lda		(resident::PTR)
-				cmp		#RELOC_TRAP
-				bne		:bad
-
-				ldy		#RELOC_VERSION_AT
-				lda		(resident::PTR),y
-				cmp		#RELOC_VERSION
-				bne		:bad
-
-				ldy		#RELOC_TABLE_AT+1
-				lda		(resident::PTR),y
-				cmp		resident::READPARMS.transferred+1
-				bcc		:sized
-				bne		:bad
-
-				dey
-				lda		(resident::PTR),y
-				cmp		resident::READPARMS.transferred
+				jsr		stub::RELOCBOUNDS
 				bcs		:bad
-:sized
-				ldy		#RELOC_TABLE_AT
-				clc
-				lda		(resident::PTR),y
-				adc		resident::PTR
+				ldx		#1				; first pass validates, second pass patches
+:pass
+				stz		resident::PTR
+				lda		resident::DEST+1
+				sta		resident::PTR+1
+				lda		resident::NUM
 				sta		resident::HELPPTR
-				iny
-				lda		(resident::PTR),y
-				adc		resident::PTR+1
+				lda		resident::NUM+1
 				sta		resident::HELPPTR+1
+				lda		#RELOC_HEADER
+				sta		resident::LS	; the first distance must skip the header
 :next
+				lda		resident::HELPPTR
+				cmp		resident::READPARMS.transferred
+				lda		resident::HELPPTR+1
+				sbc		resident::READPARMS.request+1
+				bcs		:bad
+
 				lda		(resident::HELPPTR)
 				beq		:done
-
+				cmp		#RELOC_MAX_STEP+1
+				bcs		:bad
+				cmp		resident::LS
+				bcc		:bad
+				stz		resident::LS
 				clc
 				adc		resident::PTR
 				sta		resident::PTR
-				bcc		:patch
+				bcc		:target
 				inc		resident::PTR+1
-:patch
+:target
+				cmp		resident::NUM
+				lda		resident::PTR+1
+				sbc		resident::NUM+1
+				bcs		:bad
+
+				cpx		#0
+				bne		:advance
 				lda		(resident::PTR)
 				clc
 				adc		resident::DEST+1
 				sta		(resident::PTR)
+:advance
 				inc		resident::HELPPTR
 				bne		:next
 				inc		resident::HELPPTR+1
 				bra		:next
 :done
-				clc						; the entry: the header's end (DEST's low byte is 0: no carry)
-				lda		resident::DEST
-				adc		#RELOC_HEADER
+				dex
+				bpl		:pass
+				lda		#RELOC_HEADER
 				sta		resident::DEST
 				clc
 				rts

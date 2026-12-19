@@ -58,6 +58,45 @@ READFILEDATA:
 :done
 				rts
 
+/* Check a relocatable command header and compute the table start and file end for the shell. */
+RELOCBOUNDS:
+				lda		resident::READPARMS.transferred+1
+				bne		:header
+				lda		resident::READPARMS.transferred
+				cmp		#RELOC_HEADER+2	; at least one code byte and the table terminator
+				bcc		:bad
+:header
+				lda		(resident::PTR)
+				cmp		#RELOC_TRAP
+				bne		:bad
+
+				ldy		#RELOC_VERSION_AT
+				lda		(resident::PTR),y
+				cmp		#RELOC_VERSION
+				bne		:bad
+
+				ldy		#RELOC_TABLE_AT
+				lda		(resident::PTR),y
+				sta		resident::NUM
+				cmp		#RELOC_HEADER+1
+				iny
+				lda		(resident::PTR),y
+				bne		:table
+				bcc		:bad
+:table
+				clc
+				adc		resident::DEST+1
+				sta		resident::NUM+1	; absolute start of the table
+				bcs		:bad
+
+				lda		resident::DEST+1
+				adc		resident::READPARMS.transferred+1
+				sta		resident::READPARMS.request+1	; page of EOF, using transferred as its low byte
+				rts						; EOF is in main RAM, so ADC leaves carry clear
+:bad
+				sec
+				rts
+
 				.segment	STUB
 /* The commands call these two entries by address (DISPATCHADDR, LCENTERADDR in shell/includes/stubcalls.asm): the dispatcher
  * is first, the runtime entry right behind its JMP. */

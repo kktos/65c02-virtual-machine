@@ -56,6 +56,8 @@ const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
 const EOF_ERROR = 0x4c;
 const BAD_BUFFER = 0x56;
+const IO_ERROR = 0x27;
+const BAD_REFNUM = 0x43;
 const PREFIX_BUFFER_SIZE = 64;
 const TYPE_BIN = 0x06;
 const RELOCATABLE = 0x0000; // the aux type of a command that goes where it fits
@@ -66,6 +68,10 @@ const HIMEM_MARKER = "HIMEM";
 const isHimemMarker = (call: { cmd: number; region?: { name: string } }) =>
 	call.cmd === HC_ADD_REGION && call.region?.name === HIMEM_MARKER;
 const TYPE_TXT = 0x04;
+const TYPE_DIR = 0x0f;
+const STORAGE_SEEDLING = 0x01;
+const STORAGE_SUBDIRECTORY = 0x0d;
+const STORAGE_VOLUME = 0x0f;
 const CSW = 0x36;
 const SLOT_PAGE_BASE = 0xc0;
 const SLOT = 3;
@@ -73,7 +79,14 @@ const ENTRY_SIZE = 0x27;
 const BLOCK = 512;
 
 /* ProDOS' calls the command line makes, served from a table of files (the headless machine has no ProDOS) */
-type File = { type: number; aux: number; data: Uint8Array };
+type File = {
+	type: number;
+	aux: number;
+	data: Uint8Array;
+	storage?: number;
+	readErrorAt?: number;
+	close?: () => number;
+};
 type Files = { files: Map<string, File>; prefix: string; quit: boolean };
 
 let runtime: Uint8Array;
@@ -101,6 +114,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 			m.bus.write(parms + 4, file.type);
 			m.bus.write(parms + 5, file.aux & 0xff);
 			m.bus.write(parms + 6, file.aux >> 8);
+			m.bus.write(parms + 7, file.storage ?? STORAGE_SEEDLING);
 			const blocks = Math.max(1, Math.ceil(file.data.length / BLOCK_SIZE)); // (a file has a block at least)
 			m.bus.write(parms + 8, blocks & 0xff);
 			m.bus.write(parms + 9, blocks >> 8);
@@ -110,6 +124,8 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		open.at = 0;
 		if (!open.file) error = FILE_NOT_FOUND;
 		else m.bus.write(parms + 5, 1);
+	} else if (call === 0xca && open.file?.readErrorAt === open.at) {
+		error = IO_ERROR;
 	} else if (call === 0xca && open.file) {
 		const buffer = word(m, parms + 2);
 		if ((buffer === 0xb600 || buffer === BASIC_ORG) && open.file.aux === buffer) {
@@ -123,6 +139,9 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		m.bus.write(parms + 6, chunk.length & 0xff);
 		m.bus.write(parms + 7, chunk.length >> 8);
 		if (!chunk.length && request) error = EOF_ERROR; // as ProDOS: a short read is no error, only a read at the end is
+	} else if (call === 0xcc && open.file) {
+		error = open.file.close?.() ?? 0;
+		if (!error) delete open.file;
 	} else if (call === 0xc7) {
 		const buffer = word(m, parms + 1);
 		const lastPage = (buffer + PREFIX_BUFFER_SIZE - 1) >> 8;
@@ -574,6 +593,55 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("\u0004");
 	});
 
+	it.each([
+		{ name: "SHELL", invoke: (command: string) => `SHELL "${command}"` },
+		{ name: "the CTRL-D hook", invoke: (command: string) => `PRINT CHR$(4);"${command}"` },
+	])("protects the loaded BASIC program, arrays and strings through $name", ({ invoke }) => {
+		const files = newFiles();
+		const source = [
+			"10 HIMEM: $9800",
+			"20 LOMEM: $3000",
+			'30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"',
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		const program = compileApplesoft(std.bytes, std.address, PROGRAM).bytes;
+		files.files.set("PROG", { type: TYPE_BIN, aux: PROGRAM, data: program });
+		const command = Uint8Array.of(0x60); // RTS with the argument length (zero) still in A.
+		const crossingHeap = new Uint8Array(BLOCK_SIZE);
+		crossingHeap.set(command);
+		for (const [name, aux, data] of [
+			["ARRAYS", 0x3000, command],
+			["PROGRAM", PROGRAM, command],
+			["FREE", 0x6000, command],
+			["CROSS", 0x9600, crossingHeap],
+			["HEAP", 0x9700, command],
+			["SMALL", 0xb600, command],
+			["ECHO", RELOCATABLE, shellEcho],
+		] as const) {
+			files.files.set(`/VOL/BIN/${name}`, { type: TYPE_BIN, aux, data });
+		}
+
+		const m = startBasic(files);
+		type(m, files, "RUN PROG");
+		for (const name of ["FREE", "SMALL"]) {
+			expect(type(m, files, invoke(name))).not.toContain("?");
+		}
+		expect(m.bus.read(0x6000)).toBe(command[0]);
+		expect(m.bus.read(0xb600)).toBe(command[0]);
+		expect(type(m, files, invoke("ECHO OK"))).toMatch(/\nOK$/);
+		for (const name of ["ARRAYS", "PROGRAM", "HEAP"]) {
+			expect(type(m, files, invoke(name))).toMatch(/\n\?BAD COMMAND ADDRESS$/);
+		}
+		expect(type(m, files, invoke("CROSS"))).toMatch(/\n\?PROGRAM TOO BIG$/);
+		expect(Array.from(program, (_, offset) => m.bus.read(PROGRAM + offset))).toEqual([...program]);
+		expect(type(m, files, 'PRINT A%(0);":";S$')).toMatch(/\n1234:KEEP ME$/);
+
+		const narrowHimem = 0x4200; // One free page between the end of the program and the empty heap.
+		expect(type(m, files, `HIMEM: ${narrowHimem}`)).toMatch(/\n\]HIMEM: 16896$/);
+		expect(type(m, files, invoke("ECHO NO ROOM"))).toMatch(/\n\?PROGRAM TOO BIG$/);
+		expect(Array.from(program, (_, offset) => m.bus.read(PROGRAM + offset))).toEqual([...program]);
+	});
+
 	it("SHELL HELP and CD work from the prompt and from a program", () => {
 		const files = newFiles();
 		files.prefix = "/VOL/";
@@ -634,6 +702,35 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "basic");
 		expect(type(m, files, "CONT")).toMatch(/\nRetained$/);
 		expect(type(m, files, "LIST")).toContain("STOP");
+	});
+
+	it("validates the whole relocation table before patching a command", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/";
+		const m = bootSystem(files);
+		const malformed = [
+			["SHORT", [0, RELOC_VERSION, 7]],
+			["NOCODE", [0, RELOC_VERSION, 4, 0, 0]],
+			["INHEADER", [0, RELOC_VERSION, 7, 0, 0x60, 0, 0, 1, 0]],
+			["INTABLE", [0, RELOC_VERSION, 7, 0, 0x60, 0, 0, 5, 2, 0]],
+			["NOEND", [0, RELOC_VERSION, 7, 0, 0x60, 0, 0, 5]],
+		] as const;
+
+		for (const [name, bytes] of malformed) {
+			const data = Uint8Array.from(bytes);
+			files.files.set(`/VOL/BIN/${name}`, { type: TYPE_BIN, aux: RELOCATABLE, data });
+			m.bus.write(ECHO_AT + data.length, 0); // A zero in RAM beyond EOF cannot terminate the table.
+			expect(type(m, files, name)).toMatch(new RegExp(`>${name}\n\\?BAD RELOCATABLE COMMAND$`));
+			expect(Array.from(data, (_, offset) => m.bus.read(ECHO_AT + offset))).toEqual([...data]);
+		}
+
+		const data = new Uint8Array(0x102);
+		data.set([0, RELOC_VERSION, 0xff, 0, 0x60]);
+		data.set([5, 249, 0], 0xff); // Table crosses a page. Fixups are at offsets 5 and 254.
+		files.files.set("/VOL/BIN/CROSSPAGE", { type: TYPE_BIN, aux: RELOCATABLE, data });
+		expect(type(m, files, "CROSSPAGE")).toMatch(/>CROSSPAGE$/);
+		expect(m.bus.read(ECHO_AT + 5)).toBe(ECHO_AT >> 8);
+		expect(m.bus.read(ECHO_AT + 254)).toBe(ECHO_AT >> 8);
 	});
 
 	it("loads and runs binary files from the shell", () => {
@@ -713,7 +810,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const MARKER = 0x42;
 		const code = new Uint8Array([0xa9, MARKER, 0x8d, MARK & 0xff, MARK >> 8, 0x60]); // LDA #$42 / STA $6100 / RTS
 		files.files.set("CODE", { type: TYPE_BIN, aux: BIN_AT, data: code });
-		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "CODE"]) });
+		files.files.set("/VOL", { type: TYPE_DIR, storage: STORAGE_VOLUME, aux: 0, data: directory(["HELLO", "CODE"]) });
 		const source = [
 			'10 PRINT "A";',
 			'20 PRINT CHR$(4);"bload code"',
@@ -793,7 +890,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("lists a directory, shows and sets the prefix, and prints shell command help", () => {
 		const files = newFiles();
-		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
+		files.files.set("/VOL", { type: TYPE_DIR, storage: STORAGE_VOLUME, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
 		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
 		const m = bootSystem(files);
 		const listing = type(m, files, "catalog");
@@ -801,7 +898,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(listing).not.toContain("VOL\n");
 		const himem = residentSymbols().HIMEMPAGE!;
 		m.bus.write(himem, BASIC_ORG >> 8);
-		files.files.set("/VOL/SUB", { type: 0x0f, aux: 0, data: directory(["NESTED"]) });
+		files.files.set("/VOL/SUB", { type: TYPE_DIR, storage: STORAGE_SUBDIRECTORY, aux: 0, data: directory(["NESTED"]) });
 		expect(type(m, files, 'CATALOG "/VOL/SUB"')).toContain("NESTED");
 		expect(m.bus.read(himem)).toBe(BASIC_ORG >> 8);
 		m.bus.write(himem, SHELL_ORG >> 8);
@@ -821,6 +918,73 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				"QUIT",
 			].join("\n"),
 		);
+	});
+
+	it("reports non-directories and incomplete CATALOG listings", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
+		const first = directory(["FIRST", "SECOND"]);
+		const m = bootSystem(files);
+		let closes = 0;
+		const dir = (data: Uint8Array): File => ({
+			type: TYPE_DIR,
+			storage: STORAGE_VOLUME,
+			aux: 0,
+			data,
+			close: () => {
+				closes++;
+				return 0;
+			},
+		});
+		files.files.set("/VOL/FILE", { type: TYPE_DIR, aux: 0, data: first });
+		expect(type(m, files, "CATALOG /VOL/FILE")).toMatch(/\nNOT A DIRECTORY\n\?COMMAND EXIT \$4B$/);
+
+		files.files.set("/VOL", dir(first.subarray(0, 4 + 2 * ENTRY_SIZE + 3)));
+		expect(type(m, files, "CATALOG")).toMatch(/\nFIRST\nDIRECTORY STRUCTURE DAMAGED\n\?COMMAND EXIT \$51$/);
+
+		files.files.set("/VOL", dir(first.subarray(0, 4 + 2 * ENTRY_SIZE)));
+		expect(type(m, files, "CATALOG")).toMatch(/\nFIRST\nDIRECTORY STRUCTURE DAMAGED\n\?COMMAND EXIT \$51$/);
+
+		first[2] = 3; // The first block claims a successor.
+		files.files.set("/VOL", dir(first));
+		expect(type(m, files, "CATALOG")).toMatch(/\nSECOND\nDIRECTORY STRUCTURE DAMAGED\n\?COMMAND EXIT \$51$/);
+
+		const twoBlocks = new Uint8Array(2 * BLOCK);
+		twoBlocks.set(first);
+		const next = new Uint8Array(BLOCK);
+		const name = new TextEncoder().encode("THIRD");
+		next[4] = (STORAGE_SEEDLING << 4) | name.length;
+		next.set(name, 5);
+		twoBlocks.set(next, BLOCK);
+		files.files.set("/VOL", dir(twoBlocks));
+		expect(type(m, files, "CATALOG")).toMatch(/\nFIRST\nSECOND\nTHIRD$/);
+		expect(closes).toBe(4);
+	});
+
+	it("reports CATALOG read and close errors and preserves the first failure", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
+		const m = bootSystem(files);
+		let closes = 0;
+		const dir: File = {
+			type: TYPE_DIR,
+			storage: STORAGE_VOLUME,
+			aux: 0,
+			data: directory(["FIRST", "SECOND"]),
+			close: () => {
+				closes++;
+				return BAD_REFNUM;
+			},
+		};
+		files.files.set("/VOL", dir);
+		expect(type(m, files, "CATALOG")).toMatch(/\nFIRST\nSECOND\n\?COMMAND EXIT \$43$/);
+
+		dir.readErrorAt = 4 + 2 * ENTRY_SIZE;
+		expect(type(m, files, "CATALOG")).toMatch(/\nFIRST\n\?COMMAND EXIT \$27$/);
+
+		dir.readErrorAt = BLOCK; // A failure when trying to read the next block is also reported.
+		expect(type(m, files, "CATALOG")).toMatch(/\nFIRST\nSECOND\n\?COMMAND EXIT \$27$/);
+		expect(closes).toBe(3);
 	});
 
 	it("shows ProDOS directory entry details with CATALOG -l", () => {
@@ -844,7 +1008,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		other.setUint16(0x15, 0xffff, true);
 		other.setUint8(0x17, 0xff);
 		entries[4 + 4 * ENTRY_SIZE + 0x10] = TYPE_TXT;
-		files.files.set("/VOL", { type: 0x0f, aux: 0, data: entries });
+		files.files.set("/VOL", { type: TYPE_DIR, storage: STORAGE_VOLUME, aux: 0, data: entries });
 		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
 		const m = bootSystem(files);
 		const filename = (name: string) => name.padEnd(17);

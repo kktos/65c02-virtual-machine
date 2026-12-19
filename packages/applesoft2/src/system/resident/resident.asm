@@ -603,8 +603,8 @@ CLOSEPARMS:		.res	prodos::CloseParams
 PATHPARMS:		.res	prodos::PathParams { path: PATHBUF }
 PREFIXPARMS:	.res	prodos::PathParams { path: PATHBUF }
 
-LOADTOP:		.db		0				; SHELL: the first page a relocatable command may not take (the string heap's), 0 = HIMEMPAGE
-LOADBASE:		.db		0				; and the first page it may take (above the arrays), 0 = BINFIRST
+LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not take
+LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays
 CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
 CHAIN:			.db		CH_NONE			; a program's RUN, seen by HOOK and RUN
 HSTATE:			.db		HS_IDLE			; the hook's
