@@ -37,7 +37,7 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 
 | Build output | ProDOS path | File type | Auxiliary type |
 | --- | --- | --- | --- |
-| `build/BASIC#069e00` | `BIN/BASIC` | `$06` | `$9E00` |
+| `build/BASIC#069d00` | `BIN/BASIC` | `$06` | `$9D00` |
 | `build/BASIC.LC#06d000` | `BIN/BASIC.LC` | `$06` | `$D000` |
 | `build/ECHO#060000` | `BIN/ECHO` | `$06` | `$0000` |
 | `build/CATALOG#060000` | `BIN/CATALOG` | `$06` | `$0000` |
