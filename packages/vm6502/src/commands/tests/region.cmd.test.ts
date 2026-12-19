@@ -30,6 +30,11 @@ describe("REGION / UNREGION / REGIONS", () => {
 		expect(call(regionCmd, name("aux"), 0x10000 | 0x4000, 0x10)).toBe("Added: aux $4000..$400F (bank 1)");
 	});
 
+	it("refuses an address out of range", () => {
+		expect(() => call(regionCmd, name("x"), -1)).toThrow("must be $0000-$FFFFFF");
+		expect(() => call(regionCmd, name("x"), 0x1000000)).toThrow("must be $0000-$FFFFFF");
+	});
+
 	it("refuses a name already used by a region", () => {
 		call(regionCmd, name("buf"), 0x2000, 0x100);
 		expect(() => call(regionCmd, name("buf"), 0x3000, 0x10)).toThrow('"buf" already exists.');

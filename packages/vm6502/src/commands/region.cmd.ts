@@ -4,6 +4,7 @@ import type { CommandContext } from "@/types/command";
 
 const BANK_SHIFT = 16;
 const OFFSET_MASK = 0xffff;
+const MAX_ADDRESS = 0xffffff;
 const ADDR_SPACE = 0x10000;
 const HEX_DIGITS = 4;
 
@@ -21,7 +22,8 @@ export const regionCmd = defineCommand({
 		"Add a region to the Memory Map: REGION <​name> <​address> [size]. " +
 		"Without a size it is a marker, a line at `address` (e.g. HIMEM); setting a marker again moves it. " +
 		"A 24-bit address (bank in the high byte, $12000 = bank 1 $2000) puts it in that bank only, otherwise it shows in every bank.",
-	paramDef: ["name|string", "address", "word?"],
+	// "number", not "address": the parser's address stops at $FFFF, the bank is above
+	paramDef: ["name|string", "number", "word?"],
 	paramHelp: "name address [size]",
 	group: "Memory",
 	fn: ({ params }: CommandContext) => {
@@ -29,6 +31,8 @@ export const regionCmd = defineCommand({
 		const address = params[1] as number;
 		const size = (params[2] as number | undefined) ?? 0;
 		if (!name) throw new Error("A region needs a name.");
+		if (!Number.isInteger(address) || address < 0 || address > MAX_ADDRESS)
+			throw new Error("The address must be $0000-$FFFFFF (bank in the high byte).");
 
 		const start = address & OFFSET_MASK;
 		const bank = address > OFFSET_MASK ? address >> BANK_SHIFT : undefined;
