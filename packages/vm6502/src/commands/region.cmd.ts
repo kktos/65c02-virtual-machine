@@ -1,0 +1,70 @@
+import { defineCommand, isParamListItemIdentifier } from "@/composables/useCommands";
+import { isMarker, type MemoryRegion, useMemoryMap } from "@/composables/useMemoryMap";
+import type { CommandContext } from "@/types/command";
+
+const BANK_SHIFT = 16;
+const OFFSET_MASK = 0xffff;
+const ADDR_SPACE = 0x10000;
+const HEX_DIGITS = 4;
+
+const hex = (v: number) => `$${v.toString(16).toUpperCase().padStart(HEX_DIGITS, "0")}`;
+
+const describe = (r: MemoryRegion) => {
+	const where = isMarker(r) ? hex(r.start) : `${hex(r.start)}..${hex(r.start + r.size - 1)}`;
+	return `${r.name} ${where}${r.bank === undefined ? "" : ` (bank ${r.bank})`}${r.removable === false ? " (locked)" : ""}`;
+};
+
+const nameOf = (param: unknown) => (isParamListItemIdentifier(param) ? param.text : (param as string));
+
+export const regionCmd = defineCommand({
+	description:
+		"Add a region to the Memory Map: REGION <​name> <​address> [size]. " +
+		"Without a size it is a marker, a line at `address` (e.g. HIMEM); setting a marker again moves it. " +
+		"A 24-bit address (bank in the high byte, $12000 = bank 1 $2000) puts it in that bank only, otherwise it shows in every bank.",
+	paramDef: ["name|string", "address", "word?"],
+	paramHelp: "name address [size]",
+	group: "Memory",
+	fn: ({ params }: CommandContext) => {
+		const name = nameOf(params[0]).trim();
+		const address = params[1] as number;
+		const size = (params[2] as number | undefined) ?? 0;
+		if (!name) throw new Error("A region needs a name.");
+
+		const start = address & OFFSET_MASK;
+		const bank = address > OFFSET_MASK ? address >> BANK_SHIFT : undefined;
+		const { regions, addRegion } = useMemoryMap();
+
+		const existing = regions.value.find((r) => r.name === name);
+		const movesMarker = existing && isMarker(existing) && size === 0;
+		if (existing && !movesMarker) throw new Error(`"${name}" already exists.`);
+
+		addRegion({ name, start, size: Math.min(size, ADDR_SPACE - start), bank });
+		const added = regions.value.find((r) => r.name === name);
+		return `${movesMarker ? "Marker moved" : "Added"}: ${added ? describe(added) : name}`;
+	},
+});
+
+export const unregionCmd = defineCommand({
+	description: "Remove a region or marker from the Memory Map: UNREGION <​name>. The machine's own can't be removed.",
+	paramDef: ["name|string"],
+	group: "Memory",
+	fn: ({ params }: CommandContext) => {
+		const name = nameOf(params[0]).trim();
+		const { regions, removeRegion } = useMemoryMap();
+		const region = regions.value.find((r) => r.name === name);
+		if (!region) throw new Error(`No region named "${name}".`);
+		if (region.removable === false) throw new Error(`"${name}" is a machine region: it can't be removed.`);
+		removeRegion(name);
+		return `Removed: ${describe(region)}`;
+	},
+});
+
+export const regionsCmd = defineCommand({
+	description: "Lists the Memory Map's regions and markers.",
+	paramDef: [],
+	group: "Memory",
+	fn: () => {
+		const { regions } = useMemoryMap();
+		return regions.value.length ? regions.value.map(describe).join("\n") : "No regions.";
+	},
+});

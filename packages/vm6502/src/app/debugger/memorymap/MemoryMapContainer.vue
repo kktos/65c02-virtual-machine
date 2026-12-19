@@ -70,6 +70,17 @@
 						:style="{ top: `${tick.y}px` }"
 					></div>
 					<div
+						v-for="region in layout.markers"
+						:key="region.name"
+						class="absolute inset-x-0 z-10 cursor-pointer border-t-2 transition-[filter]"
+						:class="hovered === region.name ? 'brightness-150' : ''"
+						:style="region.style"
+						@click="onRegionClick(region)"
+						@mouseenter="hovered = region.name"
+						@mouseleave="hovered = null"
+						:title="tooltip(region)"
+					></div>
+					<div
 						v-for="region in layout.regions"
 						:key="region.name"
 						class="absolute rounded-[1px] border border-gray-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] cursor-pointer transition-[filter,box-shadow]"
@@ -118,6 +129,7 @@
 						<span class="w-2 h-2 rounded-sm shrink-0" :style="{ backgroundColor: label.color }"></span>
 						<span class="text-xs font-bold text-gray-200 shrink-0">{{ label.name }}</span>
 						<Lock v-if="!label.region.removable" class="w-3 h-3 shrink-0 text-gray-500" />
+						<Pin v-if="isMarker(label.region)" class="w-3 h-3 shrink-0 text-gray-500" />
 						<Layers v-if="isMirrored(label.region)" class="w-3 h-3 shrink-0 text-gray-500" />
 						<span class="text-[10px] font-mono text-gray-500 pl-2 min-w-0 truncate">{{
 							formatRange(label.region)
@@ -181,10 +193,10 @@
 						<input
 							id="new-region-size"
 							v-model="newRegion.size"
-							placeholder="Size (hex)"
+							placeholder="Size (hex), none = marker"
 							autocomplete="off"
 							data-1p-ignore
-							aria-label="Size (hex)"
+							aria-label="Size (hex), empty for a marker"
 							class="flex-1 min-w-0 bg-gray-800 text-sm text-gray-200 border border-gray-600 rounded px-2 py-1 focus:outline-none focus:border-cyan-500 font-mono"
 						/>
 					</div>
@@ -206,7 +218,7 @@
 					</div>
 				</form>
 				<p v-if="removableRegions.length === 0 && !isAdding" class="text-xs text-gray-500 italic">
-					No user regions in this bank.
+					No user regions or markers in this bank.
 				</p>
 				<ul class="space-y-1 overflow-y-auto pr-2 -mr-2 flex-1 min-h-0">
 					<li
@@ -242,10 +254,10 @@
 
 <script lang="ts" setup>
 import { useElementSize, useLocalStorage } from "@vueuse/core";
-import { ChevronLeft, ChevronRight, Layers, Lock, Maximize2, Minimize2, Plus } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Layers, Lock, Maximize2, Minimize2, Pin, Plus } from "lucide-vue-next";
 import { computed, inject, nextTick, type Ref, ref } from "vue";
 import { useDebuggerNav } from "@/composables/useDebuggerNav";
-import { type MemoryRegion, useMemoryMap } from "@/composables/useMemoryMap";
+import { isMarker, type MemoryRegion, useMemoryMap } from "@/composables/useMemoryMap";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 
 const ADDR_SPACE = 0x10000;
@@ -328,12 +340,13 @@ const ticks = computed(() => {
 const layout = computed(() => {
 	const height = mapHeight.value;
 	const sorted = [...visibleRegions.value].sort((a, b) => a.start - b.start || b.size - a.size);
+	const spans = sorted.filter((r) => !isMarker(r)); // markers sit on top, in no column
 	const overlaps = (a: MemoryRegion, b: MemoryRegion) => a.start < b.start + b.size && a.start + a.size > b.start;
 
 	// Overlapping regions are spread across side-by-side columns ("tracks") of the bar
 	const tracks: MemoryRegion[][] = [];
-	const placed = sorted.map((region) => {
-		const isIsolated = !sorted.some((other) => other !== region && overlaps(region, other));
+	const placed = spans.map((region) => {
+		const isIsolated = !spans.some((other) => other !== region && overlaps(region, other));
 		let trackIndex = tracks.findIndex((track) => !track.some((r) => overlaps(r, region)));
 		if (trackIndex === -1) trackIndex = tracks.push([]) - 1;
 		tracks[trackIndex].push(region);
@@ -356,6 +369,11 @@ const layout = computed(() => {
 		};
 	});
 
+	const markers = sorted.filter(isMarker).map((region) => ({
+		...region,
+		style: { top: `${Math.min(addrToY(region.start), height - 2)}px`, borderColor: region.color },
+	}));
+
 	// Labels sit beside the bar, at their region's middle, pushed apart so they never overlap
 	const gap = sorted.length * LABEL_H > height ? height / Math.max(1, sorted.length) : LABEL_H;
 	const labels = sorted.map((region) => {
@@ -371,7 +389,7 @@ const layout = computed(() => {
 		labels[i].y = Math.max(gap / 2, Math.min(labels[i].y, max));
 	}
 
-	return { regions: bars, labels, totalTracks };
+	return { regions: bars, markers, labels, totalTracks };
 });
 
 // The bar widens with the number of overlapping columns, leaving room for the labels
@@ -383,6 +401,7 @@ const barWidth = computed(() => {
 
 const formatRange = (region: MemoryRegion) => {
 	const startHex = region.start.toString(16).toUpperCase().padStart(4, "0");
+	if (isMarker(region)) return `$${startHex}`;
 	const endHex = (region.start + region.size - 1).toString(16).toUpperCase().padStart(4, "0");
 	return `$${startHex}..$${endHex}`;
 };
@@ -412,7 +431,7 @@ const closeAddForm = () => {
 const validateNewRegion = (name: string, start: number, size: number) => {
 	if (!name) return "Name is required.";
 	if (Number.isNaN(start) || start < 0 || start > 0xffff) return "Start must be hex $0000-$FFFF.";
-	if (Number.isNaN(size) || size <= 0) return "Size must be a positive hex number.";
+	if (Number.isNaN(size) || size < 0) return "Size must be a hex number (empty for a marker).";
 	if (regions.value.some((r) => r.name === name)) return `"${name}" already exists.`;
 	return "";
 };
@@ -420,7 +439,8 @@ const validateNewRegion = (name: string, start: number, size: number) => {
 const addNewRegion = () => {
 	const name = newRegion.value.name.trim();
 	const start = parseInt(newRegion.value.start, 16);
-	const size = parseInt(newRegion.value.size, 16);
+	const sizeText = newRegion.value.size.trim();
+	const size = sizeText === "" ? 0 : parseInt(sizeText, 16); // no size: a marker
 
 	formError.value = validateNewRegion(name, start, size);
 	if (formError.value) return;
