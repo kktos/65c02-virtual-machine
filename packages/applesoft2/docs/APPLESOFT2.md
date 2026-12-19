@@ -405,7 +405,8 @@ prefix is empty at startup, `CD /VOLUME` supplies the volume. Once set, the comm
 the session. Built-in names take precedence over disk files. Disk command names are looked up in uppercase
 and are limited to one ProDOS filename component.
 
-- `CD [path]` and `PREFIX [path]` read or change the working prefix.
+- `CD [path]` and `PREFIX [path]` read or change the working prefix. Use `CD /` or `PREFIX /` for the
+  root of the current working volume. If the prefix is empty, supply a volume name with `CD /VOLUME`.
 - `CATALOG [-l] [path]` lists a directory from the shell. Use `-l` before the path to show the ProDOS type mnemonic, decimal byte length, and modification time on one row per entry. The 40-column format uses `YYMMDD HH`; wider displays show `YYYY-MM-DD HH:MM` and the hexadecimal auxiliary type. Directory names end in `/` and their size and auxiliary type fields are blank. An unset date appears as `-`, and unrecognized type codes appear in hexadecimal. If you omit the path, it lists the current prefix. Copy `BIN/CATALOG` as `BIN/CAT` for the short name.
 - `MD path` creates one ProDOS subdirectory under an existing parent. Use an absolute pathname or a pathname relative to the current prefix, optionally in double quotes.
   A regular file produces `NOT A DIRECTORY`. An incomplete directory produces `DIRECTORY STRUCTURE DAMAGED`.

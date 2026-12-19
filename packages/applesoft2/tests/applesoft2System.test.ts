@@ -690,6 +690,24 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).toContain("CD [PATH]");
 	});
 
+	it("resolves CD / and PREFIX / against the working volume", () => {
+		const files = newFiles();
+		files.prefix = "";
+		const m = bootSystem(files);
+		expect(type(m, files, "CD /")).toMatch(/\?PATH NOT FOUND$/);
+		expect(files.prefix).toBe("");
+
+		type(m, files, "CD /VOL/WORK");
+		type(m, files, "cd /");
+		expect(files.prefix).toBe("/VOL/");
+
+		type(m, files, "CD /OTHER.VOL/WORK/SUB");
+		type(m, files, 'PREFIX "/"');
+		expect(type(m, files, "PREFIX")).toMatch(/\n\/OTHER\.VOL\/$/);
+		type(m, files, "CD /");
+		expect(files.prefix).toBe("/OTHER.VOL/");
+	});
+
 	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
 		const files = newFiles();
 		files.prefix = "/VOL/WORK/";

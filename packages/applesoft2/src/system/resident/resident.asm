@@ -438,16 +438,37 @@ PRNUM:
 PREFIX:
 				jsr		GETPATH
 				beq		:show
+				cmp		#1
+				bne		:set
+				lda		PATHBUF+1
+				cmp		#'/' & ASCII_MASK
+				bne		:set
+				/* Expand a lone slash to the volume in the current prefix. */
+				prodos::GET_PREFIX	PREFIXPARMS
+				bcs		:fail
+				ldx		#1				; skip the leading slash
+:volume
+				cpx		PATHBUF
+				bcs		:missing
+				inx
+				lda		PATHBUF,x
+				cmp		#'/' & ASCII_MASK
+				bne		:volume
+				dex
+				stx		PATHBUF
+:set
 				prodos::SET_PREFIX	PATHPARMS
 				bcc		:ok
+:fail
 				jmp		FAIL
+:missing
+				lda		#prodos::ERR_NOPATH
+				bra		:fail
 :ok
 				rts
 :show
 				prodos::GET_PREFIX	PREFIXPARMS
-				bcc		:got
-				jmp		FAIL
-:got
+				bcs		:fail
 				lda		HSTATE
 				bmi		:pend			; from a program: not shown, the next INPUT gets it (as BASIC.SYSTEM does)
 				ldy		#0
