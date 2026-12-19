@@ -226,117 +226,8 @@ QUITCMD:
 				prodos::QUIT	QUITPARMS
 				brk						; (QUIT does not return)
 
-/* BLOAD "path"[,A addr]: a binary file into memory, at its own address or at addr (DEST); C set if it failed */
-BLOAD:
-				jsr		GETPATH
-				beq		:syntax
-				jsr		GETADDR
-				bcs		:out
-				lda		#1
-				sta		BINMODE
-				lda		#>BINFIRST
-				sta		LOWPAGE
-				lda		HIMEMPAGE		; below the BASIC command (if active) and the resident shell
-				sta		LIMITPAGE
-				jmp		LOADFILE
-:syntax
-				printerror	MSGSYNTAX
-				sec
-:out
-				rts
-
-/* BRUN "path"[,A addr]: BLOAD, then a JSR to where it went; what returns finds the ROM mapped again */
-BRUN:
-				jsr		BLOAD
-				bcs		:out
-				jsr		BINCALL
-				io::useROM
-:out
-				rts
 BINCALL:
 				jmp		(DEST)
-
-/* Parse ,A addr at AFTER into NUM and set ADDRSET. On a syntax error, print the message and return with C set. */
-GETADDR:
-				stz		ADDRSET
-				ldx		AFTER
-				lda		sys::IBUF,x
-				cmp		#QUOTE
-				bne		:tail
-				inx
-:tail
-				jsr		SPACES
-				cmp		#sys::CR
-				beq		:ok				; none
-				cmp		#COMMA
-				bne		:bad
-				jsr		NEXT_NONSPACE
-				cmp		#'A'
-				bne		:bad
-				jsr		NEXT_NONSPACE
-				cmp		#'='
-				bne		:value
-				jsr		NEXT_NONSPACE
-:value
-				jsr		ADDRNUM
-				bcc		:bad
-				jsr		SPACES
-				cmp		#sys::CR
-				bne		:bad
-				inc		ADDRSET
-:ok
-				clc
-				rts
-:bad
-				printerror	MSGSYNTAX
-				sec
-				rts
-
-/* X = in IBUF: $hex or decimal into NUM, C set; C clear if there is none */
-ADDRNUM:
-				lda		sys::IBUF,x
-				cmp		#DOLLAR
-				beq		:hex
-				jmp		NUMBER
-:hex
-				inx
-				stz		NUM
-				stz		NUM+1
-				stz		DIGITS			; the digits seen
-:digit
-				lda		sys::IBUF,x
-				sec
-				sbc		#DIGIT_0
-				cmp		#RADIX
-				bcc		:got
-				sbc		#'A'-DIGIT_0	; (C is set)
-				bcc		:end
-				cmp		#HEX_DIGITS
-				bcs		:end
-				clc
-				adc		#HEX_A
-:got
-				pha
-				ldy		#NIBBLE_BITS
-:shift
-				asl		NUM
-				rol		NUM+1
-				dey
-				bne		:shift
-				pla
-				ora		NUM
-				sta		NUM
-				inc		DIGITS
-				inx
-				bra		:digit
-:end
-				lda		DIGITS
-				beq		:none
-				sec
-				rts
-:none
-				clc
-				rts
 
 /* the output through HOOK (what it passes on: the output as it is now) */
 HOOKON:
@@ -618,7 +509,6 @@ ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
 HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take: the BASIC command's while it is active
-DIGITS:			.db		0				; hex digits read
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0

@@ -165,6 +165,8 @@ export let listerSize: number; // unpadded length used by the memory map
 export let runtimeSize: number;
 export let shellEcho: Uint8Array;
 export let shellCatalog: Uint8Array;
+export let shellBload: Uint8Array;
+export let shellBrun: Uint8Array;
 export const buildRuntime = (): Uint8Array => {
 	// Each suite builds from its own project directory so parallel runs have independent output files.
 	const scratch = mkdtempSync(join(tmpdir(), "applesoft2-"));
@@ -179,6 +181,8 @@ export const buildRuntime = (): Uint8Array => {
 		basicLc = new Uint8Array(readFileSync(join(scratch, "build", "BASIC.LC#06d000")));
 		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#060000")));
 		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#060000")));
+		shellBload = new Uint8Array(readFileSync(join(scratch, "build", "BLOAD#060000")));
+		shellBrun = new Uint8Array(readFileSync(join(scratch, "build", "BRUN#060000")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 		basicSymbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "basic.sym"))));
 	} finally {
