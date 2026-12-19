@@ -161,6 +161,8 @@ const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
 export let systemFile: Uint8Array;
 export let shellBasic: Uint8Array;
 export let basicLc: Uint8Array; // BASIC.LC: the lister's pages, then the runtime's, installed in the aux card by BASIC's relocator
+export let listerSize: number; // unpadded length used by the memory map
+export let runtimeSize: number;
 export let shellEcho: Uint8Array;
 export let shellCatalog: Uint8Array;
 export const buildRuntime = (): Uint8Array => {
@@ -176,7 +178,7 @@ export const buildRuntime = (): Uint8Array => {
 		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#069d00")));
 		basicLc = new Uint8Array(readFileSync(join(scratch, "build", "BASIC.LC#06d000")));
 		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#060000")));
-		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#06b600")));
+		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#060000")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 		basicSymbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "basic.sym"))));
 	} finally {
@@ -184,11 +186,15 @@ export const buildRuntime = (): Uint8Array => {
 	}
 	const { SHELL } = symbols;
 	const { RUNTIME, LISTER: lister } = basicSymbols;
-	const listerPages = pagesOf(LISTER, lister!.LISTEREND!);
+	const listerEnd = lister!.LISTEREND!;
+	const runtimeEnd = RUNTIME!.RUNTIMEEND!;
+	listerSize = listerEnd - LISTER;
+	runtimeSize = runtimeEnd - RUNTIME_ORG;
+	const listerPages = pagesOf(LISTER, listerEnd);
 	stubBytes = image(systemFile, "t_stub", symbols.SYSTEM!.STUBPAGES!);
 	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, SHELL!.SHELLEND!));
 	listerBytes = basicLc.slice(0, listerPages * PAGE);
-	return basicLc.slice(listerPages * PAGE, (listerPages + pagesOf(RUNTIME_ORG, RUNTIME!.RUNTIMEEND!)) * PAGE);
+	return basicLc.slice(listerPages * PAGE, (listerPages + pagesOf(RUNTIME_ORG, runtimeEnd)) * PAGE);
 };
 
 const LC_ROM_ON = 0xc082; // read the ROM, the card write-protected

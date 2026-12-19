@@ -25,9 +25,9 @@ RELOCATE
 				rts
 :installed
 				.if		VM_MEMORY_MAP
-					addMemRegion	MAP_WORKSPACE, BASIC_WORKSPACE, .size(RuntimeWorkspace), VM_MAIN_BANK
-					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	resident::MAP_WORKSPACE, BASIC_WORKSPACE, .size(RuntimeWorkspace), VM_MAIN_BANK
+					addMemRegion	resident::MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	resident::MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
 				.end
 				jmp		resident::BASICENTRY
 
@@ -204,9 +204,6 @@ ADDREGIONS:
 					plp
 					rts
 
-MAP_WORKSPACE:		.cstr	"BASIC Workspace"
-MAP_EXPR_STACK:		.cstr	"BASIC Expr Stack"
-MAP_CTRL_STACK:		.cstr	"BASIC Ctrl Stack"
 				.end
 
 
