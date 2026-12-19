@@ -1,0 +1,7 @@
+input:
+    cpu: 65C02
+    source: alias.asm
+
+output:
+    linker:
+        script: alias.linker.asm

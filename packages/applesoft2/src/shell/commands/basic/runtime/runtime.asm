@@ -42,7 +42,8 @@
 
 				.segment	LISTER
 				.include	"lister/lister.asm"
-				.assert	lister::LISTEREND <= MAPNAMES_ORG, "the lister runs into the region names (language card bank 2)"
+				.include	"../../../aliases.defs.asm"
+				.assert	lister::LISTEREND <= aliasfile::CACHE, "the lister runs into the alias cache (language card bank 2)"
 
 				.segment	RUNTIME
 				.namespace	runtime

@@ -46,9 +46,15 @@
 				.include	"resident/resident.asm"
 
 /* The shell follows the kernel, wherever it ends: its segment starts there, and the file keeps them side by side. */
+				.include	"../shell/aliases.defs.asm"
 				.segment	SHELL { start: resident::RESIDENTEND, size: 0 }
 				.namespace	shell
 				.include	"../shell/shell.asm"
+				.end	namespace
+				.segment	ALIASOVERLAY { start: resident::DIRBUF, size: 0 }
+				.segment	ALIASOVERLAY
+				.namespace	aliases
+				.include	"../shell/aliases.asm"
 				.end	namespace
 				.segment	MAPNAMES
 				.namespace	regions

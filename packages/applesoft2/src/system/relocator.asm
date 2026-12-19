@@ -113,8 +113,9 @@ SYSTEM:
 				sta		:last+1
 				copypages	{#>sys::MONITOR}, sys::MONITOR, MONITORPAGES
 
+				io::useLCBank2
+				copypages	t_aliasoverlay+1, aliasfile::OVERLAY, aliasfile::OVERLAY_PAGES
 				.if		VM_MEMORY_MAP
-					io::useLCBank2
 					copypages	t_mapnames+1, MAPNAMES_ORG, MAPNAMESPAGES
 				.end
 
@@ -217,6 +218,7 @@ MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
  */
 t_stub:			.dw		0
 t_resident:		.dw		0
+t_aliasoverlay:	.dw		0
 t_mapnames:		.dw		0
 
 				.end	namespace

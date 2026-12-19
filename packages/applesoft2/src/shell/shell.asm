@@ -73,6 +73,11 @@ SHELLEXEC:
 				jsr		resident::NORMALIZE
 				beq		:done
 				jsr		FINDSHELL
+				bcs		SHELLDISPATCH
+				jsr		EXPANDALIAS
+				bcs		:done
+				jsr		resident::NORMALIZE
+				jsr		FINDSHELL
 				bcc		SHELLFILE
 				bra		SHELLDISPATCH
 :done
@@ -84,9 +89,16 @@ FINDSHELL:
 				jmp		resident::FINDCOMMAND
 
 SHELLDISPATCH:
+				cpy		#SC_ALIAS+.len("ALIAS")-SHELLCOMMANDS
+				beq		SHELLALIAS
 				jsr		resident::UPPERARGS
 				jmp		(SHELLCOMMANDS,x)
 
+SHELLALIAS:
+				stz		ALIASSTATE		; reload on the next lookup, including after a failed edit
+				ldx		#0
+				jsr		resident::SPACES
+				stx		resident::LS
 SHELLFILE:
 				ldy		BINPATH
 				bne		:base
@@ -355,6 +367,7 @@ SC_CLS:			command	"CLS", sys::HOME
 SC_HOME:		command	"HOME", sys::HOME
 SC_HELP:		command	"HELP", SHELLHELP
 SHELLONLY:
+SC_ALIAS:		command	"ALIAS", SHELLALIAS
 SC_QUIT:
 				.if		VM_MEMORY_MAP
 					command	"QUIT", stub::QUITCMD
@@ -370,6 +383,7 @@ MSGSHELLHELP:	helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_CLS-SHELLCOMMANDS, ""
 				helpentry	SC_HOME-SHELLCOMMANDS, ""
 				helpentry	SC_HELP-SHELLCOMMANDS, ""
+				helpentry	SC_ALIAS-SHELLCOMMANDS, " [NAME[=COMMAND] | -D NAME]"
 				helpentry	SC_QUIT-SHELLCOMMANDS, ""
 				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
 
@@ -384,6 +398,63 @@ BINPATH:		.db		0
 SHELLARGLEN:	.db		0
 RELOCATABLE:	.db		0				; the command being loaded is a relocatable one
 COMMANDHIMEM:	.db		0				; HIMEM before reserving the command image
+/* Form the absolute path on the same volume as BIN. */
+ALIASPATH:
+				lda		BINPATH
+				beq		:done
+				sec
+				sbc		#.len(BIN_NAME)-1
+				tay
+:volume
+				lda		BINPATH,y
+				sta		resident::PATHBUF,y
+				dey
+				bne		:volume
+				lda		BINPATH
+				sec
+				sbc		#.len(BIN_NAME)-1
+				tay
+				ldx		#0
+:name
+				iny
+				lda		ALIASNAME,x
+				sta		resident::PATHBUF,y
+				inx
+				cpx		#.len(aliasfile::NAME)
+				bne		:name
+				sty		resident::PATHBUF
+:done
+				rts
+
+/* Copy the expansion code onto the directory scratch pages. Never touch the aux stack. */
+EXPANDALIAS:
+				lda		BINPATH
+				beq		:skip
+				lda		ALIASSTATE
+				cmp		#aliasfile::EMPTY
+				beq		:skip
+				php
+				sei
+				io::useAuxZPLC
+				io::useLCBank2
+				ldx		#0
+:copy
+				lda		aliasfile::OVERLAY,x
+				sta		resident::DIRBUF,x
+				lda		aliasfile::OVERLAY+PAGE_SIZE,x
+				sta		resident::DIRBUF+PAGE_SIZE,x
+				inx
+				bne		:copy
+				io::useROM
+				io::useMainZPLC
+				plp
+				jmp		aliases::EXPAND
+:skip
+				clc
+				rts
+
+ALIASNAME:		.db		... encodeAscii(aliasfile::NAME)
+ALIASSTATE:		.db		0
 SHELLEND:
 SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"

@@ -23,6 +23,7 @@ place "STUBHELPERS", "t_stub"         # the three stub pages in their RAM order
 .WRITE SEGMENT "STUBDATA"
 place "RESIDENT", "t_resident"
 .WRITE SEGMENT "SHELL"               # right behind the kernel, in memory as in the file
+place "ALIASOVERLAY", "t_aliasoverlay"
 place "MAPNAMES", "t_mapnames"       # (empty without the VM's memory map)
 .ALIGN 256                      # the installer copies the last full page
 
