@@ -213,7 +213,7 @@
 							type="submit"
 							class="px-3 py-1 text-xs font-bold bg-cyan-600 hover:bg-cyan-500 text-white rounded"
 						>
-							Add Region
+							{{ editingName === null ? "Add Region" : "Save" }}
 						</button>
 					</div>
 				</form>
@@ -224,7 +224,7 @@
 					<li
 						v-for="region in removableRegions"
 						:key="region.name"
-						class="flex items-center justify-between text-sm p-2 rounded cursor-pointer"
+						class="flex items-center justify-between text-xs px-2 py-1.5 rounded cursor-pointer"
 						:class="hovered === region.name ? 'bg-gray-700/80' : 'bg-gray-900/50'"
 						@click="onRegionClick(region)"
 						@mouseenter="hovered = region.name"
@@ -232,19 +232,28 @@
 					>
 						<div class="flex items-center space-x-3 min-w-0">
 							<div
-								class="w-4 h-4 rounded-sm border border-white/10 shrink-0"
+								class="w-3 h-3 rounded-sm border border-white/10 shrink-0"
 								:style="{ backgroundColor: region.color }"
 							></div>
 							<span class="font-mono text-gray-200 truncate">{{ region.name }}</span>
-							<span class="text-gray-400 font-mono text-xs">{{ formatRange(region) }}</span>
+							<span class="text-gray-400 font-mono text-[10px]">{{ formatRange(region) }}</span>
 						</div>
-						<button
-							v-if="region.removable !== false"
-							@click.stop="removeRegion(region.name)"
-							class="text-red-500 hover:text-red-400 font-bold text-lg leading-none px-1"
-						>
-							&times;
-						</button>
+						<div v-if="region.removable !== false" class="flex items-center shrink-0">
+							<button
+								@click.stop="openEditForm(region)"
+								class="text-gray-400 hover:text-cyan-300 px-1"
+								title="Edit"
+							>
+								<Pencil class="w-3 h-3" />
+							</button>
+							<button
+								@click.stop="removeRegion(region.name)"
+								class="text-red-500 hover:text-red-400 font-bold text-base leading-none px-1"
+								title="Remove"
+							>
+								&times;
+							</button>
+						</div>
 					</li>
 				</ul>
 			</div>
@@ -254,7 +263,7 @@
 
 <script lang="ts" setup>
 import { useElementSize, useLocalStorage } from "@vueuse/core";
-import { ChevronLeft, ChevronRight, Layers, Lock, Maximize2, Minimize2, Pin, Plus } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Layers, Lock, Maximize2, Minimize2, Pencil, Pin, Plus } from "lucide-vue-next";
 import { computed, inject, nextTick, type Ref, ref } from "vue";
 import { useDebuggerNav } from "@/composables/useDebuggerNav";
 import { isMarker, type MemoryRegion, useMemoryMap } from "@/composables/useMemoryMap";
@@ -268,6 +277,7 @@ const LABELS_MIN_W = 180;
 const LEADER_W = 32;
 const LABEL_H = 18;
 const MIN_REGION_H = 3;
+const MARKER_H = 2; // thickness of a marker line
 
 const { regions, addRegion, removeRegion, currentBank } = useMemoryMap();
 const vm = inject<Ref<VirtualMachine>>("vm");
@@ -318,6 +328,17 @@ const newRegion = ref({
 	color: "#a855f7", // purple-500
 });
 
+// <input type="color"> only takes #rrggbb; random colors are hsl(...)
+const toHexColor = (color: string | undefined) => {
+	if (!color) return "#a855f7";
+	if (color.startsWith("#")) return color;
+	const ctx = document.createElement("canvas").getContext("2d");
+	if (!ctx) return "#a855f7";
+	ctx.fillStyle = color;
+	const resolved = ctx.fillStyle;
+	return resolved.startsWith("#") ? resolved : "#a855f7";
+};
+
 const addrToY = (addr: number) => (addr / ADDR_SPACE) * mapHeight.value;
 
 // Ruler: every $1000, with labels every $2000 (or every $4000 when the map is short)
@@ -339,7 +360,10 @@ const ticks = computed(() => {
 
 const layout = computed(() => {
 	const height = mapHeight.value;
-	const sorted = [...visibleRegions.value].sort((a, b) => a.start - b.start || b.size - a.size);
+	// Same start: a marker comes first (above its region), then the larger region
+	const sorted = [...visibleRegions.value].sort(
+		(a, b) => a.start - b.start || Number(isMarker(b)) - Number(isMarker(a)) || b.size - a.size,
+	);
 	const spans = sorted.filter((r) => !isMarker(r)); // markers sit on top, in no column
 	const overlaps = (a: MemoryRegion, b: MemoryRegion) => a.start < b.start + b.size && a.start + a.size > b.start;
 
@@ -371,7 +395,11 @@ const layout = computed(() => {
 
 	const markers = sorted.filter(isMarker).map((region) => ({
 		...region,
-		style: { top: `${Math.min(addrToY(region.start), height - 2)}px`, borderColor: region.color },
+		// A marker sharing its start with a region is drawn just above that region
+		style: {
+			top: `${Math.min(addrToY(region.start), height - 2) - (spans.some((r) => r.start === region.start) ? MARKER_H : 0)}px`,
+			borderColor: region.color,
+		},
 	}));
 
 	// Labels sit beside the bar, at their region's middle, pushed apart so they never overlap
@@ -410,6 +438,7 @@ const tooltip = (region: MemoryRegion) =>
 	`${region.name} (${formatRange(region)})${isMirrored(region) ? " (Mirrored)" : ""}`;
 
 const isAdding = ref(false);
+const editingName = ref<string | null>(null);
 const formError = ref("");
 const nameInput = ref<HTMLInputElement | null>(null);
 
@@ -420,8 +449,23 @@ const openAddForm = async () => {
 	nameInput.value?.focus();
 };
 
+const openEditForm = async (region: MemoryRegion) => {
+	editingName.value = region.name;
+	newRegion.value = {
+		name: region.name,
+		start: region.start.toString(16).toUpperCase(),
+		size: isMarker(region) ? "" : region.size.toString(16).toUpperCase(),
+		color: toHexColor(region.color),
+	};
+	isAdding.value = true;
+	formError.value = "";
+	await nextTick();
+	nameInput.value?.focus();
+};
+
 const closeAddForm = () => {
 	isAdding.value = false;
+	editingName.value = null;
 	formError.value = "";
 	newRegion.value.name = "";
 	newRegion.value.start = "";
@@ -432,7 +476,7 @@ const validateNewRegion = (name: string, start: number, size: number) => {
 	if (!name) return "Name is required.";
 	if (Number.isNaN(start) || start < 0 || start > 0xffff) return "Start must be hex $0000-$FFFF.";
 	if (Number.isNaN(size) || size < 0) return "Size must be a hex number (empty for a marker).";
-	if (regions.value.some((r) => r.name === name)) return `"${name}" already exists.`;
+	if (name !== editingName.value && regions.value.some((r) => r.name === name)) return `"${name}" already exists.`;
 	return "";
 };
 
@@ -445,12 +489,16 @@ const addNewRegion = () => {
 	formError.value = validateNewRegion(name, start, size);
 	if (formError.value) return;
 
+	const edited = regions.value.find((r) => r.name === editingName.value);
+	const bank = edited ? edited.bank : currentBank.value;
+	if (edited) removeRegion(edited.name);
+
 	addRegion({
 		name,
 		start,
 		size: Math.min(size, 0x10000 - start),
 		color: newRegion.value.color,
-		bank: currentBank.value, // Assign to current bank
+		bank, // Edited region keeps its bank, a new one goes to the current bank
 	});
 	closeAddForm();
 };
