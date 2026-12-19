@@ -42,6 +42,7 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 | `build/ECHO#060000` | `BIN/ECHO` | `$06` | `$0000` |
 | `build/CATALOG#060000` | `BIN/CATALOG` | `$06` | `$0000` |
 | `build/MD#060000` | `BIN/MD` | `$06` | `$0000` |
+| `build/ALIAS#060000` | `BIN/ALIAS` | `$06` | `$0000` |
 | `build/BLOAD#060000` | `BIN/BLOAD` | `$06` | `$0000` |
 | `build/BRUN#060000` | `BIN/BRUN` | `$06` | `$0000` |
 
@@ -71,6 +72,19 @@ The shell uses the volume in the startup ProDOS prefix for command lookup. If th
 `CD /VOLUME` to set it before running a disk command. Later `CD` commands
 change the working prefix while command lookup keeps using the same `BIN` directory. See the
 [command file format and calling convention](docs/APPLESOFT2.md#prodos-shell-commands) to write more commands.
+
+### Shell aliases
+
+At the `>` prompt, `ALIAS LL=CATALOG -l` defines a shortcut. Then `LL /VOL/WORK` runs
+`CATALOG -l /VOL/WORK`. Use `ALIAS` to list the definitions, `ALIAS LL` to show one,
+and `ALIAS -D LL` to remove it.
+
+The definitions live in the ProDOS text file `/VOLUME/ALIASES` on the same volume as
+the shell's `BIN` directory. The shell can use a hand-edited file with one
+`NAME=COMMAND` per line and a maximum file size of 1 KiB. Run `ALIAS` to pick up edits
+made outside the editor. Aliases match the first word case-insensitively and expand
+once. They can override disk commands, so `ALIAS CATALOG=CATALOG -l` supplies a
+default option. Built-in commands take priority.
 
 ## Inspect a fast-form program
 

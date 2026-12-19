@@ -50,10 +50,53 @@ LEAVE:
 
 LEAVEBASIC:
 				inc		BASICEXIT
+				/* ALIAS can run at the shell while this BASIC session is suspended. */
+				lda		HIMEMPAGE
+				sta		LOADTOP
+				lda		#>LIMIT		; a loaded program without initialized variables ends here or below
+				sta		LOADBASE
+				lda		READY
+				beq		:done
+				php
+				sei
+				ldx		#1
+				io::useAuxZPLC
+				bra		LOADBOUNDS
+:done
+				rts
+
+/* Round the free range inward to whole pages with aux zero page selected.
+   Protect the loaded program even if LOMEM puts the variables below it.
+   X is nonzero when returning to the main stack from LEAVEBASIC. */
+LOADBOUNDS:
+				lda		FRETOP+1
+				sta		LOADTOP
+				lda		STREND
+				cmp		#1
+				lda		STREND+1
+				adc		#0
+				sta		LOADBASE
+				ldy		#FastHeader.End
+				lda		(HDR),y
+				cmp		#1
+				iny
+				lda		(HDR),y
+				adc		#0
+				cmp		LOADBASE
+				bcc		:bounded
+				sta		LOADBASE
+:bounded
+				cpx		#0
+				beq		:done
+				io::useMainZPLC
+				plp
+:done
 				rts
 
 /* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
 EXEC:
+				stz		ALIASTRIED
+:dispatch
 				jsr		NORMALIZE
 				beq		:empty
 
@@ -86,6 +129,13 @@ EXEC:
 				bmi		:disk			; from a program: not BASIC's line, a command on the disk (it cannot reenter the BASIC runtime)
 				jmp		BASIC
 :disk
+				lda		ALIASTRIED
+				bne		:file
+				inc		ALIASTRIED
+				jsr		shell::EXPANDALIAS
+				bcc		:dispatch		; use the same command restrictions after expansion
+				rts
+:file
 				jmp		shell::SHELLFILE
 :empty
 				rts
@@ -214,25 +264,8 @@ HOOK:
 				lda		#HS_EXEC
 				sta		HSTATE
 
-				/* Round the free range inward to whole pages while the aux zero page is visible.
-				   Protect the loaded program even if LOMEM puts the variables below it. */
-				lda		FRETOP+1
-				sta		LOADTOP
-				lda		STREND
-				cmp		#1
-				lda		STREND+1
-				adc		#0
-				sta		LOADBASE
-				ldy		#FastHeader.End
-				lda		(HDR),y
-				cmp		#1
-				iny
-				lda		(HDR),y
-				adc		#0
-				cmp		LOADBASE
-				bcc		:exec
-				sta		LOADBASE
-:exec
+				ldx		#0
+				jsr		LOADBOUNDS
 				lda		#<EXEC
 				ldx		#>EXEC
 				jsr		CALLMAIN
@@ -442,6 +475,7 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	COMMANDS_END-COMMANDS, ""
 
 BASICEXIT:		.db		0
+ALIASTRIED:		.db		0
 				.if		VM_MEMORY_MAP {
 MAP_WORKSPACE:		.cstr	"BASIC Workspace"
 MAP_EXPR_STACK:		.cstr	"BASIC Expr Stack"

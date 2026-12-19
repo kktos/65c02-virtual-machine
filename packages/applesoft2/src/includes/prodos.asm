@@ -8,11 +8,14 @@ BITMAP			.equ	$BF58			; one bit per page, page 0 in the high bit of the first by
 				.enum	CMD {
 					QUIT = $65,
 					CREATE = $C0,
+					DESTROY = $C1,
+					RENAME = $C2,
 					GET_FILE_INFO = $C4,
 					SET_PREFIX = $C6,
 					GET_PREFIX = $C7,
 					OPEN = $C8,
 					READ = $CA,
+					WRITE = $CB,
 					CLOSE = $CC
 				}
 
@@ -27,9 +30,11 @@ ERR_DIR_DAMAGE	.equ	$51
 
 /* Files and directories */
 PATHMAX			.equ	64
+FT_TXT			.equ	$04
 FT_BIN			.equ	$06				; the file type of a program
 FT_DIR			.equ	$0F
 ACCESS_DEFAULT	.equ	$C3				; destroy, rename, write, and read
+STORAGE_SEEDLING	.equ	$01
 STORAGE_KIND_DIR	.equ	$0D			; unshifted storage types from GET_FILE_INFO
 STORAGE_KIND_VOLUME	.equ	$0F
 STORAGE_DIR		.equ	STORAGE_KIND_DIR << 4	; a subdirectory's entry, storage type in the high nibble
@@ -90,6 +95,12 @@ INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 					transferred		.word
 				.end
 
+				.struct	RenameParams
+					count			.byte	2
+					oldPath			.word
+					newPath			.word
+				.end
+
 				.struct	CloseParams
 					count			.byte	1
 					refNum			.byte
@@ -108,6 +119,14 @@ INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 
 				.macro	::QUIT parms
 					callmli	CMD::QUIT, parms
+				.end
+
+				.macro	::DESTROY parms
+					callmli	CMD::DESTROY, parms
+				.end
+
+				.macro	::RENAME parms
+					callmli	CMD::RENAME, parms
 				.end
 
 				.macro	::GET_FILE_INFO parms
@@ -132,6 +151,10 @@ INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 
 				.macro	::READ parms
 					callmli	CMD::READ, parms
+				.end
+
+				.macro	::WRITE parms
+					callmli	CMD::WRITE, parms
 				.end
 
 				.macro	::CLOSE parms

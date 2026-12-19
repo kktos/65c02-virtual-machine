@@ -28,6 +28,7 @@ import {
 	runtimeSymbols,
 	runtimeSize,
 	screenOutput,
+	shellAlias,
 	shellBasic,
 	shellBload,
 	shellBrun,
@@ -48,6 +49,9 @@ const MLI = 0xbf00;
 const BITMAP = 0xbf58;
 const MLI_QUIT = 0x65;
 const MLI_CREATE = 0xc0;
+const MLI_DESTROY = 0xc1;
+const MLI_RENAME = 0xc2;
+const MLI_WRITE = 0xcb;
 const LC_RAM_ON = 0xc08b;
 const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
@@ -91,9 +95,17 @@ type File = {
 	data: Uint8Array;
 	storage?: number;
 	readErrorAt?: number;
+	writeError?: number;
 	close?: () => number;
 };
-type Files = { files: Map<string, File>; prefix: string; quit: boolean };
+type Files = {
+	files: Map<string, File>;
+	prefix: string;
+	quit: boolean;
+	aliasReads?: number;
+	aliasWriteError?: number;
+	aliasRenameError?: number;
+};
 
 let runtime: Uint8Array;
 let system: Uint8Array;
@@ -119,12 +131,33 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		const parent = fs.files.get(fullPath.slice(0, fullPath.lastIndexOf("/")));
 		expect(m.bus.read(parms)).toBe(7);
 		expect(m.bus.read(parms + 3)).toBe(0xc3);
-		expect(m.bus.read(parms + 4)).toBe(TYPE_DIR);
+		const fileType = m.bus.read(parms + 4);
+		const storage = m.bus.read(parms + 7);
 		expect(word(m, parms + 5)).toBe(0);
-		expect(m.bus.read(parms + 7)).toBe(STORAGE_SUBDIRECTORY);
+		expect(storage).toBe(fileType === TYPE_DIR ? STORAGE_SUBDIRECTORY : STORAGE_SEEDLING);
 		if (parent?.type !== TYPE_DIR) error = DIRECTORY_NOT_FOUND;
 		else if (fs.files.has(fullPath)) error = DUPLICATE_NAME;
-		else fs.files.set(fullPath, { type: TYPE_DIR, aux: 0, storage: STORAGE_SUBDIRECTORY, data: directory([]) });
+		else
+			fs.files.set(fullPath, {
+				type: fileType,
+				aux: 0,
+				storage,
+				data: fileType === TYPE_DIR ? directory([]) : new Uint8Array(),
+				writeError: fs.aliasWriteError,
+			});
+	} else if (call === MLI_DESTROY) {
+		if (!fs.files.delete(pathAt(m, word(m, parms + 1)))) error = FILE_NOT_FOUND;
+	} else if (call === MLI_RENAME) {
+		const oldPath = pathAt(m, word(m, parms + 1));
+		const newPath = pathAt(m, word(m, parms + 3));
+		const file = fs.files.get(oldPath);
+		if (!file) error = FILE_NOT_FOUND;
+		else if (fs.files.has(newPath)) error = DUPLICATE_NAME;
+		else if (oldPath.endsWith("/ALIASES.TMP") && fs.aliasRenameError) error = fs.aliasRenameError;
+		else {
+			fs.files.set(newPath, file);
+			fs.files.delete(oldPath);
+		}
 	} else if (call === 0xc4) {
 		const file = lookup();
 		if (!file) error = FILE_NOT_FOUND;
@@ -140,6 +173,10 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 	} else if (call === 0xc8) {
 		open.file = lookup();
 		open.at = 0;
+		if (pathAt(m, word(m, parms + 1)) === "/VOL/ALIASES") {
+			fs.aliasReads = (fs.aliasReads ?? 0) + 1;
+			for (let i = 0; i < 0x100; i++) m.bus.write(0x0200 + i, 0);
+		}
 		if (!open.file) error = FILE_NOT_FOUND;
 		else m.bus.write(parms + 5, 1);
 	} else if (call === 0xca && open.file?.readErrorAt === open.at) {
@@ -157,6 +194,15 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		m.bus.write(parms + 6, chunk.length & 0xff);
 		m.bus.write(parms + 7, chunk.length >> 8);
 		if (!chunk.length && request) error = EOF_ERROR; // as ProDOS: a short read is no error, only a read at the end is
+	} else if (call === MLI_WRITE && open.file) {
+		const buffer = word(m, parms + 2);
+		const request = word(m, parms + 4);
+		if (open.file.writeError) error = open.file.writeError;
+		else {
+			open.file.data = Uint8Array.from({ length: request }, (_, i) => m.bus.read(buffer + i));
+			m.bus.write(parms + 6, request & 0xff);
+			m.bus.write(parms + 7, request >> 8);
+		}
 	} else if (call === 0xcc && open.file) {
 		error = open.file.close?.() ?? 0;
 		if (!error) delete open.file;
@@ -246,6 +292,107 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	beforeAll(() => {
 		runtime = buildRuntime();
 		system = systemFile;
+	});
+
+	const aliasPath = "/VOL/ALIASES";
+	const aliasFiles = (aliases?: string) => {
+		const files = newFiles();
+		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
+		files.files.set("/VOL/BIN/ALIAS", { type: TYPE_BIN, aux: RELOCATABLE, data: shellAlias });
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
+		if (aliases !== undefined) files.files.set(aliasPath, { type: TYPE_TXT, aux: 0, data: Buffer.from(aliases) });
+		return files;
+	};
+	const aliasText = (files: Files) => Buffer.from(files.files.get(aliasPath)!.data).toString();
+
+	it("caches aliases from the startup volume and expands once before dispatch", () => {
+		const files = aliasFiles('ECHO=ECHO default\r\nT=ECHO "Mixed Case"\nC=CD /OTHER\rHOME=ECHO shadow');
+		const m = bootSystem(files);
+		expect(type(m, files, 't "Tail Case"')).toContain('"Mixed Case" "Tail Case"');
+		expect(type(m, files, "echo ARG")).toContain("default ARG");
+		expect(type(m, files, "C")).toContain(">C");
+		expect(files.prefix).toBe("/OTHER/");
+		expect(type(m, files, "ECHO STILL")).toContain("default STILL");
+		expect(files.aliasReads).toBe(1);
+		expect(type(m, files, "HOME")).not.toContain("shadow");
+	});
+
+	it("creates, lists, changes and deletes persistent aliases", () => {
+		const files = aliasFiles();
+		const m = bootSystem(files);
+		type(m, files, "ECHO TEST"); // caches a missing aliases file
+		expect(type(m, files, 'ALIAS Hi=ECHO "Mixed Case"')).not.toContain("COMMAND EXIT");
+		expect(aliasText(files)).toBe('Hi=ECHO "Mixed Case"\r');
+		expect(type(m, files, "HI ARG")).toContain('"Mixed Case" ARG');
+		expect(type(m, files, "ALIAS hi")).toContain('Hi=ECHO "Mixed Case"');
+		expect(type(m, files, "ALIAS")).toContain('Hi=ECHO "Mixed Case"');
+		expect(type(m, files, "ALIAS HI=ECHO new=tail")).not.toContain("COMMAND EXIT");
+		expect(aliasText(files)).toBe("HI=ECHO new=tail\r");
+		expect(type(m, files, "HI")).toContain("new=tail");
+		expect(type(m, files, "ALIAS -d hi")).not.toContain("COMMAND EXIT");
+		expect(aliasText(files)).toBe("");
+		expect(files.files.has(aliasPath + ".TMP")).toBe(false);
+		expect(files.files.has(aliasPath + ".BAK")).toBe(false);
+	});
+
+	it("keeps the previous file when writing or installing an alias edit fails", () => {
+		const files = aliasFiles("HI=ECHO old\r");
+		const m = bootSystem(files);
+		files.aliasWriteError = IO_ERROR;
+		expect(type(m, files, "ALIAS HI=ECHO change")).toContain("COMMAND EXIT $27");
+		expect(aliasText(files)).toBe("HI=ECHO old\r");
+		delete files.aliasWriteError;
+		files.aliasRenameError = IO_ERROR;
+		expect(type(m, files, "ALIAS HI=ECHO change")).toContain("COMMAND EXIT $27");
+		expect(aliasText(files)).toBe("HI=ECHO old\r");
+		expect(type(m, files, "HI")).toContain("old");
+		expect(files.files.has(aliasPath + ".TMP")).toBe(false);
+		expect(files.files.has(aliasPath + ".BAK")).toBe(false);
+	});
+
+	it("uses all four cache pages and rejects lines beyond the input buffer", () => {
+		const line = "T=ECHO " + "X".repeat(244);
+		const last = "END=ECHO last";
+		const aliases = line + "\r" + "#".repeat(1024 - line.length - last.length - 2) + "\r" + last;
+		const files = aliasFiles(aliases);
+		const m = bootSystem(files);
+		expect(type(m, files, "END")).toContain("last");
+		expect(type(m, files, "T OVERFLOW")).toContain("ALIAS LINE TOO LONG");
+	});
+
+	it("edits and expands aliases while preserving the suspended BASIC session", () => {
+		const files = aliasFiles();
+		const m = startBasic(files);
+		type(m, files, "N%=42");
+		type(m, files, 'A$=CHR$(65)+"BC"');
+		type(m, files, "EXIT");
+		expect(type(m, files, "ALIAS B=BASIC")).not.toContain("COMMAND EXIT");
+		expect(type(m, files, "B")).toContain(">B");
+		expect(type(m, files, 'PRINT N%;":";A$')).toMatch(/\n42:ABC$/);
+	});
+
+	it("expands aliases once through BASIC's SHELL statement with the usual command restrictions", () => {
+		const files = aliasFiles("LL=CATALOG -l\rCATALOG=ECHO SECOND EXPANSION\rSTOP=QUIT\r");
+		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
+		files.files.get("/VOL")!.data = directory(["ALIASES", "BIN/"]);
+		const m = startBasic(files);
+		const listing = type(m, files, 'SHELL "LL /VOL"');
+		expect(listing).toContain("name             typ    bytes modified");
+		expect(listing).toContain("ALIASES");
+		expect(listing).not.toContain("SECOND EXPANSION");
+		expect(type(m, files, 'SHELL "STOP"')).toContain("NOT FROM A PROGRAM");
+		expect(files.quit).toBe(false);
+		expect(type(m, files, "PRINT 6*7")).toMatch(/\n42$/);
+	});
+
+	it("rejects an oversized alias file and still runs ordinary disk commands", () => {
+		const files = aliasFiles("ECHO=ECHO SHOULD NOT EXPAND\r".padEnd(1025, "#"));
+		const m = bootSystem(files);
+		const output = type(m, files, "ECHO plain");
+		expect(output).toContain("ALIASES READ $4B");
+		expect(output).toMatch(/\nplain$/);
+		expect(type(m, files, "ALIAS ECHO=ECHO edited")).toContain("COMMAND EXIT $4B");
+		expect(files.files.get(aliasPath)?.data).toHaveLength(1025);
 	});
 
 	it("runs relocatable MD at the shell prompt and returns ProDOS creation errors", () => {
@@ -994,6 +1141,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				"CLS",
 				"HOME",
 				"HELP",
+				"ALIAS [NAME[=COMMAND] | -D NAME]",
 				"QUIT",
 			].join("\n"),
 		);
