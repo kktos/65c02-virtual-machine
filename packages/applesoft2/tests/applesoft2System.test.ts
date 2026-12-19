@@ -360,15 +360,19 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "T OVERFLOW")).toContain("ALIAS LINE TOO LONG");
 	});
 
-	it("edits and expands aliases while preserving the suspended BASIC session", () => {
+	it("protects BASIC's variables and heap while editing aliases from the shell", () => {
 		const files = aliasFiles();
 		const m = startBasic(files);
 		type(m, files, "N%=42");
 		type(m, files, 'A$=CHR$(65)+"BC"');
 		type(m, files, "EXIT");
+		const page = (start: number) => Array.from({ length: 0x100 }, (_, offset) => m.bus.read(start + offset));
+		const variables = page(0x8000);
+		const heap = page(BASIC_ORG - 0x100);
 		expect(type(m, files, "ALIAS B=BASIC")).not.toContain("COMMAND EXIT");
-		expect(type(m, files, "B")).toContain(">B");
-		expect(type(m, files, 'PRINT N%;":";A$')).toMatch(/\n42:ABC$/);
+		expect(page(0x8000)).toEqual(variables);
+		expect(page(BASIC_ORG - 0x100)).toEqual(heap);
+		expect(type(m, files, 'B PRINT N%;":";A$')).toMatch(/\n0:$/);
 	});
 
 	it("expands aliases once through BASIC's SHELL statement with the usual command restrictions", () => {
@@ -535,7 +539,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(calls().slice(beforeRestart)).toMatchObject(
 			[basicRegion, ...workspaceRegions].map((region) => ({ cmd: HC_ADD_REGION, region })),
 		);
-		expect(type(m, files, "PRINT N%")).toMatch(/\n42$/);
+		expect(type(m, files, "PRINT N%")).toMatch(/\n0$/);
 	});
 
 	it("runs a program file, and comes back to the prompt", () => {
@@ -855,7 +859,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(files.prefix).toBe("/OTHER.VOL/");
 	});
 
-	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
+	it("runs disk commands from the shell and starts BASIC fresh on reentry", () => {
 		const files = newFiles();
 		files.prefix = "/VOL/WORK/";
 		const std = tokenizeApplesoft('10 A$="Retained": STOP\n20 PRINT A$');
@@ -904,8 +908,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "text")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "fail")).toContain("?COMMAND EXIT $07");
 		type(m, files, "basic");
+		expect(type(m, files, "CONT")).toContain("CAN'T CONTINUE");
+		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
+		type(m, files, "EXIT");
+		expect(type(m, files, "BASIC RUN DEMO")).toContain("BREAK IN 10");
 		expect(type(m, files, "CONT")).toMatch(/\nRetained$/);
-		expect(type(m, files, "LIST")).toContain("STOP");
 	});
 
 	it("validates the whole relocation table before patching a command", () => {

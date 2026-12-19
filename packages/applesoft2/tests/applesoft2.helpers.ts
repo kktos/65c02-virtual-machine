@@ -123,7 +123,7 @@ export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 let basicSymbols: Record<string, Record<string, number>>; // the BASIC command's assembly: it holds the runtime and the lister
 export const LISTER = 0xd000; // aux language card bank 2
-export const BASIC_ORG = 0x9d00;
+export const BASIC_ORG = 0x9c00;
 export const SHELL_ORG = 0xac00;
 export const BASIC_ESTK = SHELL_ORG - 0x200; // BASIC's expression stack, then its control stack, below the shell
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
@@ -179,7 +179,7 @@ export const buildRuntime = (): Uint8Array => {
 		});
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
-		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#069d00")));
+		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#069c00")));
 		basicLc = new Uint8Array(readFileSync(join(scratch, "build", "BASIC.LC#06d000")));
 		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#060000")));
 		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#060000")));
