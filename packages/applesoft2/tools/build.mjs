@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import fastFormat from "../src/shell/commands/basic/core/fast-format.json" with { type: "json" };
+import fastFormat from "../src/shell/commands/basic/runtime/core/fast-format.json" with { type: "json" };
 
 const { values } = parseArgs({ options: { hardware: { type: "boolean", default: false } } });
 const { version } = fastFormat;
@@ -33,7 +33,6 @@ try {
 		tsasm("src/system/asoft2.yaml", ...defines) &&
 		link("imports", "build/asoft2.sym", "build/asoft2.imports.asm") &&
 		tsasm("src/shell/commands/basic/basic.yaml", ...defines) &&
-		tsasm("src/shell/commands/basic/basic-lc.yaml", ...defines) &&
 		(() => {
 			const before = exported();
 			return (

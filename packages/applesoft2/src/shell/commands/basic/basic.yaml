@@ -1,5 +1,5 @@
 # The BASIC command (main.asm), assembled apart from ASOFT2.SYSTEM: the build links them through symbol files
-# (tools/basic-link.mjs).
+# (tools/basic-link.mjs). Its one linker script has two outputs: BIN/BASIC and BASIC.LC (the runtime and the lister).
 input:
     cpu: 65C02
     source: main.asm

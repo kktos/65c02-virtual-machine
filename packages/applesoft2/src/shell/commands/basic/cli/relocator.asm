@@ -1,7 +1,7 @@
 /*
  * The BASIC command's own relocator: the runtime and the lister are segments of this command, assembled at the addresses
  * they run at in the aux language card (the LISTER and RUNTIME segments), and written to their own file, BASIC.LC, next
- * to BIN/BASIC (basic-lc.linker.asm). ProDOS cannot read into the aux card and the command's own memory is too small for
+ * to BIN/BASIC (basic.linker.asm). ProDOS cannot read into the aux card and the command's own memory is too small for
  * them, so the relocator reads that file a page at a time through a buffer in main RAM and copies each page to the card:
  *   - the lister to bank 2 at LISTER_ORG
  *   - the runtime to bank 1 at RUNTIME_ORG
@@ -11,7 +11,7 @@
  *
  * It is the BASICRELOC segment, after the command's buffers, so that it can leave the resident memory on its own.
  */
-				.segment	BASICRELOC { start: resident::BASICEND, size: 0 }
+
 				.segment	BASICRELOC
 				.namespace	lcinstall
 

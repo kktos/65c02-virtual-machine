@@ -1,7 +1,7 @@
 /* Resident command parsing, ProDOS I/O, and shared services for the shell and BIN/BASIC. */
 				.namespace	resident
 
-				.include	"macros.asm"
+				.include	"../../includes/resident.macros.asm"
 IOBUF			.equ	.segment("STUBHELPERS").start-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
 				.include	"defs.asm"
 
