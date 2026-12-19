@@ -58,7 +58,8 @@ Hello from disk
 >
 ```
 
-Use `HELP` at either prompt for its built-in commands. Use `BLOAD -h` and `BRUN -h` for their usage.
+Use `HELP` at either prompt for its built-in commands. At the shell prompt, `CLS` and `HOME` clear the screen.
+Use `BLOAD -h` and `BRUN -h` for their usage.
 `MD path` creates one directory under an existing parent. For example, use `MD WORK` under the current prefix or
 `MD /OTHER.VOL/BIN` to prepare a second volume for the shell commands.
 `LOAD`, `RUN`, and `LIST` work at the BASIC prompt. Use the shell

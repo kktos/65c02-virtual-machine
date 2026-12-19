@@ -351,6 +351,8 @@ SHELLCOMMANDS:
 SC_PRNUM:		command	"PR#", resident::PRNUM
 SC_PREFIX:		command	"PREFIX", SHELLCD
 SC_CD:			command	"CD", SHELLCD
+SC_CLS:			command	"CLS", sys::HOME
+SC_HOME:		command	"HOME", sys::HOME
 SC_HELP:		command	"HELP", SHELLHELP
 SHELLONLY:
 SC_QUIT:
@@ -365,6 +367,8 @@ SHELLCOMMANDS_END:
 MSGSHELLHELP:	helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_PREFIX-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_PRNUM-SHELLCOMMANDS, " SLOT"
+				helpentry	SC_CLS-SHELLCOMMANDS, ""
+				helpentry	SC_HOME-SHELLCOMMANDS, ""
 				helpentry	SC_HELP-SHELLCOMMANDS, ""
 				helpentry	SC_QUIT-SHELLCOMMANDS, ""
 				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
