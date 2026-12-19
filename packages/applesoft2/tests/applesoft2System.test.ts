@@ -20,11 +20,13 @@ import {
 	hasTsasm,
 	KEYIN_LOOP,
 	listerBytes,
+	listerSize,
 	MENU_FX,
 	pc,
 	readFileSync,
 	runUntil,
 	runtimeSymbols,
+	runtimeSize,
 	screenOutput,
 	shellBasic,
 	shellCatalog,
@@ -286,34 +288,24 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
 		const workspace = runtimeSymbols().BASIC_WORKSPACE!;
+		const basicRegion = { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 };
+		const workspaceRegions = [
+			{ name: "BASIC Workspace", start: workspace, size: BASIC_ESTK - workspace, bank: 0 },
+			{ name: "BASIC Expr Stack", start: BASIC_ESTK, size: 0x100, bank: 0 },
+			{ name: "BASIC Ctrl Stack", start: BASIC_ESTK + 0x100, size: 0x100, bank: 0 },
+		];
 		expect(calls().slice(startupCalls)).toMatchObject([
-			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
+			{ cmd: HC_ADD_REGION, region: basicRegion },
 			// the first time, BASIC's relocator installs the runtime and the lister in the aux card
 			{
 				cmd: HC_ADD_REGION,
-				region: { name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
+				region: { name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtimeSize, bank: 1 },
 			},
 			{
 				cmd: HC_ADD_REGION,
-				region: { name: "Asoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
+				region: { name: "Asoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerSize, bank: 1 },
 			},
-			{
-				cmd: HC_ADD_REGION,
-				region: {
-					name: "Asoft2 BASIC Workspace",
-					start: workspace,
-					size: BASIC_ESTK - workspace,
-					bank: 0,
-				},
-			},
-			{
-				cmd: HC_ADD_REGION,
-				region: { name: "Asoft2 Expression Stack", start: BASIC_ESTK, size: 0x100, bank: 0 },
-			},
-			{
-				cmd: HC_ADD_REGION,
-				region: { name: "Asoft2 Control Stack", start: BASIC_ESTK + 0x100, size: 0x100, bank: 0 },
-			},
+			...workspaceRegions.map((region) => ({ cmd: HC_ADD_REGION, region })),
 		]);
 		m.bus.altZp = true;
 		m.bus.read(LC_RAM_ON);
@@ -326,17 +318,18 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "EXIT");
 		expect(calls().slice(startupCalls + 6)).toMatchObject([
-			{ cmd: HC_REMOVE_REGION, name: "Asoft2 BASIC Workspace" },
-			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Expression Stack" },
-			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Control Stack" },
-			{ cmd: HC_REMOVE_REGION, name: "BASIC" },
+			...[...workspaceRegions, basicRegion].map(({ name }) => ({ cmd: HC_REMOVE_REGION, name })),
 		]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
 		expect(calls().slice(startupCalls + 10)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: ECHO_AT, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);
+		const beforeRestart = calls().length;
 		type(m, files, "BASIC");
+		expect(calls().slice(beforeRestart)).toMatchObject(
+			[basicRegion, ...workspaceRegions].map((region) => ({ cmd: HC_ADD_REGION, region })),
+		);
 		expect(type(m, files, "PRINT N%")).toMatch(/\n42$/);
 	});
 
@@ -801,11 +794,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("lists a directory, shows and sets the prefix, and prints shell command help", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: 0x0f, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
-		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: 0xb600, data: shellCatalog });
+		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
 		const m = bootSystem(files);
 		const listing = type(m, files, "catalog");
 		expect(listing).toContain("HELLO\nSUB/\nWORLD");
 		expect(listing).not.toContain("VOL\n");
+		const himem = residentSymbols().HIMEMPAGE!;
+		m.bus.write(himem, BASIC_ORG >> 8);
+		files.files.set("/VOL/SUB", { type: 0x0f, aux: 0, data: directory(["NESTED"]) });
+		expect(type(m, files, 'CATALOG "/VOL/SUB"')).toContain("NESTED");
+		expect(m.bus.read(himem)).toBe(BASIC_ORG >> 8);
+		m.bus.write(himem, SHELL_ORG >> 8);
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");
 		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");
 		expect(type(m, files, "PREFIX")).toContain("/OTHER/");
@@ -820,6 +819,55 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				"PR# SLOT",
 				"HELP",
 				"QUIT",
+			].join("\n"),
+		);
+	});
+
+	it("shows ProDOS directory entry details with CATALOG -l", () => {
+		const files = newFiles();
+		const entries = directory(["FIFTEEN.CHARS.X", "FIFTEEN.DIR.ABC/", "OTHER", "EMPTY"]);
+		const hello = new DataView(entries.buffer, 4 + ENTRY_SIZE, ENTRY_SIZE);
+		hello.setUint8(0x10, TYPE_BIN);
+		hello.setUint16(0x15, 0x3456, true);
+		hello.setUint8(0x17, 0x02);
+		hello.setUint16(0x1f, 0x2000, true);
+		hello.setUint16(0x21, (26 << 9) | (12 << 5) | 19, true);
+		hello.setUint16(0x23, (14 << 8) | 5, true);
+		const sub = new DataView(entries.buffer, 4 + 2 * ENTRY_SIZE, ENTRY_SIZE);
+		sub.setUint8(0x10, 0x0f);
+		sub.setUint16(0x15, BLOCK_SIZE, true);
+		sub.setUint16(0x1f, 0x4321, true);
+		sub.setUint16(0x21, (86 << 9) | (3 << 5) | 7, true);
+		sub.setUint16(0x23, 59, true);
+		const other = new DataView(entries.buffer, 4 + 3 * ENTRY_SIZE, ENTRY_SIZE);
+		other.setUint8(0x10, 0x42);
+		other.setUint16(0x15, 0xffff, true);
+		other.setUint8(0x17, 0xff);
+		entries[4 + 4 * ENTRY_SIZE + 0x10] = TYPE_TXT;
+		files.files.set("/VOL", { type: 0x0f, aux: 0, data: entries });
+		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
+		const m = bootSystem(files);
+		const filename = (name: string) => name.padEnd(17);
+		const details = [
+			`${filename("name")}typ    bytes modified`,
+			`${filename("FIFTEEN.CHARS.X")}bin   144470 261219 14`,
+			`${filename("FIFTEEN.DIR.ABC/")}dir ${" ".repeat(9)}860307 00`,
+			`${filename("OTHER")}$42 16777215 -`,
+			`${filename("EMPTY")}txt        0 -`,
+		].join("\n");
+		expect(type(m, files, "catalog -l")).toContain(details);
+		expect(type(m, files, 'catalog -L   "/VOL"')).toContain(details);
+		expect(type(m, files, "catalog -l /NOWHERE")).toContain("COMMAND EXIT $46");
+		expect(type(m, files, "catalog -list")).toContain("COMMAND EXIT $46");
+		expect(type(m, files, "catalog")).toContain(">catalog\nFIFTEEN.CHARS.X\nFIFTEEN.DIR.ABC/");
+		type(m, files, "PR# 3");
+		expect(type(m, files, "catalog -l")).toContain(
+			[
+				`${filename("name")}typ aux     bytes modified`,
+				`${filename("FIFTEEN.CHARS.X")}bin 2000   144470 2026-12-19 14:05`,
+				`${filename("FIFTEEN.DIR.ABC/")}dir ${" ".repeat(14)}1986-03-07 00:59`,
+				`${filename("OTHER")}$42 0000 16777215 -`,
+				`${filename("EMPTY")}txt 0000        0 -`,
 			].join("\n"),
 		);
 	});

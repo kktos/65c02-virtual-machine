@@ -1,17 +1,33 @@
-/* The relocation table of a relocatable segment (reloc: true), written after its code. Each fixup of an address
-   (size 2) patches its high byte, offset+1; one of a high byte (>label, size 1, shift 8) patches itself; a low byte
-   (<label) is left alone, a segment's base being a page's. Distances are 1 to 254, ascending; 0 ends the table. */
+/* Write one command file: the header, code, and relocation table. */
 RELOC_MAX_STEP	= 254
 
-.macro RELOC_TABLE seg
+.macro WRITE_RELOC_COMMAND seg
 	code = .segment(seg)
+	header = .symbol("RELOC_HEADER")
+	.WRITE BYTE .symbol("RELOC_TRAP")
+	.WRITE BYTE .symbol("RELOC_VERSION")
+	.WRITE WORD header + code.size
+	.WRITE SEGMENT seg
+
 	prev = 0
 	.FOR r OF code.relocs
-		.if r.size == 2
-			pos = r.offset + 1
-		.else
-			pos = r.offset
+		/* Labels are relative to the code's start. The loader uses the file's start as its base. */
+		pos = header + r.offset
+		target = header + r.targetOffset
+		.if r.segment != seg
+			.error "The relocation of ", seg, " at ", pos, " points outside the command segment."
 		.end
+		.if r.size == 2 && r.shift == 0
+			.WRITE WORD target AT pos
+			pos = pos + 1
+		.else
+			.if r.size != 1 || (r.shift != 0 && r.shift != 8)
+				.error "Unsupported relocation of ", seg, " at ", pos, "."
+			.end
+			.WRITE BYTE (target >> r.shift) & $FF AT pos
+		.end
+
+		/* The load address is page aligned, so only high bytes need runtime fixups. */
 		.if r.size == 2 || r.shift == 8
 			.if pos <= prev || pos - prev > RELOC_MAX_STEP
 				.error "The relocation of ", seg, " at ", pos, " is out of order or too far from the one before."

@@ -1,7 +1,4 @@
-/* Shell command entry: A = argument length, X/Y = low/high address.
-   A relocatable command (aux type $0000, see the linker script): the shell loads it where it fits below HIMEM and adds
-   the load page to each address the table at the end of the file lists. The header is a BRK (the code never runs without
-   its relocation), a version and the offset of the table; the entry follows. */
+/* Shell command entry: A = argument length, X/Y = low/high address. */
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/abi.asm"
 
@@ -10,8 +7,6 @@ CHAR_HIGH_BIT	.equ	$80
 
 				.segment	ECHO { reloc: true }
 				.segment	ECHO
-				.db		RELOC_TRAP, RELOC_VERSION
-				.dw		.sizeof(ECHO)
 ECHO:
 				stx		ARGPTR
 				sty		ARGPTR+1

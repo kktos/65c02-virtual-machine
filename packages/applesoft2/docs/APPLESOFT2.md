@@ -406,7 +406,7 @@ the session. Built-in names take precedence over disk files. Disk command names 
 and are limited to one ProDOS filename component.
 
 - `CD [path]` and `PREFIX [path]` read or change the working prefix.
-- `CATALOG [path]` lists a directory. It is a disk command (`BIN/CATALOG`), so a program cannot give it; copy the file as `BIN/CAT` for the short name.
+- `CATALOG [-l] [path]` lists a directory from the shell. Use `-l` before the path to show the ProDOS type mnemonic, decimal byte length, and modification time on one row per entry. The 40-column format uses `YYMMDD HH`; wider displays show `YYYY-MM-DD HH:MM` and the hexadecimal auxiliary type. Directory names end in `/` and their size and auxiliary type fields are blank. An unset date appears as `-`, and unrecognized type codes appear in hexadecimal. If you omit the path, it lists the current prefix. Copy `BIN/CATALOG` as `BIN/CAT` for the short name.
 - `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
   The address can be hexadecimal (`$hex`) or decimal and must be within `$0300` up to the BASIC command (`$9CFF`) while BASIC is active, or up to the shell (`$ABFF`) otherwise. `BRUN` also calls the binary.
 - `PR# slot` routes output to a slot. Slot `0` restores screen output. BASIC also has its own `PR#` statement.
@@ -416,9 +416,9 @@ A command file is a ProDOS `BIN` (`$06`). Its auxiliary type selects the load an
 
 | Auxiliary type | Maximum file size | Memory used |
 | --- | ---: | --- |
-| `$B600` | 511 bytes | Directory scratch buffer, as used by `ECHO` |
+| `$B600` | 511 bytes | Directory scratch buffer |
 | `$9D00` | 3,328 bytes | Reserved command area, as used by `BASIC` |
-| `$0000` | the memory below HIMEM | Relocatable: it goes where it fits, as `ECHO` (see below) |
+| `$0000` | the memory below HIMEM | Relocatable commands, including `ECHO` and `CATALOG` |
 
 The shell calls the entry point after closing the file. On entry, `A` holds the length of the argument tail and
 `X`/`Y` hold its low/high address in a buffer separate from the monitor input buffer, which ProDOS can overwrite.
@@ -434,10 +434,9 @@ for a complete command.
 ### Relocatable commands
 
 A command with the aux type `$0000` has no address: the shell loads it just below `HIMEMPAGE`, as many pages as its file has
-blocks (twice: the file's size is not known before it is read), then patches it. `ECHO` is the first. It is a tsAsm
-relocatable segment (`.segment ECHO { reloc: true }`): its labels are offsets from its start, and the assembler records a
-fixup for each address of the segment it writes. Its linker script (`echo.linker.asm`, with `RELOC_TABLE` of
-`src/includes/relocs.linker.asm`) writes the code, then the table:
+blocks (twice: the file's size is not known before it is read), then patches it. `ECHO` and `CATALOG` use tsAsm
+relocatable segments (`reloc: true`). The assembler records a fixup for each address it writes. Their linker scripts
+call `WRITE_RELOC_COMMAND` from `src/includes/relocs.linker.asm` to write the header, code, and table:
 
 ```text
 offset 0   BRK ($00)            ; the header: the code cannot run unrelocated (the shell checks it)
@@ -448,8 +447,9 @@ offset 4   the code             ; the entry: the shell calls it (DEST + RELOC_HE
 table      the distance from one high byte of an address to the next (1 to 254), 0 at the end
 ```
 
-The code is linked at offset 0 and the loader's page is its base: `RELOCATE` (`shell.asm`) adds the load page to each byte the
-table lists. A fixup of an address (`lda label`, `.dw label`) patches its high byte, one of a high byte (`lda #>label`) patches
+The linker adds the header size to each internal address so it is relative to the file's start. At load time,
+`RELOCATE` (`shell.asm`) adds the load page to each byte the table lists. A fixup of an address
+(`lda label`, `.dw label`) patches its high byte, one of a high byte (`lda #>label`) patches
 itself, and `lda #<label` is left alone. Addresses outside the segment (the ROM's, the resident kernel's) are plain numbers with
 no fixup. What tsAsm forbids in a relocatable segment is what cannot be relocated: `lda #label`, a branch to a fixed address,
 a label as zero-page operand. The command's memory map region starts at the page it went to.

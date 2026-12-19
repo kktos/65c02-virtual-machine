@@ -400,9 +400,9 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 
 BASICEXIT:		.db		0
 				.if		VM_MEMORY_MAP {
-MAP_WORKSPACE:		.cstr	"Asoft2 BASIC Workspace"
-MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
-MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
+MAP_WORKSPACE:		.cstr	"BASIC Workspace"
+MAP_EXPR_STACK:		.cstr	"BASIC Expr Stack"
+MAP_CTRL_STACK:		.cstr	"BASIC Ctrl Stack"
 				}
 
 				.include	"direct.asm"
