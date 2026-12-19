@@ -5,7 +5,7 @@
 				.include	"../../aliases.defs.asm"
 				.include	"../../../../build/alias.imports.asm"
 
-PTR				.equ	$06
+WORKPTR				.equ	$06
 LIST			.equ	0
 SHOW			.equ	1
 SET				.equ	2
@@ -17,11 +17,11 @@ NOT_FOUND		.equ	prodos::ERR_NOFILE
 				.segment	ALIAS { reloc: true }
 				.segment	ALIAS
 ALIAS:
-				stx		PTR
-				sty		PTR+1
+				stx		WORKPTR
+				sty		WORKPTR+1
 				ldy		#0
 :copy
-				lda		(PTR),y
+				lda		(WORKPTR),y
 				and		#aliasfile::MASK
 				sta		INPUT,y
 				iny
@@ -190,13 +190,13 @@ READFILE:
 				lda		READPARMS.transferred
 				adc		#<DATA
 				sta		ENDAT
-				sta		PTR
+				sta		WORKPTR
 				lda		READPARMS.transferred+1
 				adc		#>DATA
 				sta		ENDAT+1
-				sta		PTR+1
+				sta		WORKPTR+1
 				lda		#0
-				sta		(PTR)		; a sentinel for the name comparison
+				sta		(WORKPTR)		; a sentinel for the name comparison
 				clc
 :done
 				rts
@@ -275,7 +275,7 @@ SCAN:
 MATCH:
 				ldy		#0
 :char
-				lda		(PTR),y
+				lda		(WORKPTR),y
 				and		#aliasfile::MASK
 				cpy		KEYLEN
 				beq		:separator
@@ -319,10 +319,10 @@ PEEK:
 				beq		:done
 :byte
 				lda		READAT
-				sta		PTR
+				sta		WORKPTR
 				lda		READAT+1
-				sta		PTR+1
-				lda		(PTR)
+				sta		WORKPTR+1
+				lda		(WORKPTR)
 				and		#aliasfile::MASK
 				clc
 :done
@@ -341,11 +341,11 @@ PUTBYTE:
 				cmp		#>aliasfile::CACHE_SIZE
 				bcs		:full
 				lda		WRITEAT
-				sta		PTR
+				sta		WORKPTR
 				lda		WRITEAT+1
-				sta		PTR+1
+				sta		WORKPTR+1
 				pla
-				sta		(PTR)
+				sta		(WORKPTR)
 				inc		WRITEAT
 				bne		:length
 				inc		WRITEAT+1

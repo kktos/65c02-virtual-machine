@@ -217,10 +217,7 @@ LOAD:
 				cmp		#prodos::ERR_NOFILE
 				beq		:restore
 :failed
-				pha
-				lda		#<MSGREAD
-				ldx		#>MSGREAD
-				jsr		resident::PRINTERRORCODE
+				jsr		REPORT
 :restore
 				php
 				sei
@@ -236,6 +233,12 @@ LOAD:
 				io::useMainZPLC
 				plp
 				rts
+
+REPORT:
+				pha
+				lda		#<MSGREAD
+				ldx		#>MSGREAD
+				jmp		resident::PRINTERRORCODE
 
 PUTPAGE:
 				php

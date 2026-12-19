@@ -99,7 +99,12 @@ SHELLALIAS:
 				ldx		#0
 				jsr		resident::SPACES
 				stx		resident::LS
+				lda		#1
+				bra		LOADCOMMAND
 SHELLFILE:
+				lda		#0
+LOADCOMMAND:
+				sta		ALIASMODE
 				ldy		BINPATH
 				bne		:base
 				errorout	MSGNOPREFIX
@@ -176,7 +181,12 @@ SHELLFILE:
 				ldx		#>resident::BINFIRST
 				lda		resident::HIMEMPAGE
 				bit		resident::HSTATE
-				bpl		:bounds
+				bmi		:basicbounds
+				ldy		ALIASMODE
+				beq		:bounds
+				ldy		resident::LCREADY
+				beq		:bounds
+:basicbounds
 				ldx		resident::LOADBASE
 				lda		resident::LOADTOP
 :bounds
@@ -454,7 +464,8 @@ EXPANDALIAS:
 				rts
 
 ALIASNAME:		.db		... encodeAscii(aliasfile::NAME)
-ALIASSTATE:		.db		0
+ALIASSTATE:		.db		aliasfile::COLD
+ALIASMODE:		.db		0
 SHELLEND:
 SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"
