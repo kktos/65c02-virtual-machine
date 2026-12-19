@@ -29,10 +29,11 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 
 				.segment	BASICWORKSPACE { start: BASIC_WORKSPACE, size: 0 }
 				.segment	BASIC { start: BASIC_ORG, size: 0 }
+
 				.namespace	resident
 				.include	"../../../system/resident/macros.asm"
 				.include	"../../../system/resident/defs.asm"
-				.include	"basic.asm"
+				.include	"cli.asm"
 				.end	namespace
 
 /* Like the stacks, this storage is outside the disk image so reloading BASIC preserves its state. */
