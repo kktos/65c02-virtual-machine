@@ -21,11 +21,10 @@ place "STUBHELPERS", "t_stub"         # the three stub pages in their RAM order
 .WRITE SEGMENT "STUB"
 .ALIGN 256
 .WRITE SEGMENT "STUBDATA"
-place "RUNTIME", "t_runtime"
 place "RESIDENT", "t_resident"
 .WRITE SEGMENT "SHELL"               # right behind the kernel, in memory as in the file
-place "LISTER", "t_lister"
-.ALIGN 256                      # the installer copies the lister's last full page
+place "MAPNAMES", "t_mapnames"       # (empty without the VM's memory map)
+.ALIGN 256                      # the installer copies the last full page
 
 .FOR s OF .UNWRITTEN_SEGMENTS
     .IF s.name != "BASIC"  # the disk-loaded BASIC command

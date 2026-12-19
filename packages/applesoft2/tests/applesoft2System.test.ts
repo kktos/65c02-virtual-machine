@@ -12,6 +12,7 @@ import {
 	residentBytes,
 	BASIC_ESTK,
 	BASIC_ORG,
+	basicLc,
 	residentSymbols,
 	examples,
 	firmwareSymbols,
@@ -182,7 +183,10 @@ const startBasic = (files: Files) => {
 };
 
 const newFiles = (): Files => ({
-	files: new Map([["/VOL/BIN/BASIC", { type: TYPE_BIN, aux: BASIC_ORG, data: shellBasic }]]),
+	files: new Map([
+		["/VOL/BIN/BASIC", { type: TYPE_BIN, aux: BASIC_ORG, data: shellBasic }],
+		["/VOL/BIN/BASIC.LC", { type: TYPE_BIN, aux: LC_ORG, data: basicLc }],
+	]),
 	prefix: "/VOL/",
 	quit: false,
 });
@@ -193,18 +197,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		system = systemFile;
 	});
 
-	it("installs the runtime and lister in separate aux card banks and the stub under ProDOS, then shows the shell prompt", () => {
+	it("installs the stub under ProDOS and the monitor in the aux card, then shows the shell prompt", () => {
 		const m = bootSystem(newFiles());
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 		expect(screenOutput(m)).toContain(`APPLESOFT2 ${MAGIC[1]}.0`);
 		expect(m.bus.read(STUB_MAP_BYTE) & STUB_PAGE_BITS).toBe(STUB_PAGE_BITS);
-		m.bus.altZp = true;
-		m.bus.read(LC_RAM_ON);
-		const card = runtime.map((_, i) => m.bus.read(LC_ORG + i));
-		m.bus.read(LC_ROM_ON);
-		m.bus.altZp = false;
-		expect(card).toEqual(runtime);
-		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
+		expect(m.bus.auxbank2.slice(0, listerBytes.length)).not.toEqual(listerBytes); // BASIC's: not installed yet
 		expect(m.bus.read(STUB)).toBe(0x4c); // JMP to DISPATCH
 		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
 		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
@@ -216,8 +214,6 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Asoft2 Shell Arguments", start: 0xb500, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
-			{ name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
-			{ name: "Asoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
 		]);
 	});
@@ -234,6 +230,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = bootSystem(files);
 		const startupCalls = m.hypercalls.length;
 		const names = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region.name);
+		// (the runtime's and the lister's, which BASIC adds when it installs them, are deleted too)
+		names.splice(names.indexOf("Asoft2 Aux Monitor"), 0, "Asoft2 Runtime (LC Bank 1)", "Asoft2 Lister (LC Bank 2)");
 
 		// The shell can reuse the memory where ProDOS loaded the system image.
 		system.forEach((_, i) => m.bus.write(SYSTEM + i, 0));
@@ -265,6 +263,15 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const workspace = runtimeSymbols().BASIC_WORKSPACE!;
 		expect(m.hypercalls.slice(startupCalls)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 } },
+			// the first time, BASIC's relocator installs the runtime and the lister in the aux card
+			{
+				cmd: HC_ADD_REGION,
+				region: { name: "Asoft2 Runtime (LC Bank 1)", start: LC_ORG, size: runtime.length, bank: 1 },
+			},
+			{
+				cmd: HC_ADD_REGION,
+				region: { name: "Asoft2 Lister (LC Bank 2)", start: LC_ORG, size: listerBytes.length, bank: 1 },
+			},
 			{
 				cmd: HC_ADD_REGION,
 				region: {
@@ -283,17 +290,24 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				region: { name: "Asoft2 Control Stack", start: BASIC_ESTK + 0x100, size: 0x100, bank: 0 },
 			},
 		]);
+		m.bus.altZp = true;
+		m.bus.read(LC_RAM_ON);
+		const card = runtime.map((_, i) => m.bus.read(LC_ORG + i));
+		m.bus.read(LC_ROM_ON);
+		m.bus.altZp = false;
+		expect(card).toEqual(runtime);
+		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "EXIT");
-		expect(m.hypercalls.slice(startupCalls + 4)).toMatchObject([
+		expect(m.hypercalls.slice(startupCalls + 6)).toMatchObject([
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 BASIC Workspace" },
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Expression Stack" },
 			{ cmd: HC_REMOVE_REGION, name: "Asoft2 Control Stack" },
 			{ cmd: HC_REMOVE_REGION, name: "BASIC" },
 		]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
-		expect(m.hypercalls.slice(startupCalls + 8)).toMatchObject([
+		expect(m.hypercalls.slice(startupCalls + 10)).toMatchObject([
 			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb600, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);

@@ -8,8 +8,6 @@ input:
         VM_MEMORY_MAP: 1
 
 output:
-    object:
-        path: ../../../../build/BASIC#06a000
     linker:
         script: basic.linker.asm
     symbols:
