@@ -3,3 +3,5 @@
 HIGHBIT			.equ	$80
 PAGE_SIZE		.equ	$100
 				.fn		coutChar(c) = c | HIGHBIT
+				.fn		asciiChar(c) = c & (HIGHBIT-1)
+				.fn		encodeAscii(text) = .map(text, asciiChar)

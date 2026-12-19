@@ -6,18 +6,7 @@
 				.include	"../../../../includes/resident.macros.asm"
 				.include	"../../../../system/resident/defs.asm"
 
-				.segment	BASIC
 BASICENTRY:
-				jsr		lcinstall::INSTALL	; the runtime and the lister, the first time
-				bcc		:installed
-				lda		#0
-				rts
-:installed
-				.if		VM_MEMORY_MAP
-					addMemRegion	MAP_WORKSPACE, BASIC_WORKSPACE, .size(RuntimeWorkspace), VM_MAIN_BANK
-					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
-				.end
 				stz		BASICEXIT
 LOOP:
 				lda		#PROMPT_CH
@@ -26,11 +15,13 @@ LOOP:
 				jsr		EXEC
 				lda		BASICEXIT
 				beq		LOOP
+
 				.if		VM_MEMORY_MAP
 					delRegion	MAP_WORKSPACE
 					delRegion	MAP_EXPR_STACK
 					delRegion	MAP_CTRL_STACK
 				.end
+
 				lda		#0
 				rts
 
@@ -38,18 +29,11 @@ LEAVEBASIC:
 				inc		BASICEXIT
 				rts
 
-BASICEXIT:		.db		0
-
-				.if		VM_MEMORY_MAP
-MAP_WORKSPACE:		.cstr	"Asoft2 BASIC Workspace"
-MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
-MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
-				.end
-
 /* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
 EXEC:
 				jsr		NORMALIZE
 				beq		:empty
+
 				bit		HSTATE
 				bmi		:dos
 :basic
@@ -67,8 +51,10 @@ EXEC:
 :dos
 				jsr		shell::FINDSHELL
 				bcc		:basic
+
 				cpy		#shell::SHELLONLY-shell::SHELLCOMMANDS
 				bcs		:restricted
+
 				jmp		shell::SHELLDISPATCH
 :restricted
 				errorout	MSGNOTHERE
@@ -90,6 +76,7 @@ HELP:
 LOAD:
 				jsr		GETPATH
 				bne		LOADNAMED
+
 				errorout	MSGSYNTAX
 
 LOADNAMED:								; PATHBUF is set, C set on failure
@@ -131,6 +118,7 @@ HOOK:
 				sta		HOOKA
 				lda		HSTATE
 				bne		:busy
+
 				lda		HOOKA
 				and		#ASCII_MASK
 				cmp		#CTRL_D
@@ -142,6 +130,7 @@ HOOK:
 				lda		sys::CSW		; the output routine may point CSW elsewhere: PR#n's first character goes to $Cn00, which sets CSW to $Cn07
 				cmp		#<HOOK			; (as DOS does, it is taken as the new output and the hook comes back)
 				bne		:moved
+
 				lda		sys::CSW+1
 				cmp		#>HOOK
 				beq		:same
@@ -174,13 +163,17 @@ HOOK:
 				ora		#HIGHBIT
 				cmp		#sys::CR
 				beq		:run
+
 				ldx		CMDLEN
 				cpx		#CMDMAX
 				bcs		:taken
+
 				cmp		#LOWER_A
 				bcc		:store
+
 				cmp		#LOWER_Z+1
 				bcs		:store
+
 				and		#CASE_MASK
 :store
 				sta		sys::IBUF,x
@@ -203,6 +196,7 @@ HOOK:
 				stz		HSTATE
 				lda		CHAIN
 				beq		:resume
+
 				ldx		SP0				; a RUN: the program is gone, the runtime's stack too (as an error does): back to RUN's loop
 				txs
 				rts
@@ -262,9 +256,11 @@ HOOKOFF:
 				lda		sys::CSW
 				cmp		#<HOOK
 				bne		:out
+
 				lda		sys::CSW+1
 				cmp		#>HOOK
 				bne		:out
+
 				lda		ORIGCSW
 				sta		sys::CSW
 				lda		ORIGCSW+1
@@ -278,16 +274,20 @@ HOOKOFF:
 RUN:
 				jsr		GETPATH
 				beq		:loaded
+
 				jsr		LOADNAMED
 				bcc		:run
+
 				rts						; (LOAD said why)
 :loaded
 				lda		LOADED
 				bne		:run
+
 				errorout	MSGNOPROG
 :run
 				lda		HSTATE
 				bpl		RUNLOADED
+
 				lda		#CH_RUN
 				sta		CHAIN
 				rts
@@ -318,6 +318,7 @@ ENTERBASIC:
 				ldx		LOADAT+1
 				ldy		LOADED
 				bne		:enter
+
 				lda		#<EMPTY_PROGRAM
 				ldx		#>EMPTY_PROGRAM
 :enter
@@ -338,6 +339,7 @@ LIST:
 				sta		DIRECT_LAST+1
 				jsr		NUMBER			; a number alone is that line
 				bcc		:separator
+
 				lda		NUM
 				sta		DIRECT_FIRST
 				sta		DIRECT_LAST
@@ -348,6 +350,7 @@ LIST:
 :separator
 				cmp		#'-'
 				beq		:range
+
 				cmp		#COMMA
 				bne		:go
 :range
@@ -357,6 +360,7 @@ LIST:
 				sta		DIRECT_LAST+1
 				jsr		NUMBER
 				bcc		:go
+
 				lda		NUM
 				sta		DIRECT_LAST
 				lda		NUM+1
@@ -365,6 +369,7 @@ LIST:
 				jsr		SPACES
 				cmp		#sys::CR
 				beq		:list
+
 				errorout	MSGSYNTAX	; (something else after the range)
 :list
 				lda		#MODE_LIST
@@ -393,9 +398,16 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	CMD_QUIT-COMMANDS, ""
 				helpentry	COMMANDS_END-COMMANDS, ""
 
+BASICEXIT:		.db		0
+				.if		VM_MEMORY_MAP {
+MAP_WORKSPACE:		.cstr	"Asoft2 BASIC Workspace"
+MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
+MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
+				}
+
 				.include	"direct.asm"
 
-				.assert	BASICENTRY == .segment("BASIC").start, "BASIC must enter at its load address"
+				//.assert	BASICENTRY == .segment("BASIC").start, "BASIC must enter at its load address"
 				.assert	BASICEND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"
 
 				.end	namespace
