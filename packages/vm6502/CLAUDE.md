@@ -53,7 +53,7 @@ or change such a project:
 - assembler (syntax, segments, namespaces, macros, `.once`): `../../../tsasm/REFERENCE.md` (the tsasm repo, next to this one)
 - linker scripts (`.OUTPUT`, `.WRITE`, `.symbol()`, `.segment()`): `../../../tsasm/src/linker/linker_script.md`
 - a worked example, one ProDOS system file made of several segments: `../../../tsasm/examples/asoft2/README.md`
-  (the model for `../applesoft2/`: `asoft2.yaml`, `asoft2.asm`, `asoft2.linker.asm`)
+  (the model for `../applesoft2/`: `src/system/asoft2.yaml`, `asoft2.asm`, `asoft2.linker.asm`)
 
 ## Rules and gotchas
 

@@ -3,7 +3,6 @@
 /* MLI entry and system page */
 MLI				.equ	$BF00
 BITMAP			.equ	$BF58			; one bit per page, page 0 in the high bit of the first byte
-SYSTEM_ORG		.equ	$2000			; where ProDOS loads system programs
 
 /* MLI calls */
 				.enum	CMD {

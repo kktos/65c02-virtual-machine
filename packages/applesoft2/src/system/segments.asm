@@ -1,6 +1,5 @@
 
-				.segment	RELOCATOR { start: prodos::SYSTEM_ORG, size: 0 }
-				;.segment	BASIC { start: BASIC_ORG, size: 0 }
+				.segment	RELOCATOR { start: $2000, size: 0 }
 				.segment	RESIDENT { start: $AD00, size: 0 }
 				.segment	LISTER { start: $D000, size: 0 }
 				.segment	RUNTIME { start: $D000, size: 0 }
