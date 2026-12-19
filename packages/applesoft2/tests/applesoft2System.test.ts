@@ -898,7 +898,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			'36 X = FRE(C$): PRINT "[";VAL("42");",";MID$(C$,2);"]"',
 			'40 PRINT CHR$(4);"BRUN CODE"',
 			'50 PRINT CHR$(4);"LOAD CODE"',
-			'60 PRINT CHR$(4);"HOME"',
+			'60 PRINT CHR$(4);"MISSING"',
 			'70 PRINT "Z"',
 		].join("\n");
 		const std = tokenizeApplesoft(source);
@@ -913,7 +913,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("HELLO"); // CATALOG is a disk command: a program cannot give it
 		expect(out).toContain("[42,CATALOG]"); // collection and VAL reuse the directory buffer, with C$ still live
 		expect(out).toContain("NOT FROM A PROGRAM");
-		expect(out).toContain("?FILE NOT FOUND"); // HOME falls through to a missing disk command.
+		expect(out).toContain("?FILE NOT FOUND"); // An unknown command falls through to disk.
 		expect(out).toContain("Z"); // and the program went on
 		expect(out).not.toContain("\u0004");
 		for (let i = 0; i < code.length; i++) expect(m.bus.read(BIN_AT + i)).toBe(code[i]);
@@ -967,7 +967,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(pc(m)).toBe(GETLN);
 	});
 
-	it("lists a directory, shows and sets the prefix, and prints shell command help", () => {
+	it("lists a directory, shows and sets the prefix, prints help, and clears the screen", () => {
 		const files = newFiles();
 		files.files.set("/VOL", { type: TYPE_DIR, storage: STORAGE_VOLUME, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
 		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
@@ -991,10 +991,15 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				"CD [PATH]",
 				"PREFIX [PATH]",
 				"PR# SLOT",
+				"CLS",
+				"HOME",
 				"HELP",
 				"QUIT",
 			].join("\n"),
 		);
+		expect(type(m, files, "CLS")).toBe("");
+		expect(type(m, files, "HELP")).toContain("CD [PATH]");
+		expect(type(m, files, "home")).toBe("");
 	});
 
 	it("reports non-directories and incomplete CATALOG listings", () => {
