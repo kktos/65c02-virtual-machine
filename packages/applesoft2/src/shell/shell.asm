@@ -347,9 +347,9 @@ SC_BLOAD:		command	"BLOAD", resident::BLOAD
 SC_BRUN:		command	"BRUN", resident::BRUN
 SC_PRNUM:		command	"PR#", resident::PRNUM
 SC_PREFIX:		command	"PREFIX", SHELLCD
-SHELLONLY:
 SC_CD:			command	"CD", SHELLCD
 SC_HELP:		command	"HELP", SHELLHELP
+SHELLONLY:
 SC_QUIT:
 				.if		VM_MEMORY_MAP
 					command	"QUIT", stub::QUITCMD
