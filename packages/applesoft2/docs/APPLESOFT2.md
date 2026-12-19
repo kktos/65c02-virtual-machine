@@ -175,7 +175,7 @@ statement.
 
 ### Tokens
 
-The compiler translates ROM tokens to the fast keyword numbers in [fast-keywords.json](../src/shell/commands/basic/core/fast-keywords.json).
+The compiler translates ROM tokens to the fast keyword numbers in [fast-keywords.json](../src/shell/commands/basic/runtime/core/fast-keywords.json).
 Statements and functions each occupy a contiguous range in their dispatch tables. The arguments to `&` keep their
 ROM tokens for the machine-code handler. Version 7 changes the operand markers. Recompile version 5 and 6 files from BASIC source.
 
@@ -349,7 +349,7 @@ Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `
   `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
   prompt the text mode is restored.
 - Also `LOAD "path"` (a fast-form file into memory), `RUN` alone (the loaded program), `LIST [range]` (the loaded program, listed
-  back from the fast form by the runtime's own `LIST`, implemented in `src/shell/commands/basic/lister/lister.asm`).
+  back from the fast form by the runtime's own `LIST`, implemented in `src/shell/commands/basic/runtime/lister/lister.asm`).
 - At the `]` prompt, input outside the shell command table goes through the ROM tokenizer and a one-line fast-form compiler.
   `HOME` clears the screen, `PRINT` evaluates an expression, and `GOTO 100` enters line 100 of the loaded program with
   its current variables. A freshly loaded program starts with cleared variables on its first immediate statement.
@@ -499,7 +499,7 @@ line are a few thousand). A dedicated square root:
        operator-priority evaluator on a software stack: `?FORMULA TOO COMPLEX`), `IF..THEN/GOTO`,
        `FOR`/`NEXT` on integer variables (`NEXT I,J`), `GOSUB`/`RETURN` and `FOR`/`NEXT` on one control stack (23 `FOR`
        frames of 11 bytes), `ON..GOTO/GOSUB`. Signed integers in `PRINT`.
-    4. _Done_: the float library (`src/shell/commands/basic/float/float.asm`), ported from `native/applesoft.traps.ts` (instruction by instruction, the
+    4. _Done_: the float library (`src/shell/commands/basic/runtime/float/float.asm`), ported from `native/applesoft.traps.ts` (instruction by instruction, the
        ROM's zero page: FAC `$9D`, ARG `$A5`, FACEXT `$AC`): the moves (`MOVFM`, `MOVMF`, `MOVFA`, `MOVAF`, `CONUPK`,
        `ROUND`), `FADD`/`FSUB`/`FMULT`/`FDIV` (and their T entries), `MUL10`, `DIV10`, `FLOAT`, `GIVAYF` (16 bits),
        `QINT`, `INT`, `SGN`, `FCOMP`, `NEGOP`, then `FIN` (text to float, read through the ROM's CHRGET at `$B1`) and
@@ -516,7 +516,7 @@ line are a few thousand). A dedicated square root:
        8 bytes (31 deep). Tested against the ROM's Applesoft on the same programs (`runRom`, with a random
        expressions test); A constant above 32767 is a real.
     6. _Done_: `^` and the other numeric functions: `SQR`, `RND`, `LOG`, `EXP`, `COS`, `SIN`, `TAN`, `ATN`
-       (`src/shell/commands/basic/float/mathfn.asm`: the ROM's `FPWRT`, the polynomial evaluation and its constants, disassembled from the ROM,
+       (`src/shell/commands/basic/runtime/float/mathfn.asm`: the ROM's `FPWRT`, the polynomial evaluation and its constants, disassembled from the ROM,
        so the same digits; `applesoft2Float.test.ts` compares each with the ROM's, zero page included). A unary minus
        has `^`'s priority (`-2^2` is 4). RND's seed ($C9) is the ROM's, set at START when empty. A real constant in
        the fast form is already rounded, where the ROM's FIN leaves extra bits in FACEXT: the digits of a function of
@@ -548,7 +548,7 @@ line are a few thousand). A dedicated square root:
         `HCOLOR=`, `HPLOT` and `HPLOT TO`, `DRAW`, `XDRAW`, `ROT=`, `SCALE=`), `POKE`/`CALL`/`WAIT`/`&`/`PR#`/`IN#`/`POP`,
         `PEEK`/`USR`/`PDL`/`POS`/`SCRN(`: the ROM's ranges and errors, tested against it (the hi-res by hashing the
         screen memory). The ROM's graphics state is its zero page (`$E0-$EA`, `$F9`): the runtime's own bytes there
-        moved out (TYPE, V0-V2, PTR, DST, DCLS to `$CE-$D6`, INTB to `$6F`, SP0 to `$71`; see `src/shell/commands/basic/core/defs.asm`), so a
+        moved out (TYPE, V0-V2, PTR, DST, DCLS to `$CE-$D6`, INTB to `$6F`, SP0 to `$71`; see `src/shell/commands/basic/runtime/core/defs.asm`), so a
         program's `POKE 232,0` (the shape table) is the ROM's. The runtime is 11.4K. Left: `SHLOAD` (tape),
         `SPEED=` (the delay is in the ROM's `PRINT`), `TRACE`/`NOTRACE`, `HIMEM:`/`LOMEM:`/`CLEAR` (the heap's top is
         fixed until step 11), `STOP`/`CONT`/`NEW`/`RUN`/`LOAD`/`SAVE`. The tests put the runtime on hi-res page 2: no
@@ -585,7 +585,7 @@ line are a few thousand). A dedicated square root:
            (>= 0), `EXP` (< 127 ln 2 = 88.0297, `LN127`) are checked first, `^` stays ours (its guards are LOG's and
            EXP's). The runtime reads error messages directly from the ROM with `Service::RomGet` (`ERRNUM` is the code
            from the ROM's table, `$D260 + code`). Saved: 1.6K (11,881 to 10,240
-           bytes: **the card's 10K, to the byte**: any addition needs another saving first; `.assert` in `src/shell/commands/basic/runtime.asm`).
+           bytes: **the card's 10K, to the byte**: any addition needs another saving first; `.assert` in `src/shell/commands/basic/runtime/runtime.asm`).
            Known: `EXP` of an argument within an ulp of 88.0297 may differ from the ROM's. The tests install the card
            as it will be (`installRuntime`) and run the ROM's side with the ROM mapped.
         7. The corpus (`examples/*.bas`, the classic benchmarks, the quirks suite) run on both, screens and errors
@@ -606,7 +606,7 @@ line are a few thousand). A dedicated square root:
 - A variable above 255 per class: kept (the `ExtendedVar` escape) or an error `?OUT OF MEMORY`? (Real programs rarely
   have 256 reals.)
 - Aux RAM for the fast form and the variables, to leave the main RAM to the program: when.
-- TODO, BASIC's origin from its size: `BASIC_ORG` (`src/shell/commands/basic/core/defs.asm`) is picked by hand (`$9E00`). It could be
+- TODO, BASIC's origin from its size: `BASIC_ORG` (`src/shell/commands/basic/runtime/core/defs.asm`) is picked by hand (`$9E00`). It could be
   `SHELL_ORG` less BASIC's size, rounded down to a page, so the command never needs a manual move when it grows.
   The size depends on the origin, so the build needs two passes (`tools/build.mjs`): assemble, measure
   `BASICEND-BASICENTRY` (most of it is the direct-compile buffer, `DIRECT_BYTES`: decide whether that counts), then

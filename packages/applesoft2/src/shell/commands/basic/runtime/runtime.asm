@@ -38,6 +38,16 @@
    core/dispatch.asm                the token -> handler tables
 */
 
+				.include	"runtime.segments.asm"
+
+				.segment	LISTER
+				.include	"lister/lister.asm"
+				.assert	lister::LISTEREND <= MAPNAMES_ORG, "the lister runs into the region names (language card bank 2)"
+
+				.segment	RUNTIME
+				.namespace	runtime
+
+
 				.include	"float/defs.asm"
 				.include	"core/defs.asm"
 				.include	"core/loop.asm"
@@ -92,3 +102,5 @@ NEXTTP:									; advance TP and load the next byte into A
 
 				.assert	.pc <= sys::MONITOR, "the runtime does not fit the card ($D000-$F7FF)"
 RUNTIMEEND:
+
+				.end	namespace
