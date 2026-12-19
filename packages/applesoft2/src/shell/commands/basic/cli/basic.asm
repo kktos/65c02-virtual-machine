@@ -8,6 +8,29 @@
 
 BASICENTRY:
 				stz		BASICEXIT
+				/* A fresh session: forget the program a previous BASIC left (the workspace outlives the command). */
+				stz		LOADED
+				stz		READY
+				stz		HSTATE
+				stz		CHAIN
+
+				/* The command's arguments are the first line, as if typed at the prompt: BASIC RUN DEMO. */
+				ldy		#0
+:args
+				lda		shell::SHELLARGS,y
+				sta		sys::IBUF,y
+				cmp		#sys::CR
+				beq		:argsread
+				iny
+				bne		:args
+:argsread
+				lda		sys::IBUF
+				cmp		#sys::CR
+				beq		LOOP
+
+				jsr		EXEC
+				lda		BASICEXIT
+				bne		LEAVE
 LOOP:
 				lda		#PROMPT_CH
 				sta		sys::PROMPT
@@ -15,7 +38,7 @@ LOOP:
 				jsr		EXEC
 				lda		BASICEXIT
 				beq		LOOP
-
+LEAVE:
 				.if		VM_MEMORY_MAP
 					delRegion	MAP_WORKSPACE
 					delRegion	MAP_EXPR_STACK
