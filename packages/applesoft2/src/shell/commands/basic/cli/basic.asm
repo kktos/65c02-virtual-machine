@@ -190,6 +190,26 @@ HOOK:
 				sta		sys::IBUF,x
 				lda		#HS_EXEC
 				sta		HSTATE
+
+				/* Round the free range inward to whole pages while the aux zero page is visible.
+				   Protect the loaded program even if LOMEM puts the variables below it. */
+				lda		FRETOP+1
+				sta		LOADTOP
+				lda		STREND
+				cmp		#1
+				lda		STREND+1
+				adc		#0
+				sta		LOADBASE
+				ldy		#FastHeader.End
+				lda		(HDR),y
+				cmp		#1
+				iny
+				lda		(HDR),y
+				adc		#0
+				cmp		LOADBASE
+				bcc		:exec
+				sta		LOADBASE
+:exec
 				lda		#<EXEC
 				ldx		#>EXEC
 				jsr		CALLMAIN

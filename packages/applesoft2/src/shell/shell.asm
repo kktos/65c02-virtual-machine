@@ -155,31 +155,43 @@ SHELLFILE:
 				rts
 :info
 
-				/* A small command loads at the command area. Any other loads below HIMEMPAGE, the top of the free memory. */
 				lda		resident::INFOPARMS.auxType
 				beq		:aligned
 				errorout	MSGCMDADDR
 :aligned
+				ldx		#>resident::BINFIRST
+				lda		resident::HIMEMPAGE
+				bit		resident::HSTATE
+				bpl		:bounds
+				ldx		resident::LOADBASE
+				lda		resident::LOADTOP
+:bounds
+				stx		resident::LOWPAGE
+				sta		resident::LIMITPAGE
+
 				lda		resident::INFOPARMS.auxType+1
 				beq		:relocatable
 				cmp		#>SHELL_COMMAND_ORG
 				beq		:smallcmd
+				bit		resident::HSTATE
+				bpl		:readfile
 
-				ldx		#>resident::BINFIRST
-				stx		resident::LOWPAGE
-				lda		resident::HIMEMPAGE
-				bra		:setcmdlimit
-:smallcmd
+				cmp		resident::LOWPAGE
+				bcc		:badcmdaddr
+				cmp		resident::LIMITPAGE
+				bcc		:readfile
+:badcmdaddr
+				errorout	MSGCMDADDR
+:smallcmd								; the command buffer is outside live BASIC memory
 				sta		resident::LOWPAGE
 				lda		#>resident::IOBUF
-:setcmdlimit
 				sta		resident::LIMITPAGE
+:readfile
 				jsr		resident::READFILE
 				bcc		:read
 				rts
 
-/* A relocatable command goes just below HIMEMPAGE, as many pages as its file has blocks (twice): the file's size is not
-   known before it is read. Its table of addresses is then patched (RELOCATE). */
+/* A relocatable command goes just below the load limit, reserving two pages per ProDOS block. */
 :relocatable
 				lda		resident::INFOPARMS.blocksUsed+1
 				bne		:toobig
@@ -190,28 +202,17 @@ SHELLFILE:
 
 				sta		resident::NUM
 				sec
-				lda		resident::LOADTOP
-				bne		:top
-
-				lda		resident::HIMEMPAGE
-:top
+				lda		resident::LIMITPAGE
 				sbc		resident::NUM
+				bcc		:toobig
+				cmp		resident::LOWPAGE
 				bcc		:toobig
 
 				sta		resident::NUM+1
 				stz		resident::NUM
 				inc		resident::ADDRSET
 				inc		RELOCATABLE
-				ldx		resident::LOADBASE
-				bne		:low
-				ldx		#>resident::BINFIRST
-:low
-				stx		resident::LOWPAGE
-				lda		resident::LOADTOP
-				bne		:setcmdlimit
-
-				lda		resident::HIMEMPAGE
-				bra		:setcmdlimit
+				bra		:readfile
 :toobig
 				jmp		resident::TOOBIG
 :read

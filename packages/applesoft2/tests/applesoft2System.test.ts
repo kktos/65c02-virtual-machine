@@ -593,6 +593,55 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("\u0004");
 	});
 
+	it.each([
+		{ name: "SHELL", invoke: (command: string) => `SHELL "${command}"` },
+		{ name: "the CTRL-D hook", invoke: (command: string) => `PRINT CHR$(4);"${command}"` },
+	])("protects the loaded BASIC program, arrays and strings through $name", ({ invoke }) => {
+		const files = newFiles();
+		const source = [
+			"10 HIMEM: $9800",
+			"20 LOMEM: $3000",
+			'30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"',
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		const program = compileApplesoft(std.bytes, std.address, PROGRAM).bytes;
+		files.files.set("PROG", { type: TYPE_BIN, aux: PROGRAM, data: program });
+		const command = Uint8Array.of(0x60); // RTS with the argument length (zero) still in A.
+		const crossingHeap = new Uint8Array(BLOCK_SIZE);
+		crossingHeap.set(command);
+		for (const [name, aux, data] of [
+			["ARRAYS", 0x3000, command],
+			["PROGRAM", PROGRAM, command],
+			["FREE", 0x6000, command],
+			["CROSS", 0x9600, crossingHeap],
+			["HEAP", 0x9700, command],
+			["SMALL", 0xb600, command],
+			["ECHO", RELOCATABLE, shellEcho],
+		] as const) {
+			files.files.set(`/VOL/BIN/${name}`, { type: TYPE_BIN, aux, data });
+		}
+
+		const m = startBasic(files);
+		type(m, files, "RUN PROG");
+		for (const name of ["FREE", "SMALL"]) {
+			expect(type(m, files, invoke(name))).not.toContain("?");
+		}
+		expect(m.bus.read(0x6000)).toBe(command[0]);
+		expect(m.bus.read(0xb600)).toBe(command[0]);
+		expect(type(m, files, invoke("ECHO OK"))).toMatch(/\nOK$/);
+		for (const name of ["ARRAYS", "PROGRAM", "HEAP"]) {
+			expect(type(m, files, invoke(name))).toMatch(/\n\?BAD COMMAND ADDRESS$/);
+		}
+		expect(type(m, files, invoke("CROSS"))).toMatch(/\n\?PROGRAM TOO BIG$/);
+		expect(Array.from(program, (_, offset) => m.bus.read(PROGRAM + offset))).toEqual([...program]);
+		expect(type(m, files, 'PRINT A%(0);":";S$')).toMatch(/\n1234:KEEP ME$/);
+
+		const narrowHimem = 0x4200; // One free page between the end of the program and the empty heap.
+		expect(type(m, files, `HIMEM: ${narrowHimem}`)).toMatch(/\n\]HIMEM: 16896$/);
+		expect(type(m, files, invoke("ECHO NO ROOM"))).toMatch(/\n\?PROGRAM TOO BIG$/);
+		expect(Array.from(program, (_, offset) => m.bus.read(PROGRAM + offset))).toEqual([...program]);
+	});
+
 	it("SHELL HELP and CD work from the prompt and from a program", () => {
 		const files = newFiles();
 		files.prefix = "/VOL/";

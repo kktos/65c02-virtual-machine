@@ -459,15 +459,15 @@ a label as zero-page operand. The command's memory map region starts at the page
 
 ### `SHELL` statement
 
-`SHELL a$` runs a shell command line from a program, as `PRINT CHR$(4);a$` already does for the resident commands, and
-adds the disk commands (`BIN/xxx`), the relocatable ones.
+`SHELL a$` and `PRINT CHR$(4);a$` send a command line through the same BASIC output hook. Both can run supported
+built-ins and commands from the shell's `BIN` directory.
 
 Built: token `SHELL` is the slot the tape's `SHLOAD` had (the ROM's `SHLOAD` maps to it: no tape here); the ROM does not know
 the word, so both compilers take a name that starts with `SHELL` as the keyword (spaces are gone by then: `SHELL A$` is
 `SHELLA$`; a variable cannot start with `SHELL`). The statement prints CTRL-D, the string and a CR through the output hook, which
 runs `EXEC`; a command unknown to the shell and to BASIC is then looked for in `BIN` (from a program, as `PRINT CHR$(4);`).
-A failure sets `ERR_SHELL` (253, `PEEK(222)`) after the shell's own message, which `ONERR GOTO` catches. Placement: `LOADBASE` and
-`LOADTOP` (the page above `STREND`, the page of `FRETOP`) bound a relocatable command for the call. Out of room: `?PROGRAM TOO BIG`.
+A failure in `SHELL` sets `ERR_SHELL` (253, `PEEK(222)`) after the shell's own message, which `ONERR GOTO` catches.
+The CTRL-D form reports failures through the shell's output.
 The line is parsed as `GETLN`'s: upper case.
 
 - **The line**: the runtime copies the string to `IBUF` + CR and calls `EXEC` in the main world (`CALLMAIN`, as the CTRL-D
@@ -475,10 +475,10 @@ The line is parsed as `GETLN`'s: upper case.
   The `HSTATE` guard stays: `SHELL "BASIC"` cannot re-enter the runtime.
 - **Errors**: the status the command returns (a nonzero `A`) and the shell's own failures (not found, out of memory) are
   raised as a BASIC error, which `ONERR GOTO` can catch, not only printed as `MSGEXIT`.
-- **Placement (option A)**: from the shell prompt a relocatable command goes below `HIMEMPAGE` (above). From BASIC it goes
-  page-aligned just below the string heap's current bottom, in the free gap between the arrays and the strings. Nothing
-  moves; if the gap is too small, `?OUT OF MEMORY`. The runtime lives in aux, so it hands the heap's bottom to the main
-  world, which becomes the limit `SHELLFILE` loads under (instead of `HIMEMPAGE`).
+- **Placement**: from BASIC, fixed and relocatable commands use whole free pages above the loaded program, variables,
+  and arrays, and below the page containing the bottom of the string heap. Relocatable commands load at the top of that
+  range. A fixed command at `$B600` uses the dedicated command buffer. A fixed address outside the allowed pages
+  produces `?BAD COMMAND ADDRESS`, and an image that cannot fit produces `?PROGRAM TOO BIG`.
 - **To rethink**: placement below the heap is a stopgap, since every piece of code that takes memory picks its own place
   (the heap, `BLOAD`, the commands). The better design makes the shell the owner of the memory allocation, with the
   runtime and the commands asking it for blocks. The other options considered: a region reserved by `HIMEM:` (B), and a

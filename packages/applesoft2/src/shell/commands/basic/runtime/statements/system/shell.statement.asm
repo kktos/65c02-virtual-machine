@@ -9,11 +9,6 @@ S_SHELL:
 				jmp		E_TYPE
 :string
 				stz		resident::CMDFAIL
-				lda		FRETOP+1	; a command is loaded in the gap between the arrays and the string heap
-				sta		resident::LOADTOP
-				lda		STREND+1
-				inc		a
-				sta		resident::LOADBASE
 				lda		#resident::CTRL_D
 				jsr		sys::COUT
 				ldy		#0
@@ -29,8 +24,6 @@ S_SHELL:
 :run
 				lda		#sys::CR
 				jsr		sys::COUT
-				stz		resident::LOADTOP
-				stz		resident::LOADBASE
 				lda		resident::CMDFAIL
 				beq		:done
 				ldx		#ERR_SHELL
