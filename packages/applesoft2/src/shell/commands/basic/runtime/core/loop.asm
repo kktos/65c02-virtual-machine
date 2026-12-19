@@ -103,6 +103,8 @@ STMT:
 				bcc		:bad
 				cmp		#STMT_TOKEN_END
 				bcc		:token
+				cmp		#TOK_SHELL
+				beq		:shell
 				sbc		#FastMarker::RealVar	; carry set after the statement range check
 				cmp		#FastMarker::StringArray-FastMarker::RealVar+1
 				bcc		:let
@@ -118,6 +120,9 @@ STMT:
 				lda		JHI-TOKEN_BASE,x
 				sta		VEC+1
 				jmp		(VEC)
+:shell
+				jsr		INCTP
+				jmp		S_SHELL
 :colon
 				jsr		INCTP
 				bra		STMT
@@ -139,7 +144,7 @@ EOL:									; the next line, or the end of the program
 				beq		S_END
 				sta		LP+1
 				stx		LP
-				bra		LINE
+				jmp		LINE
 
 ENDCHK:									; the statement must end here (a ':' or the end of the line), or ?SYNTAX ERROR
 				lda		(TP)
@@ -151,4 +156,4 @@ ENDCHK:									; the statement must end here (a ':' or the end of the line), or
 S_LIST:
 				jsr		resident::LISTBANK
 				bcs		BREAKKEY
-				bra		STMT
+				jmp		STMT

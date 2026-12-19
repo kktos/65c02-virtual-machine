@@ -37,7 +37,7 @@ BLOCK_SIZE		.equ	$200			; disk block size
 
 /* MLI parameter blocks */
 QUIT_RESERVED	.equ	5
-INFO_TAIL_SIZE	.equ	11
+INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 
 				.struct	QuitParams
 					count			.byte	4
@@ -51,7 +51,9 @@ INFO_TAIL_SIZE	.equ	11
 					access			.byte
 					fileType		.byte
 					auxType			.word
-					.res	INFO_TAIL_SIZE	; remaining GET_FILE_INFO results
+					storageType		.byte
+					blocksUsed		.word
+					.res	INFO_REST_SIZE
 				.end
 
 				.struct	OpenParams

@@ -126,6 +126,8 @@ EXECBASIC:
 				jsr		CONSTANT
 				bra		:scan
 :name
+				jsr		ISSHELL
+				bcc		:shell
 				stz		NAMECLASS
 				jsr		VARIABLE
 				bra		:again
@@ -186,6 +188,14 @@ EXECBASIC:
 				jsr		EMIT
 				inx
 				bra		:raw
+:shell
+				lda		#TOK_SHELL		; the ROM does not know SHELL: its letters come as a name
+				jsr		EMIT
+				txa
+				clc
+				adc		#.len(SHELL_WORD)
+				tax
+				jmp		:scan
 
 ISLETTER:								; carry clear for an ASCII letter in A
 				cmp		#'A'
@@ -195,6 +205,29 @@ ISLETTER:								; carry clear for an ASCII letter in A
 NOT_ASCII:
 				sec
 				rts
+
+SHELL_WORD		.equ	"SHELL"
+
+ISSHELL:								; carry clear if SHELL (a name starting with it: spaces are gone, SHELL A$ is SHELLA$) is at IBUF,X
+				phx
+				ldy		#0
+:next
+				lda		sys::IBUF,x
+				cmp		SHELL_TEXT,y
+				bne		:no
+				inx
+				iny
+				cpy		#.len(SHELL_WORD)
+				bne		:next
+
+				plx
+				clc
+				rts
+:no
+				plx
+				sec
+				rts
+SHELL_TEXT:		.text	SHELL_WORD
 
 ISDIGIT:								; carry clear for a digit at IBUF,X
 				lda		sys::IBUF,x
@@ -538,7 +571,7 @@ FINDSLOT:
 				rts
 
 ROM_TO_FAST:
-				.db		... .map(romKeywords, fastToken)
+				.db		... .map(romKeywords, romToFastToken)
 
 /*
  * The filler sets every slot count. With no stored program to protect from LOMEM,

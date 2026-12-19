@@ -24,7 +24,7 @@ export const TOKEN_BASE = 0x80;
 export const fastToken = (word: string) => TOKEN_BASE + FAST_KEYWORDS.indexOf(word);
 
 const tokenOf = (word: string) => TOKEN_BASE + TOKENS.indexOf(word);
-const romToFast = TOKENS.map(fastToken);
+const romToFast = TOKENS.map((word) => fastToken(word === "SHLOAD" ? "SHELL" : word)); // the tape's SHLOAD slot is SHELL's
 const translate = (byte: number) => romToFast[byte - TOKEN_BASE] ?? byte;
 const DATA = tokenOf("DATA");
 const REM = tokenOf("REM");
@@ -359,6 +359,8 @@ function fnParameter(body: number[], at: number): string {
 	return String.fromCharCode(...body.slice(j + 1, k)).slice(0, 2);
 }
 
+const SHELL_WORD = "SHELL";
+
 /** A variable, array or FN name at `i`: counted, and an item for its slot; returns the index after it */
 function scanName(
 	body: number[],
@@ -371,6 +373,10 @@ function scanName(
 ): number {
 	let j = i + 1;
 	while (isLetter(body[j]) || isDigit(body[j])) j++;
+	if (String.fromCharCode(...body.slice(i, j)).startsWith(SHELL_WORD)) {
+		items.push(fastToken("SHELL")); // the ROM does not know SHELL (nor does it keep spaces): a name starting with it is the keyword, as PRINTA is
+		return i + SHELL_WORD.length;
+	}
 	const name = String.fromCharCode(...body.slice(i, j)).slice(0, 2);
 	let cls: number = VarClass.Real;
 	if (body[i - 1] === FN) cls = VarClass.Fn;

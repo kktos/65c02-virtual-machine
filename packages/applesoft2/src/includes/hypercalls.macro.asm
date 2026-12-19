@@ -5,7 +5,7 @@ VM_AUX_BANK		.equ	1
 ADD_REGION_ADDR	.equ	2
 ADD_REGION_LEN	.equ	4
 
-				.macro	addMemRegion(filename, addr, len, bank) {
+				.macro	addMemRegion(filename, addr= 0, len= 0, bank= 0) {
 					BRK
 					.db		$03
 					.dw		addr

@@ -96,7 +96,7 @@
 	"RIGHT$",
 	"MID$",
 	"DEL",
-	"SHLOAD",
+	"SHELL",
 	"TRACE",
 	"NOTRACE",
 	"RECALL",

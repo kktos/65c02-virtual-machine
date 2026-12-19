@@ -204,9 +204,9 @@ ADDREGIONS:
 					plp
 					rts
 
-MAP_WORKSPACE:		.cstr	"Asoft2 BASIC Workspace"
-MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
-MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
+MAP_WORKSPACE:		.cstr	"BASIC Workspace"
+MAP_EXPR_STACK:		.cstr	"BASIC Expr Stack"
+MAP_CTRL_STACK:		.cstr	"BASIC Ctrl Stack"
 				.end
 
 

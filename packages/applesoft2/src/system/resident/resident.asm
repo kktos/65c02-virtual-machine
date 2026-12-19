@@ -101,6 +101,7 @@ UPPER:
 
 /* A/X = an error message. Print its prefix, then fall through to PRINT. */
 ERRMSG:
+				inc		CMDFAIL
 				tay						; COUT preserves Y, as the print loop below relies on
 				lda		#'?'
 				jsr		sys::COUT
@@ -602,6 +603,9 @@ CLOSEPARMS:		.res	prodos::CloseParams
 PATHPARMS:		.res	prodos::PathParams { path: PATHBUF }
 PREFIXPARMS:	.res	prodos::PathParams { path: PATHBUF }
 
+LOADTOP:		.db		0				; SHELL: the first page a relocatable command may not take (the string heap's), 0 = HIMEMPAGE
+LOADBASE:		.db		0				; and the first page it may take (above the arrays), 0 = BINFIRST
+CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
 CHAIN:			.db		CH_NONE			; a program's RUN, seen by HOOK and RUN
 HSTATE:			.db		HS_IDLE			; the hook's
 CMDLEN:			.db		0				; the command taken so far (in IBUF)

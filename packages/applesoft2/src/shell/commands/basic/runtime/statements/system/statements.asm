@@ -10,3 +10,4 @@
 				.include	"prnum.statement.asm"
 				.include	"innum.statement.asm"
 				.include	"memory.statement.asm"
+				.include	"shell.statement.asm"

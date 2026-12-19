@@ -56,6 +56,10 @@ const EOF_ERROR = 0x4c;
 const BAD_BUFFER = 0x56;
 const PREFIX_BUFFER_SIZE = 64;
 const TYPE_BIN = 0x06;
+const RELOCATABLE = 0x0000; // the aux type of a command that goes where it fits
+const RELOC_VERSION = 1; // as src/includes/abi.asm
+const BLOCK_SIZE = 0x200;
+const ECHO_AT = SHELL_ORG - BLOCK_SIZE; // just below HIMEM, the file's blocks doubled in pages
 const HIMEM_MARKER = "HIMEM";
 const isHimemMarker = (call: { cmd: number; region?: { name: string } }) =>
 	call.cmd === HC_ADD_REGION && call.region?.name === HIMEM_MARKER;
@@ -95,6 +99,9 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 			m.bus.write(parms + 4, file.type);
 			m.bus.write(parms + 5, file.aux & 0xff);
 			m.bus.write(parms + 6, file.aux >> 8);
+			const blocks = Math.max(1, Math.ceil(file.data.length / BLOCK_SIZE)); // (a file has a block at least)
+			m.bus.write(parms + 8, blocks & 0xff);
+			m.bus.write(parms + 9, blocks >> 8);
 		}
 	} else if (call === 0xc8) {
 		open.file = lookup();
@@ -261,7 +268,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("loads BASIC from BIN after setting a prefix", () => {
 		const files = newFiles();
 		files.prefix = "";
-		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: 0xb600, data: shellEcho });
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
 		const m = bootSystem(files);
 		const calls = () => m.hypercalls.filter((call) => !isHimemMarker(call));
 		const startupCalls = calls().length;
@@ -326,7 +333,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		]);
 		expect(type(m, files, "echo hello")).toMatch(/\nhello$/);
 		expect(calls().slice(startupCalls + 10)).toMatchObject([
-			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: 0xb600, size: shellEcho.length, bank: 0 } },
+			{ cmd: HC_ADD_REGION, region: { name: "ECHO", start: ECHO_AT, size: shellEcho.length, bank: 0 } },
 			{ cmd: HC_REMOVE_REGION, name: "ECHO" },
 		]);
 		type(m, files, "BASIC");
@@ -550,20 +557,55 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
 	});
 
+	it("SHELL runs a command from a program, and a failure is an error ONERR catches", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/";
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
+		const source = [
+			'10 A$="echo Hello": SHELL A$+" there"',
+			'20 PRINT "NEXT"',
+			'30 ONERR GOTO 60',
+			'40 SHELL "nope"',
+			'50 PRINT "NOT HERE": END',
+			'60 PRINT "CAUGHT";PEEK(222)',
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		files.files.set("PROG", { type: TYPE_BIN, aux: PROGRAM, data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes });
+		const m = startBasic(files);
+		const out = type(m, files, "RUN PROG");
+		expect(out).toContain("HELLO THERE"); // the line is parsed as GETLN's: upper case
+		expect(out).toContain("NEXT");
+		expect(out).toContain("?FILE NOT FOUND");
+		expect(out).toContain("CAUGHT253");
+		expect(out).not.toContain("NOT HERE");
+		expect(out).not.toContain("\u0004");
+	});
+
 	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
 		const files = newFiles();
 		files.prefix = "/VOL/WORK/";
 		const std = tokenizeApplesoft('10 A$="Retained": STOP\n20 PRINT A$');
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
-		const command = { type: TYPE_BIN, aux: 0xb600, data: shellEcho };
+		const command = { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho };
 		files.files.set("/VOL/BIN/ECHO", command);
+		const fixed = { ...command, aux: 0xb600 }; // a command at the command area
 		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM + 1 });
 		files.files.set("/VOL/BIN/HIGH", { ...command, aux: SHELL_ORG });
 		files.files.set("/VOL/BIN/EMPTY", { ...command, data: new Uint8Array() });
-		files.files.set("/VOL/BIN/LARGE", { ...command, data: new Uint8Array(0x201) });
+		files.files.set("/VOL/BIN/LARGE", { ...fixed, data: new Uint8Array(0x201) });
 		files.files.set("/VOL/BIN/TEXT", { ...command, type: TYPE_TXT });
-		files.files.set("/VOL/BIN/FAIL", { ...command, data: Uint8Array.of(0xa9, 0x07, 0x60) });
+		files.files.set("/VOL/BIN/FAIL", { ...fixed, data: Uint8Array.of(0xa9, 0x07, 0x60) });
+		// relocatable ones: a size the file does not have, and a file with more blocks than the memory below HIMEM
+		files.files.set("/VOL/BIN/BADSIZE", { ...command, data: Uint8Array.of(0x00, RELOC_VERSION, 0xff, 0x7f, 0x60) });
+		files.files.set("/VOL/BIN/NOTRAP", { ...command, data: Uint8Array.of(0x60, RELOC_VERSION, 0x05, 0x00, 0x60) });
+		files.files.set("/VOL/BIN/OLDVER", { ...command, data: Uint8Array.of(0x00, 0x00, 0x05, 0x00, 0x60) });
+		// BRK, the version, the table at 13; then: jmp NEXT (its address is the fixup, at 6), NEXT: lda #$42, sta $6100, rts
+		files.files.set("/VOL/BIN/FIXUP", {
+			...command,
+			data: Uint8Array.of(0x00, RELOC_VERSION, 0x0d, 0x00, 0x4c, 0x07, 0x00, 0xa9, 0x42, 0x8d, 0x00, 0x61, 0x60, 0x06, 0x00),
+		});
+		files.files.set("/VOL/BIN/HUGE", { ...command, data: new Uint8Array(0x10000) });
 
 		const m = startBasic(files);
 		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
@@ -578,6 +620,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "high")).toContain("?LOADS OUTSIDE");
 		expect(type(m, files, "empty")).toContain("?EMPTY COMMAND FILE");
 		expect(type(m, files, "large")).toContain("?PROGRAM TOO BIG");
+		expect(type(m, files, "badsize")).toContain("?BAD RELOCATABLE COMMAND");
+		expect(type(m, files, "notrap")).toContain("?BAD RELOCATABLE COMMAND");
+		expect(type(m, files, "oldver")).toContain("?BAD RELOCATABLE COMMAND");
+		expect(type(m, files, "huge")).toContain("?PROGRAM TOO BIG");
+		m.bus.write(0x6100, 0);
+		type(m, files, "fixup");
+		expect(m.bus.read(0x6100)).toBe(0x42); // the jmp went to where the command was loaded
 		expect(type(m, files, "text")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "fail")).toContain("?COMMAND EXIT $07");
 		type(m, files, "basic");
@@ -686,7 +735,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("HELLO"); // CATALOG is a disk command: a program cannot give it
 		expect(out).toContain("[42,CATALOG]"); // collection and VAL reuse the directory buffer, with C$ still live
 		expect(out).toContain("NOT FROM A PROGRAM");
-		expect(out).toContain("?SYNTAX ERROR");
+		expect(out).toContain("?FILE NOT FOUND"); // BRUN is no command of ours: a file in BIN, which is not there
 		expect(out).toContain("Z"); // and the program went on
 		expect(out).not.toContain("\u0004");
 		for (let i = 0; i < code.length; i++) expect(m.bus.read(BIN_AT + i)).toBe(code[i]);
