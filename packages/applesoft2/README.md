@@ -10,7 +10,7 @@ pnpm --filter applesoft2 bas2tok /path/to/program.bas --fast
 pnpm --filter applesoft2 test
 ```
 
-The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Install `BIN/BASIC` from the same build as described below. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt.
+The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Install `BIN/BASIC` from the same build as described below. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt. The first time, `BASIC` installs the runtime and the lister in the aux language card from `BIN/BASIC.LC`, which has to be next to it.
 
 The `]` prompt also accepts immediate BASIC statements. Type `HOME` to clear the screen or `PRINT 6*7` to evaluate an expression. After `LOAD "PROGRAM.FAST"`, type `GOTO 100` to start at line 100.
 
@@ -37,7 +37,8 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 
 | Build output | ProDOS path | File type | Auxiliary type |
 | --- | --- | --- | --- |
-| `build/BASIC#06a000` | `BIN/BASIC` | `$06` | `$A000` |
+| `build/BASIC#069e00` | `BIN/BASIC` | `$06` | `$9E00` |
+| `build/BASIC.LC#06d000` | `BIN/BASIC.LC` | `$06` | `$D000` |
 | `build/ECHO#06b700` | `BIN/ECHO` | `$06` | `$B700` |
 | `build/CATALOG#06b700` | `BIN/CATALOG` | `$06` | `$B700` |
 

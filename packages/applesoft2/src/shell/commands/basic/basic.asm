@@ -2,6 +2,11 @@
    The runtime calls into this image while the BASIC command is active. */
 				.segment	BASIC
 BASICENTRY:
+				jsr		lcinstall::INSTALL	; the runtime and the lister, the first time
+				bcc		:installed
+				lda		#0
+				rts
+:installed
 				.if		VM_MEMORY_MAP
 					addMemRegion	MAP_WORKSPACE, BASIC_WORKSPACE, .size(RuntimeWorkspace), VM_MAIN_BANK
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK

@@ -623,6 +623,7 @@ NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0
 QUOTED:			.db		0
 READY:			.db		0				; variable banks initialized for the current program
+LCREADY:		.db		0				; the runtime and the lister are in the aux card (the BASIC command's relocator put them)
 /* LIST runs in bank 2 with the aux zero page and stack still active. */
 LISTBANK:
 				dispatch	Service::List

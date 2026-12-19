@@ -8,8 +8,6 @@ input:
         VM_MEMORY_MAP: 1
 
 output:
-    object:
-        path: ../../build/ASOFT2.SYSTEM
     linker:
         script: asoft2.linker.asm
     listing:

@@ -1,4 +1,6 @@
 VM_MAIN_BANK	.equ	0
+/* VM memory map banks are 64K banks. Both aux language card banks are in aux RAM. */
+VM_AUX_BANK		.equ	1
 
 ADD_REGION_ADDR	.equ	2
 ADD_REGION_LEN	.equ	4

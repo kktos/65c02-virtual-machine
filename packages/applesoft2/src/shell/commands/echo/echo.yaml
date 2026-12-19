@@ -3,7 +3,5 @@ input:
     source: echo.asm
 
 output:
-    object:
-        path: ../../../../build/ECHO#06b600
     linker:
         script: echo.linker.asm

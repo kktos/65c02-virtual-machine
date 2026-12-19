@@ -1,1 +1,2 @@
+.OUTPUT "../../../../build/CATALOG#06b600"
 .WRITE SEGMENT "CATALOG"

@@ -9,9 +9,13 @@ import { dirname, join, normalize, relative } from "node:path";
 
 const root = new URL("../", import.meta.url).pathname;
 const BASIC_ROOT = "src/shell/commands/basic/main.asm";
-/** What ASOFT2.SYSTEM uses of BASIC: its entry points and the end of its tokenized line. */
-const EXPORTS = ["HOOK", "EXECBASIC", "ROM_TO_FAST", "BASICBODY", "BASICEND"];
-const EXPORT_NAMESPACE = "resident";
+/** What ASOFT2.SYSTEM uses of BASIC, by namespace: its entry points and the end of its tokenized line, the runtime's
+ *  syntax error (the lister's parser unwinds the stack with it) and the lister's entry (the stub's service table). */
+const EXPORTS = {
+	resident: ["HOOK", "EXECBASIC", "ROM_TO_FAST", "BASICBODY", "BASICEND"],
+	runtime: ["E_SYNTAX"],
+	lister: ["LISTSTMT"],
+};
 
 /** The files an assembly source includes, itself included. */
 const includedFiles = (file, seen = new Set()) => {
@@ -71,11 +75,12 @@ const write = () => {
 
 if (mode === "placeholder") {
 	// The first build has no BASIC yet: any address will do, as long as it is not a zero page one (the code is the same size).
-	lines.push(
-		`\t\t\t\t.namespace\t${EXPORT_NAMESPACE}`,
-		...EXPORTS.map((name) => `${name}\t.equ\t$A000`),
-		"\t\t\t\t.end\tnamespace",
-	);
+	for (const [namespace, names] of Object.entries(EXPORTS))
+		lines.push(
+			`\t\t\t\t.namespace\t${namespace}`,
+			...names.map((name) => `${name}\t.equ\t$A000`),
+			"\t\t\t\t.end\tnamespace",
+		);
 	write();
 	process.exit(0);
 }
@@ -104,15 +109,15 @@ if (mode === "imports") {
 	}
 } else if (mode === "exports") {
 	const own = includedFiles(BASIC_ROOT);
-	lines.push(`\t\t\t\t.namespace\t${EXPORT_NAMESPACE}`);
-	for (const name of EXPORTS) {
-		const found = symbols.find(
-			(s) => s.namespace.toLowerCase() === EXPORT_NAMESPACE && s.name === name && own.has(s.file),
-		);
-		if (!found) throw new Error(`${name} is not defined by the BASIC command`);
-		lines.push(`${name}\t.equ\t$${found.value}`);
+	for (const [namespace, names] of Object.entries(EXPORTS)) {
+		lines.push(`\t\t\t\t.namespace\t${namespace}`);
+		for (const name of names) {
+			const found = symbols.find((s) => s.namespace.toLowerCase() === namespace && s.name === name && own.has(s.file));
+			if (!found) throw new Error(`${namespace}::${name} is not defined by the BASIC command`);
+			lines.push(`${name}\t.equ\t$${found.value}`);
+		}
+		lines.push("\t\t\t\t.end\tnamespace");
 	}
-	lines.push("\t\t\t\t.end\tnamespace");
 } else throw new Error("usage: basic-link.mjs imports|exports <symbols> <output>, or placeholder - <output>");
 
 write();

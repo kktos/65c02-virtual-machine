@@ -3,7 +3,5 @@ input:
     source: catalog.asm
 
 output:
-    object:
-        path: ../../../../build/CATALOG#06b600
     linker:
         script: catalog.linker.asm

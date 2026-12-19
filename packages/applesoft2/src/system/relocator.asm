@@ -1,15 +1,13 @@
 /*
  * ASOFT2.SYSTEM, step 1 of stage 4 (docs/APPLESOFT2.md): a ProDOS system program (file type $FF, loaded at $2000)
- * that installs Applesoft2's runtime and its stub, then opens the ProDOS shell.
+ * that installs Applesoft2's stub and its aux language card, then opens the ProDOS shell.
  *
  *   - the machine: an enhanced //e or a //c, with the aux 64K
  *   - the stub (the STUB segment) goes to STUB, just under ProDOS' global page: the pages are checked free in the
  *     BITMAP, then marked taken
- *   - the runtime (the RUNTIME segment) goes to the AUX language card, bank 1 at $D000, with the monitor's ROM copied
- *     under it ($F800-$FFFF): ProDOS keeps its kernel, interrupt handlers and drivers in the whole main card
- *   - the lister (the LISTER segment) goes to AUX language card bank 2 at $D000
- *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
- *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
+ *   - the aux language card gets the monitor's ROM copied in it ($F800-$FFFF; ProDOS keeps its kernel, interrupt
+ *     handlers and drivers in the whole main card) and, for the VM's memory map, the names of the regions (the MAPNAMES
+ *     segment, bank 2). The runtime and the lister are the BASIC command's: its own relocator installs them.
  *
  * Then it moves the resident kernel and shell (the RESIDENT and SHELL segments) to SHELL_ORG and jumps to it.
  *
@@ -57,13 +55,11 @@ STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's page
 STUBCODELEN		.equ	STUBVARS-.segment("STUBHELPERS").start	; the helper and entry code pages
 				.assert	stub::STUBEND-.segment("STUB").start <= $100, "the stub's code is one page"
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
+MONITOR_LAST	.equ	$FFFF			; the last byte of the ROM, in the monitor image
 
-RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
 RESIDENTPAGES	.equ	(shell::SHELLEND-SHELL_ORG+255)>>8	; the kernel and the shell, side by side
-LISTERPAGES		.equ	segmentPages("LISTER")
+MAPNAMESPAGES	.equ	segmentPages("MAPNAMES")
 
-/* VM memory map banks are 64K banks. Both aux language card banks are in aux RAM. */
-VM_AUX_BANK		.equ	1
 
 SYSTEM:
 				cld
@@ -105,48 +101,33 @@ SYSTEM:
 				sta		STUBBYTE
 				copypages	t_stub+1, .segment("STUBHELPERS").start, STUBPAGES
 
-    /* the monitor, lister and runtime, in the aux card */
+    /* the monitor, in the aux card */
 				php						; save status on the main stack before switching stacks
 				sei
 				io::useAuxZPLC
 				io::useROMWithLCWrites
 
+				lda		sys::MONITOR	; the ROM's first and last bytes: the card must read them back
+				sta		:first+1
+				lda		MONITOR_LAST
+				sta		:last+1
 				copypages	{#>sys::MONITOR}, sys::MONITOR, MONITORPAGES
 
-				io::useLCBank2
-
-				copypages	t_lister+1, .segment("LISTER").start, LISTERPAGES
-
-				io::useLCBank1
-
-				copypages	t_runtime+1, .segment("RUNTIME").start, RUNTIMEPAGES
-
-    /* the aux zero page */
-				ldx		#sys::RNDSEED_END-sys::CHRGET
-:zp
-				lda		CHRGETIMG,x
-				sta		sys::CHRGET,x
-				dex
-				bpl		:zp
-				lda		#<sys::PROGSTART
-				sta		sys::TXTTAB
-				lda		#>sys::PROGSTART
-				sta		sys::TXTTAB+1
+				.if		VM_MEMORY_MAP
+					io::useLCBank2
+					copypages	t_mapnames+1, MAPNAMES_ORG, MAPNAMESPAGES
+				.end
 
     /* the card as it was written? (a card absent or write protected reads back what is not ours) */
 				ldx		#1
-				lda		t_runtime+1
-				sta		:first+2
-				clc
-				adc		#RUNTIMEPAGES-1
-				sta		:last+2
-				lda		.segment("RUNTIME").start
+				io::useLCBank1
+				lda		sys::MONITOR
 :first
-				cmp		$FF00			; (the operand is the image's first byte, set above)
+				cmp		#0				; (the operand is the ROM's byte, set above)
 				bne		:checked
-				lda		.segment("RUNTIME").start+RUNTIMEPAGES*256-1
+				lda		MONITOR_LAST
 :last
-				cmp		$FFFF			; and its last
+				cmp		#0
 				bne		:checked
 				dex
 :checked
@@ -157,7 +138,6 @@ SYSTEM:
 				beq		:done
 				printAndQuit	MSGCARD
 :done
-				printmsg	MSGDONE
 
     /* the resident shell, moved out of the way: $2000 is the hi-res page 1 */
 				copypages	t_resident+1, .segment("RESIDENT").start, RESIDENTPAGES
@@ -166,15 +146,13 @@ SYSTEM:
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
-					addMemRegion	lister::MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
-					addMemRegion	lister::MAP_STUB, .segment("STUBHELPERS").start, STUBCODELEN, VM_MAIN_BANK
-					addMemRegion	lister::MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
-					addMemRegion	lister::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion	lister::MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
-					addMemRegion	lister::MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
-					addMemRegion	lister::MAP_RUNTIME, .segment("RUNTIME").start, RUNTIMEPAGES<<8, VM_AUX_BANK
-					addMemRegion	lister::MAP_LISTER, .segment("LISTER").start, LISTERPAGES<<8, VM_AUX_BANK
-					addMemRegion	lister::MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
+					addMemRegion	regions::MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
+					addMemRegion	regions::MAP_STUB, .segment("STUBHELPERS").start, STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	regions::MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	regions::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	regions::MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
+					addMemRegion	regions::MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
+					addMemRegion	regions::MAP_MONITOR, sys::MONITOR, MONITORPAGES<<8, VM_AUX_BANK
 					io::useROM
 					io::useMainZPLC
 					plp
@@ -229,25 +207,16 @@ QUITPARMS:		.res	prodos::QuitParams
 MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
 				cline	"HELP FOR THE COMMANDS"
 MSGHELLO:		cline	"ASOFT2.SYSTEM"
-MSGDONE:		cline	"RUNTIME INSTALLED"
 MSGMACHINE:		cline	"NEEDS AN ENHANCED //E OR //C, 128K"
 MSGBUSY:		cline	"NO ROOM UNDER PRODOS"
 MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
-
-/* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
-CHRGETIMG:
-				.db		$E6, $B8, $D0, $02, $E6, $B9, $AD, $00, $08, $C9, $3A, $B0, $0A, $C9, $20, $F0
-				.db		$EF, $38, $E9, $30, $38, $E9, $D0, $60
-				.db		...sys::RND_INITIAL_SEED
-				.assert	.pc-CHRGETIMG == sys::RNDSEED_END-sys::CHRGET+1, "the CHRGET image's length"
 
 /*
  * Where the images are in the file, once it is loaded: the linker script writes each one's address here (the images are
  * aligned on a page, only the high byte is read). The relocator's own size and the images' lengths are the assembler's.
  */
 t_stub:			.dw		0
-t_runtime:		.dw		0
 t_resident:		.dw		0
-t_lister:		.dw		0
+t_mapnames:		.dw		0
 
 				.end	namespace

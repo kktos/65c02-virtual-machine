@@ -33,9 +33,13 @@ try {
 		tsasm("src/system/asoft2.yaml", ...defines) &&
 		link("imports", "build/asoft2.sym", "build/asoft2.imports.asm") &&
 		tsasm("src/shell/commands/basic/basic.yaml", ...defines) &&
+		tsasm("src/shell/commands/basic/basic-lc.yaml", ...defines) &&
 		(() => {
 			const before = exported();
-			return link("exports", "build/basic.sym", exports) && (before === exported() || tsasm("src/system/asoft2.yaml", ...defines));
+			return (
+				link("exports", "build/basic.sym", exports) &&
+				(before === exported() || tsasm("src/system/asoft2.yaml", ...defines))
+			);
 		})() &&
 		tsasm("src/shell/commands/echo/echo.yaml") &&
 		tsasm("src/shell/commands/catalog/catalog.yaml");
