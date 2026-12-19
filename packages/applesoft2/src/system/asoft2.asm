@@ -6,7 +6,7 @@
  *   RELOCATOR $2000             relocates the images after ProDOS loads the file
  *   RESIDENT  SHELL_ORG  the resident kernel: shared services for the shell and BASIC, in main RAM
  *   SHELL     after RESIDENT  the ProDOS shell, which uses the kernel
- *   BASIC     BASIC_ORG  the BASIC prompt and compiler, linked separately as BIN/BASIC. That command carries the
+ *   BASIC     (segment)  the BASIC prompt and compiler, linked separately as BIN/BASIC. That command carries the
  *                        runtime and the lister (the LISTER and RUNTIME segments of its own assembly) and installs them
  *                        in the aux language card itself, with its own relocator (shell/commands/basic/relocator.asm)
  *   MAPNAMES  MAPNAMES_ORG  the VM memory map's region names, aux language card bank 2

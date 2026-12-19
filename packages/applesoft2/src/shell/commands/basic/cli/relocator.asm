@@ -11,7 +11,7 @@
  *
  * It is the BASICRELOC segment, after the command's buffers, so that it can leave the resident memory on its own.
  */
-				.segment	BASICRELOC { start: resident::BASICEND, size: 0 }
+
 				.segment	BASICRELOC
 				.namespace	lcinstall
 

@@ -1,5 +1,11 @@
 /* The disk-loaded BASIC prompt, immediate compiler, and program commands.
    The runtime calls into this image while the BASIC command is active. */
+
+				.namespace	resident
+
+				.include	"../../../../includes/resident.macros.asm"
+				.include	"../../../../system/resident/defs.asm"
+
 				.segment	BASIC
 BASICENTRY:
 				jsr		lcinstall::INSTALL	; the runtime and the lister, the first time
@@ -389,5 +395,7 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 
 				.include	"direct.asm"
 
-				.assert	BASICENTRY == BASIC_ORG, "BASIC must enter at its load address"
+				.assert	BASICENTRY == .segment("BASIC").start, "BASIC must enter at its load address"
 				.assert	BASICEND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"
+
+				.end	namespace
