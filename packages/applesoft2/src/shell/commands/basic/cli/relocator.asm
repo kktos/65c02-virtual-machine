@@ -9,19 +9,30 @@
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
  * It runs once: the card keeps them from a BASIC to the next one (resident::LCREADY).
  *
- * It is the BASICRELOC segment, after the command's buffers, so that it can leave the resident memory on its own.
  */
 
-				.segment	BASICRELOC
-				.namespace	lcinstall
+				.namespace	relocator
 
 				.function	segmentPages(name) = (.segment(name).size+255)>>8
+
 LISTERPAGES		.equ	segmentPages("LISTER")
 RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
-				.const	IMAGE_NAME = "BASIC.LC"
+IMAGE_NAME		.equ	"BASIC.LC"
 BUFFER			.equ	resident::DIRBUF	; one page of the file at a time: free while a command runs
 BANK_LC2		.equ	0
 BANK_LC1		.equ	1
+
+RELOCATE
+				jsr		INSTALL
+				bcc		:installed
+				lda		#0
+				rts
+:installed
+				.if		VM_MEMORY_MAP
+					addMemRegion	MAP_WORKSPACE, BASIC_WORKSPACE, .size(RuntimeWorkspace), VM_MAIN_BANK
+					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
+				.end
 
 /* C clear: the runtime and the lister are in the card. C set: they are not, and the reason is shown. */
 INSTALL:
@@ -69,6 +80,7 @@ INSTALL:
 				pla
 				plp
 				bcs		:report
+
 				jsr		INITAUXZP
 				.if		VM_MEMORY_MAP
 					jsr		ADDREGIONS
@@ -79,6 +91,7 @@ INSTALL:
 :report
 				cmp		#CARD_ERROR
 				bne		:failed
+
 				lda		#<MSGCARD
 				ldx		#>MSGCARD
 				jsr		resident::ERRMSG
@@ -99,6 +112,7 @@ COPYIMAGE:
 				lda		READPARMS.transferred+1
 				cmp		#>PAGE_SIZE
 				bcs		:whole
+
 				lda		#prodos::EOF_ERROR	; the file ends inside the image
 				sec
 				rts
@@ -192,7 +206,12 @@ ADDREGIONS:
 					io::useMainZPLC
 					plp
 					rts
+
+MAP_WORKSPACE:		.cstr	"Asoft2 BASIC Workspace"
+MAP_EXPR_STACK:		.cstr	"Asoft2 Expression Stack"
+MAP_CTRL_STACK:		.cstr	"Asoft2 Control Stack"
 				.end
+
 
 OPENPARMS:		.res	prodos::OpenParams { path: resident::PATHBUF, buffer: resident::IOBUF }
 READPARMS:		.res	prodos::ReadParams { buffer: BUFFER, request: PAGE_SIZE }
@@ -201,10 +220,7 @@ BANK:			.db		BANK_LC2
 DESTPAGE:		.db		0
 PAGES:			.db		0
 
-IMAGENAME:
-				.for	ch of .split(IMAGE_NAME, "")
-					.db		ch & resident::ASCII_MASK
-				.end
+IMAGENAME		.db		... encodeAscii(IMAGE_NAME)
 MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 
 /* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
@@ -215,5 +231,6 @@ CHRGETIMG:
 				.assert	.pc-CHRGETIMG == sys::RNDSEED_END-sys::CHRGET+1, "the CHRGET image's length"
 
 RELOCATOREND:
+				.assert	RELOCATOREND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"
+
 				.end	namespace
-				.assert	lcinstall::RELOCATOREND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"

@@ -10,6 +10,9 @@ input:
 output:
     linker:
         script: basic.linker.asm
+    listing:
+        pass2: true
+        path: ../../../../build/basic.lst
     symbols:
         enabled: true
         path: ../../../../build/basic.sym

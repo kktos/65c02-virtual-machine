@@ -253,10 +253,7 @@ MSGCMDADDR:		cline	"BAD COMMAND ADDRESS"
 MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
 MSGEXIT:		.cstr	"COMMAND EXIT $"
-BINSUFFIX:
-				.for	ch of .split(BIN_NAME, "")
-					.db		ch & resident::ASCII_MASK
-				.end
+BINSUFFIX:		.db		... encodeAscii(BIN_NAME)
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
