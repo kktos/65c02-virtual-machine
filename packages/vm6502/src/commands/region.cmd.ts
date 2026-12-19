@@ -21,12 +21,13 @@ export const regionCmd = defineCommand({
 	description:
 		"Add a region to the Memory Map: REGION <​name> <​address> [size]. " +
 		"Without a size it is a marker, a line at `address` (e.g. HIMEM); setting a marker again moves it. " +
-		"A 24-bit address (bank in the high byte, $12000 = bank 1 $2000) puts it in that bank only, otherwise it shows in every bank.",
+		"The address says the bank, as everywhere: $2000 is bank 0, $12000 bank 1 $2000. `--all`: shown in every bank.",
 	// "number", not "address": the parser's address stops at $FFFF, the bank is above
 	paramDef: ["name|string", "number", "word?"],
-	paramHelp: "name address [size]",
+	paramHelp: "name address [size] [--all]",
+	options: [{ name: "all" }] as const,
 	group: "Memory",
-	fn: ({ params }: CommandContext) => {
+	fn: ({ params, opts }) => {
 		const name = nameOf(params[0]).trim();
 		const address = params[1] as number;
 		const size = (params[2] as number | undefined) ?? 0;
@@ -35,7 +36,9 @@ export const regionCmd = defineCommand({
 			throw new Error("The address must be $0000-$FFFFFF (bank in the high byte).");
 
 		const start = address & OFFSET_MASK;
-		const bank = address > OFFSET_MASK ? address >> BANK_SHIFT : undefined;
+		const addressBank = address >> BANK_SHIFT;
+		if (opts.all && addressBank > 0) throw new Error("--all shows it in every bank: give no bank in the address.");
+		const bank = opts.all ? undefined : addressBank;
 		const { regions, addRegion } = useMemoryMap();
 
 		const existing = regions.value.find((r) => r.name === name);

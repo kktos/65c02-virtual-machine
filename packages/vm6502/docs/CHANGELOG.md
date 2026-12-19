@@ -9,7 +9,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   one, and calling it again with the same name moves the marker.
 
 - **ADDED** Console commands for the Memory Map: `REGION <name> <address> [size]` (no size: a marker, set again it
-  moves), `UNREGION <name>`, `REGIONS` (list). A 24-bit address (`$12000`: bank 1, `$2000`) limits it to that bank.
+  moves), `UNREGION <name>`, `REGIONS` (list). The address gives the bank (`$2000` bank 0, `$12000` bank 1); `--all` shows it in every bank.
 
 ### 2026-12-14
 
