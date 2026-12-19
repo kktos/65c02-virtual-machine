@@ -93,7 +93,7 @@ the runtime also uses AUX zero-page workspace and the AUX hardware stack at `$01
 at `$0020-$0039` between MAIN and AUX on entry and exit.
 
 The runtime and the lister are not in `ASOFT2.SYSTEM`: they are the `RUNTIME` and `LISTER` segments of the `BASIC` command's
-assembly (`src/shell/commands/basic/main.asm`), written to `BIN/BASIC.LC` (`basic-lc.yaml`, same source, its own linker script).
+assembly (`src/shell/commands/basic/main.asm`), written to `BIN/BASIC.LC` (`basic.yaml`: one linker script, two `.OUTPUT`s).
 The first time `BASIC` runs, its own relocator (`src/shell/commands/basic/relocator.asm`, the `BASICRELOC` segment behind the
 command's buffers) reads `BASIC.LC` a page at a time through the directory buffer, since the MLI cannot read into the aux
 card, and copies the lister to bank 2 and the runtime to bank 1, then seeds the aux zero page. `resident::LCREADY` records that

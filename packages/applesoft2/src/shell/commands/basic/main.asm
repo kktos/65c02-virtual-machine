@@ -36,7 +36,7 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.end	namespace
 
 /* The runtime and the lister, assembled at the addresses they run at in the aux language card: BASIC's relocator
-   installs them. They are written to their own file (basic-lc.linker.asm). */
+   installs them. They are written to their own file (BASIC.LC, in basic.linker.asm). */
 				.segment	LISTER { start: LISTER_ORG, size: 0 }
 				.segment	LISTER
 				.include	"lister/lister.asm"

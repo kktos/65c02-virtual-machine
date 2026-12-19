@@ -33,7 +33,6 @@ try {
 		tsasm("src/system/asoft2.yaml", ...defines) &&
 		link("imports", "build/asoft2.sym", "build/asoft2.imports.asm") &&
 		tsasm("src/shell/commands/basic/basic.yaml", ...defines) &&
-		tsasm("src/shell/commands/basic/basic-lc.yaml", ...defines) &&
 		(() => {
 			const before = exported();
 			return (
