@@ -13,10 +13,6 @@
 
 				.namespace	relocator
 
-				.function	segmentPages(name) = (.segment(name).size+255)>>8
-
-LISTERPAGES		.equ	segmentPages("LISTER")
-RUNTIMEPAGES	.equ	segmentPages("RUNTIME")
 IMAGE_NAME		.equ	"BASIC.LC"
 BUFFER			.equ	resident::DIRBUF	; one page of the file at a time: free while a command runs
 BANK_LC2		.equ	0
@@ -33,6 +29,7 @@ RELOCATE
 					addMemRegion	MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
 				.end
+				jmp		resident::BASICENTRY
 
 /* C clear: the runtime and the lister are in the card. C set: they are not, and the reason is shown. */
 INSTALL:

@@ -53,6 +53,7 @@ import { disasmViewCmd } from "./disasmView.cmd";
 import { commentCmd } from "./comment.cmd";
 import { regsCmd } from "./regs.cmd";
 import { toastsCmd } from "./toasts.cmd";
+import { regionCmd, regionsCmd, unregionCmd } from "./region.cmd";
 
 function d(g: string, d: string, p?: string[], ph?: string) {
 	return {
@@ -301,6 +302,10 @@ export const COMMANDDEF_LIST = {
 		group: "Console",
 	},
 	TOASTS: toastsCmd,
+
+	REGION: regionCmd,
+	UNREGION: unregionCmd,
+	REGIONS: regionsCmd,
 
 	WRITE: writeCommand,
 	BUF: bufCmd,

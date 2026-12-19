@@ -2,6 +2,15 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-19
+
+- **ADDED** Memory map markers: a region of size 0 is a marker, a single address drawn as a line across the map
+  (e.g. Applesoft HIMEM / LOMEM). In the Add form, leave Size empty; the `ADD_REGION` hypercall with size 0 sets
+  one, and calling it again with the same name moves the marker.
+
+- **ADDED** Console commands for the Memory Map: `REGION <name> <address> [size]` (no size: a marker, set again it
+  moves), `UNREGION <name>`, `REGIONS` (list). The address gives the bank (`$2000` bank 0, `$12000` bank 1); `--all` shows it in every bank.
+
 ### 2026-12-14
 
 - **CHANGED** `examples/demo.bas` uses `DEFINT` for the demo menu's numeric variables, with explicit integer

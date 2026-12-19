@@ -48,6 +48,7 @@ export interface MemoryChunk {
 export interface MemoryRegion {
 	name: string;
 	start: number;
+	/** 0 makes it a marker: a single address (e.g. HIMEM) drawn as a line across the map. */
 	size: number;
 	color?: string;
 	removable?: boolean;
