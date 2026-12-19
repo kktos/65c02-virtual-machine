@@ -66,12 +66,12 @@ INSTALL:
 
 				lda		#BANK_LC2
 				ldx		#>LISTER_ORG
-				ldy		#LISTERPAGES
+				ldy		#>(.sizeof(LISTER)+PAGE_SIZE-1)
 				jsr		COPYIMAGE
 				bcs		:closed
 				lda		#BANK_LC1
 				ldx		#>RUNTIME_ORG
-				ldy		#RUNTIMEPAGES
+				ldy		#>(.sizeof(RUNTIME)+PAGE_SIZE-1)
 				jsr		COPYIMAGE
 :closed
 				php						; the status of the copy (C set: failed), kept past the CLOSE
@@ -199,8 +199,8 @@ ADDREGIONS:
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
-					addMemRegion	regions::MAP_RUNTIME, RUNTIME_ORG, RUNTIMEPAGES<<8, VM_AUX_BANK
-					addMemRegion	regions::MAP_LISTER, LISTER_ORG, LISTERPAGES<<8, VM_AUX_BANK
+					addMemRegion	regions::MAP_RUNTIME, RUNTIME_ORG, .sizeof(RUNTIME), VM_AUX_BANK
+					addMemRegion	regions::MAP_LISTER, LISTER_ORG, .sizeof(LISTER), VM_AUX_BANK
 					io::useLCBank1
 					io::useROM
 					io::useMainZPLC
