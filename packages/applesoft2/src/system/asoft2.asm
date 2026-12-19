@@ -35,10 +35,10 @@
 
 				.include	"../includes/stub.intf.asm"
 
-				.include	"../shell/commands/basic/float/defs.asm"
-				.include	"../shell/commands/basic/core/defs.asm"
-				.include	"../shell/commands/basic/core/workspace.asm"
-				.include	"../shell/commands/basic/core/tokens.asm"
+				.include	"../shell/commands/basic/runtime/float/defs.asm"
+				.include	"../shell/commands/basic/runtime/core/defs.asm"
+				.include	"../shell/commands/basic/runtime/core/workspace.asm"
+				.include	"../shell/commands/basic/runtime/core/tokens.asm"
 				.include	"segments.asm"
 				.include	"../../build/basic.exports.asm"
 

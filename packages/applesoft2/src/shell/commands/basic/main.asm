@@ -20,36 +20,25 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"../../../includes/hypercalls.macro.asm"
 				.include	"../../../includes/abi.asm"
 				.include	"../../includes/stubcalls.asm"
-				.include	"float/defs.asm"
-				.include	"expressions/defs.asm"
-				.include	"core/defs.asm"
-				.include	"core/workspace.asm"
-				.include	"core/tokens.asm"
+				.include	"runtime/float/defs.asm"
+				.include	"runtime/expressions/defs.asm"
+				.include	"runtime/core/defs.asm"
+				.include	"runtime/core/workspace.asm"
+				.include	"runtime/core/tokens.asm"
 				.include	"../../../../build/asoft2.imports.asm"
 
 				.segment	BASICWORKSPACE { start: BASIC_WORKSPACE, size: 0 }
 				.segment	BASIC { start: BASIC_ORG, size: 0 }
+
 				.namespace	resident
 				.include	"../../../system/resident/macros.asm"
 				.include	"../../../system/resident/defs.asm"
-				.include	"basic.asm"
-				.end	namespace
-
-/* The runtime and the lister, assembled at the addresses they run at in the aux language card: BASIC's relocator
-   installs them. They are written to their own file (basic-lc.linker.asm). */
-				.segment	LISTER { start: LISTER_ORG, size: 0 }
-				.segment	LISTER
-				.include	"lister/lister.asm"
-				.assert	lister::LISTEREND <= MAPNAMES_ORG, "the lister runs into the region names (language card bank 2)"
-
-				.segment	RUNTIME { start: RUNTIME_ORG, size: 0 }
-				.segment	RUNTIME
-				.namespace	runtime
-				.include	"runtime.asm"
+				.include	"cli.asm"
 				.end	namespace
 
 /* Like the stacks, this storage is outside the disk image so reloading BASIC preserves its state. */
 				.segment	BASICWORKSPACE
 				.res	RuntimeWorkspace
 
+				.include	"runtime/runtime.asm"
 				.include	"relocator.asm"
