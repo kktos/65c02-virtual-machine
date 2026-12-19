@@ -33,6 +33,7 @@ import {
 	shellBrun,
 	shellCatalog,
 	shellEcho,
+	shellMd,
 	LISTER,
 	SHELL_ORG,
 	STUB,
@@ -46,6 +47,7 @@ const SYSTEM = 0x2000;
 const MLI = 0xbf00;
 const BITMAP = 0xbf58;
 const MLI_QUIT = 0x65;
+const MLI_CREATE = 0xc0;
 const LC_RAM_ON = 0xc08b;
 const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
@@ -56,6 +58,8 @@ const PROMPT = 0x33; // monitor prompt character
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
+const DUPLICATE_NAME = 0x47;
+const DIRECTORY_NOT_FOUND = 0x44;
 const EOF_ERROR = 0x4c;
 const BAD_BUFFER = 0x56;
 const IO_ERROR = 0x27;
@@ -109,7 +113,19 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 	let error = 0;
 	const lookup = () => fs.files.get(pathAt(m, word(m, parms + 1)));
 	if (call === MLI_QUIT) fs.quit = true;
-	else if (call === 0xc4) {
+	else if (call === MLI_CREATE) {
+		const path = pathAt(m, word(m, parms + 1));
+		const fullPath = path.startsWith("/") ? path : fs.prefix + path;
+		const parent = fs.files.get(fullPath.slice(0, fullPath.lastIndexOf("/")));
+		expect(m.bus.read(parms)).toBe(7);
+		expect(m.bus.read(parms + 3)).toBe(0xc3);
+		expect(m.bus.read(parms + 4)).toBe(TYPE_DIR);
+		expect(word(m, parms + 5)).toBe(0);
+		expect(m.bus.read(parms + 7)).toBe(STORAGE_SUBDIRECTORY);
+		if (parent?.type !== TYPE_DIR) error = DIRECTORY_NOT_FOUND;
+		else if (fs.files.has(fullPath)) error = DUPLICATE_NAME;
+		else fs.files.set(fullPath, { type: TYPE_DIR, aux: 0, storage: STORAGE_SUBDIRECTORY, data: directory([]) });
+	} else if (call === 0xc4) {
 		const file = lookup();
 		if (!file) error = FILE_NOT_FOUND;
 		else {
@@ -230,6 +246,25 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	beforeAll(() => {
 		runtime = buildRuntime();
 		system = systemFile;
+	});
+
+	it("runs relocatable MD at the shell prompt and returns ProDOS creation errors", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/MD", { type: TYPE_BIN, aux: RELOCATABLE, data: shellMd });
+		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
+		const m = bootSystem(files);
+
+		expect(type(m, files, "md work")).toMatch(/>md work$/);
+		expect(files.files.get("/VOL/WORK")?.storage).toBe(STORAGE_SUBDIRECTORY);
+		expect(type(m, files, 'MD "/VOL/WORK/CHILD"')).toMatch(/>MD "\/VOL\/WORK\/CHILD"$/);
+		expect(files.files.get("/VOL/WORK/CHILD")?.storage).toBe(STORAGE_SUBDIRECTORY);
+		expect(files.prefix).toBe("/VOL/");
+
+		expect(type(m, files, "MD WORK")).toMatch(/\?COMMAND EXIT \$47$/);
+		expect(type(m, files, "MD /VOL/MISSING/CHILD")).toMatch(/\?COMMAND EXIT \$44$/);
+		for (const line of ['MD', 'MD ""', 'MD "UNFINISHED', "MD EXTRA ARG", 'MD "EXTRA" ARG', `MD ${"A".repeat(65)}`]) {
+			expect(type(m, files, line)).toMatch(/\?COMMAND EXIT \$40$/);
+		}
 	});
 
 	it("installs the stub under ProDOS and the monitor in the aux card, then shows the shell prompt", () => {
@@ -653,6 +688,24 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const out = type(m, files, 'SHELL "help"');
 		expect(out).not.toContain("NOT FROM A PROGRAM");
 		expect(out).toContain("CD [PATH]");
+	});
+
+	it("resolves CD / and PREFIX / against the working volume", () => {
+		const files = newFiles();
+		files.prefix = "";
+		const m = bootSystem(files);
+		expect(type(m, files, "CD /")).toMatch(/\?PATH NOT FOUND$/);
+		expect(files.prefix).toBe("");
+
+		type(m, files, "CD /VOL/WORK");
+		type(m, files, "cd /");
+		expect(files.prefix).toBe("/VOL/");
+
+		type(m, files, "CD /OTHER.VOL/WORK/SUB");
+		type(m, files, 'PREFIX "/"');
+		expect(type(m, files, "PREFIX")).toMatch(/\n\/OTHER\.VOL\/$/);
+		type(m, files, "CD /");
+		expect(files.prefix).toBe("/OTHER.VOL/");
 	});
 
 	it("runs a shell command from disk and returns to the loaded BASIC session", () => {

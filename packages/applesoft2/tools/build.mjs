@@ -44,7 +44,8 @@ try {
 		tsasm("src/shell/commands/binload/binload.yaml") &&
 		tsasm("src/shell/commands/binload/binload.yaml", "-D", "RUN_BINARY=1") &&
 		tsasm("src/shell/commands/echo/echo.yaml") &&
-		tsasm("src/shell/commands/catalog/catalog.yaml");
+		tsasm("src/shell/commands/catalog/catalog.yaml") &&
+		tsasm("src/shell/commands/md/md.yaml");
 	if (!ok) process.exitCode = 1;
 	if (!process.exitCode) {
 		writeFileSync(pending, JSON.stringify({ version, subversion }) + "\n");

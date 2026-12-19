@@ -41,6 +41,7 @@ Create a `BIN` directory at the root of your ProDOS volume and install the comma
 | `build/BASIC.LC#06d000` | `BIN/BASIC.LC` | `$06` | `$D000` |
 | `build/ECHO#060000` | `BIN/ECHO` | `$06` | `$0000` |
 | `build/CATALOG#060000` | `BIN/CATALOG` | `$06` | `$0000` |
+| `build/MD#060000` | `BIN/MD` | `$06` | `$0000` |
 | `build/BLOAD#060000` | `BIN/BLOAD` | `$06` | `$0000` |
 | `build/BRUN#060000` | `BIN/BRUN` | `$06` | `$0000` |
 
@@ -58,10 +59,15 @@ Hello from disk
 ```
 
 Use `HELP` at either prompt for its built-in commands. Use `BLOAD -h` and `BRUN -h` for their usage.
+`MD path` creates one directory under an existing parent. For example, use `MD WORK` under the current prefix or
+`MD /OTHER.VOL/BIN` to prepare a second volume for the shell commands.
 `LOAD`, `RUN`, and `LIST` work at the BASIC prompt. Use the shell
 for `BLOAD`, `BRUN`, `CD`/`PREFIX`, `PR#` output routing, and `QUIT`.
 
-The shell uses the volume in the startup ProDOS prefix for command lookup. If the prefix is empty, type `CD /VOLUME` to set it before running a disk command. Later `CD` commands
+Use `CD /` or `PREFIX /` to go to the root of the current working volume.
+
+The shell uses the volume in the startup ProDOS prefix for command lookup. If the prefix is empty, type
+`CD /VOLUME` to set it before running a disk command. Later `CD` commands
 change the working prefix while command lookup keeps using the same `BIN` directory. See the
 [command file format and calling convention](docs/APPLESOFT2.md#prodos-shell-commands) to write more commands.
 

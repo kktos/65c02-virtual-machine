@@ -7,6 +7,7 @@ BITMAP			.equ	$BF58			; one bit per page, page 0 in the high bit of the first by
 /* MLI calls */
 				.enum	CMD {
 					QUIT = $65,
+					CREATE = $C0,
 					GET_FILE_INFO = $C4,
 					SET_PREFIX = $C6,
 					GET_PREFIX = $C7,
@@ -27,6 +28,8 @@ ERR_DIR_DAMAGE	.equ	$51
 /* Files and directories */
 PATHMAX			.equ	64
 FT_BIN			.equ	$06				; the file type of a program
+FT_DIR			.equ	$0F
+ACCESS_DEFAULT	.equ	$C3				; destroy, rename, write, and read
 STORAGE_KIND_DIR	.equ	$0D			; unshifted storage types from GET_FILE_INFO
 STORAGE_KIND_VOLUME	.equ	$0F
 STORAGE_DIR		.equ	STORAGE_KIND_DIR << 4	; a subdirectory's entry, storage type in the high nibble
@@ -59,6 +62,17 @@ INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 					storageType		.byte
 					blocksUsed		.word
 					.res	INFO_REST_SIZE
+				.end
+
+				.struct	CreateParams
+					count			.byte	7
+					path			.word
+					access			.byte	ACCESS_DEFAULT
+					fileType		.byte
+					auxType			.word
+					storageType		.byte
+					createDate		.word
+					createTime		.word
 				.end
 
 				.struct	OpenParams
@@ -98,6 +112,10 @@ INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 
 				.macro	::GET_FILE_INFO parms
 					callmli	CMD::GET_FILE_INFO, parms
+				.end
+
+				.macro	::CREATE parms
+					callmli	CMD::CREATE, parms
 				.end
 
 				.macro	::SET_PREFIX parms
