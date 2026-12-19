@@ -3,6 +3,7 @@
 
 ; Applesoft2 error codes stored in ERRNUM.
 ERR_CANT		.equ	17
+ERR_SHELL		.equ	253				; a SHELL command failed: the shell said why already
 ERR_REENTER		.equ	254
 ERR_EXTRA		.equ	0				; (a notice, not an error: never raised)
 ERR_BREAK		.equ	255
@@ -58,8 +59,12 @@ ERROR:									; X = the code: the message's offset in the ROM's table
 				jmp		TRAP			; ONERR GOTO is active: the handler's line, nothing printed
 :print
 				cpx		#ERR_BREAK
-				bne		:normal
+				bne		:notbreak
 				jmp		E_BREAK
+:notbreak
+				cpx		#ERR_SHELL
+				bne		:normal
+				jmp		FAIL			; (no message of ours: the shell's was printed)
 :normal
 				lda		sys::CH			; a new line, unless the cursor is at the start of one
 				beq		:msg

@@ -30,7 +30,7 @@ Items marked **(verify)** are from memory: check them in the real binaries (ROM,
 - [ASOFT2.SYSTEM (ProDOS only, no BASIC.SYSTEM)](#asoft2system-prodos-only-no-basicsystem)
   - [ProDOS shell commands](#prodos-shell-commands)
   - [Relocatable commands](#relocatable-commands)
-  - [`SHELL` statement (design, not built)](#shell-statement-design-not-built)
+  - [`SHELL` statement](#shell-statement)
 - [DOS and BASIC.SYSTEM](#dos-and-basicsystem)
 - [Tests](#tests)
 - [Benchmarks](#benchmarks)
@@ -454,10 +454,18 @@ itself, and `lda #<label` is left alone. Addresses outside the segment (the ROM'
 no fixup. What tsAsm forbids in a relocatable segment is what cannot be relocated: `lda #label`, a branch to a fixed address,
 a label as zero-page operand. The command's memory map region starts at the page it went to.
 
-### `SHELL` statement (design, not built)
+### `SHELL` statement
 
 `SHELL a$` runs a shell command line from a program, as `PRINT CHR$(4);a$` already does for the resident commands, and
 adds the disk commands (`BIN/xxx`), the relocatable ones.
+
+Built: token `SHELL` is the slot the tape's `SHLOAD` had (the ROM's `SHLOAD` maps to it: no tape here); the ROM does not know
+the word, so both compilers take a name that starts with `SHELL` as the keyword (spaces are gone by then: `SHELL A$` is
+`SHELLA$`; a variable cannot start with `SHELL`). The statement prints CTRL-D, the string and a CR through the output hook, which
+runs `EXEC`; a command unknown to the shell and to BASIC is then looked for in `BIN` (from a program, as `PRINT CHR$(4);`).
+A failure sets `ERR_SHELL` (253, `PEEK(222)`) after the shell's own message, which `ONERR GOTO` catches. Placement: `LOADBASE` and
+`LOADTOP` (the page above `STREND`, the page of `FRETOP`) bound a relocatable command for the call. Out of room: `?PROGRAM TOO BIG`.
+The line is parsed as `GETLN`'s: upper case.
 
 - **The line**: the runtime copies the string to `IBUF` + CR and calls `EXEC` in the main world (`CALLMAIN`, as the CTRL-D
   hook does): the shell parses it as it parses a `GETLN` line. A bare `SHELL` is a syntax error (no sub-shell prompt).

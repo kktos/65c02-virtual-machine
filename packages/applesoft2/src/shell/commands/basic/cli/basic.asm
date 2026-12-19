@@ -60,10 +60,10 @@ EXEC:
 				errorout	MSGNOTHERE
 :unknown
 				lda		HSTATE
-				bmi		:syntax			; a DOS command cannot reenter the BASIC runtime
+				bmi		:disk			; from a program: not BASIC's line, a command on the disk (it cannot reenter the BASIC runtime)
 				jmp		BASIC
-:syntax
-				errorout	MSGSYNTAX
+:disk
+				jmp		shell::SHELLFILE
 :empty
 				rts
 

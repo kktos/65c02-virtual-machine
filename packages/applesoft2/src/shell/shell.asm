@@ -190,7 +190,11 @@ SHELLFILE:
 
 				sta		resident::NUM
 				sec
+				lda		resident::LOADTOP
+				bne		:top
+
 				lda		resident::HIMEMPAGE
+:top
 				sbc		resident::NUM
 				bcc		:toobig
 
@@ -198,8 +202,14 @@ SHELLFILE:
 				stz		resident::NUM
 				inc		resident::ADDRSET
 				inc		RELOCATABLE
+				ldx		resident::LOADBASE
+				bne		:low
 				ldx		#>resident::BINFIRST
+:low
 				stx		resident::LOWPAGE
+				lda		resident::LOADTOP
+				bne		:setcmdlimit
+
 				lda		resident::HIMEMPAGE
 				bra		:setcmdlimit
 :toobig

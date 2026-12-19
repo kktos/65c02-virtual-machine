@@ -557,6 +557,30 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUNX")).toContain("?SYNTAX ERROR");
 	});
 
+	it("SHELL runs a command from a program, and a failure is an error ONERR catches", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/";
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
+		const source = [
+			'10 A$="echo Hello": SHELL A$+" there"',
+			'20 PRINT "NEXT"',
+			'30 ONERR GOTO 60',
+			'40 SHELL "nope"',
+			'50 PRINT "NOT HERE": END',
+			'60 PRINT "CAUGHT";PEEK(222)',
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		files.files.set("PROG", { type: TYPE_BIN, aux: PROGRAM, data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes });
+		const m = startBasic(files);
+		const out = type(m, files, "RUN PROG");
+		expect(out).toContain("HELLO THERE"); // the line is parsed as GETLN's: upper case
+		expect(out).toContain("NEXT");
+		expect(out).toContain("?FILE NOT FOUND");
+		expect(out).toContain("CAUGHT253");
+		expect(out).not.toContain("NOT HERE");
+		expect(out).not.toContain("\u0004");
+	});
+
 	it("runs a shell command from disk and returns to the loaded BASIC session", () => {
 		const files = newFiles();
 		files.prefix = "/VOL/WORK/";
@@ -711,7 +735,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("HELLO"); // CATALOG is a disk command: a program cannot give it
 		expect(out).toContain("[42,CATALOG]"); // collection and VAL reuse the directory buffer, with C$ still live
 		expect(out).toContain("NOT FROM A PROGRAM");
-		expect(out).toContain("?SYNTAX ERROR");
+		expect(out).toContain("?FILE NOT FOUND"); // BRUN is no command of ours: a file in BIN, which is not there
 		expect(out).toContain("Z"); // and the program went on
 		expect(out).not.toContain("\u0004");
 		for (let i = 0; i < code.length; i++) expect(m.bus.read(BIN_AT + i)).toBe(code[i]);

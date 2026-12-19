@@ -30,6 +30,9 @@ TOKEN_END		.equ	TOKEN_BASE+TOKEN_COUNT
 
 				.function	fastToken(word) = keywordToken(keywords, word)
 
+/* The ROM's SHLOAD (tape) has no meaning here: its token is SHELL's */
+				.function	romToFastToken(word) = fastToken(.iif(word == "SHLOAD", "SHELL", word))
+
 ROM_PLUS		.equ	keywordToken(romKeywords, "+")
 ROM_MINUS		.equ	keywordToken(romKeywords, "-")
 STMT_TOKEN_END	.equ	fastToken("DEFINT")+1
@@ -64,4 +67,5 @@ TOK_LET			.equ	fastToken("LET")
 TOK_DEF			.equ	fastToken("DEF")
 TOK_AMP			.equ	fastToken("&")
 TOK_REM			.equ	fastToken("REM")
+TOK_SHELL		.equ	fastToken("SHELL")	; the tape's SHLOAD slot: a statement, dispatched apart (STMT: it is past the statement range)
 TOK_ON			.equ	fastToken("ON")
