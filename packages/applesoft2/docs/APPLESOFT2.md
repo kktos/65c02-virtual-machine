@@ -448,7 +448,8 @@ table      the distance from one high byte of an address to the next (1 to 254),
 ```
 
 The linker adds the header size to each internal address so it is relative to the file's start. At load time,
-`RELOCATE` (`shell.asm`) adds the load page to each byte the table lists. A fixup of an address
+`RELOCATE` (`shell.asm`) checks that the table ends within the file and that every fixup falls within the code
+before adding the load page to each byte the table lists. A fixup of an address
 (`lda label`, `.dw label`) patches its high byte, one of a high byte (`lda #>label`) patches
 itself, and `lda #<label` is left alone. Addresses outside the segment (the ROM's, the resident kernel's) are plain numbers with
 no fixup. What tsAsm forbids in a relocatable segment is what cannot be relocated: `lda #label`, a branch to a fixed address,

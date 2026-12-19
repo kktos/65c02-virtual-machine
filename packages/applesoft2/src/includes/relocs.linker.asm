@@ -1,5 +1,5 @@
 /* Write one command file: the header, code, and relocation table. */
-RELOC_MAX_STEP	= 254
+RELOC_MAX_STEP	= .symbol("RELOC_MAX_STEP")
 
 .macro WRITE_RELOC_COMMAND seg
 	code = .segment(seg)

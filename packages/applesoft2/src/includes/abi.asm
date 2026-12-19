@@ -8,3 +8,4 @@ RELOC_VERSION	.equ	1
 RELOC_VERSION_AT	.equ	1
 RELOC_TABLE_AT	.equ	2				; a word: from the file's start to the table
 RELOC_HEADER	.equ	4				; the entry's offset
+RELOC_MAX_STEP	.equ	254				; largest distance between fixups

@@ -636,6 +636,35 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "LIST")).toContain("STOP");
 	});
 
+	it("validates the whole relocation table before patching a command", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/";
+		const m = bootSystem(files);
+		const malformed = [
+			["SHORT", [0, RELOC_VERSION, 7]],
+			["NOCODE", [0, RELOC_VERSION, 4, 0, 0]],
+			["INHEADER", [0, RELOC_VERSION, 7, 0, 0x60, 0, 0, 1, 0]],
+			["INTABLE", [0, RELOC_VERSION, 7, 0, 0x60, 0, 0, 5, 2, 0]],
+			["NOEND", [0, RELOC_VERSION, 7, 0, 0x60, 0, 0, 5]],
+		] as const;
+
+		for (const [name, bytes] of malformed) {
+			const data = Uint8Array.from(bytes);
+			files.files.set(`/VOL/BIN/${name}`, { type: TYPE_BIN, aux: RELOCATABLE, data });
+			m.bus.write(ECHO_AT + data.length, 0); // A zero in RAM beyond EOF cannot terminate the table.
+			expect(type(m, files, name)).toMatch(new RegExp(`>${name}\n\\?BAD RELOCATABLE COMMAND$`));
+			expect(Array.from(data, (_, offset) => m.bus.read(ECHO_AT + offset))).toEqual([...data]);
+		}
+
+		const data = new Uint8Array(0x102);
+		data.set([0, RELOC_VERSION, 0xff, 0, 0x60]);
+		data.set([5, 249, 0], 0xff); // Table crosses a page. Fixups are at offsets 5 and 254.
+		files.files.set("/VOL/BIN/CROSSPAGE", { type: TYPE_BIN, aux: RELOCATABLE, data });
+		expect(type(m, files, "CROSSPAGE")).toMatch(/>CROSSPAGE$/);
+		expect(m.bus.read(ECHO_AT + 5)).toBe(ECHO_AT >> 8);
+		expect(m.bus.read(ECHO_AT + 254)).toBe(ECHO_AT >> 8);
+	});
+
 	it("loads and runs binary files from the shell", () => {
 		const files = newFiles();
 		const MARK = 0x6100;
