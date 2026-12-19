@@ -1,6 +1,6 @@
 
 				.segment	RELOCATOR { start: $2000, size: 0 }
-				.segment	RESIDENT { start: $AD00, size: 0 }
+				.segment	RESIDENT { start: $AC00, size: 0 }
 				.segment	MAPNAMES { start: MAPNAMES_ORG, size: 0 }
 				.segment	STUB { start: $BD00, size: 0, banksize: $100 }
 				.segment	STUBHELPERS { start: $BC00, size: 0, banksize: $100 }

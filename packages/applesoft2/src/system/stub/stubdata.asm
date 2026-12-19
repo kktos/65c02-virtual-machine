@@ -33,7 +33,7 @@ MARKHIMEM:
 					lda		resident::HIMEMPAGE
 					sta		:mark+HIMEM_MARK_PAGE
 :mark
-					addMemRegion	MAP_HIMEM, 0, 0, VM_MAIN_BANK
+					addMemRegion	MAP_HIMEM
 					rts
 MAP_HIMEM:			.cstr	"HIMEM"
 

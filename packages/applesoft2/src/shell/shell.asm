@@ -4,6 +4,9 @@
 
 SHELL_PROMPT	.equ	'>'
 SHELL_LOAD		.equ	1				; BINMODE: a command is a binary file
+RELOC_AUXPAGE	.equ	0				; the aux type's page of a relocatable command ($0000): it has no address
+				.const	BLOCK_PAGES = prodos::BLOCK_SIZE/PAGE_SIZE
+				.assert	BLOCK_PAGES == 2, "the file's pages are its blocks doubled"
 				.const	BIN_NAME = "/BIN/"
 BIN_PATH_SIZE	.equ	1+prodos::NAME_LEN+.len(BIN_NAME)
 				.if		VM_MEMORY_MAP
@@ -144,6 +147,7 @@ SHELLFILE:
 					stz		MAP_COMMAND,x
 				.end
 				stz		resident::ADDRSET
+				stz		RELOCATABLE
 				lda		#SHELL_LOAD
 				sta		resident::BINMODE
 				jsr		resident::FILEINFO
@@ -153,9 +157,11 @@ SHELLFILE:
 
 				/* A small command loads at the command area. Any other loads below HIMEMPAGE, the top of the free memory. */
 				lda		resident::INFOPARMS.auxType
-				bne		:badcmdaddr
-
+				beq		:aligned
+				errorout	MSGCMDADDR
+:aligned
 				lda		resident::INFOPARMS.auxType+1
+				beq		:relocatable
 				cmp		#>SHELL_COMMAND_ORG
 				beq		:smallcmd
 
@@ -169,7 +175,36 @@ SHELLFILE:
 :setcmdlimit
 				sta		resident::LIMITPAGE
 				jsr		resident::READFILE
-				bcs		:done
+				bcc		:read
+				rts
+
+/* A relocatable command goes just below HIMEMPAGE, as many pages as its file has blocks (twice): the file's size is not
+   known before it is read. Its table of addresses is then patched (RELOCATE). */
+:relocatable
+				lda		resident::INFOPARMS.blocksUsed+1
+				bne		:toobig
+
+				lda		resident::INFOPARMS.blocksUsed
+				asl
+				bcs		:toobig
+
+				sta		resident::NUM
+				sec
+				lda		resident::HIMEMPAGE
+				sbc		resident::NUM
+				bcc		:toobig
+
+				sta		resident::NUM+1
+				stz		resident::NUM
+				inc		resident::ADDRSET
+				inc		RELOCATABLE
+				ldx		#>resident::BINFIRST
+				stx		resident::LOWPAGE
+				lda		resident::HIMEMPAGE
+				bra		:setcmdlimit
+:toobig
+				jmp		resident::TOOBIG
+:read
 
 				lda		resident::READPARMS.transferred
 				.if		VM_MEMORY_MAP
@@ -177,6 +212,12 @@ SHELLFILE:
 				.end
 				ora		resident::READPARMS.transferred+1
 				beq		:empty
+
+				lda		RELOCATABLE
+				beq		:placed
+				jsr		RELOCATE
+				bcs		:badreloc
+:placed
 
 				.if		VM_MEMORY_MAP
 					lda		resident::DEST+1
@@ -216,11 +257,73 @@ SHELLFILE:
 				lda		#<MSGEXIT
 				ldx		#>MSGEXIT
 				jmp		resident::PRINTERRORCODE
-:badcmdaddr
-				errorout	MSGCMDADDR
+:badreloc
+				errorout	MSGBADRELOC
 :empty
 				errorout	MSGEMPTYCMD
 :done
+				rts
+
+/* The command is at DEST (PTR), READPARMS.transferred bytes of it: its header (RELOC_HEADER bytes), its code up to the table's
+   offset, then the table of the distances from one high byte of an address to the next, 0 at the end. The page it is at is
+   added to each, and DEST becomes the entry. C set if the header is not the one expected or the table is not inside the file. */
+RELOCATE:
+				lda		(resident::PTR)
+				cmp		#RELOC_TRAP
+				bne		:bad
+
+				ldy		#RELOC_VERSION_AT
+				lda		(resident::PTR),y
+				cmp		#RELOC_VERSION
+				bne		:bad
+
+				ldy		#RELOC_TABLE_AT+1
+				lda		(resident::PTR),y
+				cmp		resident::READPARMS.transferred+1
+				bcc		:sized
+				bne		:bad
+
+				dey
+				lda		(resident::PTR),y
+				cmp		resident::READPARMS.transferred
+				bcs		:bad
+:sized
+				ldy		#RELOC_TABLE_AT
+				clc
+				lda		(resident::PTR),y
+				adc		resident::PTR
+				sta		resident::HELPPTR
+				iny
+				lda		(resident::PTR),y
+				adc		resident::PTR+1
+				sta		resident::HELPPTR+1
+:next
+				lda		(resident::HELPPTR)
+				beq		:done
+
+				clc
+				adc		resident::PTR
+				sta		resident::PTR
+				bcc		:patch
+				inc		resident::PTR+1
+:patch
+				lda		(resident::PTR)
+				clc
+				adc		resident::DEST+1
+				sta		(resident::PTR)
+				inc		resident::HELPPTR
+				bne		:next
+				inc		resident::HELPPTR+1
+				bra		:next
+:done
+				clc						; the entry: the header's end (DEST's low byte is 0: no carry)
+				lda		resident::DEST
+				adc		#RELOC_HEADER
+				sta		resident::DEST
+				clc
+				rts
+:bad
+				sec
 				rts
 
 SHELLHELP:
@@ -256,6 +359,7 @@ MSGSHELLHELP:	helpentry	SC_BLOAD-SHELLCOMMANDS, ' "PATH"[,A ADDR]'
 				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
 
 MSGCMDADDR:		cline	"BAD COMMAND ADDRESS"
+MSGBADRELOC:	cline	"BAD RELOCATABLE COMMAND"
 MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
 MSGEXIT:		.cstr	"COMMAND EXIT $"
@@ -263,6 +367,7 @@ BINSUFFIX:		.db		... encodeAscii(BIN_NAME)
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
+RELOCATABLE:	.db		0				; the command being loaded is a relocatable one
 SHELLEND:
 SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"
