@@ -15,7 +15,20 @@ The stub has a global service table. BASIC supplies its handlers and banking set
 
 ### Resident and stub
 
-- [ ] `PR#` reinstalls BASIC's output hook when called from a program. `PREFIX` can queue its result for BASIC's next `INPUT`. [Resident commands](../system/resident/resident.asm#L415)
+- [ ] `PR#` reinstalls BASIC's output hook when called from a program. `PREFIX` can queue its result for BASIC's next `INPUT`. [PR#](shell.asm#L488) · [PREFIX](shell.asm#L511)
 - [x] BASIC's session state (the command buffer, hook character, immediate compiler vector, token buffer bounds, `LIST` range, `CALLVEC`, `LOADAT`, `CHAIN`, `LCREADY` and the immediate-mode name table) lives in a block the resident only reserves (`SESSION`, `SESSION_SIZE` bytes); its layout is BASIC's own ([session.asm](commands/basic/session.asm)). What stays in the resident is what the resident or the shell reads: `HSTATE`, `HOOKVEC`, `ORIGCSW`, `LOADED`, `READY`, `LOADBASE`/`LOADTOP`/`LOADMODE` and `LCENTRY` (which defaults to `RUNTIME_ORG`). [Resident state](../system/resident/resident.asm#L518)
 - [x] `LCENTER` calls the aux card's program through the resident `LCENTRY` (BASIC's relocator sets it to `RUNTIME_ORG`), and the direct-mode flag and `LIST` range (`DIRECT`, `DIRECT_FIRST`, `DIRECT_LAST`) moved from the stub data to the resident's BASIC state, so the stub names nothing of BASIC's. [Runtime entry](../system/stub/stub.asm#L167) · [Resident state](../system/resident/resident.asm#L518)
 - [x] The stub deletes the regions by the common `MAP_PREFIX` (the VM removes by name prefix), so it no longer names BASIC's runtime and lister regions; BASIC's `ADDREGIONS` adds them. [Region names](../system/regions.asm#L5) · [VM cleanup](../system/stub/stub.asm#L16)
+
+## Resident routines only the shell uses
+
+Found by grepping the references outside `resident.asm`. Only the shell, `aliases.asm` and the shell commands use these, not BASIC.
+
+- [x] `QUITCMD`, `PRNUM`, `PREFIX` with `PATHPARMS`, `PREFIXPARMS` and `QUITPARMS`: moved into `shell.asm`; the SHELL segment now starts at `$AB00` to make room.
+- [ ] `FILEINFO`: only `shell.asm` calls it directly, and BASIC reaches it through `LOADFILE`. Check that `LOADFILE` is the other caller, then move it.
+- [ ] `READFILE`: used by `shell.asm` and `alias.asm`; BASIC reaches it only through `LOADFILE`.
+- [ ] `PRINTERRORCODE`: used by `shell.asm` and `aliases.asm` only.
+- [ ] `NEXT_NONSPACE` and `AFTER`: only `binload.asm` uses them (a shell command).
+- [ ] `INFOPARMS`, `OPENPARMS`, `READPARMS`, `CLOSEPARMS`: the shell commands may use their own copies (`catalog.asm`, `alias.asm`); check the references before moving.
+
+Used by BASIC only, and so candidates for its command image: `HOOKON`, `ORIGCSW`, `HOOKVEC`, `LOADFILE`, `LOADFAIL`, `ERRMSG`, `LOADED`, `QUOTED`, `MSGNOPROG`, `MSGNOTPROG`, `MSGNOTHERE`. `HSTATE` stays: `PRNUM` and `PREFIX` read it. `SESSION` is BASIC's already.

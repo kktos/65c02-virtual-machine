@@ -223,10 +223,6 @@ PRINTERRORCODE:							; A/X = message, error byte on the stack
 				jsr		sys::PRBYTE
 				jmp		sys::CROUT
 
-QUITCMD:
-				prodos::QUIT	QUITPARMS
-				brk						; (QUIT does not return)
-
 BINCALL:
 				jmp		(DEST)
 
@@ -412,90 +408,6 @@ NUMBER:
 				clc
 				rts
 
-/* PR# slot: the output to the card in that slot (0 is the screen) */
-PRNUM:
-				ldx		LS
-				jsr		SPACES
-				sec
-				sbc		#DIGIT_0
-				cmp		#SLOT_MAX+1
-				bcs		:bad			; one digit, 0 to 7, and nothing after it
-				ldy		sys::IBUF+1,x
-				cpy		#sys::CR
-				beq		:ok
-				cpy		#SPACE
-				beq		:ok
-:bad
-				errorout	MSGSYNTAX
-:ok
-				jsr		sys::OUTPORT
-				lda		HSTATE
-				bpl		:end
-				jmp		HOOKON			; from a program: the hook stays, what it passes on is the new output
-:end
-				rts
-
-/* PREFIX [path] */
-PREFIX:
-				jsr		GETPATH
-				beq		:show
-				cmp		#1
-				bne		:set
-				lda		PATHBUF+1
-				cmp		#'/' & ASCII_MASK
-				bne		:set
-				/* Expand a lone slash to the volume in the current prefix. */
-				prodos::GET_PREFIX	PREFIXPARMS
-				bcs		:fail
-				ldx		#1				; skip the leading slash
-:volume
-				cpx		PATHBUF
-				bcs		:missing
-				inx
-				lda		PATHBUF,x
-				cmp		#'/' & ASCII_MASK
-				bne		:volume
-				dex
-				stx		PATHBUF
-:set
-				prodos::SET_PREFIX	PATHPARMS
-				bcc		:ok
-:fail
-				jmp		FAIL
-:missing
-				lda		#prodos::ERR_NOPATH
-				bra		:fail
-:ok
-				rts
-:show
-				prodos::GET_PREFIX	PREFIXPARMS
-				bcs		:fail
-				lda		HSTATE
-				bmi		:pend			; from a program: not shown, the next INPUT gets it (as BASIC.SYSTEM does)
-				ldy		#0
-:char
-				cpy		PATHBUF
-				beq		:end
-				iny
-				lda		PATHBUF,y
-				ora		#HIGHBIT
-				jsr		sys::COUT
-				bra		:char
-:end
-				jmp		sys::CROUT
-:pend
-				ldy		#0
-:keep
-				cpy		PATHBUF
-				beq		:kept
-				iny
-				lda		PATHBUF,y
-				sta		PENDBUF-1,y
-				bra		:keep
-:kept
-				sty		PENDLEN
-				rts
-
 MSGSYNTAX:		cline	"SYNTAX ERROR"
 MSGBADPATH:		cline	"BAD PATHNAME"
 MSGNOPATH:		cline	"PATH NOT FOUND"
@@ -508,13 +420,10 @@ MSGNOTBIN:		cline	"NOT A BINARY FILE"
 MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(sys::PROGSTART)}-${.hex(LIMIT-1)}"
 MSGTOOBIG:		cline	"PROGRAM TOO BIG"
 
-QUITPARMS:		.res	prodos::QuitParams
 INFOPARMS:		.res	prodos::FileInfoParams { path: PATHBUF }
 OPENPARMS:		.res	prodos::OpenParams { path: PATHBUF, buffer: IOBUF }
 READPARMS:		.res	prodos::ReadParams
 CLOSEPARMS:		.res	prodos::CloseParams
-PATHPARMS:		.res	prodos::PathParams { path: PATHBUF }
-PREFIXPARMS:	.res	prodos::PathParams { path: PATHBUF }
 
 LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not take
 LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays

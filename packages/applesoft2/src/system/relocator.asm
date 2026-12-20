@@ -59,6 +59,8 @@ MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 MONITOR_LAST	.equ	$FFFF			; the last byte of the ROM, in the monitor image
 
 RESIDENTPAGES	.equ	(resident::RESIDENTEND-.segment("SHELL").start+255)>>8	; the shell and the kernel above it, side by side
+SHELLPAGES		.equ	(shell::SHELLARGS-.segment("SHELL").start)>>8	; the shell alone, below its arguments page
+KERNELPAGES		.equ	RESIDENTPAGES-SHELLPAGES-1	; the kernel alone, above the arguments page
 MAPNAMESPAGES	.equ	segmentPages("MAPNAMES")
 
 
@@ -148,7 +150,8 @@ SYSTEM:
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
-					addMemRegion	regions::MAP_SHELL, .segment("SHELL").start, RESIDENTPAGES<<8, VM_MAIN_BANK
+					addMemRegion	regions::MAP_SHELL, .segment("SHELL").start, SHELLPAGES<<8, VM_MAIN_BANK
+					addMemRegion	regions::MAP_KERNEL, .segment("RESIDENT").start, KERNELPAGES<<8, VM_MAIN_BANK
 					addMemRegion	regions::MAP_STUB, .segment("STUBHELPERS").start, STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	regions::MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	regions::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
