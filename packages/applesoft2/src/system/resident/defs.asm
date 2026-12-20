@@ -27,6 +27,7 @@ STUBVARS_SIZE	.equ	$100
 				.const	PENDMAX = prodos::PATHMAX	; a prefix is a pathname
 				.const	PENDLEN = STUBVARS+STUBVARS_SIZE-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
 PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
+
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
 /* the hook's states, chosen so that a LDA HSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */

@@ -1,6 +1,10 @@
 /* The VM memory map's region names, in aux language card bank 2 (the MAPNAMES segment): the system file puts them there,
    BASIC's relocator names its own regions from them, and the stub reads them back when it deletes the regions on quit.
    They are not in the lister's image so that the shell can run, and quit, before BASIC ever has. */
+
+				.segment	MAPNAMES
+				.namespace	regions
+
 				.if		VM_MEMORY_MAP
 MAP_PREFIX:			.cstr	"Asoft2 "	; what every name below starts with: the VM deletes the regions by prefix
 MAP_SHELL:			.cstr	"Asoft2 Shell"
@@ -15,3 +19,4 @@ MAP_MONITOR:		.cstr	"Asoft2 Aux Monitor"
 				.end
 REGIONSEND:
 				.assert	REGIONSEND <= MAPNAMES_ORG+PAGE_SIZE, "the region names exceed their page"
+				.end	namespace

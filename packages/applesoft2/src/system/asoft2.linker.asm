@@ -5,8 +5,8 @@
  */
 LOAD = $2000
 
-# the relocator copies the images to SHELL_ORG and up: a longer file would be copied over before it is read
-.OUTPUT "../../build/ASOFT2.SYSTEM" MAX .segment("RESIDENT").start - LOAD
+# the relocator copies the images to the SHELL segment's start and up: a longer file would be copied over before it is read
+.OUTPUT "../../build/ASOFT2.SYSTEM" MAX .segment("SHELL").start - LOAD
 
 .macro place seg, field
     .ALIGN 256
@@ -21,8 +21,9 @@ place "STUBHELPERS", "t_stub"         # the three stub pages in their RAM order
 .WRITE SEGMENT "STUB"
 .ALIGN 256
 .WRITE SEGMENT "STUBDATA"
-place "RESIDENT", "t_resident"
-.WRITE SEGMENT "SHELL"               # right behind the kernel, in memory as in the file
+place "SHELL", "t_resident"
+.FILL .segment("RESIDENT").start - .segment("SHELL").start - .segment("SHELL").size, 0   # the kernel right above the shell, in memory as in the file
+.WRITE SEGMENT "RESIDENT"
 place "ALIASOVERLAY", "t_aliasoverlay"
 place "MAPNAMES", "t_mapnames"       # (empty without the VM's memory map)
 .ALIGN 256                      # the installer copies the last full page
