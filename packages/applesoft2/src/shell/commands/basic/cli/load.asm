@@ -51,7 +51,7 @@ LOADNAMED:								; BASIC's workspace contains the pathname
 				lda		#RuntimeWorkspace.COMMAND_PATH
 				ldx		WORKSPACE_PAGE
 				dispatch	KernelService::LoadProgram
-				bcs		:out
+				bcs		:failed
 
 				sta		CMD_PTR
 				stx		CMD_PTR+1
@@ -66,16 +66,22 @@ LOADNAMED:								; BASIC's workspace contains the pathname
 				bne		:notprog
 
 				lda		CMD_PTR			; the program's address, for RUN and LIST
-				sta		resident::LOADAT
-				stx		resident::LOADAT+1
-				stz		resident::READY
+				sta		session::LOADAT
+				stx		session::LOADAT+1
+				stz		session::READY
 				lda		#1
-				sta		resident::LOADED
+				sta		session::LOADED
 				clc
-:out
 				rts
+:failed
+				bvc		:out			; the file was never opened: the program stays
+				bra		:invalidate
 :notprog
 				lda		#BasicError::InvalidProgram
 				ldx		#errors::BASIC_SOURCE
 				sec
+:invalidate								; the read overwrote the program area (STZ keeps A, X and C)
+				stz		session::LOADED
+				stz		session::READY
+:out
 				rts

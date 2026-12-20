@@ -7,7 +7,7 @@
  *   - the runtime to bank 1 at RUNTIME_ORG
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
- * It runs once: the card keeps them from a BASIC to the next one (resident::LCREADY).
+ * It runs once: the card keeps them from a BASIC to the next one (session::LCREADY).
  *
  */
 
@@ -126,7 +126,7 @@ BINDWORKSPACE:
 
 /* C clear: the runtime and lister are installed. C set: A/X hold the error code and source. */
 INSTALL:
-				lda		resident::LCREADY
+				lda		session::LCREADY
 				beq		:install
 				clc
 				rts
@@ -177,7 +177,7 @@ INSTALL:
 				.if		VM_MEMORY_MAP
 					jsr		ADDREGIONS
 				.end
-				inc		resident::LCREADY
+				inc		session::LCREADY
 				clc
 :done
 				rts

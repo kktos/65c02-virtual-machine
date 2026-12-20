@@ -5,17 +5,17 @@
 LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 
 				.proc	LISTSTMT
-					lda		resident::DIRECT		; the command line's LIST: the range it was given, no arguments
+					lda		session::DIRECT		; the command line's LIST: the range it was given, no arguments
 					cmp		#MODE_LIST
 					bne		args0
 
-					lda		resident::DIRECT_FIRST
+					lda		session::DIRECT_FIRST
 					sta		LSTART
-					lda		resident::DIRECT_FIRST+1
+					lda		session::DIRECT_FIRST+1
 					sta		LSTART+1
-					lda		resident::DIRECT_LAST
+					lda		session::DIRECT_LAST
 					sta		LEND
-					lda		resident::DIRECT_LAST+1
+					lda		session::DIRECT_LAST+1
 					sta		LEND+1
 					bra		go
 args0:

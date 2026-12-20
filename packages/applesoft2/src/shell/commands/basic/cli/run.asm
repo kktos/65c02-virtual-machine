@@ -12,7 +12,7 @@
 
 					jmp		errors::REPORT
 haveProgram:
-					lda		resident::LOADED
+					lda		session::LOADED
 					bne		start
 
 					lda		#BasicError::NoProgram
@@ -21,8 +21,8 @@ start:
 					lda		resident::HSTATE
 					bpl		RUNLOADED
 
-					lda		#resident::CH_RUN
-					sta		resident::CHAIN
+					lda		#session::CH_RUN
+					sta		session::CHAIN
 					rts
 				}
 
@@ -34,18 +34,18 @@ start:
 					lda		#BasicError::Syntax
 					jmp		errors::REPORT_BASIC
 check:
-					lda		resident::READY
+					lda		session::READY
 					bne		resume
 					lda		#BasicError::CannotContinue
 					jmp		errors::REPORT_BASIC
 resume:
 					lda		#MODE_CONT
-					sta		resident::DIRECT
+					sta		session::DIRECT
 					bra		RUNMODE
 				}
 
 RUNLOADED:
-				stz		resident::DIRECT
+				stz		session::DIRECT
 RUNMODE:
 				jsr		RUNLOOP
 				jsr		sys::SETTXT		; a program may leave the hi-res on
@@ -57,10 +57,10 @@ RUNMODE:
 
 RUNLOOP:
 				lda		#1
-				sta		resident::READY
+				sta		session::READY
 				jsr		ENTERBASIC
-				stz		resident::DIRECT
-				lda		resident::CHAIN
+				stz		session::DIRECT
+				lda		session::CHAIN
 				beq		:done
 				bra		RUNLOOP
 :done
@@ -70,10 +70,10 @@ ENTERBASIC:
 				stz		resident::HSTATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
-				stz		resident::CHAIN
+				stz		session::CHAIN
 				jsr		resident::HOOKON
-				lda		resident::LOADAT
-				ldx		resident::LOADAT+1
+				lda		session::LOADAT
+				ldx		session::LOADAT+1
 
 				callstub
 				jmp		HOOKOFF

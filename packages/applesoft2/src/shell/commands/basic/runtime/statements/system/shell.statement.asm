@@ -11,7 +11,7 @@ S_SHELL:
 				stz		resident::CMDFAIL
 				lda		#resident::CTRL_D
 				jsr		sys::COUT
-				inc		resident::SHELLLINE
+				inc		session::SHELLLINE
 				ldy		#0
 :char
 				cpy		V0

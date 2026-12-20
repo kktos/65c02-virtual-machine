@@ -28,12 +28,12 @@ BASICENTRY:
 
 				stz		BASICEXIT
 				/* A fresh session: forget the program a previous BASIC left (the workspace outlives the command). */
-				stz		resident::LOADED
-				stz		resident::READY
+				stz		session::LOADED
+				stz		session::READY
 				stz		resident::HSTATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
-				stz		resident::CHAIN
+				stz		session::CHAIN
 
 				/* The command's arguments are the first line, as if typed at the prompt: BASIC RUN DEMO. */
 				ldy		relocator::ENTRY_ARG_LEN
@@ -102,11 +102,11 @@ LEAVEBASIC:
 SETLOADBOUNDS:
 				lda		resident::HIMEMPAGE
 				sta		resident::LOADTOP
-				lda		#>resident::LIMIT			; a loaded program without initialized variables ends here or below
+				lda		#>resident::LIMIT	; a loaded program without initialized variables ends here or below
 				sta		resident::LOADBASE
 				lda		#resident::LM_BOUNDED
 				tsb		resident::LOADMODE
-				lda		resident::READY
+				lda		session::READY
 				beq		:done
 				php
 				sei
@@ -208,6 +208,7 @@ SHELLCOMMAND:
 				jsr		parser::SKIP_SPACES
 				cmp		#sys::CR
 				bne		:command
+
 				lda		#BasicError::Syntax
 				jmp		errors::REPORT_BASIC
 :command
@@ -216,7 +217,6 @@ SHELLCOMMAND:
 				lda		#resident::LM_STRICT
 				tsb		resident::LOADMODE
 				pla
-				.assert	<sys::IBUF == 0, "the monitor input line is page-aligned"
 				ldx		#>sys::IBUF
 				dispatch	ShellService::Execute
 				lda		#resident::LM_STRICT
