@@ -122,7 +122,8 @@ The runtime and the lister are not in `ASOFT2.SYSTEM`: they are the `RUNTIME` an
 assembly (`src/shell/commands/basic/main.asm`), written to `BIN/BASIC.LC` (`basic.yaml`: one linker script, two `.OUTPUT`s).
 The first time `BASIC` runs, its language card installer (`src/shell/commands/basic/cli/relocator.asm`) reads `BASIC.LC` a page at a time through the directory buffer, since the MLI cannot read into the aux
 card, and copies the lister to bank 2 and the runtime to bank 1, then seeds the aux zero page. `resident::LCREADY` records that
-it is done. The VM memory map's region names stay in `ASOFT2.SYSTEM` (the `MAPNAMES` segment, bank 2 at `$DF00`).
+it is done. BASIC publishes the memory a disk command may load into as `LOADBASE`/`LOADTOP`, qualified by `resident::LOADMODE`
+(`LM_BOUNDED` once they are valid, `LM_STRICT` while a program calls), so the shell's `LOADCOMMAND` never reads BASIC's state. The VM memory map's region names stay in `ASOFT2.SYSTEM` (the `MAPNAMES` segment, bank 2 at `$DF00`).
 Each invocation sets the pointers to the output hook, immediate compiler, and immediate token buffer. The runtime
 uses an aux zero-page pointer for array scratch space, numeric temporaries, and saved `ONERR`, `RESUME`, and
 `CONT` state. BASIC patches the runtime's high operand bytes for the remaining workspace fields and both stacks.

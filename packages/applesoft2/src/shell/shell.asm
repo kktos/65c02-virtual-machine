@@ -180,12 +180,11 @@ LOADCOMMAND:
 :aligned
 				ldx		#>resident::BINFIRST
 				lda		resident::HIMEMPAGE
-				bit		resident::HSTATE
-				bmi		:basicbounds
-				ldy		ALIASMODE
+				bit		resident::LOADMODE
+				bmi		:basicbounds		; strict
+				ldy		ALIASMODE			; (LDY keeps V)
 				beq		:bounds
-				ldy		resident::LCREADY
-				beq		:bounds
+				bvc		:bounds				; ALIAS uses the limits when they are valid
 :basicbounds
 				ldx		resident::LOADBASE
 				lda		resident::LOADTOP
@@ -197,7 +196,7 @@ LOADCOMMAND:
 				beq		:relocatable
 				cmp		#>SHELL_COMMAND_ORG
 				beq		:smallcmd
-				bit		resident::HSTATE
+				bit		resident::LOADMODE
 				bpl		:readfile
 
 				cmp		resident::LOWPAGE

@@ -34,6 +34,11 @@ HS_IDLE			.equ	0				; output goes through (Z)
 HS_COLLECT		.equ	1				; after a CTRL-D: the command's characters are taken, not printed
 HS_EXEC			.equ	$80				; the command runs: its own output goes through (N)
 
+/* LOADMODE: what limits the memory a disk command may load into, tested with BIT (N = strict, V = bounded) */
+LM_NONE			.equ	0				; no limit: the shell's own range
+LM_BOUNDED		.equ	$40				; LOADBASE..LOADTOP is valid: a relocatable command goes inside (V)
+LM_STRICT		.equ	$80				; a program calls: a fixed-address command must also lie inside (N)
+
 CH_NONE			.equ	0				; CHAIN: a program gave no RUN
 CH_RUN			.equ	1				; a program gave RUN: the runtime is left, the program loaded runs next
 SP0				.equ	$71				; the runtime's (aux zero page, core/defs.asm): the hardware stack as START found it
