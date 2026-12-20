@@ -1,0 +1,7 @@
+input:
+    cpu: 65C02
+    source: cols.asm
+
+output:
+    linker:
+        script: cols.linker.asm

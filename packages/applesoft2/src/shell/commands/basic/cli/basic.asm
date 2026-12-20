@@ -544,9 +544,10 @@ LIST:
 				stz		DIRECT
 				jmp		sys::SETTXT
 
-/* RUN is also available to the program's DOS hook for chaining. */
+/* RUN is also available to the program's DOS hook for chaining. PR# is the shell's own routine (the hook finds the shell's entry first). */
 COMMANDS:
 CMD_RUN:		command	"RUN", RUN
+CMD_PRNUM:		command	"PR#", shell::PRNUM
 BASICONLY:
 CMD_LOAD:		command	"LOAD", LOAD
 CMD_LIST:		command	"LIST", LIST
@@ -559,6 +560,7 @@ COMMANDS_END:
 MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	CMD_RUN-COMMANDS, ' ["PATH"]'
 				helpentry	CMD_LIST-COMMANDS, " [FIRST-LAST]"
+				helpentry	CMD_PRNUM-COMMANDS, " SLOT"
 				helpentry	CMD_HELP-COMMANDS, ""
 				helpentry	CMD_EXIT-COMMANDS, ""
 				helpentry	CMD_QUIT-COMMANDS, ""

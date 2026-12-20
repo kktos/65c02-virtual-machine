@@ -503,7 +503,7 @@ PRNUM:
 				jsr		sys::OUTPORT
 				lda		resident::HSTATE
 				bpl		:end
-				jmp		resident::HOOKON			; from a program: the hook stays, what it passes on is the new output
+				jmp		resident::HOOKON	; from a program: the hook stays, what it passes on is the new output
 :end
 				rts
 
