@@ -1,11 +1,13 @@
-				.segment	BASIC
+				.namespace	errors
+
 				.enum	BasicError {
 					InvalidProgram = .size(LoadError), NoProgram, Syntax, Restricted, CannotContinue, ServiceBusy, NoAuxCard
 				}
-				.namespace	errors
+				.enum	PathMessage {
+					BadPath = BasicError::NoAuxCard+1, NoPath, NoFile
+				}
 
 BASIC_SOURCE	.equ	.size(LoadErrorSource)
-				.enum	PathMessage { BadPath = BasicError::NoAuxCard+1, NoPath, NoFile }
 
 /* A = BASIC error code, or A/X = error code and its source. */
 REPORT_BASIC:
@@ -76,6 +78,7 @@ MESSAGES:
 				.dw		MSG_INVALID_PROGRAM, MSG_NO_PROGRAM, MSG_SYNTAX, MSG_RESTRICTED
 				.dw		MSG_CANNOT_CONTINUE, MSG_SERVICE_BUSY, MSG_NO_AUX_CARD
 				.dw		MSG_BAD_PATH, MSG_NO_PATH, MSG_NO_FILE
+
 				.assert	.pc-MESSAGES == (PathMessage::NoFile+1)*2, "one message pointer is required for each error"
 
 MSG_SYNTAX:		cline	"SYNTAX ERROR"
@@ -88,8 +91,8 @@ MSG_CANNOT_CONTINUE:	cline	"CAN'T CONTINUE ERROR"
 MSG_SERVICE_BUSY:	cline	"SERVICE SLOT ALREADY IN USE"
 MSG_NO_AUX_CARD:	cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 MSG_BAD_PATH:	cline	"BAD PATHNAME"
-MSG_NO_PATH:		cline	"PATH NOT FOUND"
-MSG_NO_FILE:		cline	"FILE NOT FOUND"
+MSG_NO_PATH:	cline	"PATH NOT FOUND"
+MSG_NO_FILE:	cline	"FILE NOT FOUND"
 MSG_ERROR_CODE:	.cstr	"ERROR $"
 
 				.end	namespace

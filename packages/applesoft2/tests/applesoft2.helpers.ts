@@ -312,7 +312,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_HEAP_TOP >> 8);
 	installBasicServices(m);
 	// the images are in the card: BASIC's relocator has nothing to do but what it leaves (it owns the session state)
-	const session = basicSymbols.RESIDENT!;
+	const session = basicSymbols.SESSION!;
 	m.bus.write(session.LCREADY!, 1);
 };
 

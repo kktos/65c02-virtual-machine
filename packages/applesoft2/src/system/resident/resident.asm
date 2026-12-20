@@ -333,11 +333,6 @@ READ_FILE_STATUS:
 				lda		OPENPARMS.refNum
 				sta		READPARMS.refNum
 				sta		CLOSEPARMS.refNum
-				lda		BINMODE
-				bne		:readfile
-				stz		LOADED			; the read can now overwrite the current program
-				stz		READY
-:readfile
 				jsr		stub::READFILEDATA
 				prodos::CLOSE	CLOSEPARMS
 				lda		READERR
@@ -397,6 +392,7 @@ LOADMSG:
 
 /* KernelService::LoadProgram accepts a caller-owned pathname and uses the existing bounded loader. */
 LOADPROGRAM:
+				stz		OPENPARMS.refNum	; ProDOS' reference numbers start at 1: still 0 on failure, the file was never opened
 				sta		PTR
 				stx		PTR+1
 				lda		(PTR)
@@ -410,22 +406,28 @@ LOADPROGRAM:
 				dey
 				bpl		:copy
 				stz		ADDRSET
-				stz		BINMODE
 				lda		#>sys::PROGSTART
 				sta		LOWPAGE
 				lda		#>LIMIT
 				sta		LIMITPAGE
 				jsr		CHECK_FILE
-				bcs		:done
+				bcs		:failed
 				jsr		READ_FILE_STATUS
-				bcs		:done
+				bcs		:failed
 				lda		DEST
 				ldx		DEST+1
-:done
 				rts
 :syntax
 				lda		#LoadError::InvalidPath
-				jmp		KERNEL_LOAD_ERROR
+				jsr		KERNEL_LOAD_ERROR
+/* V set: the file was opened, so the read may have overwritten the program area. LDY and BIT keep C. */
+:failed
+				clv
+				ldy		OPENPARMS.refNum
+				beq		:kept
+				bit		:kept			; an RTS ($60): its bit 6 sets V
+:kept
+				rts
 
 MARK_COMMAND_FAILED:
 				inc		CMDFAIL
@@ -509,23 +511,19 @@ LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not
 LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays
 LOADMODE:		.db		LM_NONE			; how those two limit a disk command (LM_xxx)
 CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
-HSTATE:			.db		HS_IDLE			; the hook's
+HOOKSTATE:		.db		HOOK_IDLE		; the hook's
 ORIGCSW:		.dw		0				; the output the hook passes to
 HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
 LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: BASIC's runtime, unless another one puts its own here
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 ADDRSET:		.db		0
-BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
 HIMEMPAGE:		.db		>.segment("SHELL").start	; the first page BLOAD and the heap may not take
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
-LOADED:			.db		0				; a program is loaded (at LOADAT)
 NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0
-QUOTED:			.db		0
-READY:			.db		0				; variable banks initialized for the current program
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 /* BASIC's session state, which outlives its command image: the resident only reserves the room, its layout is BASIC's (basic/session.asm). */

@@ -17,8 +17,8 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
 - **Zero-page indirect**: use `lda (ptr)` and the other 65C02 `(zp)` forms for offset zero when the index
   setup is unnecessary. Use indexed addressing for the remaining offsets.
 - **Flags instead of CMP**: `LDA` sets N and Z, so a state variable of up to three values is chosen as `0` (Z: `beq`/`bne`),
-  `$80` (N: `bmi`/`bpl`) and `1` (the rest), and tested right after the load with no `cmp #value` (`HSTATE` in
-  `src/system/resident/resident.asm`: `HS_IDLE`/`HS_COLLECT`/`HS_EXEC`). The flags survive a branch, so a `bne :busy` target can `bmi` at once.
+  `$80` (N: `bmi`/`bpl`) and `1` (the rest), and tested right after the load with no `cmp #value` (`HOOKSTATE` in
+  `src/system/resident/resident.asm`: `HOOK_IDLE`/`HOOK_COLLECT`/`HOOK_EXEC`). The flags survive a branch, so a `bne :busy` target can `bmi` at once.
   Only a state that is read after a load of it, nothing between.
 - **Reuse an RTS**: when an `rts` is reachable by a `Bxx` (±127 bytes), branch to it rather than adding one. Local labels
   don't cross a global label's scope: make the `rts`'s label global (`DONE:` in `src/system/resident/resident.asm`). A loop's own `rts` after

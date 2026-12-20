@@ -30,10 +30,10 @@ PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes the
 
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 
-/* the hook's states, chosen so that a LDA HSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */
-HS_IDLE			.equ	0				; output goes through (Z)
-HS_COLLECT		.equ	1				; after a CTRL-D: the command's characters are taken, not printed
-HS_EXEC			.equ	$80				; the command runs: its own output goes through (N)
+/* the hook's states, chosen so that a LDA HOOKSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */
+HOOK_IDLE		.equ	0				; output goes through (Z)
+HOOK_COLLECT	.equ	1				; after a CTRL-D: the command's characters are taken, not printed
+HOOK_EXEC		.equ	$80				; the command runs: its own output goes through (N)
 
 /* LOADMODE: what limits the memory a disk command may load into, tested with BIT (N = strict, V = bounded) */
 LM_NONE			.equ	0				; no limit: the shell's own range
@@ -49,4 +49,4 @@ HELPPTR			.equ	$08				; help offsets and argument suffixes
 LS				.equ	$0A				; where the arguments start in IBUF
 
 /* The room reserved for BASIC's session state (exactly BASIC's layout: BASIC asserts it) */
-SESSION_SIZE	.equ	$0E
+SESSION_SIZE	.equ	$10

@@ -6,7 +6,6 @@
 				.assert	SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
 
 SHELL_PROMPT	.equ	'>'
-SHELL_LOAD		.equ	1				; BINMODE: a command is a binary file
 RELOC_AUXPAGE	.equ	0				; the aux type's page of a relocatable command ($0000): it has no address
 				.const	BLOCK_PAGES = prodos::BLOCK_SIZE/PAGE_SIZE
 				.assert	BLOCK_PAGES == 2, "the file's pages are its blocks doubled"
@@ -145,8 +144,6 @@ LOADCOMMAND:
 				.end
 				stz		resident::ADDRSET
 				stz		RELOCATABLE
-				lda		#SHELL_LOAD
-				sta		resident::BINMODE
 				jsr		resident::FILEINFO
 				bcc		:info
 				rts
@@ -478,7 +475,7 @@ PRNUM:
 				errorout	resident::MSGSYNTAX
 :ok
 				jsr		sys::OUTPORT
-				lda		resident::HSTATE
+				lda		resident::HOOKSTATE
 				bpl		:end
 				jmp		resident::HOOKON	; from a program: the hook stays, what it passes on is the new output
 :end
@@ -520,7 +517,7 @@ PREFIX:
 :show
 				prodos::GET_PREFIX	PREFIXPARMS
 				bcs		:fail
-				lda		resident::HSTATE
+				lda		resident::HOOKSTATE
 				bmi		:pend			; from a program: not shown, the next INPUT gets it (as BASIC.SYSTEM does)
 				ldy		#0
 :char

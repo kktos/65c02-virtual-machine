@@ -10,7 +10,7 @@
  * A/X = low/high address of a length-prefixed pathname in main RAM.
  * C clear: A/X = low/high address of the loaded file.
  * C set: A = error code (ProDOS MLI or LoadError), X = LoadErrorSource. No diagnostic is printed.
- * The previous program is invalidated if a read could overwrite it.
+ * C and V set: the file was opened, so the read may have overwritten the program area (the caller invalidates its program).
  * Call with main zero page and stack selected and the monitor ROM mapped.
  *
  * MarkCommandFailed records a command failure for the active SHELL statement.

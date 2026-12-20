@@ -42,8 +42,6 @@ BINLOADARGS:
 				beq		:syntax
 				jsr		GETADDR
 				bcs		:done
-				lda		#1
-				sta		resident::BINMODE
 				lda		#>resident::BINFIRST
 				sta		resident::LOWPAGE
 				/* The resident loader can reuse the command image after parsing the arguments. */
