@@ -4,8 +4,7 @@
    Given by a program (a chain), it only loads and flags: HOOK leaves the runtime, and the loop here starts the next one,
    so the runtimes do not nest. */
 				.proc	RUN {
-					ldx		parser::ARG_OFFSET
-					jsr		resident::GETPATH
+					jsr		READ_PROGRAM_PATH
 					beq		haveProgram
 
 					jsr		LOADNAMED

@@ -97,6 +97,15 @@ SKIP_SPACES:
 				inx
 				bra		SKIP_SPACES
 
+/* Use the monitor input line and BASIC's argument offset with the shell scanner services. */
+POINT_AT_ARGS:
+				.assert	.lobyte(sys::IBUF) == 0, "the monitor input line is page-aligned"
+				stz		PATH_ARGS
+				lda		#>sys::IBUF
+				sta		PATH_ARGS+1
+				ldy		ARG_OFFSET
+				rts
+
 ARG_OFFSET:		.db		0
 
 				.end	namespace

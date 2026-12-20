@@ -1,26 +1,23 @@
 				.proc	REGISTERBASICSERVICES {
 					cld
 					lda		#<BASIC_SERVICES
-					sta		resident::NUM
-					lda		#>BASIC_SERVICES
-					sta		resident::NUM+1
+					ldx		#>BASIC_SERVICES
 					ldy		#0
-:next
-					lda		resident::NUM
-					ldx		resident::NUM+1
+:register
+					pha
+					phx
 					jsr		REGISTERSERVICEADDR
+					plx
+					pla
 					bcs		:done
+					clc
+					adc		#.size(ServiceDescriptor)
+					bcc		:next
+					inx
+:next
 					iny
 					cpy		#.size(Service)
-					beq		:success
-					clc
-					lda		resident::NUM
-					adc		#.size(ServiceDescriptor)
-					sta		resident::NUM
-					bcc		:next
-					inc		resident::NUM+1
-					bra		:next
-:success
+					bcc		:register
 					clc
 :done
 					rts

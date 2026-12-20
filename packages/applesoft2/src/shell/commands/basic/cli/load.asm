@@ -2,35 +2,65 @@
 
 /* LOAD "path": a fast-form program into memory, at its own address (the one RUN and LIST use after it) */
 LOAD:
-				ldx		parser::ARG_OFFSET
-				jsr		resident::GETPATH
+				jsr		READ_PROGRAM_PATH
 				bne		LOADNAMED
 
 				errorout	resident::MSGSYNTAX
 
-LOADNAMED:								; PATHBUF is set, C set on failure
-				stz		resident::ADDRSET
-				stz		resident::BINMODE
-				lda		#>sys::PROGSTART
-				sta		resident::LOWPAGE
-				lda		#>resident::LIMIT
-				sta		resident::LIMITPAGE
-				jsr		resident::LOADFILE
-				bcs		:out
+/* Read into BASIC's workspace, preserving the legacy comma delimiter. A is the path length. */
+READ_PROGRAM_PATH:
+				jsr		parser::POINT_AT_ARGS
+				atEnd
+				lda		#RuntimeWorkspace.COMMAND_PATH
+				sta		PATH_DEST
+				ldx		WORKSPACE_PAGE
+				stx		PATH_DEST+1
+				lda		#PathMode::Remainder
+				dispatch	ShellService::ReadPath
+				txa
+				beq		:done
+				ldy		#0
+:scan
+				iny
+				lda		(PATH_DEST),y
+				cmp		#asciiChar(',')
+				beq		:trim
+				dex
+				bne		:scan
+				tya
+				rts
+:trim
+				dey
+				beq		:length
+				lda		(PATH_DEST),y
+				cmp		#asciiChar(' ')
+				beq		:trim
+:length
+				tya
+				sta		(PATH_DEST)
+:done
+				rts
 
-				lda		(resident::PTR)
+LOADNAMED:								; BASIC's workspace contains the pathname
+				lda		#RuntimeWorkspace.COMMAND_PATH
+				ldx		WORKSPACE_PAGE
+				dispatch	KernelService::LoadProgram
+				bcs		:out
+				sta		CMD_PTR
+				stx		CMD_PTR+1
+
+				lda		(CMD_PTR)
 				cmp		#MAGIC0
 				bne		:notprog
 
 				ldy		#FastHeader.Version
-				lda		(resident::PTR),y
+				lda		(CMD_PTR),y
 				cmp		#MAGIC1
 				bne		:notprog
 
-				lda		resident::DEST			; the program's address, for RUN and LIST
+				lda		CMD_PTR					; the program's address, for RUN and LIST
 				sta		resident::LOADAT
-				lda		resident::DEST+1
-				sta		resident::LOADAT+1
+				stx		resident::LOADAT+1
 				stz		resident::READY
 				lda		#1
 				sta		resident::LOADED

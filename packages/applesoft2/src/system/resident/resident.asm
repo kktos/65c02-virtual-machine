@@ -366,6 +366,37 @@ LOADMSG:
 				sec
 				rts
 
+/* KernelService::LoadProgram accepts a caller-owned pathname and uses the existing bounded loader. */
+LOADPROGRAM:
+				sta		PTR
+				stx		PTR+1
+				lda		(PTR)
+				tay
+				beq		:syntax
+				cpy		#prodos::PATHMAX+1
+				bcs		:syntax
+:copy
+				lda		(PTR),y
+				sta		PATHBUF,y
+				dey
+				bpl		:copy
+				stz		ADDRSET
+				stz		BINMODE
+				lda		#>sys::PROGSTART
+				sta		LOWPAGE
+				lda		#>LIMIT
+				sta		LIMITPAGE
+				jsr		LOADFILE
+				bcs		:done
+				lda		DEST
+				ldx		DEST+1
+:done
+				rts
+:syntax
+				lda		#<MSGSYNTAX
+				ldx		#>MSGSYNTAX
+				bra		LOADMSG
+
 /* Skip spaces at X in IBUF and return the first non-space character in A. */
 NEXT_NONSPACE:
 				inx

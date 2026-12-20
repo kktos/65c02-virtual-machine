@@ -872,6 +872,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(pc(m)).toBe(GETLN); // the prompt again
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
 		expect(type(m, files, '  RuN"hello"')).toContain("1A2A3A1.414213562");
+		expect(type(m, files, "RUN HELLO  , ignored")).toContain("1A2A3A1.414213562");
 	});
 
 	it("keeps the loaded program and its CONT state when RUN cannot find a file", () => {
@@ -1719,6 +1720,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(last("LIST -20")).not.toContain(" 25  LET");
 		expect(type(m, files, "LIST 65,")).toContain(" 70  PRINT");
 		expect(type(m, files, "LIST 5 X")).toContain("?SYNTAX ERROR");
+		expect(last("LIST 65536")).toContain("?SYNTAX ERROR");
+		expect(last("LIST 10-65536")).toContain("?SYNTAX ERROR");
+		expect(last("LIST 10-65535")).toContain(" 80  DEFINT");
 		expect(type(m, files, 'RUN "HELLO"')).toContain("HELLO"); // (the program just loaded replaces it)
 		expect(type(m, files, "LIST")).toContain(' 10  PRINT "HELLO"');
 		expect(last("LOAD FAST")).not.toContain("ERROR");

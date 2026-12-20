@@ -7,7 +7,8 @@
 					Remainder = 0, Upper = $40, Single = $80
 				}
 
-PATH_ARGS		.equ	$06				; pointer to the command arguments
+CMD_PTR			.equ	$06				; main zero-page scratch pointer for commands
+PATH_ARGS		.equ	CMD_PTR			; pointer to the command arguments
 PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer
 
 /* The memory ceiling (a page) from before the running command loaded: the shell sets it before it calls a command

@@ -6,45 +6,42 @@ LIST:
 				bne		:loaded
 				errorout	resident::MSGNOPROG
 :loaded
-				ldx		parser::ARG_OFFSET
+				jsr		parser::POINT_AT_ARGS
 				stz		resident::DIRECT_FIRST	; from the first line, to the last one
 				stz		resident::DIRECT_FIRST+1
 				lda		#LIST_END_FILL
 				sta		resident::DIRECT_LAST
 				sta		resident::DIRECT_LAST+1
-				jsr		resident::NUMBER			; a number alone is that line
-				bcc		:separator
+				readInt							; a number alone is that line
+				bcs		:separator
 
-				lda		resident::NUM
-				sta		resident::DIRECT_FIRST
-				sta		resident::DIRECT_LAST
-				lda		resident::NUM+1
+				stx		resident::DIRECT_FIRST
+				stx		resident::DIRECT_LAST
 				sta		resident::DIRECT_FIRST+1
 				sta		resident::DIRECT_LAST+1
-				jsr		parser::SKIP_SPACES
 :separator
+				atEnd
+				beq		:list
+				lda		sys::IBUF,y
 				cmp		#'-'
 				beq		:range
 
-				cmp		#resident::COMMA
-				bne		:go
+				cmp		#','
+				bne		:syntax
 :range
-				inx						; to the end, or to the number that follows
+				iny						; to the end, or to the number that follows
 				lda		#LIST_END_FILL
 				sta		resident::DIRECT_LAST
 				sta		resident::DIRECT_LAST+1
-				jsr		resident::NUMBER
-				bcc		:go
+				readInt
+				bcs		:end
 
-				lda		resident::NUM
-				sta		resident::DIRECT_LAST
-				lda		resident::NUM+1
+				stx		resident::DIRECT_LAST
 				sta		resident::DIRECT_LAST+1
-:go
-				jsr		parser::SKIP_SPACES
-				cmp		#sys::CR
+:end
+				atEnd
 				beq		:list
-
+:syntax
 				errorout	resident::MSGSYNTAX	; (something else after the range)
 :list
 				lda		#MODE_LIST

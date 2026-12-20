@@ -34,6 +34,7 @@
 				.include	"../includes/abi.asm"
 
 				.include	"../includes/shell.intf.asm"
+				.include	"../includes/kernel.intf.asm"
 
 				.include	"../includes/basic.abi.asm"
 
