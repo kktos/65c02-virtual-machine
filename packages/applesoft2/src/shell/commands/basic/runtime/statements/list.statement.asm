@@ -59,7 +59,8 @@ args:
 go:
 					jmp		LISTSTART
 syntax:
-					jmp		resident::LISTSYNTAX
+					dispatch	Service::ListSyntax
+					rts
 number:									; a line number constant at TP: C set and V0/V1 = it, TP past it
 					lda		(TP)
 					cmp		#FastMarker::Int8

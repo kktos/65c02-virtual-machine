@@ -39,7 +39,6 @@
 				.include	"../shell/commands/basic/runtime/core/defs.asm"
 				.include	"../shell/commands/basic/runtime/core/tokens.asm"
 				.include	"segments.asm"
-				.include	"../../build/basic.exports.asm"
 
 				.segment	RESIDENT
 				.include	"resident/resident.asm"

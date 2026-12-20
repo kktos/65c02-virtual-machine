@@ -9,9 +9,13 @@
 BASICENTRY:
 				lda		HIMEMPAGE
 				sta		WORKSPACE_PAGE
-				lda		#<GETWORKSPACEADDR
-				ldx		#>GETWORKSPACEADDR
-				jsr		stub::REGISTERWORKSPACE
+				jsr		REGISTERBASICSERVICES
+				bcc		:registered
+				lda		#<MSGSERVICEBUSY
+				ldx		#>MSGSERVICEBUSY
+				jsr		ERRMSG
+				bra		LEAVE
+:registered
 
 				lda		#<HOOK
 				sta		HOOKVEC
@@ -70,6 +74,39 @@ LEAVE:
 
 				lda		#0
 				rts
+
+REGISTERBASICSERVICES:
+				cld
+				lda		#<BASIC_SERVICES
+				sta		NUM
+				lda		#>BASIC_SERVICES
+				sta		NUM+1
+				ldy		#0
+:next
+				lda		NUM
+				ldx		NUM+1
+				jsr		REGISTERSERVICEADDR
+				bcs		:done
+				iny
+				cpy		#.size(Service)
+				beq		:success
+				clc
+				lda		NUM
+				adc		#.size(ServiceDescriptor)
+				sta		NUM
+				bcc		:next
+				inc		NUM+1
+				bra		:next
+:success
+				clc
+:done
+				rts
+
+ROMGET:
+				lda		(SA),y
+				rts
+
+MSGSERVICEBUSY:	cline	"SERVICE SLOT ALREADY IN USE"
 
 /* Service::Workspace handler. Y selects a pointer's address, returned in A/X with carry clear. */
 GETWORKSPACEADDR:

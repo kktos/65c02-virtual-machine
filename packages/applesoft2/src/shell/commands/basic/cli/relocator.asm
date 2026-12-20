@@ -56,7 +56,7 @@ RELOCATE:
 					addMemRegion	resident::MAP_EXPR_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
 :ctrl
 					addMemRegion	resident::MAP_CTRL_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
-					jsr		MARKHIMEM
+					jsr		shell::MARKHIMEM
 				.end
 				jmp		resident::BASICENTRY
 

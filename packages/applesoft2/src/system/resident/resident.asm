@@ -543,25 +543,6 @@ TEN:			.dw		0
 QUOTED:			.db		0
 READY:			.db		0				; variable banks initialized for the current program
 LCREADY:		.db		0				; the runtime and the lister are in the aux card (the BASIC command's relocator put them)
-/* LIST runs in bank 2 with the aux zero page and stack still active. */
-LISTBANK:
-				dispatch	Service::List
-				rts
-
-LISTSYNTAX:
-				io::useLCBank1
-				jmp		runtime::E_SYNTAX	; unwinds the stack from the parser
-
-/* CSW can invoke CALLMAIN, which returns with bank 1 selected. Restore bank 2 after output or ROM formatting. */
-LISTCOUT:
-				jsr		sys::COUT
-				io::useLCBank2
-				rts
-
-LISTFOUT:
-				dispatch	Service::ListFout
-				rts
-
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 /* Keep the immediate-mode name table across reloads of BIN/BASIC. */

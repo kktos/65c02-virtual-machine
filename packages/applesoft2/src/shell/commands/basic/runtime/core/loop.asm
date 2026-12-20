@@ -24,10 +24,15 @@ START:
 
 				jmp		(resident::EXECBASICVEC)
 :list
-				jmp		resident::LISTBANK	; the prompt returns straight to the stub, even on Ctrl-C
+				jmp		LISTBANK		; the prompt returns straight to the stub, even on Ctrl-C
 :run
 				jsr		INITRUN
 				bra		LINE
+
+/* LIST runs in bank 2 with the runtime's zero page and stack. */
+LISTBANK:
+				dispatch	Service::List
+				rts
 
 INITRUN:
 				stz		CS
@@ -163,6 +168,6 @@ ENDCHK:									; the statement must end here (a ':' or the end of the line), or
 				jmp		E_SYNTAX
 
 S_LIST:
-				jsr		resident::LISTBANK
+				jsr		LISTBANK
 				bcs		BREAKKEY
 				jmp		STMT

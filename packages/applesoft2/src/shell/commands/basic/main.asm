@@ -1,6 +1,5 @@
-/* The BASIC command (BIN/BASIC), assembled on its own in a relocatable segment (cli/cli.segments.asm). Its references to the resident shell and the
-   runtime come from the headers below and from the symbols of ASOFT2.SYSTEM (build/asoft2.imports.asm, made by
-   tools/basic-link.mjs). What ASOFT2.SYSTEM uses of it goes the other way (build/basic.exports.asm). */
+/* The BASIC command (BIN/BASIC), assembled on its own in a relocatable segment (cli/cli.segments.asm). Its references to the resident shell come
+   from the headers below and from the symbols of ASOFT2.SYSTEM (build/asoft2.imports.asm). */
 				.include	"../../../includes/charmap.asm"
 ; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
 				.option	charmap coutChar
@@ -20,6 +19,7 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"../../../includes/hypercalls.macro.asm"
 				.include	"../../../includes/abi.asm"
 				.include	"../../includes/stubcalls.asm"
+				.include	"services.asm"
 				.include	"runtime/float/defs.asm"
 				.include	"runtime/expressions/defs.asm"
 				.include	"runtime/core/defs.asm"

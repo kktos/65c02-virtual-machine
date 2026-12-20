@@ -1,16 +1,16 @@
 				.once
-MODE_LIST		.equ	1
-MODE_DIRECT		.equ	2
+SERVICE_COUNT	.equ	32
 
-; Machine-code extensions use $12 for workspace lookup.
-				.enum	Service {
-					HGR1 = 0, HGR2, HPOSN, HPLOT0, HGLIN, DRAW0, XDRAW0,
-					LOG, SQR, EXP, RND, COS, SIN, TAN, ATN, FOUT,
-					ListFout, List, Workspace = $12, RomGet
+MAP_KEEP		.equ	%0000_0000
+MAP_ROM			.equ	%1000_0000
+MAP_LC1			.equ	%0100_0000
+MAP_LC2			.equ	%1100_0000
+RETURN_LC2		.equ	%0000_0010
+
+				.struct	ServiceDescriptor {
+					Target			.word
+					Flags			.byte
 				}
-
-; Y selectors for the BASIC workspace handler.
-				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank }
 
 /* JSR to the stub's dispatcher, followed by a one-byte selector. The commands know its address (DISPATCHADDR, defined
    before they include this file); the image, which has the segments, takes it from the STUB segment. */

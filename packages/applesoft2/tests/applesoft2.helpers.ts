@@ -229,8 +229,8 @@ export const bindRuntime = (runtime: Uint8Array, workspace = BASIC_HEAP_TOP): Ui
 	return bound;
 };
 
-/** The direct-runtime fixture also loads BASIC's workspace service handler from the command image. */
-const installWorkspaceHandler = (m: Machine) => {
+/** The direct-runtime fixture loads BASIC's handlers and sets their dispatcher targets. */
+const installBasicServices = (m: Machine) => {
 	const command = shellBasic.slice();
 	const table = command[2]! | (command[3]! << 8);
 	let offset = 0;
@@ -240,13 +240,16 @@ const installWorkspaceHandler = (m: Machine) => {
 	}
 	command.subarray(0, table).forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
 
-	const { GETWORKSPACEADDR, WORKSPACE_PAGE } = basicSymbols.RESIDENT!;
+	const { WORKSPACE_PAGE, BASIC_SERVICES, BASIC_SERVICES_END } = basicSymbols.RESIDENT!;
 	const code = BASIC_ORG + basicSymbols.global!.RELOC_HEADER!;
-	const handler = code + GETWORKSPACEADDR!;
-	const slot = symbols.SHELL!.WORKSPACE_HANDLER!;
 	m.bus.write(code + WORKSPACE_PAGE!, BASIC_HEAP_TOP >> 8);
-	m.bus.write(slot, handler & 0xff);
-	m.bus.write(slot + 1, handler >> 8);
+	const descriptorSize = 3; // Target and mapping flags.
+	const entrySize = 4; // The global table also stores the owner.
+	const tableAt = code + BASIC_SERVICES! - BASIC_ORG;
+	const tableEnd = code + BASIC_SERVICES_END! - BASIC_ORG;
+	for (let at = tableAt, target = symbols.STUB!.DISPATCHTABLE!; at < tableEnd; at += descriptorSize, target += entrySize) {
+		command.subarray(at, at + descriptorSize).forEach((byte, i) => m.bus.write(target + i, byte));
+	}
 };
 
 const LC_ROM_ON = 0xc082; // read the ROM, the card write-protected
@@ -291,7 +294,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	stubBytes.forEach((byte, i) => m.bus.write(STUB_BASE + i, byte));
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_HEAP_TOP >> 8);
-	if (aux) installWorkspaceHandler(m);
+	installBasicServices(m);
 	m.bus.write(symbols.RESIDENT!.LCREADY!, 1); // the images are in the card: BASIC's relocator has nothing to do
 };
 
@@ -306,8 +309,9 @@ export const residentSymbols = (): Record<string, number> => symbols.RESIDENT!;
 
 export const dispatcherSymbols = () => ({
 	entry: STUB,
-	selectors: symbols.SERVICE!,
-	registerWorkspace: symbols.STUB!.REGISTERWORKSPACE!,
+	selectors: basicSymbols.SERVICE!,
+	registerService: basicSymbols.global!.REGISTERSERVICEADDR!,
+	slotCount: symbols.global!.SERVICE_COUNT!,
 });
 
 export const firmwareSymbols = (): Record<string, number> => symbols.SYS!;

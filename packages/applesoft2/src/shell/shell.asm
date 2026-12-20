@@ -275,19 +275,7 @@ LOADCOMMAND:
 				.if		VM_MEMORY_MAP
 					jsr		MARKHIMEM
 				.end
-				/* Keep the caller's service available to nested commands and restore it on return. */
-				lda		WORKSPACE_HANDLER
-				pha
-				lda		WORKSPACE_HANDLER+1
-				pha
-				lda		SHELLARGLEN
-				ldx		#<SHELLARGS
-				ldy		#>SHELLARGS
-				jsr		resident::BINCALL
-				plx
-				stx		WORKSPACE_HANDLER+1
-				plx
-				stx		WORKSPACE_HANDLER
+				jsr		stub::CALLCOMMAND
 				plx
 				stx		resident::HIMEMPAGE
 				cld
@@ -416,7 +404,6 @@ BINSUFFIX:		.db		... encodeAscii(BIN_NAME)
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
-WORKSPACE_HANDLER:	.dw	0				; command handler registered for the workspace service
 RELOCATABLE:	.db		0				; the command being loaded is a relocatable one
 COMMANDHIMEM:	.db		0				; HIMEM before reserving the command image
 /* Form the absolute path on the same volume as BIN. */
@@ -477,6 +464,19 @@ EXPANDALIAS:
 ALIASNAME:		.db		... encodeAscii(aliasfile::NAME)
 ALIASSTATE:		.db		aliasfile::COLD
 ALIASMODE:		.db		0
+
+				.if		VM_MEMORY_MAP
+HIMEM_MARK_PAGE		.equ	ADD_REGION_ADDR+1	; the marker's page: the address' high byte
+
+/* HIMEM on the memory map: a marker (size 0) at HIMEMPAGE, moved each time it is set again. Keeps X and Y. */
+MARKHIMEM:
+					lda		resident::HIMEMPAGE
+					sta		:mark+HIMEM_MARK_PAGE
+:mark
+					addMemRegion	MAP_HIMEM
+					rts
+MAP_HIMEM:			.cstr	"HIMEM"
+				.end
 SHELLEND:
 SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"

@@ -554,17 +554,22 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "PRINT N%")).toMatch(/\n0$/);
 	});
 
-	it("restores the workspace service when disk commands return", () => {
+	it("clears only the services owned by the returning command", () => {
 		const files = newFiles();
-		const { entry, selectors, registerWorkspace } = dispatcherSymbols();
+		const { entry, selectors, registerService, slotCount } = dispatcherSymbols();
 		const commandAddress = 0x9000;
-		const result = 0x6100;
-		const handler = 0x6200;
-		const replacement = 0x1234;
-		const probe = [
+		const workspaceResult = 0x6100;
+		const listResult = workspaceResult + 3;
+		const childResult = listResult + 3;
+		const occupiedStatus = childResult + 3;
+		const childSlot = slotCount - 1;
+		const descriptor = 0x6200;
+		const handler = 0x6300;
+		const childValue = 0x5678;
+		const probe = (selector: number, result: number) => [
 			"LDY #0",
 			`JSR ${entry}`,
-			`.DB ${selectors.WORKSPACE}`,
+			`.DB ${selector}`,
 			`STA ${result}`,
 			`STX ${result + 1}`,
 			"PHP",
@@ -576,40 +581,71 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			aux: commandAddress,
 			data: assembleListing(commandAddress, lines.join("\n")),
 		});
-		files.files.set("/VOL/BIN/PROBE", file([...probe, "LDA #0", "RTS"]));
+		const workspaceProbe = probe(selectors.WORKSPACE!, workspaceResult);
+		const listProbe = probe(selectors.LIST!, listResult);
+		const childProbe = probe(childSlot, childResult);
+		const register = (selector: number) => [
+			`LDY #${selector}`,
+			`LDA #${descriptor & 0xff}`,
+			`LDX #${descriptor >> 8}`,
+			`JSR ${registerService}`,
+		];
+		files.files.set("/VOL/BIN/PROBE", file([...workspaceProbe, "LDA #0", "RTS"]));
+		files.files.set("/VOL/BIN/PROBELIST", file([...listProbe, "LDA #0", "RTS"]));
+		files.files.set("/VOL/BIN/PROBECHILD", file([...childProbe, "LDA #0", "RTS"]));
 		files.files.set(
-			"/VOL/BIN/REPLACE",
+			"/VOL/BIN/CLAIM",
 			file([
-				`LDA #${handler & 0xff}`,
-				`LDX #${handler >> 8}`,
-				`JSR ${registerWorkspace}`,
-				...probe,
+				...register(selectors.WORKSPACE!),
+				"PHP",
+				"PLA",
+				`STA ${occupiedStatus}`,
+				...register(childSlot),
+				...workspaceProbe,
+				...childProbe,
 				"LDA #7",
 				"RTS",
 			]),
 		);
+		const program = tokenizeApplesoft('10 PRINT "REGISTERED"');
+		files.files.set("DEMO", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(program.bytes, program.address, PROGRAM).bytes,
+		});
 		const m = bootSystem(files);
-		assembleListing(handler, `LDA #${replacement & 0xff}\nLDX #${replacement >> 8}\nCLC\nRTS`).forEach(
+		m.bus.write(descriptor, handler & 0xff);
+		m.bus.write(descriptor + 1, handler >> 8);
+		m.bus.write(descriptor + 2, 0); // Keep the current mapping.
+		assembleListing(handler, `LDA #${childValue & 0xff}\nLDX #${childValue >> 8}\nCLC\nRTS`).forEach(
 			(byte, i) => m.bus.write(handler + i, byte),
 		);
-		const carry = () => m.bus.read(result + 2) & CARRY;
+		const carry = (result: number) => m.bus.read(result + 2) & CARRY;
 		const basicField = BASIC_HEAP_TOP + runtimeSymbols().BANKS_VARS_BASE_OFFSET!;
 
 		type(m, files, "PROBE");
-		expect(carry()).toBe(CARRY);
+		expect(carry(workspaceResult)).toBe(CARRY);
+		type(m, files, "PROBELIST");
+		expect(carry(listResult)).toBe(CARRY);
 		type(m, files, "BASIC");
 		type(m, files, 'SHELL "PROBE"');
-		expect(carry()).toBe(0);
-		expect(word(m, result)).toBe(basicField);
-		expect(type(m, files, 'SHELL "REPLACE"')).toContain("?COMMAND EXIT $07");
-		expect(carry()).toBe(0);
-		expect(word(m, result)).toBe(replacement);
-		type(m, files, 'SHELL "PROBE"');
-		expect(carry()).toBe(0);
-		expect(word(m, result)).toBe(basicField);
+		expect(carry(workspaceResult)).toBe(0);
+		expect(word(m, workspaceResult)).toBe(basicField);
+		expect(type(m, files, 'SHELL "CLAIM"')).toContain("?COMMAND EXIT $07");
+		expect(m.bus.read(occupiedStatus) & CARRY).toBe(CARRY);
+		expect(carry(workspaceResult)).toBe(0);
+		expect(word(m, workspaceResult)).toBe(basicField);
+		expect(carry(childResult)).toBe(0);
+		expect(word(m, childResult)).toBe(childValue);
+		type(m, files, 'SHELL "PROBECHILD"');
+		expect(carry(childResult)).toBe(CARRY);
+		type(m, files, "LOAD DEMO");
+		expect(type(m, files, "LIST")).toMatch(/10\s+PRINT\s*"REGISTERED"/);
 		type(m, files, "EXIT");
 		type(m, files, "PROBE");
-		expect(carry()).toBe(CARRY);
+		expect(carry(workspaceResult)).toBe(CARRY);
+		type(m, files, "PROBELIST");
+		expect(carry(listResult)).toBe(CARRY);
 	});
 
 	it("rebinds BASIC when the shell loads it at a different address", () => {

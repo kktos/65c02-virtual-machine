@@ -293,10 +293,6 @@ Machine-code extensions can look up a workspace field with `JSR $BD00` followed 
 pointer in `A` (low) and `X` (high) with carry clear. An unknown selector or an empty handler slot returns carry set.
 The call leaves the memory banking unchanged. Selectors 1–4 refer to auxiliary zero page while the runtime is active.
 
-BASIC owns this lookup and registers its handler through `stub::REGISTERWORKSPACE` with its address in `A/X`.
-A nested disk command inherits the current handler. The shell saves and restores the slot around each disk command,
-so a nested replacement lasts only until that command returns. After BASIC exits, its handler is no longer registered.
-
 | Selector | Pointer stored at the returned address |
 | -------: | -------------------------------------- |
 | 0        | Current variable banks base (`LOMEM`)  |
@@ -304,6 +300,30 @@ so a nested replacement lasts only until that command returns. After BASIC exits
 | 2        | Integer bank                           |
 | 3        | String bank                            |
 | 4        | Array bank                             |
+
+## Stub service slots
+
+The stub has 32 numbered slots, initially empty. The shell and disk commands can claim a free slot with
+`JSR $BD06`. Pass the slot in `Y` and the address of a three-byte descriptor in `A/X` (low/high). The descriptor
+contains the handler address as a little-endian word followed by a banking byte. Registration takes place with
+main zero page and stack selected. The routine uses `$06-$07` as scratch, preserves `Y`, and returns carry set
+if the slot is out of range, already occupied, or the handler address is zero.
+
+The banking byte selects the mapping for the handler and the bank to restore on return.
+
+| Value | Mapping for the call | Return mapping |
+| ----: | -------------------- | -------------- |
+| `$00` | Keep current mapping | Keep mapping left by the handler |
+| `$40` | Language-card bank 1 | Bank 1 |
+| `$80` | ROM                  | Bank 1 |
+| `$C0` | Language-card bank 2 | Bank 1 |
+
+Set bit 1 (`$02`) to select bank 2 on return with any of these mappings. Dispatch with `JSR $BD00`
+followed by the slot byte. An empty or out-of-range slot returns carry set.
+
+Nested commands can call services registered by their parent. When a disk command returns, even with a
+nonzero status, the shell clears the slots owned by that invocation. BASIC defines its own slot numbers and
+descriptors, including `List`, which selects bank 2 for the call and restores bank 1 on return.
 
 ## ASOFT2.SYSTEM (ProDOS only, no BASIC.SYSTEM)
 
@@ -672,8 +692,8 @@ line are a few thousand). A dedicated square root:
         5. The memory layout: the variable banks after the fast form (not at `$8000`), `HIMEM` and `SBUF` no longer
            fixed addresses (the header gives them), the tests' placements (`$4000`, hi-res page 2) no longer needed.
         6. _Done_. The runtime lives in aux language-card bank 1 at `$D000`, with the monitor copied at `$F800`.
-           The main-RAM stub begins with two jumps. Call `$BD00` with an inline selector byte for a service, or
-           call `$BD03` with the fast program address in A/X to enter the runtime. `Service::RomGet` reads a ROM
+           The main-RAM stub exposes dispatch at `$BD00`, BASIC runtime entry at `$BD03`,
+           and service registration at `$BD06`. `Service::RomGet` reads a ROM
            byte at `(SA),Y`. The dispatcher skips the selector on return and uses a table of word addresses and flags to
            select RAM, ROM, or a language-card bank. It preserves A, X, Y, and the target's returned status across
            bank restoration. The ROM's error handler never returns to the dispatcher. Calls without guards include the
