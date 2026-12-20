@@ -26,28 +26,18 @@ COLS:
 				beq		:eighty
 				cpx		#COLS_40
 				bne		:usage
-				jsr		:end			; nothing after the number
+				atEnd							; nothing after the number
 				bne		:usage
 				jsr		:firmware		; the firmware on, then out of it: it restores the 40-column output and input
 				lda		#CTRL_U|CHAR_HIGH_BIT
 				jsr		sys::COUT
 				bra		:ok
 :eighty
-				jsr		:end
+				atEnd
 				bne		:usage
 				jsr		:firmware
 :ok
 				lda		#0
-				rts
-:end
-				lda		(PATH_ARGS),y
-				ora		#CHAR_HIGH_BIT
-				cmp		#' '
-				bne		:endchar
-				iny
-				bra		:end
-:endchar
-				cmp		#sys::CR
 				rts
 :firmware
 				lda		#CARD_SLOT
@@ -55,15 +45,7 @@ COLS:
 				lda		#CARD_SLOT
 				jmp		sys::INPORT
 :usage
-				ldx		#0
-:text
-				lda		MSGUSAGE,x
-				beq		:crout
-				jsr		sys::COUT
-				inx
-				bra		:text
-:crout
-				jsr		sys::CROUT
-				bra		:ok
+				usage	MSGUSAGE
+				rts
 
-MSGUSAGE:		.cstr	"USAGE: COLS 40|80"
+MSGUSAGE:		.cstr	"COLS 40|80"

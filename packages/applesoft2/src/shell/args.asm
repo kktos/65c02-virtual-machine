@@ -135,3 +135,45 @@ INT_VALUE:		.dw		0
 INT_TIMES8:		.dw		0
 INT_DIGIT:		.db		0
 INT_SEEN:		.db		0
+
+ARG_CR			.equ	sys::CR & resident::ASCII_MASK
+
+/* AtEnd: see shell.intf.asm. */
+AT_END:
+				lda		(PATH_ARGS),y
+				and		#resident::ASCII_MASK
+				cmp		#ARG_SPACE
+				bne		:test
+				iny
+				bra		AT_END
+:test
+				cmp		#ARG_CR
+				rts
+
+/* Usage: see shell.intf.asm. PATH_DEST is the scratch pointer to the text. */
+USAGE:
+				sta		PATH_DEST
+				stx		PATH_DEST+1
+				ldx		#0
+:prefix
+				lda		USAGE_PREFIX,x
+				beq		:text
+				ora		#HIGHBIT
+				jsr		sys::COUT
+				inx
+				bra		:prefix
+:text
+				ldy		#0
+:char
+				lda		(PATH_DEST),y
+				beq		:end
+				ora		#HIGHBIT
+				jsr		sys::COUT
+				iny
+				bra		:char
+:end
+				jsr		sys::CROUT
+				lda		#0
+				rts
+
+USAGE_PREFIX:	.cstr	"USAGE: "

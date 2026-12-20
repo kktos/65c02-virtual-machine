@@ -102,9 +102,7 @@ TYPE:
 :done
 				rts
 :usage
-				ldy		#USAGE-ERROR_TEXT
-				jsr		PRINT_ERROR
-				lda		#0
+				usage	USAGE
 				rts
 
 /* A key is pending. Return C set to stop (ESC or CTRL-C), C clear to go on; a space waits for another key first. */
@@ -158,8 +156,8 @@ PRINT_ERROR:
 				rts
 
 ERROR_TEXT:
-USAGE:			.cstr	"USAGE: TYPE PATH"
 NOT_FILE:		.cstr	"NOT A FILE"
+USAGE:			.cstr	"TYPE PATH"
 COUNT:			.db		0
 INDEX:			.db		0
 INFOPARMS:		.res	prodos::FileInfoParams { path: PATH }

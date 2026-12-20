@@ -10,9 +10,11 @@
 
 CURRENT_OWNER:	.db		0
 
-				.assert	ShellService::ReadPath == ShellService::ReadInt+1, "the two services are adjacent in the table"
+				.assert	ShellService::ReadPath == ShellService::Usage+3, "the shell services are adjacent in the table"
 
-DISPATCHTABLE:	.ds		ShellService::ReadInt*.size(ServiceEntry)
+DISPATCHTABLE:	.ds		ShellService::Usage*.size(ServiceEntry)
+				.res	ServiceEntry { Target: shell::USAGE, Flags: MAP_KEEP }
+				.res	ServiceEntry { Target: shell::AT_END, Flags: MAP_KEEP }
 				.res	ServiceEntry { Target: shell::READ_INT, Flags: MAP_KEEP }
 				.res	ServiceEntry { Target: shell::READ_PATH, Flags: MAP_KEEP }
 

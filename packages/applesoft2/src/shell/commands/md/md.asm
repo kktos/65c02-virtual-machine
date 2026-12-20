@@ -6,7 +6,6 @@
 				.include	"../../../includes/shell.intf.asm"
 
 ASCII_MASK		.equ	$7F
-CR				.equ	sys::CR & ASCII_MASK
 
 				.segment	MD { reloc: true }
 				.segment	MD
@@ -27,11 +26,7 @@ MD:
 				bra		:bad
 :tail
 				iny
-				lda		(PATH_ARGS),y
-				and		#ASCII_MASK
-				cmp		#' '
-				beq		:tail
-				cmp		#CR
+				atEnd
 				bne		:bad
 :create
 				prodos::CREATE	CREATEPARMS
