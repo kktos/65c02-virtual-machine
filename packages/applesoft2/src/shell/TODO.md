@@ -4,6 +4,17 @@
 
 - [x] Boot ProDOS with `BIN/MD` installed. Create `BIN` on a second volume and confirm it with `CATALOG`.
 
+## Argument services for the commands
+
+`ReadPath` and `ReadInt` are done ([args.asm](args.asm)). Each further service must save more command bytes than it costs the shell: the SHELL segment already moved down a page for `ReadInt`.
+
+- [x] `AtEnd`: Y = offset, skips the spaces and returns Z set at CR (Y at it). Replaces the trailing-text loops in `cols.asm` and `md.asm`; `binload.asm` could drop its use of the resident `NEXT_NONSPACE` and `AFTER`.
+- [x] `Usage`: A/X = text; prints `USAGE: `, the text and a CR. Replaces the message loops of `cols.asm` and `type.asm`.
+- [ ] `ReadHex`: the hex twin of `ReadInt` (`$` or bare), for `BLOAD`/`BRUN` addresses and monitor-like commands. Likely a radix mode of `ReadInt` rather than a new service.
+- [ ] `ReadWord`: a bare identifier into a buffer, upper-cased, for `ALIAS` and `NAME=value` or `-flag` arguments.
+- [ ] `ReadOption`: match a keyword against a table and return its index (COLS `40|80` as a lookup).
+- [ ] `PrintNumber`: a service wrapper over `PRNUM` for commands that print sizes and counts.
+
 ## Command context
 
 - [ ] Add a shell-owned `GetCommandContext` service through the fixed stub dispatcher at `$BD00`. Keep the existing command entry contract with the argument length in `A` and the argument pointer in `X/Y`.
@@ -30,7 +41,7 @@ The stub has a global service table. BASIC supplies its handlers and banking set
 
 Found by grepping the references outside `resident.asm`. Only the shell, `aliases.asm` and the shell commands use these, not BASIC.
 
-- [x] `QUITCMD`, `PRNUM`, `PREFIX` with `PATHPARMS`, `PREFIXPARMS` and `QUITPARMS`: moved into `shell.asm`; the SHELL segment now starts at `$AB00` to make room.
+- [x] `QUITCMD`, `PRNUM`, `PREFIX` with `PATHPARMS`, `PREFIXPARMS` and `QUITPARMS`: moved into `shell.asm`; the SHELL segment now starts at `$AA00` to make room (`ReadInt` took one more page).
 - [ ] `FILEINFO`: only `shell.asm` calls it directly, and BASIC reaches it through `LOADFILE`. Check that `LOADFILE` is the other caller, then move it.
 - [ ] `READFILE`: used by `shell.asm` and `alias.asm`; BASIC reaches it only through `LOADFILE`.
 - [ ] `PRINTERRORCODE`: used by `shell.asm` and `aliases.asm` only.

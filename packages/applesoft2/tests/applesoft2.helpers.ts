@@ -19,7 +19,11 @@ import { apple2e } from "@/machines/apple2/apple.machine";
 declare const process: {
 	getBuiltinModule(id: "node:fs"): {
 		readFileSync(path: string | URL): Uint8Array;
-		cpSync(source: URL, destination: string, options: { recursive: true; filter: (source: string) => boolean }): void;
+		cpSync(
+			source: URL,
+			destination: string,
+			options: { recursive: true; filter: (source: string) => boolean },
+		): void;
 		mkdtempSync(prefix: string): string;
 		rmSync(path: string, options: { recursive: true }): void;
 	};
@@ -127,7 +131,7 @@ export let BASIC_ORG: number; // default placement of BIN/BASIC in the ProDOS fi
 export let BASIC_HEAP_TOP: number;
 export const PRODOS_BLOCK_SIZE = 0x200;
 export const saplingBlocks = (size: number) => 1 + Math.ceil(size / PRODOS_BLOCK_SIZE);
-export const SHELL_ORG = 0xab00;
+export const SHELL_ORG = 0xaa00;
 export let BASIC_ESTK: number;
 export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
@@ -171,6 +175,7 @@ export let shellEcho: Uint8Array;
 export let shellCatalog: Uint8Array;
 export let shellMd: Uint8Array;
 export let shellType: Uint8Array;
+export let shellCols: Uint8Array;
 export let shellAlias: Uint8Array;
 export let shellBload: Uint8Array;
 export let shellBrun: Uint8Array;
@@ -190,6 +195,7 @@ export const buildRuntime = (): Uint8Array => {
 		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#060000")));
 		shellMd = new Uint8Array(readFileSync(join(scratch, "build", "MD#060000")));
 		shellType = new Uint8Array(readFileSync(join(scratch, "build", "TYPE#060000")));
+		shellCols = new Uint8Array(readFileSync(join(scratch, "build", "COLS#060000")));
 		shellAlias = new Uint8Array(readFileSync(join(scratch, "build", "ALIAS#060000")));
 		shellBload = new Uint8Array(readFileSync(join(scratch, "build", "BLOAD#060000")));
 		shellBrun = new Uint8Array(readFileSync(join(scratch, "build", "BRUN#060000")));
@@ -248,7 +254,11 @@ const installBasicServices = (m: Machine) => {
 	const entrySize = 4; // The global table also stores the owner.
 	const tableAt = code + BASIC_SERVICES! - BASIC_ORG;
 	const tableEnd = code + BASIC_SERVICES_END! - BASIC_ORG;
-	for (let at = tableAt, target = symbols.STUB!.DISPATCHTABLE!; at < tableEnd; at += descriptorSize, target += entrySize) {
+	for (
+		let at = tableAt, target = symbols.STUB!.DISPATCHTABLE!;
+		at < tableEnd;
+		at += descriptorSize, target += entrySize
+	) {
 		command.subarray(at, at + descriptorSize).forEach((byte, i) => m.bus.write(target + i, byte));
 	}
 };
@@ -336,7 +346,8 @@ export const probe: { range?: [number, number] } = {};
 export const memoryHash = (m: Machine): string => {
 	if (!probe.range) return "";
 	let hash = 0x811c9dc5;
-	for (let i = 0; i < probe.range[1]; i++) hash = Math.imul(hash ^ m.bus.readPhysical(probe.range[0] + i), 0x01000193);
+	for (let i = 0; i < probe.range[1]; i++)
+		hash = Math.imul(hash ^ m.bus.readPhysical(probe.range[0] + i), 0x01000193);
 	return `\nMEM ${(hash >>> 0).toString(16)}`;
 };
 

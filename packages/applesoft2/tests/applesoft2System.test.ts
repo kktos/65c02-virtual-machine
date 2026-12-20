@@ -42,6 +42,7 @@ import {
 	shellCatalog,
 	shellEcho,
 	shellMd,
+	shellCols,
 	shellType,
 	LISTER,
 	SHELL_ORG,
@@ -432,7 +433,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 		expect(type(m, files, "MD WORK")).toMatch(/\?COMMAND EXIT \$47$/);
 		expect(type(m, files, "MD /VOL/MISSING/CHILD")).toMatch(/\?COMMAND EXIT \$44$/);
-		for (const line of ['MD', 'MD ""', 'MD "UNFINISHED', "MD EXTRA ARG", 'MD "EXTRA" ARG', `MD ${"A".repeat(65)}`]) {
+		for (const line of [
+			"MD",
+			'MD ""',
+			'MD "UNFINISHED',
+			"MD EXTRA ARG",
+			'MD "EXTRA" ARG',
+			`MD ${"A".repeat(65)}`,
+		]) {
 			expect(type(m, files, line)).toMatch(/\?COMMAND EXIT \$40$/);
 		}
 	});
@@ -441,7 +449,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/TYPE", { type: TYPE_BIN, aux: RELOCATABLE, data: shellType });
 		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
-		const text = new TextEncoder().encode(`HELLO\rWORLD\n\x01!\r${"X".repeat(30)}\r`.repeat(1) + `${"Y".repeat(30)}\r`.repeat(6));
+		const text = new TextEncoder().encode(
+			`HELLO\rWORLD\n\x01!\r${"X".repeat(30)}\r`.repeat(1) + `${"Y".repeat(30)}\r`.repeat(6),
+		);
 		files.files.set("/VOL/NOTES", { type: TYPE_BIN, aux: 0, data: text });
 		files.files.set("/VOL/WORK", { type: TYPE_DIR, aux: 0, storage: STORAGE_SUBDIRECTORY, data: directory([]) });
 		const m = bootSystem(files);
@@ -459,6 +469,30 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "TYPE /VOL/WORK")).toMatch(/NOT A FILE\n\?COMMAND EXIT \$4B$/);
 	});
 
+	it("reads the COLS number through the shell's ReadInt service", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/COLS", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCols });
+		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
+		const m = bootSystem(files);
+
+		const answer = (line: string) => type(m, files, line).split(`>${line}`).pop();
+		for (const line of [
+			"COLS",
+			"COLS 41",
+			"COLS 4",
+			"COLS 040x",
+			"COLS 80 x",
+			"COLS 99999",
+			"COLS 65576",
+			"COLS 296",
+		]) {
+			expect(answer(line)).toContain("USAGE: COLS 40|80");
+		}
+		for (const line of ["COLS 40", "COLS   40  ", "COLS 080"]) {
+			expect(answer(line)).not.toContain("USAGE");
+		}
+	});
+
 	it("installs the stub under ProDOS and the monitor in the aux card, then shows the shell prompt", () => {
 		const m = bootSystem(newFiles());
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
@@ -470,7 +504,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
-			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x500, bank: 0 },
+			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x600, bank: 0 },
 			{ name: "Asoft2 Kernel", start: 0xb100, size: 0x500, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
@@ -657,8 +691,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.write(descriptor, handler & 0xff);
 		m.bus.write(descriptor + 1, handler >> 8);
 		m.bus.write(descriptor + 2, 0); // Keep the current mapping.
-		assembleListing(handler, `LDA #${childValue & 0xff}\nLDX #${childValue >> 8}\nCLC\nRTS`).forEach(
-			(byte, i) => m.bus.write(handler + i, byte),
+		assembleListing(handler, `LDA #${childValue & 0xff}\nLDX #${childValue >> 8}\nCLC\nRTS`).forEach((byte, i) =>
+			m.bus.write(handler + i, byte),
 		);
 		const carry = (result: number) => m.bus.read(result + 2) & CARRY;
 		const basicField = BASIC_HEAP_TOP + runtimeSymbols().BANKS_VARS_BASE_OFFSET!;
@@ -702,7 +736,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			"100 D%=2: RESUME",
 		].join("\n");
 		const std = tokenizeApplesoft(source);
-		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes });
+		files.files.set("DEMO", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
+		});
 		const m = startBasic(files);
 		type(m, files, "EXIT");
 
@@ -811,7 +849,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
-		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nPR# SLOT\nHELP\nEXIT\nQUIT$/);
+		expect(type(m, files, "help")).toMatch(
+			/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nPR# SLOT\nHELP\nEXIT\nQUIT$/,
+		);
 	});
 
 	it("LIST decodes ROM tokens in ampersand arguments through the next statement separator", () => {
@@ -954,13 +994,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const source = [
 			'10 A$="echo Hello": SHELL A$+" there"',
 			'20 PRINT "NEXT"',
-			'30 ONERR GOTO 60',
+			"30 ONERR GOTO 60",
 			'40 SHELL "nope"',
 			'50 PRINT "NOT HERE": END',
 			'60 PRINT "CAUGHT";PEEK(222)',
 		].join("\n");
 		const std = tokenizeApplesoft(source);
-		files.files.set("PROG", { type: TYPE_BIN, aux: PROGRAM, data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes });
+		files.files.set("PROG", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes,
+		});
 		const m = startBasic(files);
 		const out = type(m, files, "RUN PROG");
 		expect(out).toContain("HELLO THERE"); // the line is parsed as GETLN's: upper case
@@ -977,11 +1021,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	])("protects the loaded BASIC program, arrays and strings through $name", ({ invoke }) => {
 		const files = newFiles();
 		const heapTop = BASIC_HEAP_TOP;
-		const source = [
-			`10 HIMEM: ${heapTop}`,
-			"20 LOMEM: $3000",
-			'30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"',
-		].join("\n");
+		const source = [`10 HIMEM: ${heapTop}`, "20 LOMEM: $3000", '30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"'].join(
+			"\n",
+		);
 		const std = tokenizeApplesoft(source);
 		const program = compileApplesoft(std.bytes, std.address, PROGRAM).bytes;
 		files.files.set("PROG", { type: TYPE_BIN, aux: PROGRAM, data: program });
@@ -1070,7 +1112,23 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		// BRK, the version, the table at 13; then: jmp NEXT (its address is the fixup, at 6), NEXT: lda #$42, sta $6100, rts
 		files.files.set("/VOL/BIN/FIXUP", {
 			...command,
-			data: Uint8Array.of(0x00, RELOC_VERSION, 0x0d, 0x00, 0x4c, 0x07, 0x00, 0xa9, 0x42, 0x8d, 0x00, 0x61, 0x60, 0x06, 0x00),
+			data: Uint8Array.of(
+				0x00,
+				RELOC_VERSION,
+				0x0d,
+				0x00,
+				0x4c,
+				0x07,
+				0x00,
+				0xa9,
+				0x42,
+				0x8d,
+				0x00,
+				0x61,
+				0x60,
+				0x06,
+				0x00,
+			),
 		});
 		files.files.set("/VOL/BIN/HUGE", { ...command, data: new Uint8Array(0x10000) });
 
@@ -1174,11 +1232,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "BLOAD NOPE")).toContain("FILE NOT FOUND");
 		// A launched binary can overwrite BRUN's image and return a nonzero accumulator.
 		const overwritesCommand = Uint8Array.of(
-			0xa2, 0x00, // LDX #0
-			0xa9, 0xea, // LDA #$EA
-			0x9d, commandAt & 0xff, commandAt >> 8, // STA commandAt,X
+			0xa2,
+			0x00, // LDX #0
+			0xa9,
+			0xea, // LDA #$EA
+			0x9d,
+			commandAt & 0xff,
+			commandAt >> 8, // STA commandAt,X
 			0xe8, // INX
-			0xd0, 0xfa, // BNE to STA
+			0xd0,
+			0xfa, // BNE to STA
 			0x60, // RTS
 		);
 		files.files.set("REUSE", { type: TYPE_BIN, aux: BIN_AT, data: overwritesCommand });
@@ -1232,7 +1295,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const MARKER = 0x42;
 		const code = new Uint8Array([0xa9, MARKER, 0x8d, MARK & 0xff, MARK >> 8, 0x60]); // LDA #$42 / STA $6100 / RTS
 		files.files.set("CODE", { type: TYPE_BIN, aux: BIN_AT, data: code });
-		files.files.set("/VOL", { type: TYPE_DIR, storage: STORAGE_VOLUME, aux: 0, data: directory(["HELLO", "CODE"]) });
+		files.files.set("/VOL", {
+			type: TYPE_DIR,
+			storage: STORAGE_VOLUME,
+			aux: 0,
+			data: directory(["HELLO", "CODE"]),
+		});
 		const source = [
 			'10 PRINT "A";',
 			'20 PRINT CHR$(4);"bload code"',
@@ -1313,7 +1381,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("lists a directory, shows and sets the prefix, prints help, and clears the screen", () => {
 		const files = newFiles();
 		files.fileInfoPaths = [];
-		files.files.set("/VOL", { type: TYPE_DIR, storage: STORAGE_VOLUME, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
+		files.files.set("/VOL", {
+			type: TYPE_DIR,
+			storage: STORAGE_VOLUME,
+			aux: 0,
+			data: directory(["HELLO", "SUB/", "WORLD"]),
+		});
 		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
 		const m = bootSystem(files);
 		const listing = type(m, files, "catalog");
@@ -1323,10 +1396,20 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(files.fileInfoPaths).not.toContain("/VOL");
 		const himem = residentSymbols().HIMEMPAGE!;
 		m.bus.write(himem, BASIC_HEAP_TOP >> 8);
-		files.files.set("/VOL/SUB", { type: TYPE_DIR, storage: STORAGE_SUBDIRECTORY, aux: 0, data: directory(["NESTED"]) });
+		files.files.set("/VOL/SUB", {
+			type: TYPE_DIR,
+			storage: STORAGE_SUBDIRECTORY,
+			aux: 0,
+			data: directory(["NESTED"]),
+		});
 		expect(type(m, files, 'CATALOG "/VOL/SUB"')).toContain("NESTED");
 		expect(files.fileInfoPaths).toContain("/VOL/SUB");
-		files.files.set("/VOL/Mixed", { type: TYPE_DIR, storage: STORAGE_SUBDIRECTORY, aux: 0, data: directory(["MIXED"]) });
+		files.files.set("/VOL/Mixed", {
+			type: TYPE_DIR,
+			storage: STORAGE_SUBDIRECTORY,
+			aux: 0,
+			data: directory(["MIXED"]),
+		});
 		expect(type(m, files, 'CATALOG -l   "/VOL/Mixed   " ignored')).toContain("MIXED");
 		expect(files.fileInfoPaths).toContain("/VOL/Mixed");
 		expect(m.bus.read(himem)).toBe(BASIC_HEAP_TOP >> 8);
