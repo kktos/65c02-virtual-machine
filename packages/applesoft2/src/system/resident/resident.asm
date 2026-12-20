@@ -260,17 +260,32 @@ HOOKON:
 /* Get PATHBUF's file info into INFOPARMS (its aux type is the file's own load address) and check it is a BIN file.
    Return with C clear on success. On failure, print the message and return with C set. */
 FILEINFO:
+				jsr		CHECK_FILE
+				bcc		:done
+				jmp		REPORT_LOAD_ERROR
+:done
+				rts
+
+CHECK_FILE:
 				prodos::GET_FILE_INFO	INFOPARMS
-				bcc		:info
-				jmp		LOADFAIL
-:info
+				bcs		PRODOS_LOAD_ERROR
 				lda		INFOPARMS.fileType
 				cmp		#prodos::FT_BIN
 				bne		:notbin
 				clc
 				rts
 :notbin
-				jmp		NOTPROG
+				lda		#LoadError::NotBinary
+				bra		KERNEL_LOAD_ERROR
+
+PRODOS_LOAD_ERROR:
+				ldx		#LoadErrorSource::ProDOS
+				bra		LOAD_ERROR
+KERNEL_LOAD_ERROR:
+				ldx		#LoadErrorSource::Kernel
+LOAD_ERROR:
+				sec
+				rts
 
 /* Read PATHBUF's file at its load address, or at NUM when ADDRSET is set, within LOWPAGE through LIMITPAGE-1.
    Return with C clear and PTR = DEST on success. On failure, print the message and return with C set. */
@@ -281,6 +296,13 @@ LOADFILE:
 
 /* LOADFILE once FILEINFO is done: a caller that checks the file info first sets its own LOWPAGE and LIMITPAGE. */
 READFILE:
+				jsr		READ_FILE_STATUS
+				bcc		:done
+				jmp		REPORT_LOAD_ERROR
+:done
+				rts
+
+READ_FILE_STATUS:
 				lda		ADDRSET
 				bne		:given
 
@@ -296,9 +318,9 @@ READFILE:
 				stx		READPARMS.buffer
 				sta		READPARMS.buffer+1
 				cmp		LOWPAGE
-				bcc		BADADDR
+				bcc		:address
 				cmp		LIMITPAGE
-				bcs		BADADDR
+				bcs		:address
 				sec						; what the file may take: up to LIMIT
 				lda		#0
 				sbc		DEST
@@ -307,7 +329,7 @@ READFILE:
 				sbc		DEST+1
 				sta		READPARMS.request+1
 				prodos::OPEN	OPENPARMS
-				bcs		LOADFAIL
+				bcs		PRODOS_LOAD_ERROR
 				lda		OPENPARMS.refNum
 				sta		READPARMS.refNum
 				sta		CLOSEPARMS.refNum
@@ -321,18 +343,23 @@ READFILE:
 				lda		READERR
 				beq		:short
 				cmp		#prodos::EOF_ERROR
-				bne		LOADFAIL
+				bne		PRODOS_LOAD_ERROR
 				bra		:loaded			; nothing left to read
 :short
     /* ProDOS reports a short read with no error: the end of the file is in what fits when fewer bytes came than asked */
 				lda		READPARMS.transferred+1
 				cmp		READPARMS.request+1
 				bcc		:loaded
-				bne		TOOBIG
+				bne		:tooBig
 				lda		READPARMS.transferred
 				cmp		READPARMS.request
 				bcc		:loaded
-				bra		TOOBIG			; the whole request came back: the file goes on
+:tooBig								; the whole request came back: the file goes on
+				lda		#LoadError::TooLarge
+				jmp		KERNEL_LOAD_ERROR
+:address
+				lda		#LoadError::AddressOutOfRange
+				jmp		KERNEL_LOAD_ERROR
 :loaded
 				lda		DEST
 				sta		PTR
@@ -340,6 +367,14 @@ READFILE:
 				sta		PTR+1
 				clc
 				rts
+REPORT_LOAD_ERROR:
+				cpx		#LoadErrorSource::ProDOS
+				beq		LOADFAIL
+				cmp		#LoadError::NotBinary
+				beq		NOTPROG
+				cmp		#LoadError::AddressOutOfRange
+				beq		BADADDR
+				bra		TOOBIG
 LOADFAIL:
 				jsr		FAIL
 				sec
@@ -386,16 +421,21 @@ LOADPROGRAM:
 				sta		LOWPAGE
 				lda		#>LIMIT
 				sta		LIMITPAGE
-				jsr		LOADFILE
+				jsr		CHECK_FILE
+				bcs		:done
+				jsr		READ_FILE_STATUS
 				bcs		:done
 				lda		DEST
 				ldx		DEST+1
 :done
 				rts
 :syntax
-				lda		#<MSGSYNTAX
-				ldx		#>MSGSYNTAX
-				bra		LOADMSG
+				lda		#LoadError::InvalidPath
+				jmp		KERNEL_LOAD_ERROR
+
+MARK_COMMAND_FAILED:
+				inc		CMDFAIL
+				rts
 
 /* Skip spaces at X in IBUF and return the first non-space character in A. */
 NEXT_NONSPACE:

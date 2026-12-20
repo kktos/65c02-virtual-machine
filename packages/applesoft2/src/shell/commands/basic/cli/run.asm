@@ -10,12 +10,14 @@
 					jsr		LOADNAMED
 					bcc		start
 
-					rts					; (LOAD said why)
+					jmp		REPORT_LOAD_ERROR
 haveProgram:
 					lda		resident::LOADED
 					bne		start
 
-					errorout	resident::MSGNOPROG
+					lda		#NO_LOADED_PROGRAM
+					ldx		#LoadErrorSource::Kernel
+					jmp		REPORT_LOAD_ERROR
 start:
 					lda		resident::HSTATE
 					bpl		RUNLOADED

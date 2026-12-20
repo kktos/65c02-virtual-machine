@@ -1102,6 +1102,29 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("\u0004");
 	});
 
+	it.each([
+		{ name: "MISSING", message: "FILE NOT FOUND" },
+		{ name: "JUNK", message: "NOT AN APPLESOFT2 PROGRAM" },
+	])("reports a failed SHELL RUN $name once and lets ONERR catch it", ({ name, message }) => {
+		const files = newFiles();
+		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM + BLOCK_SIZE, data: Uint8Array.of(0, 0) });
+		installProgram(
+			files,
+			"PROG",
+			[
+				"10 ONERR GOTO 40",
+				`20 SHELL "RUN ${name}"`,
+				'30 PRINT "NOT HERE": END',
+				'40 PRINT "CAUGHT";PEEK(222)',
+			].join("\n"),
+		);
+		const m = startBasic(files);
+		const output = type(m, files, "RUN PROG");
+		expect(output.split("\n").filter((line) => line === `?${message}`)).toHaveLength(1);
+		expect(output).toContain("CAUGHT253");
+		expect(output).not.toContain("NOT HERE");
+	});
+
 	it("protects the loaded BASIC program, arrays and strings when SHELL runs at the prompt", () => {
 		const files = newFiles();
 		const heapTop = BASIC_HEAP_TOP;
