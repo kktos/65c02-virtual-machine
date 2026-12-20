@@ -289,6 +289,9 @@ watch(inserted, (disk) => {
 .disk-editor .panel-btn-primary {
 	@apply bg-cyan-800/60 border-cyan-700 text-cyan-50 hover:bg-cyan-700/60;
 }
+.disk-editor .panel-btn-danger {
+	@apply bg-red-800/60 border-red-700 text-red-50 hover:bg-red-700/60 hover:border-red-500;
+}
 .disk-editor .badge {
 	@apply px-1.5 py-px rounded text-[10px] font-bold uppercase tracking-wider;
 }

@@ -31,6 +31,13 @@
 						<td>
 							<input v-model="f.name" class="field w-40 font-mono" spellcheck="false" />
 							<span
+								v-if="isReplaced(f)"
+								class="inline-block ml-1 align-middle"
+								title="A file of this name is already in the directory: it will be replaced"
+							>
+								<TriangleAlert class="h-3.5 w-3.5 text-red-400" />
+							</span>
+							<span
 								v-if="target && target.fileName(f.name) !== f.name"
 								class="block text-gray-500 font-mono"
 								title="As the file system takes it"
@@ -88,15 +95,20 @@
 
 		<footer v-if="conflicts.length" class="flex justify-end gap-2 pt-1">
 			<button class="panel-btn" :disabled="busy" @click="panel = null">Cancel</button>
-			<button class="panel-btn panel-btn-primary" :disabled="busy" @click="add(conflicts)">Replace</button>
+			<button class="panel-btn panel-btn-danger" :disabled="busy" @click="add(conflicts)">Replace</button>
 		</footer>
 		<footer v-else class="flex items-center gap-2 pt-1">
 			<button class="panel-btn" :disabled="busy" @click="picker?.click()">Pick files…</button>
 			<input ref="picker" type="file" multiple class="hidden" @change="onPicked" />
 			<span class="flex-1" />
-			<button class="panel-btn" @click="panel = null">Close</button>
-			<button class="panel-btn panel-btn-primary" :disabled="!target || !files.length || busy" @click="add()">
-				Add
+			<button class="panel-btn" @click="panel = null">Cancel</button>
+			<button
+				class="panel-btn"
+				:class="replacing.length ? 'panel-btn-danger' : 'panel-btn-primary'"
+				:disabled="!target || !files.length || busy"
+				@click="add(replacing)"
+			>
+				{{ addLabel }}
 			</button>
 		</footer>
 	</div>
@@ -106,8 +118,8 @@
 // Files from the computer to a directory of the disk looked at: their names, types and aux types as the file
 // system will have them, editable; then written to the disk's bytes, saved to the library (as DiskCopyPanel).
 
-import { FileUp, X } from "lucide-vue-next";
-import { computed, reactive, ref } from "vue";
+import { FileUp, TriangleAlert, X } from "lucide-vue-next";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { useDiskEditor } from "@/composables/useDiskEditor";
 import { parseCiderName } from "@/lib/disk/diskFile.lib";
 import type { DiskCopyResult } from "@/lib/disk/diskFormat.type";
@@ -126,6 +138,20 @@ const busy = ref(false);
 const error = ref<string | null>(null);
 const results = ref<DiskCopyResult[]>([]);
 const conflicts = ref<string[]>([]);
+
+/** On-disk names of the files that already exist in the directory: adding them means replacing them */
+const replacing = computed(() => {
+	const writer = target.value;
+	const entries = analysis.value?.readDir(dirId.value).entries;
+	if (!writer || !entries) return [];
+	const existing = new Set(entries.filter((e) => !e.isDir && !e.deleted).map((e) => e.name));
+	return [...new Set(files.map((f) => writer.fileName(f.name)).filter((name) => existing.has(name)))];
+});
+const isReplaced = (f: ImportFile) => replacing.value.includes(target.value?.fileName(f.name) ?? f.name);
+const addLabel = computed(() => {
+	if (!replacing.value.length) return "Add";
+	return files.every(isReplaced) ? "Replace" : "Add / Replace";
+});
 
 const hex = (value: number, width: number) => `$${value.toString(16).toUpperCase().padStart(width, "0")}`;
 const parseHex = (text: string, fallback: number) => {
@@ -195,12 +221,21 @@ const add = async (approved: readonly string[] = []) => {
 		results.value = written;
 		// Keep failed rows by position, since two incoming files can have the same on-disk name.
 		files.splice(0, files.length, ...pending.filter((_, i) => results.value[i]?.error));
+		// All copied: nothing left to show; on failures the panel stays open with the errors.
+		if (!files.length) panel.value = null;
 	} catch (e) {
 		error.value = (e as Error).message;
 	} finally {
 		busy.value = false;
 	}
 };
+
+/** Esc is Cancel (a field that took it for itself stops it before it gets here) */
+const onKey = (e: KeyboardEvent) => {
+	if (e.key === "Escape" && !e.defaultPrevented && !busy.value) panel.value = null;
+};
+onMounted(() => window.addEventListener("keydown", onKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 if (panel.value?.kind === "import") addPicked(panel.value.files);
 </script>
