@@ -123,9 +123,13 @@ export let listerBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 let basicSymbols: Record<string, Record<string, number>>; // the BASIC command's assembly: it holds the runtime and the lister
 export const LISTER = 0xd000; // aux language card bank 2
-export const BASIC_ORG = 0x9c00;
+export let BASIC_ORG: number; // default placement of BIN/BASIC in the ProDOS fixture
+export let BASIC_HEAP_TOP: number;
+export const PRODOS_BLOCK_SIZE = 0x200;
+export const saplingBlocks = (size: number) => 1 + Math.ceil(size / PRODOS_BLOCK_SIZE);
 export const SHELL_ORG = 0xac00;
-export const BASIC_ESTK = SHELL_ORG - 0x200; // BASIC's expression stack, then its control stack, below the shell
+export let BASIC_ESTK: number;
+export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
@@ -156,7 +160,7 @@ const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
 
 /**
  * Builds ASOFT2.SYSTEM and the disk commands, then extracts the relocated images.
- * Returns the runtime image in whole pages. `installRuntime` also installs the disk-loaded BASIC CLI.
+ * Returns the runtime image in whole pages.
  */
 export let systemFile: Uint8Array;
 export let shellBasic: Uint8Array;
@@ -179,7 +183,7 @@ export const buildRuntime = (): Uint8Array => {
 		});
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
-		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#069c00")));
+		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#060000")));
 		basicLc = new Uint8Array(readFileSync(join(scratch, "build", "BASIC.LC#06d000")));
 		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#060000")));
 		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#060000")));
@@ -194,6 +198,10 @@ export const buildRuntime = (): Uint8Array => {
 	}
 	const { SHELL } = symbols;
 	const { RUNTIME, LISTER: lister } = basicSymbols;
+	BASIC_ORG = SHELL_ORG - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
+	BASIC_HEAP_TOP = BASIC_ORG - basicSymbols.global!.WORKSPACE_PAGES! * PAGE;
+	BASIC_ESTK = BASIC_HEAP_TOP + PAGE;
+	BASIC_WORKSPACE_SIZE = basicSymbols.global!.WORKSPACE_SIZE!;
 	const listerEnd = lister!.LISTEREND!;
 	const runtimeEnd = RUNTIME!.RUNTIMEEND!;
 	listerSize = listerEnd - LISTER;
@@ -203,6 +211,21 @@ export const buildRuntime = (): Uint8Array => {
 	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, SHELL!.SHELLEND!));
 	listerBytes = basicLc.slice(0, listerPages * PAGE);
 	return basicLc.slice(listerPages * PAGE, (listerPages + pagesOf(RUNTIME_ORG, runtimeEnd)) * PAGE);
+};
+
+/** Bind the language-card image for tests that install the runtime directly. */
+export const bindRuntime = (runtime: Uint8Array, workspace = BASIC_HEAP_TOP): Uint8Array => {
+	const bound = runtime.slice();
+	const command = new DataView(shellBasic.buffer, shellBasic.byteOffset, shellBasic.byteLength);
+	let at = command.getUint16(2, true);
+	while (command.getUint8(at++) !== 0) {
+		// Skip the shell's fixups for the main RAM command.
+	}
+	for (let address = command.getUint16(at, true); address !== 0; address = command.getUint16(at, true)) {
+		bound[address - RUNTIME_ORG]! += workspace >> 8;
+		at += 2;
+	}
+	return bound;
 };
 
 const LC_ROM_ON = 0xc082; // read the ROM, the card write-protected
@@ -230,7 +253,10 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	m.bus.altZp = aux;
 	cardOn(m);
 	monitor.forEach((byte, i) => m.bus.write(MONITOR + i, byte));
-	runtime.forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+	bindRuntime(runtime).forEach((byte, i) => m.bus.write(RUNTIME + i, byte));
+	const workspacePtr = basicSymbols.global!.WORKPTR!;
+	m.bus.write(workspacePtr, 0);
+	m.bus.write(workspacePtr + 1, BASIC_HEAP_TOP >> 8);
 	if (aux) {
 		m.bus.write(TXTTAB, 0x01); // (the ROM's TXTTAB, $0801: DOS reads it)
 		m.bus.write(TXTTAB + 1, 0x08);
@@ -243,8 +269,8 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB_BASE + i, byte));
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
-	shellBasic.forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
-	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_ORG >> 8); // (BASICENTRY sets it when BASIC runs)
+	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_HEAP_TOP >> 8);
+	m.bus.write(symbols.RESIDENT!.WORKPAGE!, BASIC_HEAP_TOP >> 8);
 	m.bus.write(symbols.RESIDENT!.LCREADY!, 1); // the images are in the card: BASIC's relocator has nothing to do
 };
 

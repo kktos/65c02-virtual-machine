@@ -376,8 +376,9 @@ SC_CD:			command	"CD", SHELLCD
 SC_CLS:			command	"CLS", sys::HOME
 SC_HOME:		command	"HOME", sys::HOME
 SC_HELP:		command	"HELP", SHELLHELP
-SHELLONLY:
 SC_ALIAS:		command	"ALIAS", SHELLALIAS
+
+SHELLONLY:
 SC_QUIT:
 				.if		VM_MEMORY_MAP
 					command	"QUIT", stub::QUITCMD

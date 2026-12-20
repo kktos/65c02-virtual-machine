@@ -38,7 +38,7 @@ command files below together. `BASIC`, `BASIC.LC`, `BLOAD`, `BRUN`, and `ALIAS` 
 
 | Build output | ProDOS path | File type | Auxiliary type |
 | --- | --- | --- | --- |
-| `build/BASIC#069c00` | `BIN/BASIC` | `$06` | `$9C00` |
+| `build/BASIC#060000` | `BIN/BASIC` | `$06` | `$0000` |
 | `build/BASIC.LC#06d000` | `BIN/BASIC.LC` | `$06` | `$D000` |
 | `build/ECHO#060000` | `BIN/ECHO` | `$06` | `$0000` |
 | `build/CATALOG#060000` | `BIN/CATALOG` | `$06` | `$0000` |

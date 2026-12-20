@@ -46,10 +46,12 @@ APPLY:									; reduce the top entry of ESTK with the value as its right operan
 				beq		:ints
 				jmp		FAPPLY
 :ints
-				lda		V0				; the right operand kept: the integer way may give up
-				sta		RV
+				ldy		#RuntimeWorkspace.RV	; keep the right operand in case the integer path overflows
+				lda		V0
+				sta		(WORKPTR),y
+				iny
 				lda		V1
-				sta		RV+1
+				sta		(WORKPTR),y
 				lda		ESTK-ENTRY+ExprEntry.Value,x
 				sta		L
 				lda		ESTK-ENTRY+ExprEntry.Value+1,x
@@ -100,9 +102,11 @@ APPLY:									; reduce the top entry of ESTK with the value as its right operan
 :ok
 				jmp		:int
 :over									; the result does not fit: floats
-				lda		RV
+				ldy		#RuntimeWorkspace.RV
+				lda		(WORKPTR),y
 				sta		V0
-				lda		RV+1
+				iny
+				lda		(WORKPTR),y
 				sta		V1
 				jmp		FAPPLY
 :neg
@@ -283,8 +287,8 @@ FAPPLY:									; a real among the operands (or an integer operation that gave u
 				ldx		ES
 				lda		ESTK-ENTRY+ExprEntry.Type,x
 				bne		:left
-				ldx		#<RTMP			; the left is an integer: the FAC kept aside, the left as a real into the entry
-				ldy		#>RTMP
+				ldx		#RuntimeWorkspace.RTMP	; the left is an integer: the FAC kept aside, the left as a real into the entry
+				ldy		WORKPTR+1
 				jsr		MOVMF
 				ldx		ES
 				lda		ESTK-ENTRY+ExprEntry.Value+1,x
@@ -296,8 +300,8 @@ FAPPLY:									; a real among the operands (or an integer operation that gave u
 				tax
 				ldy		#>ESTK
 				jsr		MOVMF
-				lda		#<RTMP
-				ldy		#>RTMP
+				lda		#RuntimeWorkspace.RTMP
+				ldy		WORKPTR+1
 				jsr		MOVFM
 :left
 				ldx		ES

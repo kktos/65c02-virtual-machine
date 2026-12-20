@@ -7,6 +7,23 @@
 				.include	"../../../../system/resident/defs.asm"
 
 BASICENTRY:
+				lda		#<HOOK
+				sta		HOOKVEC
+				lda		#>HOOK
+				sta		HOOKVEC+1
+				lda		#<EXECBASIC
+				sta		EXECBASICVEC
+				lda		#>EXECBASIC
+				sta		EXECBASICVEC+1
+				lda		#<BASICBODY
+				sta		DIRECTBODY
+				lda		#>BASICBODY
+				sta		DIRECTBODY+1
+				lda		#<BASICEND
+				sta		DIRECTEND
+				lda		#>BASICEND
+				sta		DIRECTEND+1
+
 				stz		BASICEXIT
 				/* A fresh session: forget the program a previous BASIC left (the workspace outlives the command). */
 				stz		LOADED
@@ -53,7 +70,7 @@ LEAVEBASIC:
 				/* ALIAS can run at the shell while this BASIC session is suspended. */
 				lda		HIMEMPAGE
 				sta		LOADTOP
-				lda		#>LIMIT		; a loaded program without initialized variables ends here or below
+				lda		#>LIMIT			; a loaded program without initialized variables ends here or below
 				sta		LOADBASE
 				lda		READY
 				beq		:done
@@ -483,8 +500,5 @@ MAP_CTRL_STACK:		.cstr	"BASIC Ctrl Stack"
 				}
 
 				.include	"direct.asm"
-
-				//.assert	BASICENTRY == .segment("BASIC").start, "BASIC must enter at its load address"
-				.assert	BASICEND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"
 
 				.end	namespace

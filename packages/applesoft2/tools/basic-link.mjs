@@ -10,10 +10,8 @@ import { dirname, join, normalize, relative } from "node:path";
 
 const root = new URL("../", import.meta.url).pathname;
 const BASIC_ROOT = "src/shell/commands/basic/main.asm";
-/** What ASOFT2.SYSTEM uses of BASIC, by namespace: its entry points and the end of its tokenized line, the runtime's
- *  syntax error (the lister's parser unwinds the stack with it) and the lister's entry (the stub's service table). */
+/** The fixed language card entries that ASOFT2.SYSTEM uses. */
 const EXPORTS = {
-	resident: ["HOOK", "EXECBASIC", "ROM_TO_FAST", "BASICBODY", "BASICEND"],
 	runtime: ["E_SYNTAX"],
 	lister: ["LISTSTMT"],
 };

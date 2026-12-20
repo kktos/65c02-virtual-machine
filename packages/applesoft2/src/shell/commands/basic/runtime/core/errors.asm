@@ -114,17 +114,23 @@ TRAP:									; the error is handled: back to START's depth, the statement and l
 				txs
 				stz		ES
 				stz		BASE
+				ldy		#RuntimeWorkspace.ERRTP
 				lda		STMTP
-				sta		ERRTP
+				sta		(WORKPTR),y
+				iny
 				lda		STMTP+1
-				sta		ERRTP+1
+				sta		(WORKPTR),y
+				ldy		#RuntimeWorkspace.ERRLP
 				lda		LP
-				sta		ERRLP
+				sta		(WORKPTR),y
+				iny
 				lda		LP+1
-				sta		ERRLP+1
-				lda		ONERRH
+				sta		(WORKPTR),y
+				ldy		#RuntimeWorkspace.ONERRH
+				lda		(WORKPTR),y
 				sta		LP
-				lda		ONERRH+1
+				iny
+				lda		(WORKPTR),y
 				sta		LP+1
 				jmp		LINE
 
@@ -146,14 +152,18 @@ E_BREAK:								; STOP or an untrapped Ctrl-C: "BREAK IN n"; CONT uses the curre
 				lda		sys::CURLIN+1
 				cmp		#DIRECT_LINE_HI
 				beq		:print
+				ldy		#RuntimeWorkspace.CONTTP
 				lda		TP
-				sta		CONTTP
+				sta		(WORKPTR),y
+				iny
 				lda		TP+1
-				sta		CONTTP+1
+				sta		(WORKPTR),y
+				ldy		#RuntimeWorkspace.CONTLP
 				lda		LP
-				sta		CONTLP
+				sta		(WORKPTR),y
+				iny
 				lda		LP+1
-				sta		CONTLP+1
+				sta		(WORKPTR),y
 :print
 				lda		sys::CH
 				beq		:msg

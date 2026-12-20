@@ -236,9 +236,9 @@ HOOKON:
 				sta		ORIGCSW
 				lda		sys::CSW+1
 				sta		ORIGCSW+1
-				lda		#<HOOK
+				lda		HOOKVEC
 				sta		sys::CSW
-				lda		#>HOOK
+				lda		HOOKVEC+1
 				sta		sys::CSW+1
 				rts
 
@@ -523,13 +523,18 @@ HSTATE:			.db		HS_IDLE			; the hook's
 CMDLEN:			.db		0				; the command taken so far (in IBUF)
 HOOKA:			.db		0				; the character being printed
 ORIGCSW:		.dw		0				; the output the hook passes to
+HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
+EXECBASICVEC:	.dw		0				; the immediate compiler in that image
+DIRECTBODY:		.dw		0				; bounds of the immediate line's token buffer
+DIRECTEND:		.dw		0
 CALLVEC:		.dw		0				; the routine CALLMAIN calls
 LOADAT:			.dw		0				; the program's address (LOAD)
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
-HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take: the BASIC command's while it is active
+HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take
+WORKPAGE:		.db		0				; the workspace page currently bound into BASIC.LC
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
@@ -563,15 +568,18 @@ GETWORKSPACEADDR:
 				cpy		#.size(WorkspaceField)
 				bcs		:done
 				tya
-				asl
-				tay
-				lda		:fields,y
-				ldx		:fields+1,y
+				beq		:banks
+				lda		:fields-1,y
+				ldx		#0
 :done
 				rts
+:banks
+				lda		#BANKS_VARS_BASE_OFFSET
+				ldx		WORKPAGE
+				rts
 :fields
-				.dw		BANKSV, HDR, INTB, STRB, ARRB
-				.assert	.pc-:fields == 2*.size(WorkspaceField)
+				.db		HDR, INTB, STRB, ARRB
+				.assert	.pc-:fields == .size(WorkspaceField)-1
 
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname

@@ -1,5 +1,5 @@
-/* The BASIC command (BIN/BASIC), assembled on its own at the BASIC segment's start (cli/cli.segments.asm). What it uses of the resident shell and of the
-   runtime comes from the headers below and from the symbols of ASOFT2.SYSTEM (build/asoft2.imports.asm, made by
+/* The BASIC command (BIN/BASIC), assembled on its own in a relocatable segment (cli/cli.segments.asm). Its references to the resident shell and the
+   runtime come from the headers below and from the symbols of ASOFT2.SYSTEM (build/asoft2.imports.asm, made by
    tools/basic-link.mjs). What ASOFT2.SYSTEM uses of it goes the other way (build/basic.exports.asm). */
 				.include	"../../../includes/charmap.asm"
 ; Source text defaults to COUT encoding. Parsers and mixed-format tables opt out locally.
@@ -27,13 +27,6 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"runtime/core/tokens.asm"
 				.include	"../../../../build/asoft2.imports.asm"
 
-				.segment	BASICWORKSPACE { start: BASIC_WORKSPACE, size: 0 }
-
+				.include	"runtime/runtime.segments.asm"
 				.include	"cli/cli.asm"
-
-
-/* Like the stacks, this storage is outside the disk image so reloading BASIC preserves its state. */
-				.segment	BASICWORKSPACE
-				.res	RuntimeWorkspace
-
 				.include	"runtime/runtime.asm"

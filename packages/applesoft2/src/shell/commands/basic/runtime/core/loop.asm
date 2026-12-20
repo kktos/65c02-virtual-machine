@@ -2,6 +2,8 @@
 
 				.option	charmap none
 
+LINE_HEADER_SIZE	.equ	4			; next-line link and line number
+
 CTRL_C			.equ	$03
 CTRL_C_PENDING	.equ	CTRL_C | $80
 
@@ -20,7 +22,7 @@ START:
 				cmp		#MODE_LIST
 				beq		:list
 
-				jmp		resident::EXECBASIC
+				jmp		(resident::EXECBASICVEC)
 :list
 				jmp		resident::LISTBANK	; the prompt returns straight to the stub, even on Ctrl-C
 :run
@@ -30,15 +32,18 @@ START:
 INITRUN:
 				stz		CS
 				stz		sys::ONERRF		; (the ROM's RUN clears them too)
-				stz		ERRLP+1
-				stz		CONTLP+1
+				lda		#0
+				ldy		#RuntimeWorkspace.ERRLP+1
+				sta		(WORKPTR),y
+				ldy		#RuntimeWorkspace.CONTLP+1
+				sta		(WORKPTR),y
 				stz		HIMEMV			; the defaults: HIMEM: and LOMEM: last until the next RUN
 				lda		resident::HIMEMPAGE
 				sta		HIMEMV+1
 				lda		#<BANKS
-				sta		BANKSV
+				sta		BANKS_VARS_BASE
 				lda		#>BANKS
-				sta		BANKSV+1
+				sta		BANKS_VARS_BASE+1
 				ldy		#FastHeader.FirstLine
 				lda		(LP),y
 				tax
@@ -60,17 +65,21 @@ INITRUN:
 				rts
 
 DIRECTLINE:
-				lda		resident::BASICBODY
+				ldy		#LINE_HEADER_SIZE	; the token body follows the line link and number
+				lda		(LP),y
 				cmp		#TOK_CONT
 				bne		:statement
-				lda		resident::BASICBODY+1
+				iny
+				lda		(LP),y
 				bne		:syntax
 				jmp		CONTINUE
 :syntax
 				jmp		E_SYNTAX
 :statement
 				stz		CS
-				stz		CONTLP+1		; immediate BASIC reuses the control stack
+				lda		#0				; immediate BASIC reuses the control stack
+				ldy		#RuntimeWorkspace.CONTLP+1
+				sta		(WORKPTR),y
 
 LINE:
 				ldy		#2
@@ -81,7 +90,7 @@ LINE:
 				sta		sys::CURLIN+1
 				clc
 				lda		LP
-				adc		#4
+				adc		#LINE_HEADER_SIZE
 				sta		TP
 				lda		LP+1
 				adc		#0

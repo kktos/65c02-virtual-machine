@@ -585,7 +585,7 @@ LISTAMP:
 
 PRROMTOKEN:
 				tax
-				lda		resident::ROM_TO_FAST-TOKEN_BASE,x
+				lda		ROM_TO_FAST-TOKEN_BASE,x
 
 /* A = a keyword token: print its name, keeping a function's opening parenthesis attached */
 PRTOKEN:
@@ -644,6 +644,9 @@ KEYWORD_TEXT:
 				.end
 
 				.include	"../statements/list.statement.asm"
+
+ROM_TO_FAST:
+				.db		... .map(romKeywords, romToFastToken)
 
 LISTEREND:
 				.end	namespace

@@ -26,35 +26,13 @@ QUITCMD:
 					jmp		resident::QUITCMD
 				.end
 
-/* Disk loads can use the BASIC command's memory while it is inactive. */
 READFILEDATA:
 				stz		resident::READPARMS.transferred
 				stz		resident::READPARMS.transferred+1
 				prodos::READ	resident::READPARMS
 				stz		resident::READERR
-				bcc		:check
+				bcc		:done
 				sta		resident::READERR
-:check
-				lda		resident::DEST+1
-				cmp		#>ESTK
-				bcs		:done
-				lda		resident::READPARMS.transferred
-				ora		resident::READPARMS.transferred+1
-				beq		:done
-				clc
-				lda		resident::DEST
-				adc		resident::READPARMS.transferred
-				tax
-				lda		resident::DEST+1
-				adc		resident::READPARMS.transferred+1
-				cmp		#>BASIC_WORKSPACE
-				bcc		:done
-				bne		:invalidate
-				cpx		#<BASIC_WORKSPACE
-				beq		:done
-				bcc		:done
-:invalidate
-				stz		resident::READY
 :done
 				rts
 

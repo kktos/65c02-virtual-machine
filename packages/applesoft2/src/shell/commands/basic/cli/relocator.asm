@@ -18,18 +18,97 @@ BUFFER			.equ	resident::DIRBUF	; one page of the file at a time: free while a co
 BANK_LC2		.equ	0
 BANK_LC1		.equ	1
 
-RELOCATE
+RELOCATE:
+				bit		resident::HSTATE
+				bpl		:bounds
+				lda		#<resident::MSGNOTHERE
+				ldx		#>resident::MSGNOTHERE
+				jmp		resident::ERRMSG
+:bounds
+				/* Leave room for BASIC's default variable banks below the workspace. */
+				lda		resident::HIMEMPAGE
+				cmp		#(>resident::LIMIT)+WORKSPACE_PAGES+1
+				bcs		:start
+				jsr		resident::TOOBIG
+				lda		#0
+				rts
+:start
 				jsr		INSTALL
 				bcc		:installed
 				lda		#0
 				rts
 :installed
+				sec
+				lda		resident::HIMEMPAGE
+				sbc		#WORKSPACE_PAGES
+				sta		resident::HIMEMPAGE
+				jsr		BINDWORKSPACE
 				.if		VM_MEMORY_MAP
-					addMemRegion	resident::MAP_WORKSPACE, BASIC_WORKSPACE, .size(RuntimeWorkspace), VM_MAIN_BANK
-					addMemRegion	resident::MAP_EXPR_STACK, ESTK, PAGE_SIZE, VM_MAIN_BANK
-					addMemRegion	resident::MAP_CTRL_STACK, CSTK, PAGE_SIZE, VM_MAIN_BANK
+					lda		resident::WORKPAGE
+					sta		:workspace+ADD_REGION_ADDR+1
+					inc		a
+					sta		:expr+ADD_REGION_ADDR+1
+					inc		a
+					sta		:ctrl+ADD_REGION_ADDR+1
+:workspace
+					addMemRegion	resident::MAP_WORKSPACE, 0, WORKSPACE_SIZE, VM_MAIN_BANK
+:expr
+					addMemRegion	resident::MAP_EXPR_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
+:ctrl
+					addMemRegion	resident::MAP_CTRL_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
+					jsr		MARKHIMEM
 				.end
 				jmp		resident::BASICENTRY
+
+/* BASICEND points at the shell's zero-terminated fixups. The runtime patch addresses follow them. */
+BINDWORKSPACE:
+				php
+				sei
+				io::useAuxZPLC
+				io::useLCBank1
+				stz		WORKPTR
+				lda		resident::HIMEMPAGE
+				sta		WORKPTR+1
+				sec
+				sbc		resident::WORKPAGE	; rebase the already-patched runtime if this launch moved
+				beq		:done
+				sta		L				; temporary page delta in the aux zero page
+				lda		#<resident::BASICEND
+				sta		TP
+				lda		#>resident::BASICEND
+				sta		TP+1
+:skip
+				lda		(TP)
+				jsr		:next
+				cmp		#0
+				bne		:skip
+:patch
+				lda		(TP)
+				sta		TMP
+				jsr		:next
+				lda		(TP)
+				beq		:bound			; patch addresses are all in the language card
+				sta		TMP+1
+				jsr		:next
+				lda		(TMP)
+				clc
+				adc		L
+				sta		(TMP)
+				bra		:patch
+:bound
+				lda		WORKPTR+1
+				sta		resident::WORKPAGE
+:done
+				io::useROM
+				io::useMainZPLC
+				plp
+				rts
+:next
+				inc		TP
+				bne		:advanced
+				inc		TP+1
+:advanced
+				rts
 
 /* C clear: the runtime and the lister are in the card. C set: they are not, and the reason is shown. */
 INSTALL:
@@ -223,8 +302,5 @@ CHRGETIMG:
 				.db		$EF, $38, $E9, $30, $38, $E9, $D0, $60
 				.db		...sys::RND_INITIAL_SEED
 				.assert	.pc-CHRGETIMG == sys::RNDSEED_END-sys::CHRGET+1, "the CHRGET image's length"
-
-RELOCATOREND:
-				.assert	RELOCATOREND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"
 
 				.end	namespace
