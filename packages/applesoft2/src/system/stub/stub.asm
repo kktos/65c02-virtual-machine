@@ -75,6 +75,20 @@ RELOCBOUNDS:
 				sec
 				rts
 
+/* Install a command's workspace handler (A/X = low/high). The shell restores the slot after the command returns. */
+REGISTERWORKSPACE:
+				sta		shell::WORKSPACE_HANDLER
+				stx		shell::WORKSPACE_HANDLER+1
+				rts
+
+WORKSPACE:
+				lda		shell::WORKSPACE_HANDLER+1
+				beq		:unavailable
+				jmp		(shell::WORKSPACE_HANDLER)
+:unavailable
+				sec
+				rts
+
 /* Finish BLOAD and BRUN outside the command image, which the binary can overwrite. */
 BINRUN:
 				jsr		resident::LOADFILE

@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { HC_ADD_REGION, HC_REMOVE_REGION, HC_REMOVE_REGIONS } from "@/lib/hypercalls.lib";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import { assembleListing } from "@/lib/mini-assembler/listing";
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import {
@@ -15,6 +16,7 @@ import {
 	BASIC_HEAP_TOP,
 	BASIC_WORKSPACE_SIZE,
 	bindRuntime,
+	dispatcherSymbols,
 	PRODOS_BLOCK_SIZE,
 	saplingBlocks,
 	basicLc,
@@ -550,6 +552,64 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			[basicRegion, ...workspaceRegions].map((region) => ({ cmd: HC_ADD_REGION, region })),
 		);
 		expect(type(m, files, "PRINT N%")).toMatch(/\n0$/);
+	});
+
+	it("restores the workspace service when disk commands return", () => {
+		const files = newFiles();
+		const { entry, selectors, registerWorkspace } = dispatcherSymbols();
+		const commandAddress = 0x9000;
+		const result = 0x6100;
+		const handler = 0x6200;
+		const replacement = 0x1234;
+		const probe = [
+			"LDY #0",
+			`JSR ${entry}`,
+			`.DB ${selectors.WORKSPACE}`,
+			`STA ${result}`,
+			`STX ${result + 1}`,
+			"PHP",
+			"PLA",
+			`STA ${result + 2}`,
+		];
+		const file = (lines: string[]) => ({
+			type: TYPE_BIN,
+			aux: commandAddress,
+			data: assembleListing(commandAddress, lines.join("\n")),
+		});
+		files.files.set("/VOL/BIN/PROBE", file([...probe, "LDA #0", "RTS"]));
+		files.files.set(
+			"/VOL/BIN/REPLACE",
+			file([
+				`LDA #${handler & 0xff}`,
+				`LDX #${handler >> 8}`,
+				`JSR ${registerWorkspace}`,
+				...probe,
+				"LDA #7",
+				"RTS",
+			]),
+		);
+		const m = bootSystem(files);
+		assembleListing(handler, `LDA #${replacement & 0xff}\nLDX #${replacement >> 8}\nCLC\nRTS`).forEach(
+			(byte, i) => m.bus.write(handler + i, byte),
+		);
+		const carry = () => m.bus.read(result + 2) & CARRY;
+		const basicField = BASIC_HEAP_TOP + runtimeSymbols().BANKS_VARS_BASE_OFFSET!;
+
+		type(m, files, "PROBE");
+		expect(carry()).toBe(CARRY);
+		type(m, files, "BASIC");
+		type(m, files, 'SHELL "PROBE"');
+		expect(carry()).toBe(0);
+		expect(word(m, result)).toBe(basicField);
+		expect(type(m, files, 'SHELL "REPLACE"')).toContain("?COMMAND EXIT $07");
+		expect(carry()).toBe(0);
+		expect(word(m, result)).toBe(replacement);
+		type(m, files, 'SHELL "PROBE"');
+		expect(carry()).toBe(0);
+		expect(word(m, result)).toBe(basicField);
+		type(m, files, "EXIT");
+		type(m, files, "PROBE");
+		expect(carry()).toBe(CARRY);
 	});
 
 	it("rebinds BASIC when the shell loads it at a different address", () => {

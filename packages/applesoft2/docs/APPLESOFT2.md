@@ -290,8 +290,12 @@ Recompile older fast files to use this format.
 
 Machine-code extensions can look up a workspace field with `JSR $BD00` followed by `.db $12`
 (`Service::Workspace`). Pass the workspace selector in `Y`. The service returns the address of a two-byte
-pointer in `A` (low) and `X` (high) with carry clear. An unknown workspace selector returns carry set.
+pointer in `A` (low) and `X` (high) with carry clear. An unknown selector or an empty handler slot returns carry set.
 The call leaves the memory banking unchanged. Selectors 1–4 refer to auxiliary zero page while the runtime is active.
+
+BASIC owns this lookup and registers its handler through `stub::REGISTERWORKSPACE` with its address in `A/X`.
+A nested disk command inherits the current handler. The shell saves and restores the slot around each disk command,
+so a nested replacement lasts only until that command returns. After BASIC exits, its handler is no longer registered.
 
 | Selector | Pointer stored at the returned address |
 | -------: | -------------------------------------- |

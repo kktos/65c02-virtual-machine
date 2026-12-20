@@ -534,7 +534,6 @@ ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
 HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take
-WORKPAGE:		.db		0				; the workspace page currently bound into BASIC.LC
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
@@ -562,24 +561,6 @@ LISTCOUT:
 LISTFOUT:
 				dispatch	Service::ListFout
 				rts
-
-; Public stub service. Y selects a field. A/X holds the address on success, carry is set for an unknown selector.
-GETWORKSPACEADDR:
-				cpy		#.size(WorkspaceField)
-				bcs		:done
-				tya
-				beq		:banks
-				lda		:fields-1,y
-				ldx		#0
-:done
-				rts
-:banks
-				lda		#BANKS_VARS_BASE_OFFSET
-				ldx		WORKPAGE
-				rts
-:fields
-				.db		HDR, INTB, STRB, ARRB
-				.assert	.pc-:fields == .size(WorkspaceField)-1
 
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname

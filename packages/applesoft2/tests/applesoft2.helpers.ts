@@ -133,7 +133,7 @@ export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
 
-/** The symbol file's sections (a namespace each: GLOBAL's names are in `global`), as name to value. */
+/** Symbols by namespace. Labels in the BASIC command are offsets within its code segment. */
 const symbolSections = (text: string): Record<string, Record<string, number>> => {
 	const sections: Record<string, Record<string, number>> = {};
 	let section: Record<string, number> = {};
@@ -144,7 +144,7 @@ const symbolSections = (text: string): Record<string, Record<string, number>> =>
 			section = sections[header[1]!] = {};
 			continue;
 		}
-		const symbol = /^\s+(\w+): (?:label|const) number = \$([0-9A-F]+)/.exec(line);
+		const symbol = /^\s+(\w+): (?:label|const) (?:number = \$|reloc = BASIC\+\$)([0-9A-F]+)/.exec(line);
 		if (symbol) section[symbol[1]!] = Number.parseInt(symbol[2]!, 16);
 	}
 	return sections;
@@ -225,7 +225,28 @@ export const bindRuntime = (runtime: Uint8Array, workspace = BASIC_HEAP_TOP): Ui
 		bound[address - RUNTIME_ORG]! += workspace >> 8;
 		at += 2;
 	}
+	bound[basicSymbols.RUNTIME!.WORKPAGE! - RUNTIME_ORG] = workspace >> 8;
 	return bound;
+};
+
+/** The direct-runtime fixture also loads BASIC's workspace service handler from the command image. */
+const installWorkspaceHandler = (m: Machine) => {
+	const command = shellBasic.slice();
+	const table = command[2]! | (command[3]! << 8);
+	let offset = 0;
+	for (let at = table; command[at] !== 0; at++) {
+		offset += command[at]!;
+		command[offset]! += BASIC_ORG >> 8;
+	}
+	command.subarray(0, table).forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
+
+	const { GETWORKSPACEADDR, WORKSPACE_PAGE } = basicSymbols.RESIDENT!;
+	const code = BASIC_ORG + basicSymbols.global!.RELOC_HEADER!;
+	const handler = code + GETWORKSPACEADDR!;
+	const slot = symbols.SHELL!.WORKSPACE_HANDLER!;
+	m.bus.write(code + WORKSPACE_PAGE!, BASIC_HEAP_TOP >> 8);
+	m.bus.write(slot, handler & 0xff);
+	m.bus.write(slot + 1, handler >> 8);
 };
 
 const LC_ROM_ON = 0xc082; // read the ROM, the card write-protected
@@ -270,7 +291,7 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	stubBytes.forEach((byte, i) => m.bus.write(STUB_BASE + i, byte));
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_HEAP_TOP >> 8);
-	m.bus.write(symbols.RESIDENT!.WORKPAGE!, BASIC_HEAP_TOP >> 8);
+	if (aux) installWorkspaceHandler(m);
 	m.bus.write(symbols.RESIDENT!.LCREADY!, 1); // the images are in the card: BASIC's relocator has nothing to do
 };
 
@@ -286,6 +307,7 @@ export const residentSymbols = (): Record<string, number> => symbols.RESIDENT!;
 export const dispatcherSymbols = () => ({
 	entry: STUB,
 	selectors: symbols.SERVICE!,
+	registerWorkspace: symbols.STUB!.REGISTERWORKSPACE!,
 });
 
 export const firmwareSymbols = (): Record<string, number> => symbols.SYS!;

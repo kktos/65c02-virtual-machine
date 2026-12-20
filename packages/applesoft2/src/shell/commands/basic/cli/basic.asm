@@ -7,6 +7,12 @@
 				.include	"../../../../system/resident/defs.asm"
 
 BASICENTRY:
+				lda		HIMEMPAGE
+				sta		WORKSPACE_PAGE
+				lda		#<GETWORKSPACEADDR
+				ldx		#>GETWORKSPACEADDR
+				jsr		stub::REGISTERWORKSPACE
+
 				lda		#<HOOK
 				sta		HOOKVEC
 				lda		#>HOOK
@@ -64,6 +70,26 @@ LEAVE:
 
 				lda		#0
 				rts
+
+/* Service::Workspace handler. Y selects a pointer's address, returned in A/X with carry clear. */
+GETWORKSPACEADDR:
+				cpy		#.size(WorkspaceField)
+				bcs		:done
+				tya
+				beq		:banks
+				lda		:fields-1,y
+				ldx		#0
+:done
+				rts
+:banks
+				lda		#BANKS_VARS_BASE_OFFSET
+				ldx		WORKSPACE_PAGE
+				rts
+:fields
+				.db		HDR, INTB, STRB, ARRB
+				.assert	.pc-:fields == .size(WorkspaceField)-1
+
+WORKSPACE_PAGE:	.db		0
 
 LEAVEBASIC:
 				inc		BASICEXIT

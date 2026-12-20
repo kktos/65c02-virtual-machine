@@ -102,9 +102,11 @@ NEXTTP:									; advance TP and load the next byte into A
 /* Machine-code extensions can use these aux zero-page bytes as scratch. Preserve A for & status. */
 RESTOREWORKPTR:
 				stz		WORKPTR
-				ldy		resident::WORKPAGE
+				ldy		WORKPAGE
 				sty		WORKPTR+1
 				rts
+
+WORKPAGE:		.db		0				; current workspace page for the cached runtime image
 
 				.assert	.pc <= sys::MONITOR, "the runtime does not fit the card ($D000-$F7FF)"
 RUNTIMEEND:

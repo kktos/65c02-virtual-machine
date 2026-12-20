@@ -34,7 +34,7 @@ DISPATCHTABLE:
 				service	Service::FOUT, sys::FOUT, MAP_ROM
 				service	Service::ListFout, sys::FOUT, MAP_ROM | RETURN_LC2
 				service	Service::List, lister::LISTSTMT, MAP_LC2
-				service	Service::Workspace, resident::GETWORKSPACEADDR, MAP_RAM
+				service	Service::Workspace, WORKSPACE, MAP_RAM
 				service	Service::RomGet, ROMGET, MAP_ROM
 
 				.const	SERVICE_COUNT = .size(Service)

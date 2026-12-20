@@ -9,7 +9,7 @@ MODE_DIRECT		.equ	2
 					ListFout, List, Workspace = $12, RomGet
 				}
 
-; Y selectors for Service::Workspace. Keep their order in the address table in resident/resident.asm.
+; Y selectors for the BASIC workspace handler.
 				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank }
 
 /* JSR to the stub's dispatcher, followed by a one-byte selector. The commands know its address (DISPATCHADDR, defined

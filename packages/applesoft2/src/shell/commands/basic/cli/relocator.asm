@@ -44,7 +44,7 @@ RELOCATE:
 				sta		resident::HIMEMPAGE
 				jsr		BINDWORKSPACE
 				.if		VM_MEMORY_MAP
-					lda		resident::WORKPAGE
+					lda		resident::HIMEMPAGE
 					sta		:workspace+ADD_REGION_ADDR+1
 					inc		a
 					sta		:expr+ADD_REGION_ADDR+1
@@ -70,7 +70,7 @@ BINDWORKSPACE:
 				lda		resident::HIMEMPAGE
 				sta		WORKPTR+1
 				sec
-				sbc		resident::WORKPAGE	; rebase the already-patched runtime if this launch moved
+				sbc		runtime::WORKPAGE	; rebase the already-patched runtime if this launch moved
 				beq		:done
 				sta		L				; temporary page delta in the aux zero page
 				lda		#<resident::BASICEND
@@ -97,7 +97,7 @@ BINDWORKSPACE:
 				bra		:patch
 :bound
 				lda		WORKPTR+1
-				sta		resident::WORKPAGE
+				sta		runtime::WORKPAGE
 :done
 				io::useROM
 				io::useMainZPLC

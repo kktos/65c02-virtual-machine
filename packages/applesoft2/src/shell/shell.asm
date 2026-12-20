@@ -275,10 +275,19 @@ LOADCOMMAND:
 				.if		VM_MEMORY_MAP
 					jsr		MARKHIMEM
 				.end
+				/* Keep the caller's service available to nested commands and restore it on return. */
+				lda		WORKSPACE_HANDLER
+				pha
+				lda		WORKSPACE_HANDLER+1
+				pha
 				lda		SHELLARGLEN
 				ldx		#<SHELLARGS
 				ldy		#>SHELLARGS
 				jsr		resident::BINCALL
+				plx
+				stx		WORKSPACE_HANDLER+1
+				plx
+				stx		WORKSPACE_HANDLER
 				plx
 				stx		resident::HIMEMPAGE
 				cld
@@ -407,6 +416,7 @@ BINSUFFIX:		.db		... encodeAscii(BIN_NAME)
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
+WORKSPACE_HANDLER:	.dw	0				; command handler registered for the workspace service
 RELOCATABLE:	.db		0				; the command being loaded is a relocatable one
 COMMANDHIMEM:	.db		0				; HIMEM before reserving the command image
 /* Form the absolute path on the same volume as BIN. */
