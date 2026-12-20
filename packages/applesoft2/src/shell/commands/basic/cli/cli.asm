@@ -1,4 +1,4 @@
-/* The disk-loaded BASIC prompt, immediate compiler, and program commands.
+/* The disk-loaded command prompt for compiled BASIC programs.
    The runtime calls into this image while the BASIC command is active. */
 
 				.namespace	cli

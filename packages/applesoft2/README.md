@@ -12,7 +12,7 @@ pnpm --filter applesoft2 test
 
 The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Install `BIN/BASIC` from the same build as described below. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt. The first time, `BASIC` installs the runtime and the lister in the aux language card from `BIN/BASIC.LC`, which has to be next to it.
 
-The `]` prompt also accepts immediate BASIC statements. Type `HOME` to clear the screen or `PRINT 6*7` to evaluate an expression. After `LOAD "PROGRAM.FAST"`, type `GOTO 100` to start at line 100.
+The `]` prompt runs compiled programs. Use `LOAD` and `LIST` to inspect a program, `RUN` to start it, and `CONT` to resume after `STOP` or Ctrl-C. Type `HELP` for the available commands.
 
 Both formats default to `$0801`. Use `--address` to change the standard program's address or `--fast-address` with `--fast` to change the fast program's address.
 
@@ -56,8 +56,7 @@ You can pass the first line as arguments, for example `BASIC RUN DEMO`. `EXIT` (
 >ECHO Hello from disk
 Hello from disk
 >BASIC
-]PRINT 6*7
-42
+]RUN PROGRAM.FAST
 ]EXIT
 >
 ```

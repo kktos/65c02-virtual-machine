@@ -309,7 +309,6 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	// the images are in the card: BASIC's relocator has nothing to do but what it leaves (it owns the session state)
 	const session = basicSymbols.RESIDENT!;
 	m.bus.write(session.LCREADY!, 1);
-	m.bus.write(session.EMPTY_NAMES!, session.NAME_END!);
 };
 
 /** The runtime's labels and global symbols from the assembler's symbol file. */

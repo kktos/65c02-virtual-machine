@@ -284,10 +284,12 @@ LOADCOMMAND:
 					jsr		MARKHIMEM
 				.end
 				jsr		stub::CALLCOMMAND
+				tay						; preserve the command's status while unwinding the memory limits
 				plx
 				stx		resident::HIMEMPAGE
 				pla
 				sta		CMD_HIMEM
+				tya
 				cld
 				io::useROM
 				.if		VM_MEMORY_MAP

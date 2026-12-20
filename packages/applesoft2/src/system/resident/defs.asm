@@ -38,7 +38,7 @@ HS_EXEC			.equ	$80				; the command runs: its own output goes through (N)
 /* LOADMODE: what limits the memory a disk command may load into, tested with BIT (N = strict, V = bounded) */
 LM_NONE			.equ	0				; no limit: the shell's own range
 LM_BOUNDED		.equ	$40				; LOADBASE..LOADTOP is valid: a relocatable command goes inside (V)
-LM_STRICT		.equ	$80				; a program calls: a fixed-address command must also lie inside (N)
+LM_STRICT		.equ	$80				; BASIC calls the shell: a fixed-address command must also lie inside (N)
 
 SP0				.equ	$71				; the runtime's (aux zero page, core/defs.asm): the hardware stack as START found it
 CASE_MASK		.equ	$DF				; lower case to upper
@@ -49,4 +49,4 @@ HELPPTR			.equ	$08				; help offsets and argument suffixes
 LS				.equ	$0A				; where the arguments start in IBUF
 
 /* The room reserved for BASIC's session state (exactly BASIC's layout: BASIC asserts it) */
-SESSION_SIZE	.equ	$74
+SESSION_SIZE	.equ	$0D

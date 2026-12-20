@@ -303,6 +303,13 @@ const newFiles = (): Files => ({
 	quit: false,
 });
 
+const installProgram = (files: Files, name: string, source: string) => {
+	const std = tokenizeApplesoft(source);
+	const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
+	files.files.set(name, { type: TYPE_BIN, aux: PROGRAM, data: bytes });
+	return bytes;
+};
+
 describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	beforeAll(() => {
 		runtime = buildRuntime();
@@ -377,9 +384,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("protects BASIC's variables and heap while editing aliases from the shell", () => {
 		const files = aliasFiles();
+		installProgram(files, "DEMO", '10 N%=42: A$=CHR$(65)+"BC": STOP');
 		const m = startBasic(files);
-		type(m, files, "N%=42");
-		type(m, files, 'A$=CHR$(65)+"BC"');
+		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
 		type(m, files, "EXIT");
 		const page = (start: number) => Array.from({ length: 0x100 }, (_, offset) => m.bus.read(start + offset));
 		const variables = page(0x8000);
@@ -387,21 +394,22 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "ALIAS B=BASIC")).not.toContain("COMMAND EXIT");
 		expect(page(0x8000)).toEqual(variables);
 		expect(page(BASIC_HEAP_TOP - 0x100)).toEqual(heap);
-		expect(type(m, files, 'B PRINT N%;":";A$')).toMatch(/\n0:$/);
+		expect(type(m, files, "B CONT")).toContain("CAN'T CONTINUE");
 	});
 
 	it("expands aliases once through BASIC's SHELL statement with the usual command restrictions", () => {
 		const files = aliasFiles("LL=CATALOG -l\rCATALOG=ECHO SECOND EXPANSION\rSTOP=QUIT\r");
 		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
 		files.files.get("/VOL")!.data = directory(["ALIASES", "BIN/"]);
+		installProgram(files, "DEMO", '10 SHELL "LL /VOL": SHELL "STOP"');
 		const m = startBasic(files);
-		const listing = type(m, files, 'SHELL "LL /VOL"');
+		const listing = type(m, files, "RUN DEMO");
 		expect(listing).toContain("name             typ    bytes modified");
 		expect(listing).toContain("ALIASES");
 		expect(listing).not.toContain("SECOND EXPANSION");
-		expect(type(m, files, 'SHELL "STOP"')).toContain("NOT FROM A PROGRAM");
+		expect(listing).toContain("NOT FROM A PROGRAM");
 		expect(files.quit).toBe(false);
-		expect(type(m, files, "PRINT 6*7")).toMatch(/\n42$/);
+		expect(type(m, files, "HELP")).toContain("SHELL COMMAND");
 	});
 
 	it("rejects an oversized alias file and still runs ordinary disk commands", () => {
@@ -569,7 +577,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x600, bank: 0 },
-			{ name: "Asoft2 Kernel", start: 0xb100, size: 0x500, bank: 0 },
+			{ name: "Asoft2 Kernel", start: 0xb100, size: residentBytes.length - (0xb100 - SHELL_ORG), bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Shell Arguments", start: 0xb000, size: 0x100, bank: 0 },
@@ -666,7 +674,6 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.altZp = false;
 		expect(card).toEqual(bindRuntime(runtime));
 		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
-		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
 		type(m, files, "EXIT");
 		expect(calls().slice(startupCalls + 6)).toMatchObject([
@@ -682,7 +689,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(calls().slice(beforeRestart)).toMatchObject(
 			[basicRegion, ...workspaceRegions].map((region) => ({ cmd: HC_ADD_REGION, region })),
 		);
-		expect(type(m, files, "PRINT N%")).toMatch(/\n0$/);
+		expect(type(m, files, "CONT")).toContain("CAN'T CONTINUE");
 	});
 
 	it("clears only the services owned by the returning command", () => {
@@ -766,17 +773,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "PROBELIST");
 		expect(carry(listResult)).toBe(CARRY);
 		type(m, files, "BASIC");
-		type(m, files, 'SHELL "PROBE"');
+		type(m, files, "SHELL PROBE");
 		expect(carry(workspaceResult)).toBe(0);
 		expect(word(m, workspaceResult)).toBe(basicField);
-		expect(type(m, files, 'SHELL "CLAIM"')).toContain("?COMMAND EXIT $07");
+		expect(type(m, files, "SHELL CLAIM")).toContain("?COMMAND EXIT $07");
 		expect(m.bus.read(occupiedStatus) & CARRY).toBe(CARRY);
 		expect(m.bus.read(shellStatus) & CARRY).toBe(CARRY);
 		expect(carry(workspaceResult)).toBe(0);
 		expect(word(m, workspaceResult)).toBe(basicField);
 		expect(carry(childResult)).toBe(0);
 		expect(word(m, childResult)).toBe(childValue);
-		type(m, files, 'SHELL "PROBECHILD"');
+		type(m, files, "SHELL PROBECHILD");
 		expect(carry(childResult)).toBe(CARRY);
 		type(m, files, "LOAD DEMO");
 		expect(type(m, files, "LIST")).toMatch(/10\s+PRINT\s*"REGISTERED"/);
@@ -811,13 +818,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const himem = residentSymbols().HIMEMPAGE!;
 		const lowerLimit = SHELL_ORG - BLOCK_SIZE;
 		m.bus.write(himem, lowerLimit >> 8);
-		expect(type(m, files, 'BASIC A$="relocated"')).not.toContain("?");
+		expect(type(m, files, "BASIC HELP")).toContain("SHELL COMMAND");
 		expect(m.bus.read(himem) << 8).toBe(BASIC_HEAP_TOP - BLOCK_SIZE);
-		expect(type(m, files, 'SHELL "ECHO hook"')).toMatch(/\nHOOK$/);
-		/* Two copies of BASIC no longer fit below the shell: the second one is refused and the first is untouched. */
-		expect(type(m, files, 'SHELL "BASIC"')).toContain("?PROGRAM TOO BIG");
-		expect(type(m, files, "PRINT A$")).toMatch(/\nrelocated$/);
-		expect(type(m, files, "DIM B%(2,3): FOR I%=1 TO 2: B%(I%,3)=I%*(2+3): NEXT: PRINT B%(2,3)")).toMatch(/\n10$/);
+		expect(type(m, files, "SHELL ECHO hook")).toMatch(/\nHOOK$/);
+		expect(type(m, files, "SHELL BASIC")).toMatch(/\n\?(?:PROGRAM TOO BIG|NOT FROM A PROGRAM)$/);
 		expect(type(m, files, "RUN DEMO")).toMatch(/\n32769\nBREAK IN 40$/);
 		expect(type(m, files, "CONT")).toMatch(/\nCONTINUED$/);
 		type(m, files, "EXIT");
@@ -902,19 +906,15 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "CONT\nX")).toContain("KEY=X");
 	});
 
-	it("executes BASIC statements entered at the prompt", () => {
+	it("accepts only runner commands at the BASIC prompt", () => {
 		const files = newFiles();
 		const m = startBasic(files);
-		expect(type(m, files, 'a$="mixed Case": a%=6')).not.toContain("ERROR");
-		expect(type(m, files, "home: ?a$;a%*7;1.25E-1")).toContain("mixed Case42.125");
-		expect(screenOutput(m).join("\n")).not.toContain("APPLESOFT2");
-		type(m, files, "PR# 0");
-		expect(type(m, files, 'PRINT "SCREEN"')).toMatch(/\nSCREEN$/);
-		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
-		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
-		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
+		for (const line of ['PRINT "SCREEN"', "GOTO 100", "N%=42", "10 PRINT 123", "CONT EXTRA"]) {
+			expect(type(m, files, line)).toMatch(/\n\?SYNTAX ERROR$/);
+		}
+		expect(type(m, files, "PR# 0")).toMatch(/\n\]PR# 0$/);
 		expect(type(m, files, "help")).toMatch(
-			/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nPR# SLOT\nHELP\nEXIT\nQUIT$/,
+			/\nLOAD "PATH"\nRUN \["PATH"\]\nCONT\nLIST \[FIRST-LAST\]\nPR# SLOT\nSHELL COMMAND\nHELP\nEXIT\nQUIT$/,
 		);
 	});
 
@@ -931,7 +931,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("runs compiled hex literals and lists them with their original radix", () => {
 		const files = newFiles();
 		const std = tokenizeApplesoft(
-			'10 DEF FN F(X)=X+$100+$3A+LEN("A:B"):PRINT "DEFINED"\n20 PRINT FN F($0),-$ff,$ffff\n30 PRINT $C030;"/";49200',
+			'10 DEF FN F(X)=X+$100+$3A+LEN("A:B"):PRINT "DEFINED"\n20 PRINT FN F($0),-$ff,$ffff\n30 PRINT $C030;"/";49200\n40 PRINT FN F(1)',
 		);
 		const { bytes } = compileApplesoft(std.bytes, std.address, PROGRAM);
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
@@ -944,7 +944,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const output = type(m, files, "RUN");
 		expect(output).toMatch(/DEFINED\n\s*317\s+-255\s+65535/);
 		expect(output).toContain("49200/49200");
-		expect(type(m, files, "PRINT FN F(1)")).toContain("318");
+		expect(output).toMatch(/\n318$/);
 	});
 
 	it.each(["LIST", "RUN"])("interrupts a listing started by %s with Ctrl-C", (command) => {
@@ -972,18 +972,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		}
 	});
 
-	it("branches directly into a loaded program using its current variables", () => {
+	it("branches within a compiled program and continues with its variables intact", () => {
 		const files = newFiles();
-		const std = tokenizeApplesoft("10 A%=11: END\n100 A%=A%+1: PRINT A%\n200 END");
-		const fast = compileApplesoft(std.bytes, std.address, PROGRAM);
-		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: fast.bytes });
+		installProgram(files, "DEMO", "10 A%=11: STOP\n20 IF A%=11 THEN 100\n30 END\n100 A%=A%+1: PRINT A%");
 		const m = startBasic(files);
-		type(m, files, "LOAD DEMO");
-		expect(type(m, files, "goto 100")).toMatch(/\n1$/);
-		type(m, files, "RUN");
-		expect(type(m, files, "if a%=11 then 100")).toMatch(/\n12$/);
-		expect(type(m, files, "on 2 goto 200,100")).toMatch(/\n13$/);
-		expect(type(m, files, "goto 20000")).toContain("?UNDEF'D STATEMENT ERROR");
+		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
+		expect(type(m, files, "CONT")).toMatch(/\n12$/);
 	});
 
 	it("rejects a version 4 fast file", () => {
@@ -1079,18 +1073,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).not.toContain("\u0004");
 	});
 
-	it.each([
-		{ name: "SHELL", invoke: (command: string) => `SHELL "${command}"` },
-		{ name: "the CTRL-D hook", invoke: (command: string) => `PRINT CHR$(4);"${command}"` },
-	])("protects the loaded BASIC program, arrays and strings through $name", ({ invoke }) => {
+	it("protects the loaded BASIC program, arrays and strings when SHELL runs at the prompt", () => {
 		const files = newFiles();
 		const heapTop = BASIC_HEAP_TOP;
-		const source = [`10 HIMEM: ${heapTop}`, "20 LOMEM: $3000", '30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"'].join(
-			"\n",
-		);
-		const std = tokenizeApplesoft(source);
-		const program = compileApplesoft(std.bytes, std.address, PROGRAM).bytes;
-		files.files.set("PROG", { type: TYPE_BIN, aux: PROGRAM, data: program });
+		const program = installProgram(files, "PROG", [
+			`10 HIMEM: ${heapTop}`, "20 LOMEM: $3000", '30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"',
+			'40 STOP: PRINT A%(0);":";S$', "50 HIMEM: $4200: STOP",
+		].join("\n"));
 		const command = Uint8Array.of(0x60); // RTS with the argument length (zero) still in A.
 		const crossingHeap = new Uint8Array(BLOCK_SIZE);
 		crossingHeap.set(command);
@@ -1107,33 +1096,33 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		}
 
 		const m = startBasic(files);
-		type(m, files, "RUN PROG");
+		expect(type(m, files, "RUN PROG")).toContain("BREAK IN 40");
 		for (const name of ["FREE", "SMALL"]) {
-			expect(type(m, files, invoke(name))).not.toContain("?");
+			expect(type(m, files, `SHELL ${name}`)).not.toContain("?");
 		}
 		expect(m.bus.read(0x6000)).toBe(command[0]);
 		expect(m.bus.read(0xb600)).toBe(command[0]);
-		expect(type(m, files, invoke("ECHO OK"))).toMatch(/\nOK$/);
+		expect(type(m, files, "SHELL ECHO OK")).toMatch(/\nOK$/);
 		for (const name of ["ARRAYS", "PROGRAM", "HEAP"]) {
-			expect(type(m, files, invoke(name))).toMatch(/\n\?BAD COMMAND ADDRESS$/);
+			expect(type(m, files, `SHELL ${name}`)).toMatch(/\n\?BAD COMMAND ADDRESS$/);
 		}
-		expect(type(m, files, invoke("CROSS"))).toMatch(/\n\?PROGRAM TOO BIG$/);
-		expect(Array.from(program, (_, offset) => m.bus.read(PROGRAM + offset))).toEqual([...program]);
-		expect(type(m, files, 'PRINT A%(0);":";S$')).toMatch(/\n1234:KEEP ME$/);
-
-		const narrowHimem = 0x4200; // One free page between the end of the program and the empty heap.
-		expect(type(m, files, `HIMEM: ${narrowHimem}`)).toMatch(/\n\]HIMEM: 16896$/);
-		expect(type(m, files, invoke("ECHO NO ROOM"))).toMatch(/\n\?PROGRAM TOO BIG$/);
+		expect(type(m, files, "SHELL CROSS")).toMatch(/\n\?PROGRAM TOO BIG$/);
+		expect(type(m, files, "CONT")).toMatch(/\n1234:KEEP ME\nBREAK IN 50$/);
+		expect(type(m, files, "SHELL ECHO NO ROOM")).toMatch(/\n\?PROGRAM TOO BIG$/);
 		expect(Array.from(program, (_, offset) => m.bus.read(PROGRAM + offset))).toEqual([...program]);
 	});
 
-	it("SHELL HELP and CD work from the prompt and from a program", () => {
+	it("passes the literal SHELL command tail at the BASIC prompt", () => {
 		const files = newFiles();
-		files.prefix = "/VOL/";
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
 		const m = startBasic(files);
-		const out = type(m, files, 'SHELL "help"');
-		expect(out).not.toContain("NOT FROM A PROGRAM");
-		expect(out).toContain("CD [PATH]");
+		expect(type(m, files, "shell help")).toContain("CD [PATH]");
+		type(m, files, "SHELL CD /VOL/WORK");
+		expect(files.prefix).toBe("/VOL/WORK/");
+		expect(type(m, files, "SHELL PREFIX")).toMatch(/\n\/VOL\/WORK\/$/);
+		expect(type(m, files, 'SHELL echo two  "words: here"')).toMatch(/\nTWO  "WORDS: HERE"$/);
+		expect(type(m, files, "SHELL MISSING")).toContain("?FILE NOT FOUND");
+		expect(type(m, files, "SHELL")).toMatch(/\n\?SYNTAX ERROR$/);
 	});
 
 	it("resolves CD / and PREFIX / against the working volume", () => {
@@ -1334,11 +1323,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("reinitializes BASIC after a shell binary load overwrites its workspace", () => {
 		const files = newFiles();
+		installProgram(files, "DEMO", "10 PRINT N%: N%=42: STOP");
 		const m = startBasic(files);
 		const workspace = BASIC_HEAP_TOP;
 		expect(workspace + BASIC_WORKSPACE_SIZE).toBeLessThanOrEqual(BASIC_ESTK);
 		expect(workspace).toBeLessThan(BASIC_ESTK);
-		type(m, files, "N%=42");
+		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
 		type(m, files, "EXIT");
 
 		files.files.set("CODE", {
@@ -1349,7 +1339,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "BLOAD CODE");
 		expect(m.bus.read(workspace)).toBe(0xff);
 		type(m, files, "BASIC");
-		expect(type(m, files, "PRINT N%")).toMatch(/\n0$/);
+		expect(type(m, files, "RUN DEMO")).toMatch(/\n0\nBREAK IN 10$/);
 	});
 
 	it('takes a command from a program: PRINT CHR$(4);"BLOAD ..."', () => {

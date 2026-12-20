@@ -19,7 +19,7 @@ BANK_LC2		.equ	0
 BANK_LC1		.equ	1
 
 RELOCATE:
-				bit		resident::HSTATE
+				bit		resident::LOADMODE
 				bpl		:bounds
 				lda		#<resident::MSGNOTHERE
 				ldx		#>resident::MSGNOTHERE
@@ -161,8 +161,6 @@ INSTALL:
 				.if		VM_MEMORY_MAP
 					jsr		ADDREGIONS
 				.end
-				lda		#resident::NAME_END		; the immediate-mode name table starts empty, once
-				sta		resident::EMPTY_NAMES
 				inc		resident::LCREADY
 				clc
 				rts

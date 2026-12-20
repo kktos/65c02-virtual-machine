@@ -22,8 +22,10 @@ START:
 				cmp		#MODE_LIST
 				beq		:list
 
-				jmp		(resident::EXECBASICVEC)
+				jmp		CONTINUE
 :list
+				lda		#DIRECT_LINE_HI
+				sta		sys::CURLIN+1
 				jmp		LISTBANK		; the prompt returns straight to the stub, even on Ctrl-C
 :run
 				jsr		INITRUN
@@ -68,23 +70,6 @@ INITRUN:
 				bpl		:seed
 :done
 				rts
-
-DIRECTLINE:
-				ldy		#LINE_HEADER_SIZE	; the token body follows the line link and number
-				lda		(LP),y
-				cmp		#TOK_CONT
-				bne		:statement
-				iny
-				lda		(LP),y
-				bne		:syntax
-				jmp		CONTINUE
-:syntax
-				jmp		E_SYNTAX
-:statement
-				stz		CS
-				lda		#0				; immediate BASIC reuses the control stack
-				ldy		#RuntimeWorkspace.CONTLP+1
-				sta		(WORKPTR),y
 
 LINE:
 				ldy		#2

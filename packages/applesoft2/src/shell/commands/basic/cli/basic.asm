@@ -1,4 +1,4 @@
-/* The disk-loaded BASIC prompt, immediate compiler, and program commands.
+/* The disk-loaded command prompt for compiled BASIC programs.
    The runtime calls into this image while the BASIC command is active. */
 
 				.namespace	resident
@@ -11,28 +11,18 @@ BASICENTRY:
 				sta		WORKSPACE_PAGE
 				jsr		REGISTERBASICSERVICES
 				bcc		:registered
+
 				lda		#<MSGSERVICEBUSY
 				ldx		#>MSGSERVICEBUSY
 				jsr		ERRMSG
 				bra		LEAVE
+
 :registered
 
 				lda		#<HOOK
 				sta		HOOKVEC
 				lda		#>HOOK
 				sta		HOOKVEC+1
-				lda		#<EXECBASIC
-				sta		EXECBASICVEC
-				lda		#>EXECBASIC
-				sta		EXECBASICVEC+1
-				lda		#<BASICBODY
-				sta		DIRECTBODY
-				lda		#>BASICBODY
-				sta		DIRECTBODY+1
-				lda		#<BASICEND
-				sta		DIRECTEND
-				lda		#>BASICEND
-				sta		DIRECTEND+1
 
 				stz		BASICEXIT
 				/* A fresh session: forget the program a previous BASIC left (the workspace outlives the command). */
@@ -132,7 +122,8 @@ WORKSPACE_PAGE:	.db		0
 
 LEAVEBASIC:
 				inc		BASICEXIT
-				/* ALIAS can run at the shell while this BASIC session is suspended. */
+				/* ALIAS can run at the shell after BASIC returns. */
+SETLOADBOUNDS:
 				lda		HIMEMPAGE
 				sta		LOADTOP
 				lda		#>LIMIT			; a loaded program without initialized variables ends here or below
@@ -151,7 +142,7 @@ LEAVEBASIC:
 
 /* Round the free range inward to whole pages with aux zero page selected.
    Protect the loaded program even if LOMEM puts the variables below it.
-   X is nonzero when returning to the main stack from LEAVEBASIC. */
+   X is nonzero when returning to the main stack from SETLOADBOUNDS. */
 LOADBOUNDS:
 				lda		FRETOP+1
 				sta		LOADTOP
@@ -184,14 +175,14 @@ EXEC:
 				jsr		NORMALIZE
 				beq		:empty
 
-				bit		HSTATE
+				bit		LOADMODE
 				bmi		:dos
 :basic
 				lda		#<COMMANDS
 				ldy		#>COMMANDS
 				jsr		FINDCOMMAND
 				bcc		:unknown
-				lda		HSTATE
+				bit		LOADMODE
 				bpl		:args
 				cpy		#BASICONLY-COMMANDS
 				bcs		:restricted
@@ -209,9 +200,9 @@ EXEC:
 :restricted
 				errorout	MSGNOTHERE
 :unknown
-				lda		HSTATE
-				bmi		:disk			; from a program: not BASIC's line, a command on the disk (it cannot reenter the BASIC runtime)
-				jmp		BASIC
+				bit		LOADMODE
+				bmi		:disk
+				errorout	MSGSYNTAX
 :disk
 				lda		ALIASTRIED
 				bne		:file
@@ -228,6 +219,33 @@ HELP:
 				lda		#<MSGHELP
 				ldy		#>MSGHELP
 				jmp		HELPFROM
+
+/* SHELL command: move the command tail to the start of IBUF, then use the
+   same dispatch and memory limits as the output hook. */
+SHELLCOMMAND:
+				ldx		LS
+				jsr		SPACES
+				cmp		#sys::CR
+				bne		:command
+				errorout	MSGSYNTAX
+:command
+				ldy		#0
+:copy
+				lda		sys::IBUF,x
+				sta		sys::IBUF,y
+				cmp		#sys::CR
+				beq		:run
+				inx
+				iny
+				bra		:copy
+:run
+				jsr		SETLOADBOUNDS
+				lda		#LM_STRICT
+				tsb		LOADMODE
+				jsr		EXEC
+				lda		#LM_STRICT
+				trb		LOADMODE
+				rts
 
 /* LOAD "path": a fast-form program into memory, at its own address (the one RUN and LIST use after it) */
 LOAD:
@@ -259,7 +277,9 @@ LOADNAMED:								; PATHBUF is set, C set on failure
 				sta		LOADAT
 				lda		DEST+1
 				sta		LOADAT+1
-				inc		LOADED
+				stz		READY
+				lda		#1
+				sta		LOADED
 				clc
 :out
 				rts
@@ -456,7 +476,24 @@ RUN:
 				sta		CHAIN
 				rts
 
+CONT:
+				ldx		LS
+				jsr		SPACES
+				cmp		#sys::CR
+				beq		:check
+				errorout	MSGSYNTAX
+:check
+				lda		READY
+				bne		:resume
+				errorout	MSGCANTCONT
+:resume
+				lda		#MODE_CONT
+				sta		DIRECT
+				bra		RUNMODE
+
 RUNLOADED:
+				stz		DIRECT
+RUNMODE:
 				jsr		RUNLOOP
 				jsr		sys::SETTXT		; a program may leave the hi-res on
 				lda		sys::CH
@@ -466,12 +503,14 @@ RUNLOADED:
 				rts
 
 RUNLOOP:
-				stz		DIRECT
 				lda		#1
 				sta		READY
 				jsr		ENTERBASIC
+				stz		DIRECT
 				lda		CHAIN
-				bne		RUNLOOP
+				beq		:done
+				bra		RUNLOOP
+:done
 				rts
 
 ENTERBASIC:
@@ -482,12 +521,7 @@ ENTERBASIC:
 				jsr		HOOKON
 				lda		LOADAT
 				ldx		LOADAT+1
-				ldy		LOADED
-				bne		:enter
 
-				lda		#<EMPTY_PROGRAM
-				ldx		#>EMPTY_PROGRAM
-:enter
 				callstub
 				jmp		HOOKOFF
 
@@ -552,6 +586,8 @@ BASICONLY:
 CMD_LOAD:		command	"LOAD", LOAD
 CMD_LIST:		command	"LIST", LIST
 CMD_HELP:		command	"HELP", HELP
+CMD_SHELL:		command	"SHELL", SHELLCOMMAND
+CMD_CONT:		command	"CONT", CONT
 CMD_EXIT:		command	"EXIT", LEAVEBASIC
 CMD_QUIT:		command	"QUIT", LEAVEBASIC
 COMMANDS_END:
@@ -559,8 +595,10 @@ COMMANDS_END:
 
 MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	CMD_RUN-COMMANDS, ' ["PATH"]'
+				helpentry	CMD_CONT-COMMANDS, ""
 				helpentry	CMD_LIST-COMMANDS, " [FIRST-LAST]"
 				helpentry	CMD_PRNUM-COMMANDS, " SLOT"
+				helpentry	CMD_SHELL-COMMANDS, " COMMAND"
 				helpentry	CMD_HELP-COMMANDS, ""
 				helpentry	CMD_EXIT-COMMANDS, ""
 				helpentry	CMD_QUIT-COMMANDS, ""
@@ -568,12 +606,14 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 
 BASICEXIT:		.db		0
 ALIASTRIED:		.db		0
+MSGCANTCONT:	cline	"CAN'T CONTINUE ERROR"
 				.if		VM_MEMORY_MAP {
 MAP_WORKSPACE:		.cstr	"BASIC Workspace"
 MAP_EXPR_STACK:		.cstr	"BASIC Expr Stack"
 MAP_CTRL_STACK:		.cstr	"BASIC Ctrl Stack"
 				}
 
-				.include	"direct.asm"
+				.include	"service-table.asm"
+BASICEND:
 
 				.end	namespace
