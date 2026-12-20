@@ -27,3 +27,9 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
   CLI error, `errorout MSG` (macro in `src/system/resident/macros.asm`) replaces `printerror MSG` + `rts`.
 - **Test first, then increment**: `iny` between a `lda` and its branch overwrites Z, forcing a `cmp #0`. Start Y at
   `$FF` and `iny` before the `lda` so the branch reads the load's flags (one more `iny` after the loop).
+- **Literal segment addresses**: a `.segment NAME { start: ... }` takes numbers, never `namespace::SYMBOL`, so the segment is
+  the only source of truth for its address. Other code derives from it (`.segment("X").start`), not the reverse. A symbol
+  in a segment start also breaks the build when `segments.asm` is included before the namespace defining it.
+- **Segments gathered, includes autonomous**: keep the `.segment` definitions together in a segments file (`src/system/segments.asm`;
+  several are fine, one per domain). An included file carries its own `.segment` selection and `.namespace`
+  inside itself, not around the `.include` in its parent.

@@ -1,3 +1,6 @@
+				.segment	ALIASOVERLAY
+				.namespace	aliases
+
 /* Runs in the shell's directory scratch space. Search the cache in aux LC bank 2
    without using BASIC's aux stack or zero page. C set rejects an overlong line. */
 EXPAND:
@@ -263,3 +266,5 @@ MSGLONG:		cline	"ALIAS LINE TOO LONG"
 MSGREAD:		.cstr	"ALIASES READ $"
 				.assert	.pc <= resident::DIRBUF+prodos::BLOCK_SIZE, "alias overlay exceeds the directory buffer"
 				.res	resident::DIRBUF+prodos::BLOCK_SIZE-.pc
+
+				.end	namespace

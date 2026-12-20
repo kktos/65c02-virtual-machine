@@ -196,7 +196,6 @@ export const buildRuntime = (): Uint8Array => {
 	} finally {
 		rmSync(scratch, { recursive: true });
 	}
-	const { SHELL } = symbols;
 	const { RUNTIME, LISTER: lister } = basicSymbols;
 	BASIC_ORG = SHELL_ORG - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
 	BASIC_HEAP_TOP = BASIC_ORG - basicSymbols.global!.WORKSPACE_PAGES! * PAGE;
@@ -208,7 +207,7 @@ export const buildRuntime = (): Uint8Array => {
 	runtimeSize = runtimeEnd - RUNTIME_ORG;
 	const listerPages = pagesOf(LISTER, listerEnd);
 	stubBytes = image(systemFile, "t_stub", symbols.SYSTEM!.STUBPAGES!);
-	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, SHELL!.SHELLEND!));
+	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, symbols.RESIDENT!.RESIDENTEND!));
 	listerBytes = basicLc.slice(0, listerPages * PAGE);
 	return basicLc.slice(listerPages * PAGE, (listerPages + pagesOf(RUNTIME_ORG, runtimeEnd)) * PAGE);
 };

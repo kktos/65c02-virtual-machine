@@ -1,3 +1,6 @@
+				.segment	SHELL
+				.namespace	shell
+
 /* The ProDOS shell runs at the prompt with BASIC suspended. Its command image
    uses the directory scratch buffer or the overlay below the resident shell. */
 				.assert	SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
@@ -72,13 +75,17 @@ SHELLINIT:
 SHELLEXEC:
 				jsr		resident::NORMALIZE
 				beq		:done
+
 				jsr		FINDSHELL
 				bcs		SHELLDISPATCH
+
 				jsr		EXPANDALIAS
 				bcs		:done
+
 				jsr		resident::NORMALIZE
 				jsr		FINDSHELL
 				bcc		SHELLFILE
+
 				bra		SHELLDISPATCH
 :done
 				rts
@@ -181,10 +188,10 @@ LOADCOMMAND:
 				ldx		#>resident::BINFIRST
 				lda		resident::HIMEMPAGE
 				bit		resident::LOADMODE
-				bmi		:basicbounds		; strict
-				ldy		ALIASMODE			; (LDY keeps V)
+				bmi		:basicbounds	; strict
+				ldy		ALIASMODE		; (LDY keeps V)
 				beq		:bounds
-				bvc		:bounds				; ALIAS uses the limits when they are valid
+				bvc		:bounds			; ALIAS uses the limits when they are valid
 :basicbounds
 				ldx		resident::LOADBASE
 				lda		resident::LOADTOP
@@ -478,4 +485,6 @@ MAP_HIMEM:			.cstr	"HIMEM"
 				.end
 SHELLEND:
 SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
-				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"
+				.assert	SHELLEND <= .segment("RESIDENT").start, "the shell runs into the kernel"
+				.assert	resident::RESIDENTEND <= SHELLARGS, "the kernel runs into the command arguments"
+				.end	namespace

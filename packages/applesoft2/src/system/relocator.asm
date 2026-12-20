@@ -9,12 +9,13 @@
  *     handlers and drivers in the whole main card) and, for the VM's memory map, the names of the regions (the MAPNAMES
  *     segment, bank 2). The runtime and the lister are the BASIC command's: its own relocator installs them.
  *
- * Then it moves the resident kernel and shell (the RESIDENT and SHELL segments) to SHELL_ORG and jumps to it.
+ * Then it moves the resident kernel and shell (the SHELL and RESIDENT segments) to the SHELL segment's start and jumps to it.
  *
  * The relocator is the RELOCATOR segment. With `pnpm build`, asoft2.asm assembles every part in its segment, asoft2.linker.asm
  * writes the file (this one first, then the images, each on a page boundary) and their addresses in t_* below.
  */
 
+				.segment	RELOCATOR
 				.namespace	system
 
 				.function	segmentPages(name) = (.segment(name).size+255)>>8
@@ -57,7 +58,7 @@ STUBCODELEN		.equ	STUBVARS-.segment("STUBHELPERS").start	; the helper and entry 
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 MONITOR_LAST	.equ	$FFFF			; the last byte of the ROM, in the monitor image
 
-RESIDENTPAGES	.equ	(shell::SHELLEND-SHELL_ORG+255)>>8	; the kernel and the shell, side by side
+RESIDENTPAGES	.equ	(resident::RESIDENTEND-.segment("SHELL").start+255)>>8	; the shell and the kernel above it, side by side
 MAPNAMESPAGES	.equ	segmentPages("MAPNAMES")
 
 
@@ -141,13 +142,13 @@ SYSTEM:
 :done
 
     /* the resident shell, moved out of the way: $2000 is the hi-res page 1 */
-				copypages	t_resident+1, .segment("RESIDENT").start, RESIDENTPAGES
+				copypages	t_resident+1, .segment("SHELL").start, RESIDENTPAGES
 				.if		VM_MEMORY_MAP
 					php
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
-					addMemRegion	regions::MAP_SHELL, SHELL_ORG, RESIDENTPAGES<<8, VM_MAIN_BANK
+					addMemRegion	regions::MAP_SHELL, .segment("SHELL").start, RESIDENTPAGES<<8, VM_MAIN_BANK
 					addMemRegion	regions::MAP_STUB, .segment("STUBHELPERS").start, STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	regions::MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	regions::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK

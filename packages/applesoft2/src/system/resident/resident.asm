@@ -1,4 +1,5 @@
 /* Resident command parsing, ProDOS I/O, and shared services for the shell and BIN/BASIC. */
+				.segment	RESIDENT
 				.namespace	resident
 
 				.include	"../../includes/resident.macros.asm"
@@ -527,7 +528,7 @@ DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
-HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take
+HIMEMPAGE:		.db		>.segment("SHELL").start	; the first page BLOAD and the heap may not take
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0

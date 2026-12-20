@@ -74,7 +74,6 @@ ALN				.equ	$8F				; ALLOC's length
 LISTER_ORG		.equ	$D000			; the lister and the runtime, in the aux language card (banks 2 and 1)
 RUNTIME_ORG		.equ	$D000
 MAPNAMES_ORG	.equ	$DF00			; the VM memory map's region names, the last page of bank 2 (the system file's)
-SHELL_ORG		.equ	$AC00			; resident kernel and shell above the BASIC CLI
 SBUF			.equ	resident::DIRBUF	; VAL's text and the collector's roots are dead when a shell command loads
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
 L				.equ	$F2				; an operand (the left one), 16 bits
