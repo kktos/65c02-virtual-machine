@@ -354,7 +354,7 @@ READ_FILE_STATUS:
 				lda		READPARMS.transferred
 				cmp		READPARMS.request
 				bcc		:loaded
-:tooBig								; the whole request came back: the file goes on
+:tooBig									; the whole request came back: the file goes on
 				lda		#LoadError::TooLarge
 				jmp		KERNEL_LOAD_ERROR
 :address
