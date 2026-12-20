@@ -42,6 +42,7 @@ import {
 	shellCatalog,
 	shellEcho,
 	shellMd,
+	shellType,
 	LISTER,
 	SHELL_ORG,
 	STUB,
@@ -431,6 +432,23 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		}
 	});
 
+	it("displays a text file with TYPE and reports its errors", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/TYPE", { type: TYPE_BIN, aux: RELOCATABLE, data: shellType });
+		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
+		const text = new TextEncoder().encode(`HELLO\rWORLD\n\x01!\r${"X".repeat(30)}\r`.repeat(1) + `${"Y".repeat(30)}\r`.repeat(6));
+		files.files.set("/VOL/NOTES", { type: TYPE_BIN, aux: 0, data: text });
+		files.files.set("/VOL/WORK", { type: TYPE_DIR, aux: 0, storage: STORAGE_SUBDIRECTORY, data: directory([]) });
+		const m = bootSystem(files);
+
+		const out = type(m, files, "type /vol/notes");
+		expect(out).toContain(`HELLO\nWORLD!\n${"X".repeat(30)}\n${"Y".repeat(30)}\n`);
+		expect(type(m, files, 'TYPE "/VOL/NOTES"')).toContain("HELLO");
+		expect(type(m, files, "TYPE")).toContain("USAGE: TYPE PATH");
+		expect(type(m, files, "TYPE /VOL/MISSING")).toMatch(/\?COMMAND EXIT \$46$/);
+		expect(type(m, files, "TYPE /VOL/WORK")).toMatch(/NOT A FILE\n\?COMMAND EXIT \$4B$/);
+	});
+
 	it("installs the stub under ProDOS and the monitor in the aux card, then shows the shell prompt", () => {
 		const m = bootSystem(newFiles());
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
@@ -442,10 +460,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
-			{ name: "Asoft2 Shell", start: SHELL_ORG, size: residentBytes.length, bank: 0 },
+			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x500, bank: 0 },
+			{ name: "Asoft2 Kernel", start: 0xb100, size: 0x500, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
-			{ name: "Asoft2 Shell Arguments", start: 0xb500, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Shell Arguments", start: 0xb000, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
@@ -674,7 +693,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, 'BASIC A$="relocated"')).not.toContain("?");
 		expect(m.bus.read(himem) << 8).toBe(BASIC_HEAP_TOP - BLOCK_SIZE);
 		expect(type(m, files, 'SHELL "ECHO hook"')).toMatch(/\nHOOK$/);
-		expect(type(m, files, 'SHELL "BASIC"')).toContain("?NOT FROM A PROGRAM");
+		/* Two copies of BASIC no longer fit below the shell: the second one is refused and the first is untouched. */
+		expect(type(m, files, 'SHELL "BASIC"')).toContain("?PROGRAM TOO BIG");
 		expect(type(m, files, "PRINT A$")).toMatch(/\nrelocated$/);
 		expect(type(m, files, "DIM B%(2,3): FOR I%=1 TO 2: B%(I%,3)=I%*(2+3): NEXT: PRINT B%(2,3)")).toMatch(/\n10$/);
 		expect(type(m, files, "RUN DEMO")).toMatch(/\n32769\nBREAK IN 40$/);
@@ -767,11 +787,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, 'a$="mixed Case": a%=6')).not.toContain("ERROR");
 		expect(type(m, files, "home: ?a$;a%*7;1.25E-1")).toContain("mixed Case42.125");
 		expect(screenOutput(m).join("\n")).not.toContain("APPLESOFT2");
-		expect(type(m, files, 'PR# 0: PRINT "SCREEN"')).toMatch(/\nSCREEN$/);
+		type(m, files, "PR# 0");
+		expect(type(m, files, 'PRINT "SCREEN"')).toMatch(/\nSCREEN$/);
 		expect(type(m, files, "GOTO 100")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "HOME: GOTO 0")).toContain("?UNDEF'D STATEMENT ERROR");
 		expect(type(m, files, "10 PRINT 123")).toContain("?SYNTAX ERROR");
-		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nHELP\nEXIT\nQUIT$/);
+		expect(type(m, files, "help")).toMatch(/\nLOAD "PATH"\nRUN \["PATH"\]\nLIST \[FIRST-LAST\]\nPR# SLOT\nHELP\nEXIT\nQUIT$/);
 	});
 
 	it("LIST decodes ROM tokens in ampersand arguments through the next statement separator", () => {

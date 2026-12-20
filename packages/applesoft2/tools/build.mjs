@@ -36,6 +36,7 @@ try {
 		tsasm("src/shell/commands/catalog/catalog.yaml") &&
 		tsasm("src/shell/commands/md/md.yaml") &&
 		tsasm("src/shell/commands/cols/cols.yaml") &&
+		tsasm("src/shell/commands/type/type.yaml") &&
 		link("imports", "build/asoft2.sym", "build/alias.imports.asm", "src/shell/commands/alias/alias.asm") &&
 		tsasm("src/shell/commands/alias/alias.yaml");
 	if (!ok) process.exitCode = 1;
