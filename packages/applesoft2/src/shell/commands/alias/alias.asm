@@ -3,6 +3,8 @@
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
 				.include	"../../aliases.defs.asm"
+				.include	"../../includes/stubcalls.asm"
+				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../../build/alias.imports.asm"
 
 WORKPTR				.equ	$06
@@ -11,6 +13,7 @@ SHOW			.equ	1
 SET				.equ	2
 DELETE			.equ	3
 BAD_ARGS		.equ	$53
+FLAG_LEN		.equ	2				; -D
 SHORT_WRITE		.equ	$27
 NOT_FOUND		.equ	prodos::ERR_NOFILE
 
@@ -56,70 +59,59 @@ ALIAS:
 				jmp		SAVE
 
 PARSE:
-				ldx		#0
-				lda		INPUT
-				cmp		#aliasfile::CR
+				ldy		#0
+				atEnd
 				beq		:list
+				readWord	KEY
+				bcs		:bad
+				lda		KEY+1
 				cmp		#'-'
 				bne		:name
-				lda		INPUT+1
-				jsr		UPPER
+				lda		KEY
+				cmp		#FLAG_LEN
+				bne		:bad
+				lda		KEY+2
 				cmp		#'D'
 				bne		:bad
-				lda		INPUT+2
+				lda		(WORKPTR),y
+				and		#aliasfile::MASK
 				cmp		#' '
 				bne		:bad
 				lda		#DELETE
 				sta		MODE
-				ldx		#2
-:spaces
-				inx
-				lda		INPUT,x
-				cmp		#' '
-				beq		:spaces
+				readWord	KEY				; the name to delete
+				bcs		:bad
 :name
-				ldy		#0
-				lda		INPUT,x
-				jsr		UPPER
+				ldx		KEY
+				cpx		#prodos::NAME_LEN+1
+				bcs		:bad
+:check
+				lda		KEY,x
 				jsr		LETTER
-				bcc		:bad
-:char
-				sta		KEY,y
-				iny
-				inx
-				lda		INPUT,x
-				jsr		UPPER
-				jsr		LETTER
-				bcs		:more
+				bcs		:next
+				cpx		#1
+				beq		:bad			; a name starts with a letter
 				cmp		#'.'
-				beq		:more
+				beq		:next
 				cmp		#'0'
-				bcc		:end
+				bcc		:bad
 				cmp		#'9'+1
-				bcc		:more
-:end
-				sty		KEYLEN
+				bcs		:bad
+:next
+				dex
+				bne		:check
+				lda		(WORKPTR),y
+				and		#aliasfile::MASK
 				cmp		#'='
 				beq		:set
-				cmp		#' '
-				bne		:tail
-:trailing
-				inx
-				lda		INPUT,x
-				cmp		#' '
-				beq		:trailing
-:tail
-				cmp		#aliasfile::CR
+				atEnd						; nothing after the name
 				bne		:bad
 				lda		MODE
 				bne		:list
-				inc		MODE		; LIST to SHOW
+				inc		MODE			; LIST to SHOW
 :list
 				clc
 				rts
-:more
-				cpy		#prodos::NAME_LEN
-				bcc		:char
 :bad
 				lda		#BAD_ARGS
 				sec
@@ -127,12 +119,8 @@ PARSE:
 :set
 				lda		MODE
 				bne		:bad
-:replacement
-				inx
-				lda		INPUT,x
-				cmp		#' '
-				beq		:replacement
-				cmp		#aliasfile::CR
+				iny
+				atEnd
 				beq		:bad
 				lda		#SET
 				sta		MODE
@@ -277,10 +265,10 @@ MATCH:
 :char
 				lda		(WORKPTR),y
 				and		#aliasfile::MASK
-				cpy		KEYLEN
+				cpy		KEY
 				beq		:separator
 				jsr		UPPER
-				cmp		KEY,y
+				cmp		KEY+1,y
 				bne		:miss
 				iny
 				bra		:char
@@ -473,11 +461,10 @@ TEMPSUFFIX:		.text	".TMP"
 BACKSUFFIX:		.text	".BAK"
 TEMPPATH:		.res	prodos::PATHMAX+1
 BACKPATH:		.res	prodos::PATHMAX+1
+KEY				.equ	BACKPATH		; ReadWord's length-prefixed name: free until SAVE builds the backup path
 MODE:			.db		LIST
 EXISTS:			.db		0
 RESULT:			.db		0
-KEYLEN:			.db		0
-KEY:			.res	prodos::NAME_LEN
 READAT:			.dw		DATA
 ENDAT:			.dw		0
 WRITEAT:		.dw		OUTPUT

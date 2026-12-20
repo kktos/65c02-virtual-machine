@@ -1,7 +1,7 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	ShellService { Usage = $1B, AtEnd, ReadInt, ReadPath }
+				.enum	ShellService { Usage = $1B, AtEnd, ReadInt, ReadPath, ReadWord }
 
 				.enum	PathMode {
 					Remainder = 0, Upper = $40, Single = $80
@@ -42,4 +42,16 @@ PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer
 					stx		PATH_DEST+1
 					lda		#mode
 					dispatch	ShellService::ReadPath
+				.end
+
+/* ReadWord takes the starting offset in Y, skips the spaces and reads a bare word up to a space, CR or "=".
+   It returns C clear, the upper-cased word in PATH_DEST's buffer as a length-prefixed string,
+   its length in X, the stopping character with bit 7 set in A and its offset in Y.
+   C is set if the word is empty or longer than PATHMAX. */
+				.macro	readWord destination
+					ldx		#<destination
+					stx		PATH_DEST
+					ldx		#>destination
+					stx		PATH_DEST+1
+					dispatch	ShellService::ReadWord
 				.end

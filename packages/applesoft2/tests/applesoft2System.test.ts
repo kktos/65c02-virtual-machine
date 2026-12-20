@@ -493,6 +493,70 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		}
 	});
 
+	it("reads a bare word, upper-cased, through the shell's ReadWord service", () => {
+		const files = newFiles();
+		const { entry, shellSelectors } = dispatcherSymbols();
+		const commandAddress = 0x9000;
+		const result = 0x6100;
+		const buffer = 0x6400;
+		const PATH_ARGS = 0x06;
+		const PATH_DEST = 0x08;
+		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
+		files.files.set("/VOL/BIN/WORD", {
+			type: TYPE_BIN,
+			aux: commandAddress,
+			data: assembleListing(
+				commandAddress,
+				[
+					`STX ${PATH_ARGS}`,
+					`STY ${PATH_ARGS + 1}`,
+					`LDA #${buffer & 0xff}`,
+					`STA ${PATH_DEST}`,
+					`LDA #${buffer >> 8}`,
+					`STA ${PATH_DEST + 1}`,
+					"LDY #0",
+					`JSR ${entry}`,
+					`.DB ${shellSelectors.READWORD!}`,
+					`STA ${result}`,
+					`STX ${result + 1}`,
+					"PHP",
+					"PLA",
+					`STA ${result + 2}`,
+					"LDA #0",
+					"RTS",
+				].join("\n"),
+			),
+		});
+		const m = bootSystem(files);
+		const read = (line: string) => {
+			type(m, files, line);
+			const length = m.bus.read(buffer);
+			return {
+				carry: m.bus.read(result + 2) & CARRY,
+				stop: m.bus.read(result),
+				length: m.bus.read(result + 1),
+				text: String.fromCharCode(...Array.from({ length }, (_, i) => m.bus.read(buffer + 1 + i))),
+			};
+		};
+
+		expect(read("WORD  abC-1=x")).toMatchObject({
+			carry: 0,
+			length: 5,
+			text: "ABC-1",
+			stop: "=".charCodeAt(0) | 0x80,
+		});
+		expect(read("WORD name value")).toMatchObject({
+			carry: 0,
+			length: 4,
+			text: "NAME",
+			stop: " ".charCodeAt(0) | 0x80,
+		});
+		expect(read("WORD end")).toMatchObject({ carry: 0, length: 3, text: "END", stop: 0x8d });
+		for (const line of ["WORD", "WORD   ", "WORD =x", `WORD ${"A".repeat(65)}`]) {
+			expect(read(line).carry).toBe(CARRY);
+		}
+	});
+
 	it("installs the stub under ProDOS and the monitor in the aux card, then shows the shell prompt", () => {
 		const m = bootSystem(newFiles());
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
