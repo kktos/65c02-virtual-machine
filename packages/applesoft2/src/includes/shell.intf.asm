@@ -14,6 +14,10 @@ PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer
    and restores the outer command's value when it returns, so it holds for the invocation, nested commands included. */
 CMD_HIMEM		.equ	$05
 
+/* Main zero page: address of the shell's scratch buffer for relocatable commands.
+   The buffer is shared with the shell, so its contents do not survive a shell call. */
+CMD_SCRATCH		.equ	$0E
+
 /**
  * Prints "USAGE: ", the text and a CR.
  * @param text - Address of the usage text.

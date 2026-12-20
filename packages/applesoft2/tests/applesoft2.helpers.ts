@@ -247,7 +247,7 @@ const installBasicServices = (m: Machine) => {
 	}
 	command.subarray(0, table).forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
 
-	const { WORKSPACE_PAGE, BASIC_SERVICES, BASIC_SERVICES_END } = basicSymbols.RESIDENT!;
+	const { WORKSPACE_PAGE, BASIC_SERVICES, BASIC_SERVICES_END } = basicSymbols.BASIC!;
 	const code = BASIC_ORG + basicSymbols.global!.RELOC_HEADER!;
 	m.bus.write(code + WORKSPACE_PAGE!, BASIC_HEAP_TOP >> 8);
 	const descriptorSize = 3; // Target and mapping flags.
@@ -292,6 +292,11 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	const workspacePtr = basicSymbols.global!.WORKPTR!;
 	m.bus.write(workspacePtr, 0);
 	m.bus.write(workspacePtr + 1, BASIC_HEAP_TOP >> 8);
+	// The direct fixture bypasses the relocator's scratch-pointer handoff.
+	const scratchPtr = basicSymbols.global!.SBUF!;
+	const scratch = symbols.RESIDENT!.DIRBUF!;
+	m.bus.write(scratchPtr, scratch & 0xff);
+	m.bus.write(scratchPtr + 1, scratch >> 8);
 	if (aux) {
 		m.bus.write(TXTTAB, 0x01); // (the ROM's TXTTAB, $0801: DOS reads it)
 		m.bus.write(TXTTAB + 1, 0x08);

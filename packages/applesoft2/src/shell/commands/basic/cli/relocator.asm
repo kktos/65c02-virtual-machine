@@ -14,11 +14,14 @@
 				.namespace	relocator
 
 IMAGE_NAME		.equ	"BASIC.LC"
-BUFFER			.equ	resident::DIRBUF	; one page of the file at a time: free while a command runs
 BANK_LC2		.equ	0
 BANK_LC1		.equ	1
 
 RELOCATE:
+				/* Keep the command entry arguments across runtime installation. */
+				sta		ENTRY_ARG_LEN
+				stx		ENTRY_ARG_PTR
+				sty		ENTRY_ARG_PTR+1
 				bit		resident::LOADMODE
 				bpl		:bounds
 				lda		#<resident::MSGNOTHERE
@@ -33,6 +36,17 @@ RELOCATE:
 				lda		#0
 				rts
 :start
+				lda		CMD_SCRATCH
+				sta		READPARMS.buffer
+				ldx		CMD_SCRATCH+1
+				stx		READPARMS.buffer+1
+				php
+				sei
+				io::useAuxZPLC
+				sta		SBUF
+				stx		SBUF+1
+				io::useMainZPLC
+				plp
 				jsr		INSTALL
 				bcc		:installed
 				lda		#0
@@ -51,14 +65,14 @@ RELOCATE:
 					inc		a
 					sta		:ctrl+ADD_REGION_ADDR+1
 :workspace
-					addMemRegion	resident::MAP_WORKSPACE, 0, WORKSPACE_SIZE, VM_MAIN_BANK
+					addMemRegion	basic::MAP_WORKSPACE, 0, WORKSPACE_SIZE, VM_MAIN_BANK
 :expr
-					addMemRegion	resident::MAP_EXPR_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	basic::MAP_EXPR_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
 :ctrl
-					addMemRegion	resident::MAP_CTRL_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	basic::MAP_CTRL_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
 					jsr		shell::MARKHIMEM
 				.end
-				jmp		resident::BASICENTRY
+				jmp		basic::BASICENTRY
 
 /* BASICEND points at the shell's zero-terminated fixups. The runtime patch addresses follow them. */
 BINDWORKSPACE:
@@ -73,9 +87,9 @@ BINDWORKSPACE:
 				sbc		runtime::WORKPAGE	; rebase the already-patched runtime if this launch moved
 				beq		:done
 				sta		L				; temporary page delta in the aux zero page
-				lda		#<resident::BASICEND
+				lda		#<basic::BASICEND
 				sta		TP
-				lda		#>resident::BASICEND
+				lda		#>basic::BASICEND
 				sta		TP+1
 :skip
 				lda		(TP)
@@ -206,7 +220,7 @@ COPYIMAGE:
 
 CARD_ERROR		.equ	$FF				; (no ProDOS error is)
 
-/* BUFFER to the card's next page, with ProDOS' own state back after: the aux zero page and stack, and the card's bank, are
+/* The scratch buffer to the card's next page, with ProDOS' own state back after: the aux zero page and stack, and the card's bank, are
    in the way of the MLI. The card is read back, a page's first byte: C set when it is not what was written. */
 PUTPAGE:
 				lda		DESTPAGE
@@ -224,7 +238,7 @@ PUTPAGE:
 :copy
 				ldy		#0
 :loop
-				lda		BUFFER,y
+				lda		(SBUF),y
 :write
 				sta		$FF00,y
 				iny
@@ -232,7 +246,7 @@ PUTPAGE:
 :check
 				lda		$FF00			; (the operand is the page, set above)
 				ldx		#0
-				cmp		BUFFER
+				cmp		(SBUF)
 				beq		:same
 				inx
 :same
@@ -287,11 +301,13 @@ ADDREGIONS:
 
 
 OPENPARMS:		.res	prodos::OpenParams { path: resident::PATHBUF, buffer: resident::IOBUF }
-READPARMS:		.res	prodos::ReadParams { buffer: BUFFER, request: PAGE_SIZE }
+READPARMS:		.res	prodos::ReadParams { request: PAGE_SIZE }
 CLOSEPARMS:		.res	prodos::CloseParams
 BANK:			.db		BANK_LC2
 DESTPAGE:		.db		0
 PAGES:			.db		0
+ENTRY_ARG_LEN:	.db		0
+ENTRY_ARG_PTR:	.dw		0
 
 IMAGENAME		.db		... encodeAscii(IMAGE_NAME)
 MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"

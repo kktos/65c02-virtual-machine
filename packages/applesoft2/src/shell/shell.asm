@@ -99,6 +99,7 @@ SHELLDISPATCH:
 				cpy		#SC_ALIAS+.len("ALIAS")-SHELLCOMMANDS
 				beq		SHELLALIAS
 				jsr		resident::UPPERARGS
+				ldy		resident::LS
 				jmp		(SHELLCOMMANDS,x)
 
 SHELLALIAS:
@@ -283,7 +284,7 @@ LOADCOMMAND:
 				.if		VM_MEMORY_MAP
 					jsr		MARKHIMEM
 				.end
-				jsr		stub::CALLCOMMAND
+				jsr		resident::CALLDISKCOMMAND
 				tay						; preserve the command's status while unwinding the memory limits
 				plx
 				stx		resident::HIMEMPAGE
@@ -489,9 +490,10 @@ MARKHIMEM:
 MAP_HIMEM:			.cstr	"HIMEM"
 				.end
 
-/* PR# slot: the output to the card in that slot (0 is the screen) */
+/* PR# slot at offset Y in IBUF: output to the card in that slot (0 is the screen). */
 PRNUM:
-				ldx		resident::LS
+				tya
+				tax
 				jsr		resident::SPACES
 				sec
 				sbc		#resident::DIGIT_0
@@ -514,6 +516,7 @@ PRNUM:
 
 /* PREFIX [path] */
 PREFIX:
+				ldx		resident::LS
 				jsr		resident::GETPATH
 				beq		:show
 				cmp		#1

@@ -4,8 +4,8 @@
 				.namespace	cli
 
 				.include	"cli.segments.asm"
-				.segment	BASIC
 
+				.segment	BASIC
 				.include	"relocator.asm"
 				.include	"basic.asm"
 

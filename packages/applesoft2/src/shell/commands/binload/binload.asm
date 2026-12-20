@@ -13,7 +13,6 @@ BINLOADARGS:
 				/* The shared pathname and address parsers read the monitor input line. */
 				stx		resident::PTR
 				sty		resident::PTR+1
-				stz		resident::LS
 				ldy		#0
 :copyargs
 				lda		(resident::PTR),y
@@ -38,6 +37,7 @@ BINLOADARGS:
 				bra		:done
 
 :load
+				ldx		#0
 				jsr		resident::GETPATH
 				beq		:syntax
 				jsr		GETADDR

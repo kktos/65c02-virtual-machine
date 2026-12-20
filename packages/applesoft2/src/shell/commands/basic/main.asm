@@ -18,6 +18,8 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/hypercalls.macro.asm"
 				.include	"../../../includes/abi.asm"
+				.include	"../../../includes/basic.abi.asm"
+				.include	"../../../includes/shell.intf.asm"
 				.include	"../../includes/stubcalls.asm"
 				.include	"services.asm"
 				.include	"runtime/float/defs.asm"

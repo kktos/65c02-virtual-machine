@@ -2,7 +2,14 @@
 // $2000, the MLI replaced by a trap at $BF00), then a program run through the stub it installed.
 import { beforeAll, describe, expect, it } from "vitest";
 import { HC_ADD_REGION, HC_REMOVE_REGION, HC_REMOVE_REGIONS } from "@/lib/hypercalls.lib";
-import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import {
+	REG_A_OFFSET,
+	REG_PC_OFFSET,
+	REG_SP_OFFSET,
+	REG_STATUS_OFFSET,
+	REG_X_OFFSET,
+	REG_Y_OFFSET,
+} from "@/virtualmachine/cpu/shared-memory";
 import { assembleListing } from "@/lib/mini-assembler/listing";
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
@@ -795,6 +802,25 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(carry(listResult)).toBe(CARRY);
 	});
 
+	it("reads the initial BASIC command from the pointer passed at entry", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
+		typeKeys(m, "BASIC\n");
+		const binCall = residentSymbols().BINCALL!;
+		go(m, files, () => pc(m) === binCall);
+
+		const tail = "HELP";
+		for (const [i, char] of [...tail, "\r"].entries()) {
+			m.bus.write(PROGRAM + i, char.charCodeAt(0) | 0x80);
+		}
+		m.regs.setUint8(REG_A_OFFSET, tail.length);
+		m.regs.setUint8(REG_X_OFFSET, PROGRAM & 0xff);
+		m.regs.setUint8(REG_Y_OFFSET, PROGRAM >> 8);
+
+		go(m, files, () => pc(m) === GETLN);
+		expect(screenOutput(m).join("\n")).toContain("SHELL COMMAND");
+	});
+
 	it("rebinds BASIC when the shell loads it at a different address", () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
@@ -845,6 +871,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(out).toContain("1A2A3A1.414213562");
 		expect(pc(m)).toBe(GETLN); // the prompt again
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
+		expect(type(m, files, '  RuN"hello"')).toContain("1A2A3A1.414213562");
 	});
 
 	it("keeps the loaded program and its CONT state when RUN cannot find a file", () => {
@@ -909,10 +936,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("accepts only runner commands at the BASIC prompt", () => {
 		const files = newFiles();
 		const m = startBasic(files);
-		for (const line of ['PRINT "SCREEN"', "GOTO 100", "N%=42", "10 PRINT 123", "CONT EXTRA"]) {
+		for (const line of ['PRINT "SCREEN"', "GOTO 100", "N%=42", "10 PRINT 123", "CONT EXTRA", "HELPER"]) {
 			expect(type(m, files, line)).toMatch(/\n\?SYNTAX ERROR$/);
 		}
 		expect(type(m, files, "PR# 0")).toMatch(/\n\]PR# 0$/);
+		expect(type(m, files, "PR#0")).toMatch(/\n\]PR#0$/);
 		expect(type(m, files, "help")).toMatch(
 			/\nLOAD "PATH"\nRUN \["PATH"\]\nCONT\nLIST \[FIRST-LAST\]\nPR# SLOT\nSHELL COMMAND\nHELP\nEXIT\nQUIT$/,
 		);

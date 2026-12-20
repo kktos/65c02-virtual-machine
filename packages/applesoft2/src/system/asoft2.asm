@@ -35,10 +35,10 @@
 
 				.include	"../includes/shell.intf.asm"
 
-				.include	"../shell/commands/basic/runtime/float/defs.asm"
-				.include	"../shell/commands/basic/runtime/core/defs.asm"
-				.include	"../shell/commands/basic/runtime/core/tokens.asm"
+				.include	"../includes/basic.abi.asm"
+
 				.include	"segments.asm"
+
 STUBVARS		.equ	.segment("STUBDATA").start	; the stub variables begin the STUBDATA segment
 
 				.include	"resident/resident.asm"

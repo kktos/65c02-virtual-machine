@@ -271,20 +271,23 @@ F_VAL:									; the string's number: its text (ended by a 0) in SBUF, read by F
 				jsr		STRCHK
 				ldy		V0
 				lda		#0
-				sta		SBUF,y
+				sta		(SBUF),y
 :cp
 				tya
 				beq		:copied
 				dey
 				lda		(V1),y
-				sta		SBUF,y
+				sta		(SBUF),y
 				bra		:cp
 :copied
 				lda		V0
 				beq		:zero
-				lda		#<SBUF-1
+				sec
+				lda		SBUF
+				sbc		#1
 				sta		sys::TXTPTR
-				lda		#>SBUF-1
+				lda		SBUF+1
+				sbc		#0
 				sta		sys::TXTPTR+1
 				jsr		sys::CHRGET
 				jsr		FIN

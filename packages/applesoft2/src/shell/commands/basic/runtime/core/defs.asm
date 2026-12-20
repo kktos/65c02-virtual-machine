@@ -5,6 +5,7 @@
 ;   $00-$05            the ROM's, not ours (the USR jump is $0A-$0C: Level 2, keep); float reaches $01-$04 with an X offset
 ;   $06                NOCR (PRINT)
 ;   $0D                INTLO (float: INT)
+;   $0E-$0F            SBUF (pointer to the shell scratch buffer)
 ;   $20-$4F            the monitor's (CH $24 is the cursor's column), DOS's CSW/KSW $36-$39: never touch
 ;   $50-$5D            ours: FRETOP STREND SA DA OD GN ARGN ARGP RC
 ;   $5E-$65            float: INDEX INDEX2 RES (RES is also MUL16's product, MULR)
@@ -71,10 +72,8 @@ ND				.equ	$8C				; and its bytes
 GF				.equ	$8E				; the block has an owner
 ALN				.equ	$8F				; ALLOC's length
 
-LISTER_ORG		.equ	$D000			; the lister and the runtime, in the aux language card (banks 2 and 1)
-RUNTIME_ORG		.equ	$D000
-MAPNAMES_ORG	.equ	$DF00			; the VM memory map's region names, the last page of bank 2 (the system file's)
-SBUF			.equ	resident::DIRBUF	; VAL's text and the collector's roots are dead when a shell command loads
+LISTER_ORG		.equ	$D000			; the lister in auxiliary language-card bank 2
+SBUF			.equ	$0E				; aux zero-page pointer to scratch space for VAL and the collector
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
 L				.equ	$F2				; an operand (the left one), 16 bits
 ES				.equ	$F4				; the expression stack's top (an index in ESTK)
@@ -89,9 +88,7 @@ WORKSPACE_PAGES	.equ	3				; workspace, expression stack, control stack
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).
-				.define	fastFormat as JSON from "fast-format.json"
 MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
-MAGIC1			.equ	fastFormat.version
 
 				.struct	FastHeader {
 					Magic			.byte	MAGIC0

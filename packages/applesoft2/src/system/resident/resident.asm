@@ -153,9 +153,8 @@ HELPFROM:
 				jsr		sys::CROUT
 				bra		:next
 
-/* the argument of a command (after LS) as a pathname in PATHBUF, its length first: A = the length (0: none) */
+/* Parse a pathname from X in IBUF into PATHBUF. A is the length (0: none). */
 GETPATH:
-				ldx		LS
 				jsr		SPACES
 				cmp		#QUOTE
 				bne		:start
@@ -222,6 +221,25 @@ PRINTERRORCODE:							; A/X = message, error byte on the stack
 				pla
 				jsr		sys::PRBYTE
 				jmp		sys::CROUT
+
+/* Publish the scratch pointer for the duration of a shell command. */
+CALLDISKCOMMAND:
+				lda		CMD_SCRATCH
+				pha
+				lda		CMD_SCRATCH+1
+				pha
+				lda		#<resident::DIRBUF
+				sta		CMD_SCRATCH
+				lda		#>resident::DIRBUF
+				sta		CMD_SCRATCH+1
+				jsr		stub::CALLCOMMAND
+				tay
+				pla
+				sta		CMD_SCRATCH+1
+				pla
+				sta		CMD_SCRATCH
+				tya
+				rts
 
 BINCALL:
 				jmp		(DEST)
