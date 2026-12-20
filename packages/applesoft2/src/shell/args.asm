@@ -62,3 +62,76 @@ READ_PATH:
 PATH_MODE:		.db		0
 PATH_DELIMITER:	.db		0
 
+
+ARG_ZERO		.equ	'0' & resident::ASCII_MASK
+DECIMAL_BASE	.equ	10
+TIMES8_SHIFTS	.equ	2				; from 2*value to 8*value
+
+/* ReadInt: see shell.intf.asm. Value = value*10 + digit, with the overflow checked at each step. */
+READ_INT:
+				stz		INT_VALUE
+				stz		INT_VALUE+1
+				stz		INT_SEEN
+:skip
+				lda		(PATH_ARGS),y
+				and		#resident::ASCII_MASK
+				cmp		#ARG_SPACE
+				bne		:digit
+				iny
+				bra		:skip
+:digit
+				lda		(PATH_ARGS),y
+				and		#resident::ASCII_MASK
+				sec
+				sbc		#ARG_ZERO
+				cmp		#DECIMAL_BASE
+				bcs		:end
+				sta		INT_DIGIT
+				asl		INT_VALUE		; 2*value
+				rol		INT_VALUE+1
+				bcs		:overflow
+				lda		INT_VALUE
+				sta		INT_TIMES8
+				lda		INT_VALUE+1
+				sta		INT_TIMES8+1
+				ldx		#TIMES8_SHIFTS
+:times8
+				asl		INT_TIMES8
+				rol		INT_TIMES8+1
+				bcs		:overflow
+				dex
+				bne		:times8
+				lda		INT_VALUE		; 2*value + 8*value
+				clc
+				adc		INT_TIMES8
+				sta		INT_VALUE
+				lda		INT_VALUE+1
+				adc		INT_TIMES8+1
+				sta		INT_VALUE+1
+				bcs		:overflow
+				lda		INT_VALUE
+				clc
+				adc		INT_DIGIT
+				sta		INT_VALUE
+				bcc		:next
+				inc		INT_VALUE+1
+				beq		:overflow
+:next
+				inc		INT_SEEN
+				iny
+				bra		:digit
+:end
+				lda		INT_SEEN
+				beq		:overflow		; no digit at all
+				ldx		INT_VALUE
+				lda		INT_VALUE+1
+				clc
+				rts
+:overflow
+				sec
+				rts
+
+INT_VALUE:		.dw		0
+INT_TIMES8:		.dw		0
+INT_DIGIT:		.db		0
+INT_SEEN:		.db		0
