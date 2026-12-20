@@ -31,4 +31,4 @@ Found by grepping the references outside `resident.asm`. Only the shell, `aliase
 - [ ] `NEXT_NONSPACE` and `AFTER`: only `binload.asm` uses them (a shell command).
 - [ ] `INFOPARMS`, `OPENPARMS`, `READPARMS`, `CLOSEPARMS`: the shell commands may use their own copies (`catalog.asm`, `alias.asm`); check the references before moving.
 
-Used by BASIC only, and so candidates for its command image: `HOOKON`, `ORIGCSW`, `HOOKVEC`, `LOADFILE`, `LOADFAIL`, `ERRMSG`, `LOADED`, `QUOTED`, `MSGNOPROG`, `MSGNOTPROG`, `MSGNOTHERE`. `HSTATE` stays: `PRNUM` and `PREFIX` read it. `SESSION` is BASIC's already.
+Used by BASIC only, and so candidates for its command image: `HOOKON`, `ORIGCSW`, `HOOKVEC`, `LOADFILE`, `LOADFAIL`, `LOADED`, `QUOTED`, `MSGNOPROG`, `MSGNOTPROG`, `MSGNOTHERE`. `HSTATE` stays: `PRNUM` and `PREFIX` read it. `ERRMSG` stays too: the shell's `errorout` macro calls it. `FILEINFO` and `READFILE` stay while BASIC loads files through `LOADFILE` (a copy in BASIC would duplicate about 160 bytes). `SESSION` is BASIC's already.
