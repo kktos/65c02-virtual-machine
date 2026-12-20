@@ -270,8 +270,10 @@ LOADCOMMAND:
 				.end
 
 				/* The command takes the memory it loaded in, until it returns. */
+				lda		CMD_HIMEM
+				pha
 				lda		resident::HIMEMPAGE
-				sta		COMMANDHIMEM
+				sta		CMD_HIMEM
 				pha
 				lda		resident::DEST+1
 				cmp		resident::HIMEMPAGE
@@ -284,6 +286,8 @@ LOADCOMMAND:
 				jsr		stub::CALLCOMMAND
 				plx
 				stx		resident::HIMEMPAGE
+				pla
+				sta		CMD_HIMEM
 				cld
 				io::useROM
 				.if		VM_MEMORY_MAP
@@ -411,7 +415,6 @@ BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
 RELOCATABLE:	.db		0				; the command being loaded is a relocatable one
-COMMANDHIMEM:	.db		0				; HIMEM before reserving the command image
 /* Form the absolute path on the same volume as BIN. */
 ALIASPATH:
 				lda		BINPATH

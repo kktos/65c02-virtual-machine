@@ -7,7 +7,7 @@
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../../build/alias.imports.asm"
 
-WORKPTR				.equ	$06
+WORKPTR			.equ	$06
 LIST			.equ	0
 SHOW			.equ	1
 SET				.equ	2
@@ -79,7 +79,7 @@ PARSE:
 				bne		:bad
 				lda		#DELETE
 				sta		MODE
-				readWord	KEY				; the name to delete
+				readWord	KEY			; the name to delete
 				bcs		:bad
 :name
 				ldx		KEY
@@ -104,7 +104,7 @@ PARSE:
 				and		#aliasfile::MASK
 				cmp		#'='
 				beq		:set
-				atEnd						; nothing after the name
+				atEnd					; nothing after the name
 				bne		:bad
 				lda		MODE
 				bne		:list
@@ -127,6 +127,14 @@ PARSE:
 				clc
 				rts
 
+/**
+ * Reads a length-prefixed word into the KEY buffer.
+ * @in Y - Starting offset.
+ * @out C - Clear on success; set if there is no word or it exceeds NAME_LEN.
+ * @out X - Length of the word.
+ * @out A - First character of the word.
+ * @out Y - Offset after the last character.
+ */
 LETTER:
 				cmp		#'Z'+1
 				bcc		:low

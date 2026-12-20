@@ -17,9 +17,8 @@
 
 ## Command context
 
-- [ ] Add a shell-owned `GetCommandContext` service through the fixed stub dispatcher at `$BD00`. Keep the existing command entry contract with the argument length in `A` and the argument pointer in `X/Y`.
-- [ ] Have the service return a pointer to a read-only record containing its size, the argument pointer and length, and the memory ceiling from before the command loaded. Keep the record valid for the invocation, including while a nested command runs. Define the record and selector in the checked-in shell interface.
-- [ ] Use the context's memory ceiling in `BLOAD` and `BRUN` to remove their direct import of `shell::COMMANDHIMEM`. [Binary loader](commands/binload/binload.asm)
+- [x] The memory ceiling is a zero-page byte, `CMD_HIMEM` (`$05`, in [shell.intf.asm](../includes/shell.intf.asm)). The shell saves the outer value on the stack, sets it before it calls a command and restores it after, so nested commands each see their own. `BLOAD` and `BRUN` read it and no longer import `shell::COMMANDHIMEM`. [Binary loader](commands/binload/binload.asm)
+- [ ] A `GetCommandContext` service returning a record (size, argument pointer and length, ceiling) only when a second field needs sharing: the record would replace the byte, and `size` gives it room to grow.
 
 ## Remaining BASIC dependencies
 
