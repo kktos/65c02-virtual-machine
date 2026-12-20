@@ -11,35 +11,41 @@ READ_PATH:
 				ora		#HIGHBIT
 				cmp		#resident::QUOTE
 				beq		:quoted
+
 				lda		#resident::QUOTE
 				bit		PATH_MODE
 				bpl		:delimiter
+
 				lda		#resident::SPACE
 				bra		:delimiter
 :quoted
 				iny
 :delimiter
 				sta		PATH_DELIMITER
-				bra		:read
-:next
-				iny
+
 :read
 				lda		(PATH_ARGS),y
 				ora		#HIGHBIT
 				cmp		#sys::CR
 				beq		:end
+
 				cmp		PATH_DELIMITER
 				beq		:end
+
 				cpx		#prodos::PATHMAX
 				bcs		:limit
+
 				bit		PATH_MODE
 				bvc		:store
+
 				jsr		resident::UPPER
 :store
 				and		#resident::ASCII_MASK
 				inx
 				sta		resident::PATHBUF,x
-				bra		:next
+				iny
+				bra		:read
+
 :limit
 				bit		PATH_MODE
 				bpl		:trim
@@ -50,9 +56,11 @@ READ_PATH:
 :trim
 				txa
 				beq		:done
+
 				lda		resident::PATHBUF,x
 				cmp		#ARG_SPACE
 				bne		:done
+
 				dex
 				bra		:trim
 :done
@@ -76,20 +84,23 @@ READ_INT:
 				lda		(PATH_ARGS),y
 				and		#resident::ASCII_MASK
 				cmp		#ARG_SPACE
-				bne		:digit
+				bne		:digit2
 				iny
 				bra		:skip
 :digit
 				lda		(PATH_ARGS),y
 				and		#resident::ASCII_MASK
+:digit2
 				sec
 				sbc		#ARG_ZERO
 				cmp		#DECIMAL_BASE
 				bcs		:end
+
 				sta		INT_DIGIT
 				asl		INT_VALUE		; 2*value
 				rol		INT_VALUE+1
 				bcs		:overflow
+
 				lda		INT_VALUE
 				sta		INT_TIMES8
 				lda		INT_VALUE+1
@@ -99,8 +110,10 @@ READ_INT:
 				asl		INT_TIMES8
 				rol		INT_TIMES8+1
 				bcs		:overflow
+
 				dex
 				bne		:times8
+
 				lda		INT_VALUE		; 2*value + 8*value
 				clc
 				adc		INT_TIMES8
@@ -109,11 +122,13 @@ READ_INT:
 				adc		INT_TIMES8+1
 				sta		INT_VALUE+1
 				bcs		:overflow
+
 				lda		INT_VALUE
 				clc
 				adc		INT_DIGIT
 				sta		INT_VALUE
 				bcc		:next
+
 				inc		INT_VALUE+1
 				beq		:overflow
 :next

@@ -12,7 +12,7 @@
 - [x] `Usage`: A/X = text; prints `USAGE: `, the text and a CR. Replaces the message loops of `cols.asm` and `type.asm`.
 - [ ] `ReadHex`: the hex twin of `ReadInt` (`$` or bare), for `BLOAD`/`BRUN` addresses and monitor-like commands. Likely a radix mode of `ReadInt` rather than a new service.
 - [ ] `ReadWord`: a bare identifier into a buffer, upper-cased, for `ALIAS` and `NAME=value` or `-flag` arguments.
-- [ ] `ReadOption`: match a keyword against a table and return its index (COLS `40|80` as a lookup).
+- [ ] `ReadOption`: match a keyword against a table and return its index, for switches, subcommands and named choices (`ON|OFF`, `ADD|DEL|LIST`, `-R`). Blocked until a command takes a keyword argument; build it on `ReadWord`, so do that one first.
 - [ ] `PrintNumber`: a service wrapper over `PRNUM` for commands that print sizes and counts.
 
 ## Command context

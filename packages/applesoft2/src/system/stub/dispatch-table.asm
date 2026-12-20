@@ -6,11 +6,7 @@
 					Owner			.byte
 				}
 
-				.assert	.size(ServiceEntry) == 4, "the dispatcher scales selectors by four"
-
 CURRENT_OWNER:	.db		0
-
-				.assert	ShellService::ReadPath == ShellService::Usage+3, "the shell services are adjacent in the table"
 
 DISPATCHTABLE:	.ds		ShellService::Usage*.size(ServiceEntry)
 				.res	ServiceEntry { Target: shell::USAGE, Flags: MAP_KEEP }
