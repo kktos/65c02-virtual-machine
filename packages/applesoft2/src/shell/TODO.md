@@ -10,7 +10,7 @@ The stub has a global service table. BASIC supplies its handlers and banking set
 
 ### Shell
 
-- [ ] `LOADCOMMAND` reads BASIC's `HSTATE` to detect calls from a running program. It uses `LOADBASE` and `LOADTOP` to keep disk commands out of live BASIC memory. The shell's `ALIAS` path also checks `LCREADY` before using those bounds at the shell prompt. [Command loading](shell.asm#L180)
+- [x] `LOADCOMMAND` no longer reads BASIC's state: BASIC keeps the resident `LOADMODE` (`LM_BOUNDED`: `LOADBASE`/`LOADTOP` are valid, `LM_STRICT`: a program is calling) and the shell tests it with `BIT`. [Command loading](shell.asm#L180)
 - [ ] `CD` checks `HSTATE` before initializing the shell's `BIN` path. BASIC uses the shell's `SHELLONLY` boundary to keep programs from invoking the shell's `QUIT`. [CD](shell.asm#L28) · [Built-in command table](shell.asm#L368)
 
 ### Resident and stub
