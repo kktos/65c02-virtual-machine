@@ -27,7 +27,7 @@ SHELL:
 
 SHELLCD:
 				jsr		resident::PREFIX
-				bit		resident::HSTATE
+				bit		resident::LOADMODE	; from a program (LM_STRICT): BIN stays where it was
 				bpl		SHELLINIT
 				rts
 

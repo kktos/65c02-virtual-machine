@@ -14,13 +14,13 @@
 STACK			.equ	$0100
 
 				.if		VM_MEMORY_MAP
-/* The region names are in aux bank 2. Restore the main stack and ROM before entering ProDOS. */
+/* The region names are in aux bank 2. The VM deletes by name prefix: one name takes all of Applesoft2's regions, BASIC's included. Restore the main stack and ROM before entering ProDOS. */
 QUITCMD:
 					php
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
-					delRegions	regions::MAP_SHELL, regions::MAP_STUB, regions::MAP_STUBDATA, regions::MAP_SHELLARGS, regions::MAP_DIRBUF, regions::MAP_IOBUF, regions::MAP_RUNTIME, regions::MAP_LISTER, regions::MAP_MONITOR, shell::MAP_HIMEM
+					delRegions	regions::MAP_PREFIX, shell::MAP_HIMEM
 					io::useROM
 					io::useMainZPLC
 					plp
@@ -184,7 +184,7 @@ LCENTER:
 				io::useLCBank1
 				lda		ARGA
 				ldx		ARGX
-				jsr		RUNTIME_ORG		; START
+				jsr		:enter			; the runtime's START
 				io::useROM
 				jsr		:saveZP
 				io::useMainZPLC
@@ -198,6 +198,9 @@ LCENTER:
 				txs
 				plp
 				rts
+
+:enter
+				jmp		(resident::LCENTRY)
 
 :saveZP
 				ldx		#sys::ZP_LEN-1
