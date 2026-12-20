@@ -371,7 +371,7 @@ REPORT_LOAD_ERROR:
 				cpx		#LoadErrorSource::ProDOS
 				beq		LOADFAIL
 				cmp		#LoadError::NotBinary
-				beq		NOTPROG
+				beq		NOTBIN
 				cmp		#LoadError::AddressOutOfRange
 				beq		BADADDR
 				bra		TOOBIG
@@ -382,12 +382,6 @@ LOADFAIL:
 BADADDR:
 				lda		#<MSGBADADDR
 				ldx		#>MSGBADADDR
-				bra		LOADMSG
-NOTPROG:
-				lda		BINMODE
-				bne		NOTBIN
-				lda		#<MSGNOTPROG
-				ldx		#>MSGNOTPROG
 				bra		LOADMSG
 NOTBIN:
 				lda		#<MSGNOTBIN
@@ -502,9 +496,6 @@ MSGBADPATH:		cline	"BAD PATHNAME"
 MSGNOPATH:		cline	"PATH NOT FOUND"
 MSGNOFILE:		cline	"FILE NOT FOUND"
 MSGERROR:		.cstr	"ERROR $"
-MSGNOPROG:		cline	"NO PROGRAM"
-MSGNOTPROG:		cline	"NOT AN APPLESOFT2 PROGRAM"
-MSGNOTHERE:		cline	"NOT FROM A PROGRAM"
 MSGNOTBIN:		cline	"NOT A BINARY FILE"
 MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(sys::PROGSTART)}-${.hex(LIMIT-1)}"
 MSGTOOBIG:		cline	"PROGRAM TOO BIG"
