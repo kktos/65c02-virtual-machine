@@ -85,7 +85,7 @@ LISTLINE:
 				lda		sys::CH			; from the start of a line
 				beq		:start
 				lda		#sys::CR
-				jsr		resident::LISTCOUT
+				jsr		LISTCOUT
 :start
 				lda		#SPACE
 				jsr		PUTCH
@@ -115,13 +115,13 @@ LISTLINE:
 				bra		:body
 :equals
 				lda		#'='|HIGHBIT
-				jsr		resident::LISTCOUT
+				jsr		LISTCOUT
 				lda		#SPACE
-				jsr		resident::LISTCOUT
+				jsr		LISTCOUT
 				bra		:body
 :end
 				lda		#sys::CR
-				jmp		resident::LISTCOUT
+				jmp		LISTCOUT
 :marked
 				cmp		#TOKEN_END
 				bcs		:constant
@@ -355,14 +355,14 @@ PUTCH:
 				pha
 				jsr		WRAP
 				pla
-				jmp		resident::LISTCOUT
+				jmp		LISTCOUT
 
 WRAP:
 				lda		sys::CH
 				cmp		#LIST_WRAP
 				bcc		:ok
 				lda		#sys::CR
-				jsr		resident::LISTCOUT
+				jsr		LISTCOUT
 				lda		#LIST_INDENT
 				sta		sys::CH
 :ok
@@ -481,7 +481,7 @@ PRREAL:
 				bcc		:fout
 				inc		DA+1
 :fout
-				jsr		resident::LISTFOUT	; the text at $0100, ended by 0 (a positive number may start with a space)
+				jsr		LISTFOUT		; the text at $0100, ended by 0 (a positive number may start with a space)
 				ldx		#0
 				lda		sys::FOUTBUF
 				cmp		#' '
@@ -585,7 +585,7 @@ LISTAMP:
 
 PRROMTOKEN:
 				tax
-				lda		resident::ROM_TO_FAST-TOKEN_BASE,x
+				lda		ROM_TO_FAST-TOKEN_BASE,x
 
 /* A = a keyword token: print its name, keeping a function's opening parenthesis attached */
 PRTOKEN:
@@ -607,12 +607,12 @@ PRTOKEN:
 				bra		:find
 :found
 				lda		#SPACE
-				jsr		resident::LISTCOUT
+				jsr		LISTCOUT
 :word
 				jsr		:next
 				pha
 				ora		#HIGHBIT		; (the last one has it already)
-				jsr		resident::LISTCOUT
+				jsr		LISTCOUT
 				pla
 				bpl		:word
 				cmp		#'('|HIGHBIT	; TAB(, SPC( and SCRN( include the parenthesis
@@ -627,7 +627,7 @@ PRTOKEN:
 				beq		:done
 :trailing
 				lda		#SPACE
-				jmp		resident::LISTCOUT
+				jmp		LISTCOUT
 :done
 				rts
 :next									; the next byte (N = its bit 7)
@@ -644,6 +644,18 @@ KEYWORD_TEXT:
 				.end
 
 				.include	"../statements/list.statement.asm"
+
+ROM_TO_FAST:
+				.db		... .map(romKeywords, romToFastToken)
+
+/* Output can enter main RAM through CSW. The dispatcher selects bank 2 again on return. */
+LISTCOUT:
+				dispatch	Service::ListCout
+				rts
+
+LISTFOUT:
+				dispatch	Service::ListFout
+				rts
 
 LISTEREND:
 				.end	namespace

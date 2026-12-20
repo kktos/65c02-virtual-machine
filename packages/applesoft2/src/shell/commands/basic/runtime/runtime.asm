@@ -38,8 +38,6 @@
    core/dispatch.asm                the token -> handler tables
 */
 
-				.include	"runtime.segments.asm"
-
 				.segment	LISTER
 				.include	"lister/lister.asm"
 				.include	"../../../aliases.defs.asm"
@@ -100,6 +98,15 @@ NEXTTP:									; advance TP and load the next byte into A
 :load
 				lda		(TP)
 				rts
+
+/* Machine-code extensions can use these aux zero-page bytes as scratch. Preserve A for & status. */
+RESTOREWORKPTR:
+				stz		WORKPTR
+				ldy		WORKPAGE
+				sty		WORKPTR+1
+				rts
+
+WORKPAGE:		.db		0				; current workspace page for the cached runtime image
 
 				.assert	.pc <= sys::MONITOR, "the runtime does not fit the card ($D000-$F7FF)"
 RUNTIMEEND:

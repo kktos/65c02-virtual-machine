@@ -16,6 +16,7 @@ F_PEEK:
 F_USR:									; the argument in the FAC, the user's routine at the USR jump, the result in the FAC
 				jsr		TOFAC
 				jsr		sys::USRVEC
+				jsr		RESTOREWORKPTR
 				lda		#ValueType::Real
 				sta		TYPE
 				rts

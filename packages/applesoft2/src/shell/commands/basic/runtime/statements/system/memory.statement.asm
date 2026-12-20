@@ -48,9 +48,9 @@ S_LOMEM:
 				sta		V0
 :set
 				lda		V0
-				sta		BANKSV
+				sta		BANKS_VARS_BASE
 				lda		V1
-				sta		BANKSV+1
+				sta		BANKS_VARS_BASE+1
 				jsr		CLEARALL
 				jsr		CHKROOM
 				jmp		ENDSTMT

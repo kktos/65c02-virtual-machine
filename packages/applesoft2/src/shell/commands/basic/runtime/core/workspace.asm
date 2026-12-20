@@ -1,4 +1,4 @@
-/* The BASIC command owns this RAM just below its expression stack. */
+/* BASIC reserves one page for the workspace and one for each stack below its command image. */
 				.once
 				.struct	RuntimeWorkspace
 					SUBB			.res	2*MAX_DIMS	; the subscripts of the element being found, 16 bits each
@@ -29,32 +29,11 @@
 					CONTTP			.res	2	; where CONT goes on after STOP or Ctrl-C
 					CONTLP			.res	2	; its line (0 = nothing to continue)
 					HIMEMV			.res	2	; the heap's top, reset at each RUN
-					BANKSV			.res	2	; the variable banks' base, reset at each RUN
+					BANKS_VARS_BASE	.res	2	; the variable banks' base, reset at each RUN
 				.end
 
-BASIC_WORKSPACE	.equ	ESTK-.size(RuntimeWorkspace)
+WORKSPACE_SIZE	.equ	.size(RuntimeWorkspace)
 
-SUBB			.equ	BASIC_WORKSPACE+RuntimeWorkspace.SUBB
-DIMB			.equ	BASIC_WORKSPACE+RuntimeWorkspace.DIMB
-RTMP			.equ	BASIC_WORKSPACE+RuntimeWorkspace.RTMP
-RV				.equ	BASIC_WORKSPACE+RuntimeWorkspace.RV
-RDTAB			.equ	BASIC_WORKSPACE+RuntimeWorkspace.RDTAB
-RDREC			.equ	BASIC_WORKSPACE+RuntimeWorkspace.RDREC
-RDLINE			.equ	BASIC_WORKSPACE+RuntimeWorkspace.RDLINE
-RDMORE			.equ	BASIC_WORKSPACE+RuntimeWorkspace.RDMORE
-PEND			.equ	BASIC_WORKSPACE+RuntimeWorkspace.PEND
-IFIRST			.equ	BASIC_WORKSPACE+RuntimeWorkspace.IFIRST
-IPTR			.equ	BASIC_WORKSPACE+RuntimeWorkspace.IPTR
-IEND			.equ	BASIC_WORKSPACE+RuntimeWorkspace.IEND
-INMORE			.equ	BASIC_WORKSPACE+RuntimeWorkspace.INMORE
-ISTART			.equ	BASIC_WORKSPACE+RuntimeWorkspace.ISTART
-IPROMPT			.equ	BASIC_WORKSPACE+RuntimeWorkspace.IPROMPT
-ILINES			.equ	BASIC_WORKSPACE+RuntimeWorkspace.ILINES
-ONERRH			.equ	BASIC_WORKSPACE+RuntimeWorkspace.ONERRH
-ERRTP			.equ	BASIC_WORKSPACE+RuntimeWorkspace.ERRTP
-ERRLP			.equ	BASIC_WORKSPACE+RuntimeWorkspace.ERRLP
-STMTP			.equ	BASIC_WORKSPACE+RuntimeWorkspace.STMTP
-CONTTP			.equ	BASIC_WORKSPACE+RuntimeWorkspace.CONTTP
-CONTLP			.equ	BASIC_WORKSPACE+RuntimeWorkspace.CONTLP
-HIMEMV			.equ	BASIC_WORKSPACE+RuntimeWorkspace.HIMEMV
-BANKSV			.equ	BASIC_WORKSPACE+RuntimeWorkspace.BANKSV
+				.assert	WORKSPACE_SIZE <= PAGE_SIZE, "BASIC's workspace exceeds one page"
+
+BANKS_VARS_BASE_OFFSET	.equ	RuntimeWorkspace.BANKS_VARS_BASE

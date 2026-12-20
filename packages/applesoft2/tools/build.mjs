@@ -24,22 +24,11 @@ try {
 	};
 	const link = (...args) =>
 		spawnSync("node", ["tools/basic-link.mjs", ...args], { cwd: project, stdio: "inherit" }).status === 0;
-	// ASOFT2.SYSTEM and the BASIC command are assembled apart and take each other's addresses from symbol files
-	// (tools/basic-link.mjs). Moving an address does not move code, so ASOFT2.SYSTEM is built again only if BASIC's moved.
-	const exports = "build/basic.exports.asm";
-	const exported = () => (existsSync(new URL(exports, project)) ? readFileSync(new URL(exports, project), "utf8") : "");
+	// Disk commands import resident addresses from the system's symbol file.
 	const ok =
-		(existsSync(new URL(exports, project)) || link("placeholder", "-", exports)) &&
 		tsasm("src/system/asoft2.yaml", ...defines) &&
 		link("imports", "build/asoft2.sym", "build/asoft2.imports.asm") &&
 		tsasm("src/shell/commands/basic/basic.yaml", ...defines) &&
-		(() => {
-			const before = exported();
-			return (
-				link("exports", "build/basic.sym", exports) &&
-				(before === exported() || tsasm("src/system/asoft2.yaml", ...defines))
-			);
-		})() &&
 		link("imports", "build/asoft2.sym", "build/binload.imports.asm", "src/shell/commands/binload/binload.asm") &&
 		tsasm("src/shell/commands/binload/binload.yaml") &&
 		tsasm("src/shell/commands/binload/binload.yaml", "-D", "RUN_BINARY=1") &&

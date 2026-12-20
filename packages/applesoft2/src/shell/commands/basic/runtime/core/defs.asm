@@ -25,7 +25,7 @@
 ;   $C9-$CD            RNDSEED (RND's last value, 5 bytes, the ROM's place)
 ;   $CE-$D6            ours: TYPE V0-V2 PTR DST DCLS (transient: dead during a ROM graphics call, which uses $D0-$D5 as scratch); $D7 FREE
 ;   $D8,$DA/$DB,$DE    Level 2: ONERR flag, ERRLIN, ERRNUM (step 11)
-;   $D9,$DC/$DD,$DF    FREE (ONERR's ERRPOS, ERRSTK... the ROM keeps its own there)
+;   $DC/$DD           WORKPTR (BASIC workspace in main RAM); $D9,$DF FREE
 ;   $E0-$EA            the ROM's graphics state (HGR position, HCOLOR, page, SCALE, shape table pointer, collisions), $F9 its ROT: not ours, programs poke them
 ;   $EB-$F8,$FA-$FF    ours: STRB HDR BASE TMP L ES CS OP PRI MSK LP TP VEC
 ; Shared by name, not by use: LIST works with LSTART = ACC, LEND = AMUL (the line range), LPT = SA (its pointer in the
@@ -86,10 +86,7 @@ MSK				.equ	$F8				; comparison bits; a sign
 SP0				.equ	$71				; the hardware stack as START found it: an error unwinds to it
 
 MAX_DIMS		.equ	16
-/* BASIC's buffers, held by the BASIC command: the two pages below the shell, above the image, which grows up to them.
-   Their size is fixed, the image's is not. */
-CSTK			.equ	SHELL_ORG-PAGE_SIZE	; FOR and GOSUB frames
-ESTK			.equ	CSTK-PAGE_SIZE	; the expression stack (ExprEntry records)
+WORKSPACE_PAGES	.equ	3				; workspace, expression stack, control stack
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).

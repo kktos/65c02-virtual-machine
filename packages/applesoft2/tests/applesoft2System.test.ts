@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { HC_ADD_REGION, HC_REMOVE_REGION, HC_REMOVE_REGIONS } from "@/lib/hypercalls.lib";
 import { REG_A_OFFSET, REG_PC_OFFSET, REG_SP_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
+import { assembleListing } from "@/lib/mini-assembler/listing";
 import { compileApplesoft, MAGIC } from "applesoft2/compiler";
 import { tokenizeApplesoft } from "applesoft2/tokenizer";
 import {
@@ -12,6 +13,12 @@ import {
 	residentBytes,
 	BASIC_ESTK,
 	BASIC_ORG,
+	BASIC_HEAP_TOP,
+	BASIC_WORKSPACE_SIZE,
+	bindRuntime,
+	dispatcherSymbols,
+	PRODOS_BLOCK_SIZE,
+	saplingBlocks,
 	basicLc,
 	residentSymbols,
 	examples,
@@ -72,14 +79,15 @@ const PREFIX_BUFFER_SIZE = 64;
 const TYPE_BIN = 0x06;
 const RELOCATABLE = 0x0000; // the aux type of a command that goes where it fits
 const RELOC_VERSION = 1; // as src/includes/abi.asm
-const BLOCK_SIZE = 0x200;
-const ECHO_AT = SHELL_ORG - BLOCK_SIZE; // just below HIMEM, the file's blocks doubled in pages
+const BLOCK_SIZE = PRODOS_BLOCK_SIZE;
+const ECHO_AT = SHELL_ORG - BLOCK_SIZE;
 const HIMEM_MARKER = "HIMEM";
 const isHimemMarker = (call: { cmd: number; region?: { name: string } }) =>
 	call.cmd === HC_ADD_REGION && call.region?.name === HIMEM_MARKER;
 const TYPE_TXT = 0x04;
 const TYPE_DIR = 0x0f;
 const STORAGE_SEEDLING = 0x01;
+const STORAGE_SAPLING = 0x02;
 const STORAGE_SUBDIRECTORY = 0x0d;
 const STORAGE_VOLUME = 0x0f;
 const CSW = 0x36;
@@ -166,7 +174,10 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 			m.bus.write(parms + 5, file.aux & 0xff);
 			m.bus.write(parms + 6, file.aux >> 8);
 			m.bus.write(parms + 7, file.storage ?? STORAGE_SEEDLING);
-			const blocks = Math.max(1, Math.ceil(file.data.length / BLOCK_SIZE)); // (a file has a block at least)
+			const blocks =
+				file.storage === STORAGE_SAPLING
+					? saplingBlocks(file.data.length)
+					: Math.max(1, Math.ceil(file.data.length / BLOCK_SIZE));
 			m.bus.write(parms + 8, blocks & 0xff);
 			m.bus.write(parms + 9, blocks >> 8);
 		}
@@ -183,7 +194,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		error = IO_ERROR;
 	} else if (call === 0xca && open.file) {
 		const buffer = word(m, parms + 2);
-		if ((buffer === 0xb600 || buffer === BASIC_ORG) && open.file.aux === buffer) {
+		if (open.file === fs.files.get("/VOL/BIN/BASIC") || (buffer === 0xb600 && open.file.aux === buffer)) {
 			// Real ProDOS can use the monitor input page as scratch while loading a shell command.
 			for (let i = 0; i < 0x100; i++) m.bus.write(0x0200 + i, 0);
 		}
@@ -279,7 +290,7 @@ const startBasic = (files: Files) => {
 
 const newFiles = (): Files => ({
 	files: new Map([
-		["/VOL/BIN/BASIC", { type: TYPE_BIN, aux: BASIC_ORG, data: shellBasic }],
+		["/VOL/BIN/BASIC", { type: TYPE_BIN, aux: RELOCATABLE, storage: STORAGE_SAPLING, data: shellBasic }],
 		["/VOL/BIN/BASIC.LC", { type: TYPE_BIN, aux: LC_ORG, data: basicLc }],
 		["/VOL/BIN/BLOAD", { type: TYPE_BIN, aux: RELOCATABLE, data: shellBload }],
 		["/VOL/BIN/BRUN", { type: TYPE_BIN, aux: RELOCATABLE, data: shellBrun }],
@@ -368,10 +379,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "EXIT");
 		const page = (start: number) => Array.from({ length: 0x100 }, (_, offset) => m.bus.read(start + offset));
 		const variables = page(0x8000);
-		const heap = page(BASIC_ORG - 0x100);
+		const heap = page(BASIC_HEAP_TOP - 0x100);
 		expect(type(m, files, "ALIAS B=BASIC")).not.toContain("COMMAND EXIT");
 		expect(page(0x8000)).toEqual(variables);
-		expect(page(BASIC_ORG - 0x100)).toEqual(heap);
+		expect(page(BASIC_HEAP_TOP - 0x100)).toEqual(heap);
 		expect(type(m, files, 'B PRINT N%;":";A$')).toMatch(/\n0:$/);
 	});
 
@@ -449,6 +460,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(marks()).toEqual([SHELL_ORG]);
 		type(m, files, "BASIC");
 		expect(marks()).toContain(BASIC_ORG);
+		expect(marks()).toContain(BASIC_HEAP_TOP);
 		type(m, files, "EXIT");
 		expect(marks().at(-1)).toBe(SHELL_ORG);
 	});
@@ -490,16 +502,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.delete("/VOL/BIN/BASIC");
 		expect(type(m, files, "BASIC")).toContain("?FILE NOT FOUND");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
-		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(SHELL_ORG - BASIC_ORG) });
+		files.files.set("/VOL/BIN/BASIC", { ...basic, data: new Uint8Array(0x10000) });
 		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
 		expect(calls()).toHaveLength(startupCalls);
 		files.files.set("/VOL/BIN/BASIC", basic);
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
-		const workspace = runtimeSymbols().BASIC_WORKSPACE!;
+		const workspace = BASIC_HEAP_TOP;
 		const basicRegion = { name: "BASIC", start: BASIC_ORG, size: shellBasic.length, bank: 0 };
 		const workspaceRegions = [
-			{ name: "BASIC Workspace", start: workspace, size: BASIC_ESTK - workspace, bank: 0 },
+			{ name: "BASIC Workspace", start: workspace, size: BASIC_WORKSPACE_SIZE, bank: 0 },
 			{ name: "BASIC Expr Stack", start: BASIC_ESTK, size: 0x100, bank: 0 },
 			{ name: "BASIC Ctrl Stack", start: BASIC_ESTK + 0x100, size: 0x100, bank: 0 },
 		];
@@ -521,7 +533,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const card = runtime.map((_, i) => m.bus.read(LC_ORG + i));
 		m.bus.read(LC_ROM_ON);
 		m.bus.altZp = false;
-		expect(card).toEqual(runtime);
+		expect(card).toEqual(bindRuntime(runtime));
 		expect(m.bus.auxbank2.slice(0, listerBytes.length)).toEqual(listerBytes);
 		type(m, files, "N%=6*7");
 		type(m, files, "LOAD MISSING"); // BASIC reuses the pathname buffer before returning.
@@ -540,6 +552,138 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			[basicRegion, ...workspaceRegions].map((region) => ({ cmd: HC_ADD_REGION, region })),
 		);
 		expect(type(m, files, "PRINT N%")).toMatch(/\n0$/);
+	});
+
+	it("clears only the services owned by the returning command", () => {
+		const files = newFiles();
+		const { entry, selectors, registerService, slotCount } = dispatcherSymbols();
+		const commandAddress = 0x9000;
+		const workspaceResult = 0x6100;
+		const listResult = workspaceResult + 3;
+		const childResult = listResult + 3;
+		const occupiedStatus = childResult + 3;
+		const childSlot = slotCount - 1;
+		const descriptor = 0x6200;
+		const handler = 0x6300;
+		const childValue = 0x5678;
+		const probe = (selector: number, result: number) => [
+			"LDY #0",
+			`JSR ${entry}`,
+			`.DB ${selector}`,
+			`STA ${result}`,
+			`STX ${result + 1}`,
+			"PHP",
+			"PLA",
+			`STA ${result + 2}`,
+		];
+		const file = (lines: string[]) => ({
+			type: TYPE_BIN,
+			aux: commandAddress,
+			data: assembleListing(commandAddress, lines.join("\n")),
+		});
+		const workspaceProbe = probe(selectors.WORKSPACE!, workspaceResult);
+		const listProbe = probe(selectors.LIST!, listResult);
+		const childProbe = probe(childSlot, childResult);
+		const register = (selector: number) => [
+			`LDY #${selector}`,
+			`LDA #${descriptor & 0xff}`,
+			`LDX #${descriptor >> 8}`,
+			`JSR ${registerService}`,
+		];
+		files.files.set("/VOL/BIN/PROBE", file([...workspaceProbe, "LDA #0", "RTS"]));
+		files.files.set("/VOL/BIN/PROBELIST", file([...listProbe, "LDA #0", "RTS"]));
+		files.files.set("/VOL/BIN/PROBECHILD", file([...childProbe, "LDA #0", "RTS"]));
+		files.files.set(
+			"/VOL/BIN/CLAIM",
+			file([
+				...register(selectors.WORKSPACE!),
+				"PHP",
+				"PLA",
+				`STA ${occupiedStatus}`,
+				...register(childSlot),
+				...workspaceProbe,
+				...childProbe,
+				"LDA #7",
+				"RTS",
+			]),
+		);
+		const program = tokenizeApplesoft('10 PRINT "REGISTERED"');
+		files.files.set("DEMO", {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: compileApplesoft(program.bytes, program.address, PROGRAM).bytes,
+		});
+		const m = bootSystem(files);
+		m.bus.write(descriptor, handler & 0xff);
+		m.bus.write(descriptor + 1, handler >> 8);
+		m.bus.write(descriptor + 2, 0); // Keep the current mapping.
+		assembleListing(handler, `LDA #${childValue & 0xff}\nLDX #${childValue >> 8}\nCLC\nRTS`).forEach(
+			(byte, i) => m.bus.write(handler + i, byte),
+		);
+		const carry = (result: number) => m.bus.read(result + 2) & CARRY;
+		const basicField = BASIC_HEAP_TOP + runtimeSymbols().BANKS_VARS_BASE_OFFSET!;
+
+		type(m, files, "PROBE");
+		expect(carry(workspaceResult)).toBe(CARRY);
+		type(m, files, "PROBELIST");
+		expect(carry(listResult)).toBe(CARRY);
+		type(m, files, "BASIC");
+		type(m, files, 'SHELL "PROBE"');
+		expect(carry(workspaceResult)).toBe(0);
+		expect(word(m, workspaceResult)).toBe(basicField);
+		expect(type(m, files, 'SHELL "CLAIM"')).toContain("?COMMAND EXIT $07");
+		expect(m.bus.read(occupiedStatus) & CARRY).toBe(CARRY);
+		expect(carry(workspaceResult)).toBe(0);
+		expect(word(m, workspaceResult)).toBe(basicField);
+		expect(carry(childResult)).toBe(0);
+		expect(word(m, childResult)).toBe(childValue);
+		type(m, files, 'SHELL "PROBECHILD"');
+		expect(carry(childResult)).toBe(CARRY);
+		type(m, files, "LOAD DEMO");
+		expect(type(m, files, "LIST")).toMatch(/10\s+PRINT\s*"REGISTERED"/);
+		type(m, files, "EXIT");
+		type(m, files, "PROBE");
+		expect(carry(workspaceResult)).toBe(CARRY);
+		type(m, files, "PROBELIST");
+		expect(carry(listResult)).toBe(CARRY);
+	});
+
+	it("rebinds BASIC when the shell loads it at a different address", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
+		const source = [
+			"10 ONERR GOTO 100",
+			"20 D%=0: X=1/D%",
+			"30 IF X=0.5 THEN PRINT 32767+2",
+			"40 STOP",
+			'50 PRINT "CONTINUED": END',
+			"100 D%=2: RESUME",
+		].join("\n");
+		const std = tokenizeApplesoft(source);
+		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: compileApplesoft(std.bytes, std.address, PROGRAM).bytes });
+		const m = startBasic(files);
+		type(m, files, "EXIT");
+
+		const himem = residentSymbols().HIMEMPAGE!;
+		const lowerLimit = SHELL_ORG - BLOCK_SIZE;
+		m.bus.write(himem, lowerLimit >> 8);
+		expect(type(m, files, 'BASIC A$="relocated"')).not.toContain("?");
+		expect(m.bus.read(himem) << 8).toBe(BASIC_HEAP_TOP - BLOCK_SIZE);
+		expect(type(m, files, 'SHELL "ECHO hook"')).toMatch(/\nHOOK$/);
+		expect(type(m, files, 'SHELL "BASIC"')).toContain("?NOT FROM A PROGRAM");
+		expect(type(m, files, "PRINT A$")).toMatch(/\nrelocated$/);
+		expect(type(m, files, "DIM B%(2,3): FOR I%=1 TO 2: B%(I%,3)=I%*(2+3): NEXT: PRINT B%(2,3)")).toMatch(/\n10$/);
+		expect(type(m, files, "RUN DEMO")).toMatch(/\n32769\nBREAK IN 40$/);
+		expect(type(m, files, "CONT")).toMatch(/\nCONTINUED$/);
+		type(m, files, "EXIT");
+		expect(m.bus.read(himem) << 8).toBe(lowerLimit);
+
+		const variableBase = 0x8000;
+		const tightLimit = variableBase + (BASIC_ORG - BASIC_HEAP_TOP) + saplingBlocks(shellBasic.length) * BLOCK_SIZE;
+		m.bus.write(himem, tightLimit >> 8);
+		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
+		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
+		expect(m.bus.read(himem) << 8).toBe(tightLimit);
 	});
 
 	it("runs a program file, and comes back to the prompt", () => {
@@ -788,8 +932,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		{ name: "the CTRL-D hook", invoke: (command: string) => `PRINT CHR$(4);"${command}"` },
 	])("protects the loaded BASIC program, arrays and strings through $name", ({ invoke }) => {
 		const files = newFiles();
+		const heapTop = BASIC_HEAP_TOP;
 		const source = [
-			"10 HIMEM: $9800",
+			`10 HIMEM: ${heapTop}`,
 			"20 LOMEM: $3000",
 			'30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"',
 		].join("\n");
@@ -803,8 +948,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			["ARRAYS", 0x3000, command],
 			["PROGRAM", PROGRAM, command],
 			["FREE", 0x6000, command],
-			["CROSS", 0x9600, crossingHeap],
-			["HEAP", 0x9700, command],
+			["CROSS", heapTop - BLOCK_SIZE, crossingHeap],
+			["HEAP", heapTop - 0x100, command],
 			["SMALL", 0xb600, command],
 			["ECHO", RELOCATABLE, shellEcho],
 		] as const) {
@@ -1011,7 +1156,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
 		type(m, files, "BASIC");
-		expect(limit()).toBe(BASIC_ORG >> 8);
+		expect(limit()).toBe(BASIC_HEAP_TOP >> 8);
 		type(m, files, "EXIT");
 		expect(limit()).toBe(SHELL_ORG >> 8);
 	});
@@ -1019,8 +1164,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("reinitializes BASIC after a shell binary load overwrites its workspace", () => {
 		const files = newFiles();
 		const m = startBasic(files);
-		const workspace = runtimeSymbols().BASIC_WORKSPACE!;
-		expect(workspace).toBeGreaterThanOrEqual(BASIC_ORG + shellBasic.length);
+		const workspace = BASIC_HEAP_TOP;
+		expect(workspace + BASIC_WORKSPACE_SIZE).toBeLessThanOrEqual(BASIC_ESTK);
 		expect(workspace).toBeLessThan(BASIC_ESTK);
 		type(m, files, "N%=42");
 		type(m, files, "EXIT");
@@ -1130,10 +1275,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(listing).toContain("HELLO\nSUB/\nWORLD");
 		expect(listing).not.toContain("VOL\n");
 		const himem = residentSymbols().HIMEMPAGE!;
-		m.bus.write(himem, BASIC_ORG >> 8);
+		m.bus.write(himem, BASIC_HEAP_TOP >> 8);
 		files.files.set("/VOL/SUB", { type: TYPE_DIR, storage: STORAGE_SUBDIRECTORY, aux: 0, data: directory(["NESTED"]) });
 		expect(type(m, files, 'CATALOG "/VOL/SUB"')).toContain("NESTED");
-		expect(m.bus.read(himem)).toBe(BASIC_ORG >> 8);
+		expect(m.bus.read(himem)).toBe(BASIC_HEAP_TOP >> 8);
 		m.bus.write(himem, SHELL_ORG >> 8);
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");
 		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");

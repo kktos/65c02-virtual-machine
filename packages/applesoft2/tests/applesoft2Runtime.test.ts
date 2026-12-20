@@ -31,7 +31,7 @@ import {
 	SPIN,
 	typeKeys,
 	type Machine,
-	BASIC_ORG,
+	BASIC_HEAP_TOP,
 } from "./applesoft2.helpers";
 
 let runtime: Uint8Array;
@@ -151,12 +151,13 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	});
 
 	it("HIMEM: the heap's top moves, the variables are cleared; too high or too low: ?OUT OF MEMORY", () => {
-		expect(run("10 PRINT FRE(0)")).toBe(String(BASIC_ORG - 0x8000));
-		expect(run(`10 HIMEM: ${BASIC_ORG}: A$="4"+"2": PRINT "[";VAL(A$);"]"`)).toContain("[42]");
-		expect(run(`10 HIMEM: ${BASIC_ORG + 1}`)).toContain("?OUT OF MEMORY ERROR");
-		const program = '10 HIMEM: 39000\n20 A$="HELLO": B$=A$+" WORLD"\n30 PRINT B$;" ";PEEK(52)*256+PEEK(51)<=39000';
+		expect(run("10 PRINT FRE(0)")).toBe(String(BASIC_HEAP_TOP - 0x8000));
+		expect(run(`10 HIMEM: ${BASIC_HEAP_TOP}: A$="4"+"2": PRINT "[";VAL(A$);"]"`)).toContain("[42]");
+		expect(run(`10 HIMEM: ${BASIC_HEAP_TOP + 1}`)).toContain("?OUT OF MEMORY ERROR");
+		const loweredHimem = BASIC_HEAP_TOP - 0x80;
+		const program = `10 HIMEM: ${loweredHimem}\n20 A$="HELLO": B$=A$+" WORLD"\n30 PRINT B$;" ";PEEK(52)*256+PEEK(51)<=${loweredHimem}`;
 		expect(run(program)).toContain("HELLO WORLD");
-		expect(run('10 HIMEM: 39000: A$="X": PRINT FRE(0)<39000')).toContain("1");
+		expect(run(`10 HIMEM: ${loweredHimem}: A$="X": PRINT FRE(0)<${loweredHimem}`)).toContain("1");
 		expect(run("10 HIMEM: 50000")).toContain("?OUT OF MEMORY ERROR");
 		expect(run("10 HIMEM: 100")).toContain("?OUT OF MEMORY ERROR");
 	});
@@ -164,7 +165,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 	it("LOMEM: the variables start there, never inside the program", () => {
 		const program = '10 LOMEM: 30000: A=1.5: B%=7: C$="HI"\n20 PRINT A;B%;C$';
 		expect(run(program)).toContain("1.57HI");
-		expect(run("10 LOMEM: 39500: HIMEM: 39000")).toContain("?OUT OF MEMORY ERROR"); // the banks above the heap's top
+		expect(run(`10 LOMEM: ${BASIC_HEAP_TOP - 0x40}: HIMEM: ${BASIC_HEAP_TOP - 0x80}`)).toContain("?OUT OF MEMORY ERROR");
 	});
 
 	it("+ - * / with the priorities, parentheses and the unary minus", () => {

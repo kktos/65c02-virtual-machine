@@ -12,12 +12,6 @@ ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit
 
 				.end	namespace
 
-				.if		VM_MEMORY_MAP
-					.assert	.pc <= shell::MAP_COMMAND, "stub data runs into the command name"
-				.else
-					.assert	.pc <= resident::PENDLEN, "stub data runs into pending input"
-				.end
-
 LIST_LINE_SIZE	.equ	2
 
 /* TODO: Only BASIC uses DIRECT and the LIST range. Find a way to keep them out of STUBDATA. */
@@ -26,16 +20,7 @@ DIRECT_FIRST:	.ds		LIST_LINE_SIZE	; the first line number in the LIST range
 DIRECT_LAST:	.ds		LIST_LINE_SIZE	; the last line number in the LIST range
 
 				.if		VM_MEMORY_MAP
-HIMEM_MARK_PAGE		.equ	ADD_REGION_ADDR+1	; the marker's page: the address' high byte
-
-/* HIMEM on the memory map: a marker (size 0) at HIMEMPAGE, moved each time it is set again. Keeps X and Y. */
-MARKHIMEM:
-					lda		resident::HIMEMPAGE
-					sta		:mark+HIMEM_MARK_PAGE
-:mark
-					addMemRegion	MAP_HIMEM
-					rts
-MAP_HIMEM:			.cstr	"HIMEM"
-
 					.assert	.pc <= shell::MAP_COMMAND, "stub data runs into the command name"
+				.else
+					.assert	.pc <= resident::PENDLEN, "stub data runs into pending input"
 				.end

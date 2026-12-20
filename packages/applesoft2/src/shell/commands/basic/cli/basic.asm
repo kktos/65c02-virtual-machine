@@ -7,6 +7,33 @@
 				.include	"../../../../system/resident/defs.asm"
 
 BASICENTRY:
+				lda		HIMEMPAGE
+				sta		WORKSPACE_PAGE
+				jsr		REGISTERBASICSERVICES
+				bcc		:registered
+				lda		#<MSGSERVICEBUSY
+				ldx		#>MSGSERVICEBUSY
+				jsr		ERRMSG
+				bra		LEAVE
+:registered
+
+				lda		#<HOOK
+				sta		HOOKVEC
+				lda		#>HOOK
+				sta		HOOKVEC+1
+				lda		#<EXECBASIC
+				sta		EXECBASICVEC
+				lda		#>EXECBASIC
+				sta		EXECBASICVEC+1
+				lda		#<BASICBODY
+				sta		DIRECTBODY
+				lda		#>BASICBODY
+				sta		DIRECTBODY+1
+				lda		#<BASICEND
+				sta		DIRECTEND
+				lda		#>BASICEND
+				sta		DIRECTEND+1
+
 				stz		BASICEXIT
 				/* A fresh session: forget the program a previous BASIC left (the workspace outlives the command). */
 				stz		LOADED
@@ -48,12 +75,65 @@ LEAVE:
 				lda		#0
 				rts
 
+REGISTERBASICSERVICES:
+				cld
+				lda		#<BASIC_SERVICES
+				sta		NUM
+				lda		#>BASIC_SERVICES
+				sta		NUM+1
+				ldy		#0
+:next
+				lda		NUM
+				ldx		NUM+1
+				jsr		REGISTERSERVICEADDR
+				bcs		:done
+				iny
+				cpy		#.size(Service)
+				beq		:success
+				clc
+				lda		NUM
+				adc		#.size(ServiceDescriptor)
+				sta		NUM
+				bcc		:next
+				inc		NUM+1
+				bra		:next
+:success
+				clc
+:done
+				rts
+
+ROMGET:
+				lda		(SA),y
+				rts
+
+MSGSERVICEBUSY:	cline	"SERVICE SLOT ALREADY IN USE"
+
+/* Service::Workspace handler. Y selects a pointer's address, returned in A/X with carry clear. */
+GETWORKSPACEADDR:
+				cpy		#.size(WorkspaceField)
+				bcs		:done
+				tya
+				beq		:banks
+				lda		:fields-1,y
+				ldx		#0
+:done
+				rts
+:banks
+				lda		#BANKS_VARS_BASE_OFFSET
+				ldx		WORKSPACE_PAGE
+				rts
+:fields
+				.db		HDR, INTB, STRB, ARRB
+				.assert	.pc-:fields == .size(WorkspaceField)-1
+
+WORKSPACE_PAGE:	.db		0
+
 LEAVEBASIC:
 				inc		BASICEXIT
 				/* ALIAS can run at the shell while this BASIC session is suspended. */
 				lda		HIMEMPAGE
 				sta		LOADTOP
-				lda		#>LIMIT		; a loaded program without initialized variables ends here or below
+				lda		#>LIMIT			; a loaded program without initialized variables ends here or below
 				sta		LOADBASE
 				lda		READY
 				beq		:done
@@ -483,8 +563,5 @@ MAP_CTRL_STACK:		.cstr	"BASIC Ctrl Stack"
 				}
 
 				.include	"direct.asm"
-
-				//.assert	BASICENTRY == .segment("BASIC").start, "BASIC must enter at its load address"
-				.assert	BASICEND <= BASIC_WORKSPACE, "the BASIC command runs into its workspace"
 
 				.end	namespace

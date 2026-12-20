@@ -19,10 +19,10 @@ INITVARS:								; the banks' addresses from the header's counts (REAL 5 bytes, 
 :a
 				clc
 				lda		TMP
-				adc		BANKSV
+				adc		BANKS_VARS_BASE
 				sta		INTB
 				lda		TMP+1
-				adc		BANKSV+1
+				adc		BANKS_VARS_BASE+1
 				sta		INTB+1
 				ldy		#FastHeader.IntSlots
 				lda		(HDR),y			; INT slots * 2
@@ -58,9 +58,9 @@ INITVARS:								; the banks' addresses from the header's counts (REAL 5 bytes, 
 				adc		STRB+1
 				sta		ARRB+1
 				jsr		ARRFNBANKS		; then the FN slots: TMP = the banks' end
-				lda		BANKSV			; clear BANKS .. the end
+				lda		BANKS_VARS_BASE	; clear BANKS .. the end
 				sta		PTR
-				lda		BANKSV+1
+				lda		BANKS_VARS_BASE+1
 				sta		PTR+1
 :clear
 				lda		PTR
@@ -133,10 +133,10 @@ VARADR:									; A = slot, X = scalar marker: PTR = the variable's address
 				sta		TMP+1
 				clc
 				lda		TMP
-				adc		BANKSV
+				adc		BANKS_VARS_BASE
 				sta		PTR
 				lda		TMP+1
-				adc		BANKSV+1
+				adc		BANKS_VARS_BASE+1
 				sta		PTR+1
 				rts
 

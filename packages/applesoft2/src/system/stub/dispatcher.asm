@@ -1,6 +1,6 @@
 /*
- * JSR DISPATCHADDR / .db Service::Name. Each selector indexes a three-byte row.
- * The banked services run with the interpreter's aux stack and IRQs masked.
+ * JSR DISPATCHADDR / .db selector. Each selector indexes a four-byte row.
+ * Bank switches preserve the caller's current zero page and stack.
  * The patched operands are consumed before the target can call DISPATCH again.
  * Each call keeps its bank-restoring return address on its own stack frame.
  */
@@ -55,14 +55,14 @@ ENTRY:
 					lda		PATCHED_ADDRESS
 					cmp		#SERVICE_COUNT
 					bcs		:invalid
-					sta		:scale+1
-					asl					; A = 2*selector, carry clear for a valid selector
-:scale
-					adc		#0
+					asl
+					asl
 					tax
 
 					lda		DISPATCHTABLE+ServiceEntry.Target,x
 					sta		:invoke+1
+					ora		DISPATCHTABLE+ServiceEntry.Target+1,x
+					beq		:invalid
 					lda		DISPATCHTABLE+ServiceEntry.Target+1,x
 					sta		:invoke+2
 
@@ -70,6 +70,7 @@ ENTRY:
 					bit		DISPATCHTABLE+ServiceEntry.Flags,x
 					bmi		:rom_or_lc2
 					bvs		:lc1
+					bne		:toBank2
 					lda		#<(:return-1)
 					bra		:setreturn
 :rom_or_lc2
@@ -86,6 +87,8 @@ ENTRY:
 					lda		#RETURN_LC2
 					bit		DISPATCHTABLE+ServiceEntry.Flags,x
 					beq		:call
+
+:toBank2
 					lda		#<(:bank2-1)
 :setreturn
 					sta		STACK,y

@@ -3,6 +3,7 @@
  *   DISPATCHADDR   JSR followed by a selector for ROM, RAM and language-card services
  *   LCENTERADDR    JSR with A/X = the fast program address. Switches to the aux zero page, stack and card for the runtime.
  *                  Interrupts are masked while it runs because ProDOS' handler is in the main card.
+ *   REGISTERSERVICEADDR  JSR with Y = slot and A/X = descriptor address (low/high).
  * The monitor's zero page ($20-$39: window, cursor, CSW, KSW) is the caller's: copied to the aux zero page on entry
  * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
  * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
@@ -19,42 +20,20 @@ QUITCMD:
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
-					delRegions	regions::MAP_SHELL, regions::MAP_STUB, regions::MAP_STUBDATA, regions::MAP_SHELLARGS, regions::MAP_DIRBUF, regions::MAP_IOBUF, regions::MAP_RUNTIME, regions::MAP_LISTER, regions::MAP_MONITOR, MAP_HIMEM
+					delRegions	regions::MAP_SHELL, regions::MAP_STUB, regions::MAP_STUBDATA, regions::MAP_SHELLARGS, regions::MAP_DIRBUF, regions::MAP_IOBUF, regions::MAP_RUNTIME, regions::MAP_LISTER, regions::MAP_MONITOR, shell::MAP_HIMEM
 					io::useROM
 					io::useMainZPLC
 					plp
 					jmp		resident::QUITCMD
 				.end
 
-/* Disk loads can use the BASIC command's memory while it is inactive. */
 READFILEDATA:
 				stz		resident::READPARMS.transferred
 				stz		resident::READPARMS.transferred+1
 				prodos::READ	resident::READPARMS
 				stz		resident::READERR
-				bcc		:check
+				bcc		:done
 				sta		resident::READERR
-:check
-				lda		resident::DEST+1
-				cmp		#>ESTK
-				bcs		:done
-				lda		resident::READPARMS.transferred
-				ora		resident::READPARMS.transferred+1
-				beq		:done
-				clc
-				lda		resident::DEST
-				adc		resident::READPARMS.transferred
-				tax
-				lda		resident::DEST+1
-				adc		resident::READPARMS.transferred+1
-				cmp		#>BASIC_WORKSPACE
-				bcc		:done
-				bne		:invalidate
-				cpx		#<BASIC_WORKSPACE
-				beq		:done
-				bcc		:done
-:invalidate
-				stz		resident::READY
 :done
 				rts
 
@@ -97,6 +76,74 @@ RELOCBOUNDS:
 				sec
 				rts
 
+/* Claim slot Y with the descriptor at A/X (low/high), in main RAM. Keeps Y, uses resident::PTR.
+ * C is clear on success, set if the slot is occupied or out of range, or the handler is zero.
+ */
+SET_SERVICE:
+				cpy		#SERVICE_COUNT
+				bcs		:invalid
+				sta		resident::PTR
+				stx		resident::PTR+1
+				tya
+				asl
+				asl
+				tax
+				lda		DISPATCHTABLE+ServiceEntry.Target,x
+				ora		DISPATCHTABLE+ServiceEntry.Target+1,x
+				bne		:invalid
+
+				phy
+				ldy		#ServiceDescriptor.Target+1
+				lda		(resident::PTR),y
+				ora		(resident::PTR)
+				beq		:empty
+				lda		CURRENT_OWNER
+				sta		DISPATCHTABLE+ServiceEntry.Owner,x
+				ldy		#ServiceDescriptor.Flags
+				lda		(resident::PTR),y
+				sta		DISPATCHTABLE+ServiceEntry.Flags,x
+				dey
+				lda		(resident::PTR),y
+				sta		DISPATCHTABLE+ServiceEntry.Target+1,x
+				lda		(resident::PTR)
+				sta		DISPATCHTABLE+ServiceEntry.Target,x
+				ply
+				clc
+				rts
+:empty
+				ply
+:invalid
+				sec
+				rts
+
+/* A child can call its parent's services. Release just the child's slots when it returns. */
+CALLCOMMAND:
+				inc		CURRENT_OWNER
+				lda		shell::SHELLARGLEN
+				ldx		#<shell::SHELLARGS
+				ldy		#>shell::SHELLARGS
+				jsr		resident::BINCALL
+				tay
+				lda		CURRENT_OWNER
+				ldx		#0
+:scan
+				cmp		DISPATCHTABLE+ServiceEntry.Owner,x
+				bne		:next
+				stz		DISPATCHTABLE+ServiceEntry.Target,x
+				stz		DISPATCHTABLE+ServiceEntry.Target+1,x
+				stz		DISPATCHTABLE+ServiceEntry.Flags,x
+				stz		DISPATCHTABLE+ServiceEntry.Owner,x
+:next
+				inx
+				inx
+				inx
+				inx
+				cpx		#SERVICE_COUNT*.size(ServiceEntry)
+				bcc		:scan
+				dec		CURRENT_OWNER
+				tya
+				rts
+
 /* Finish BLOAD and BRUN outside the command image, which the binary can overwrite. */
 BINRUN:
 				jsr		resident::LOADFILE
@@ -110,11 +157,12 @@ BINDONE:
 				rts
 
 				.segment	STUB
-/* The commands call these two entries by address (DISPATCHADDR, LCENTERADDR in shell/includes/stubcalls.asm): the dispatcher
- * is first, the runtime entry right behind its JMP. */
+/* Fixed entries (shell/includes/stubcalls.asm). */
 				jmp		DISPATCH
 				.assert	.pc == .segment("STUB").start+3, "LCENTERADDR (shell/includes/stubcalls.asm) is the stub's second entry"
 				jmp		LCENTER
+				.assert	.pc == .segment("STUB").start+6, "REGISTERSERVICEADDR is the stub's third entry"
+				jmp		SET_SERVICE
 
 LCENTER:
 				php
@@ -158,11 +206,6 @@ LCENTER:
 				sta		ZBUF,x
 				dex
 				bpl		:copy
-				rts
-
-; Service::RomGet runs this RAM routine with the ROM mapped.
-ROMGET:
-				lda		(SA),y
 				rts
 
 				.include	"dispatcher.asm"

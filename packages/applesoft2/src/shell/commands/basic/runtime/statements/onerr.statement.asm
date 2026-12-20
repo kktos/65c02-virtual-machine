@@ -11,8 +11,11 @@ S_ONERR:								; ONERR GOTO n: an error goes to line n, nothing printed (ERRNUM
 				bne		:ok
 				jmp		E_UNDEF
 :ok
-				sta		ONERRH+1
-				stx		ONERRH
+				ldy		#RuntimeWorkspace.ONERRH+1
+				sta		(WORKPTR),y
+				dey
+				txa
+				sta		(WORKPTR),y
 				lda		#sys::ONERR_ON
 				sta		sys::ONERRF
 				clc						; past the address and the line number

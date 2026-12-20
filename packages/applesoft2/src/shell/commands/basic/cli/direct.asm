@@ -592,5 +592,9 @@ NAMESECOND:		.ds		1
 NAMESLOT:		.ds		1
 BASICREAL:		.ds		PACKED_REAL_BYTES
 BASICLINE:		.dw		0, DIRECT_LINE_HI*256+DIRECT_LINE_HI
-BASICBODY:		.ds		DIRECT_BYTES
+/* Registration copies these descriptors before the immediate compiler first uses the buffer. */
+BASICBODY:
+				.include	"service-table.asm"
+				.assert	BASIC_SERVICES_END-BASICBODY <= DIRECT_BYTES
+				.ds		DIRECT_BYTES-(BASIC_SERVICES_END-BASICBODY)
 BASICEND:

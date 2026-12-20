@@ -9,6 +9,8 @@
 
 				.option	charmap none
 
+DIMENSIONS		.equ	RuntimeWorkspace.DIMB
+				.assert	RuntimeWorkspace.SUBB == 0, "subscripts start at the workspace base"
 MULR			.equ	sys::RES		; MUL16's product (the float's FMULT one: no float operation runs in between)
 
 				.proc	MUL16
@@ -111,9 +113,10 @@ take:
 					asl
 					tay
 					pla
-					sta		SUBB,y
+					sta		(WORKPTR),y
+					iny
 					pla
-					sta		SUBB+1,y
+					sta		(WORKPTR),y
 					bra		take
 done:
 					rts
@@ -160,11 +163,11 @@ found:									; the offset, from the last subscript to the first: acc = acc * (
 					txa
 					asl
 					tay
-					lda		SUBB,y
+					lda		(WORKPTR),y
 					sta		ACC
-					lda		SUBB+1,y
-					sta		ACC+1
-					iny					; (the sizes are at +1 + 2 * k)
+					iny
+					lda		(WORKPTR),y
+					sta		ACC+1		; (the sizes are at +1 + 2 * k)
 					lda		(PTR),y
 					cmp		ACC
 					iny
@@ -180,11 +183,14 @@ next:
 					tay
 					iny
 					lda		(PTR),y		; size - subscript must not be negative
-					cmp		SUBB-1,y
+					dey
+					cmp		(WORKPTR),y
 					pha
 					iny
+					iny
 					lda		(PTR),y
-					sbc		SUBB-1,y
+					dey
+					sbc		(WORKPTR),y
 					bcs		inside
 					pla
 					jmp		E_SUBSCRIPT
@@ -202,10 +208,11 @@ mult:
 					tay
 					clc
 					lda		ACC
-					adc		SUBB,y
+					adc		(WORKPTR),y
 					sta		ACC
+					iny
 					lda		ACC+1
-					adc		SUBB+1,y
+					adc		(WORKPTR),y
 					sta		ACC+1
 					bra		next
 scaled:									; * the element's size
@@ -236,14 +243,14 @@ add:
 ESIZE:			.db		5, 2, 3			; the elements' sizes: real, integer, string
 
 				.proc	AUTODIM
-					ldy		#0
+					ldy		#DIMENSIONS
 					ldx		ADIM
 fill:
 					lda		#10
-					sta		DIMB,y
+					sta		(WORKPTR),y
 					iny
 					lda		#0
-					sta		DIMB,y
+					sta		(WORKPTR),y
 					iny
 					dex
 					bne		fill
@@ -255,18 +262,18 @@ fill:
 					sta		ACC
 					stz		ACC+1
 					ldx		ADIM
-					ldy		#0
+					ldy		#DIMENSIONS
 count:
 					clc
-					lda		DIMB,y
+					lda		(WORKPTR),y
 					adc		#1
 					sta		AMUL
-					lda		DIMB+1,y
+					iny
+					lda		(WORKPTR),y
 					adc		#0
 					sta		AMUL+1
 					jsr		MUL16
 					bcs		mem
-					iny
 					iny
 					dex
 					bne		count
@@ -343,15 +350,14 @@ built:
 					lda		ADIM
 					asl
 					tax					; X = bytes of sizes
+					jsr		DIMPTR
 					ldy		#0
 sizes:
-					cpx		#0
-					beq		link
-					lda		DIMB,y
+					lda		(DA),y
 					iny
 					sta		(PTR),y
 					dex
-					bra		sizes
+					bne		sizes
 link:
 					ldy		#0
 					lda		PTR
@@ -361,6 +367,13 @@ link:
 					sta		(ACELL),y
 					rts
 				.end
+
+DIMPTR:									; DA points to DIMB while copying dimension bounds
+				lda		#DIMENSIONS
+				sta		DA
+				lda		WORKPTR+1
+				sta		DA+1
+				rts
 
 				.proc	S_DIM
 item:
@@ -397,10 +410,11 @@ fresh:
 					lda		ADIM		; the dimensions: SUBB to DIMB
 					asl
 					tax
+					jsr		DIMPTR
 					ldy		#0
 copy:
-					lda		SUBB,y
-					sta		DIMB,y
+					lda		(WORKPTR),y
+					sta		(DA),y
 					iny
 					dex
 					bne		copy

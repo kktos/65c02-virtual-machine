@@ -236,9 +236,9 @@ HOOKON:
 				sta		ORIGCSW
 				lda		sys::CSW+1
 				sta		ORIGCSW+1
-				lda		#<HOOK
+				lda		HOOKVEC
 				sta		sys::CSW
-				lda		#>HOOK
+				lda		HOOKVEC+1
 				sta		sys::CSW+1
 				rts
 
@@ -523,13 +523,17 @@ HSTATE:			.db		HS_IDLE			; the hook's
 CMDLEN:			.db		0				; the command taken so far (in IBUF)
 HOOKA:			.db		0				; the character being printed
 ORIGCSW:		.dw		0				; the output the hook passes to
+HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
+EXECBASICVEC:	.dw		0				; the immediate compiler in that image
+DIRECTBODY:		.dw		0				; bounds of the immediate line's token buffer
+DIRECTEND:		.dw		0
 CALLVEC:		.dw		0				; the routine CALLMAIN calls
 LOADAT:			.dw		0				; the program's address (LOAD)
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
 LOWPAGE:		.db		0				; the first page a file may take
-HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take: the BASIC command's while it is active
+HIMEMPAGE:		.db		>SHELL_ORG		; the first page BLOAD and the heap may not take
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
@@ -539,40 +543,6 @@ TEN:			.dw		0
 QUOTED:			.db		0
 READY:			.db		0				; variable banks initialized for the current program
 LCREADY:		.db		0				; the runtime and the lister are in the aux card (the BASIC command's relocator put them)
-/* LIST runs in bank 2 with the aux zero page and stack still active. */
-LISTBANK:
-				dispatch	Service::List
-				rts
-
-LISTSYNTAX:
-				io::useLCBank1
-				jmp		runtime::E_SYNTAX	; unwinds the stack from the parser
-
-/* CSW can invoke CALLMAIN, which returns with bank 1 selected. Restore bank 2 after output or ROM formatting. */
-LISTCOUT:
-				jsr		sys::COUT
-				io::useLCBank2
-				rts
-
-LISTFOUT:
-				dispatch	Service::ListFout
-				rts
-
-; Public stub service. Y selects a field. A/X holds the address on success, carry is set for an unknown selector.
-GETWORKSPACEADDR:
-				cpy		#.size(WorkspaceField)
-				bcs		:done
-				tya
-				asl
-				tay
-				lda		:fields,y
-				ldx		:fields+1,y
-:done
-				rts
-:fields
-				.dw		BANKSV, HDR, INTB, STRB, ARRB
-				.assert	.pc-:fields == 2*.size(WorkspaceField)
-
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 /* Keep the immediate-mode name table across reloads of BIN/BASIC. */

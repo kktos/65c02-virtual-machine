@@ -7,6 +7,7 @@ S_CALL:
 				lda		V1
 				sta		MEMP+1
 				jsr		:go
+				jsr		RESTOREWORKPTR
 				jmp		ENDSTMT
 :go
 				jmp		(MEMP)

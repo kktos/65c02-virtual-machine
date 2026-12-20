@@ -1,7 +1,4 @@
-// The symbol files that link the BASIC command and ASOFT2.SYSTEM, assembled apart, to each other:
-//   node tools/basic-link.mjs imports  build/asoft2.sym  build/asoft2.imports.asm   (what BASIC takes from ASOFT2.SYSTEM)
-//   node tools/basic-link.mjs exports  build/basic.sym   build/basic.exports.asm    (what ASOFT2.SYSTEM takes from BASIC)
-//   node tools/basic-link.mjs placeholder - build/basic.exports.asm                  (the first build, before BASIC exists)
+// Disk commands import resident addresses from the ASOFT2.SYSTEM symbol file.
 // Pass an assembly source after the output path to generate imports for another disk command.
 // A symbol file lists the symbols of one assembly, by namespace and with the file that defines each. The imports are
 // those defined outside the headers BASIC includes itself (it takes the others from their source).
@@ -10,14 +7,6 @@ import { dirname, join, normalize, relative } from "node:path";
 
 const root = new URL("../", import.meta.url).pathname;
 const BASIC_ROOT = "src/shell/commands/basic/main.asm";
-/** What ASOFT2.SYSTEM uses of BASIC, by namespace: its entry points and the end of its tokenized line, the runtime's
- *  syntax error (the lister's parser unwinds the stack with it) and the lister's entry (the stub's service table). */
-const EXPORTS = {
-	resident: ["HOOK", "EXECBASIC", "ROM_TO_FAST", "BASICBODY", "BASICEND"],
-	runtime: ["E_SYNTAX"],
-	lister: ["LISTSTMT"],
-};
-
 /** The files an assembly source includes, itself included. */
 const includedFiles = (file, seen = new Set()) => {
 	if (seen.has(file)) return seen;
@@ -80,51 +69,22 @@ const write = () => {
 	if (!existsSync(output) || readFileSync(output, "utf8") !== text) writeFileSync(output, text);
 };
 
-if (mode === "placeholder") {
-	// The first build has no BASIC yet. Use a non-zero-page address to keep the code the same size.
-	for (const [namespace, names] of Object.entries(EXPORTS))
-		lines.push(
-			`\t\t\t\t.namespace\t${namespace}`,
-			...names.map((name) => equ(name, "A000")),
-			"\t\t\t\t.end\tnamespace",
-		);
-	write();
-	process.exit(0);
-}
-const symbols = parseSymbols(input, mode === "exports" ? dirname(BASIC_ROOT) : "src/system");
+if (mode !== "imports") throw new Error("usage: basic-link.mjs imports <symbols> <output> [source]");
+const symbols = parseSymbols(input, "src/system");
 
-if (mode === "imports") {
-	const own = includedFiles(source);
-	const used = usedNames(own);
-	const byNamespace = new Map();
-	for (const s of symbols) {
-		if (
-			own.has(s.file) ||
-			s.file.endsWith("basic.exports.asm") ||
-			s.name.includes(".") ||
-			!used.has(s.name.toLowerCase())
-		)
-			continue;
-		if (!byNamespace.has(s.namespace)) byNamespace.set(s.namespace, []);
-		byNamespace.get(s.namespace).push(s);
-	}
-	for (const [namespace, list] of [...byNamespace].sort()) {
-		const global = namespace === "global";
-		if (!global) lines.push(`\t\t\t\t.namespace\t${namespace}`);
-		for (const s of list.sort((a, b) => a.name.localeCompare(b.name))) lines.push(equ(s.name, s.value));
-		if (!global) lines.push("\t\t\t\t.end\tnamespace");
-	}
-} else if (mode === "exports") {
-	const own = includedFiles(BASIC_ROOT);
-	for (const [namespace, names] of Object.entries(EXPORTS)) {
-		lines.push(`\t\t\t\t.namespace\t${namespace}`);
-		for (const name of names) {
-			const found = symbols.find((s) => s.namespace.toLowerCase() === namespace && s.name === name && own.has(s.file));
-			if (!found) throw new Error(`${namespace}::${name} is not defined by the BASIC command`);
-			lines.push(equ(name, found.value));
-		}
-		lines.push("\t\t\t\t.end\tnamespace");
-	}
-} else throw new Error("usage: basic-link.mjs imports|exports <symbols> <output>, or placeholder - <output>");
+const own = includedFiles(source);
+const used = usedNames(own);
+const byNamespace = new Map();
+for (const s of symbols) {
+	if (own.has(s.file) || s.name.includes(".") || !used.has(s.name.toLowerCase())) continue;
+	if (!byNamespace.has(s.namespace)) byNamespace.set(s.namespace, []);
+	byNamespace.get(s.namespace).push(s);
+}
+for (const [namespace, list] of [...byNamespace].sort()) {
+	const global = namespace === "global";
+	if (!global) lines.push(`\t\t\t\t.namespace\t${namespace}`);
+	for (const s of list.sort((a, b) => a.name.localeCompare(b.name))) lines.push(equ(s.name, s.value));
+	if (!global) lines.push("\t\t\t\t.end\tnamespace");
+}
 
 write();

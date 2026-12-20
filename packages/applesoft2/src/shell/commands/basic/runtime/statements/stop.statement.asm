@@ -4,12 +4,14 @@ S_STOP:									; "BREAK IN n"; CONT goes on after it
 CONTINUE:								; CONT after STOP or Ctrl-C (the stack is unwound to this caller)
 				tsx
 				stx		SP0
-				lda		CONTLP+1
+				ldy		#RuntimeWorkspace.CONTLP+1
+				lda		(WORKPTR),y
 				bne		:ok
 				jmp		E_CANT
 :ok
 				sta		LP+1
-				lda		CONTLP
+				dey
+				lda		(WORKPTR),y
 				sta		LP
 				ldy		#2
 				lda		(LP),y
@@ -17,11 +19,15 @@ CONTINUE:								; CONT after STOP or Ctrl-C (the stack is unwound to this calle
 				iny
 				lda		(LP),y
 				sta		sys::CURLIN+1
-				lda		CONTTP
+				ldy		#RuntimeWorkspace.CONTTP
+				lda		(WORKPTR),y
 				sta		TP
-				lda		CONTTP+1
+				iny
+				lda		(WORKPTR),y
 				sta		TP+1
 				stz		ES
 				stz		BASE
-				stz		CONTLP+1		; consume the saved continuation
+				lda		#0				; consume the saved continuation
+				ldy		#RuntimeWorkspace.CONTLP+1
+				sta		(WORKPTR),y
 				jmp		STMT

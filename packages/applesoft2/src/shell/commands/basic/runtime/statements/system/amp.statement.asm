@@ -9,6 +9,7 @@ S_AMP:									; &: the machine code at the & vector reads the rest of the state
 				sta		sys::TXTPTR+1
 				jsr		sys::CHRGOT
 				jsr		sys::AMPVEC
+				jsr		RESTOREWORKPTR
 				tax
 				beq		:ok
 				jmp		ERROR
