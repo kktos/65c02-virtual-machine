@@ -575,6 +575,9 @@ QUITCMD:
 PATHPARMS:		.res	prodos::PathParams { path: resident::PATHBUF }
 PREFIXPARMS:	.res	prodos::PathParams { path: resident::PATHBUF }
 QUITPARMS:		.res	prodos::QuitParams
+
+				.include	"args.asm"
+
 SHELLEND:
 SHELLARGS		.equ	.segment("RESIDENT").start-PAGE_SIZE	; the arguments handed to a command: the page between the shell and the kernel
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"

@@ -423,6 +423,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(files.files.get("/VOL/WORK")?.storage).toBe(STORAGE_SUBDIRECTORY);
 		expect(type(m, files, 'MD "/VOL/WORK/CHILD"')).toMatch(/>MD "\/VOL\/WORK\/CHILD"$/);
 		expect(files.files.get("/VOL/WORK/CHILD")?.storage).toBe(STORAGE_SUBDIRECTORY);
+		type(m, files, 'MD "work/with space"  ');
+		expect(files.files.get("/VOL/WORK/WITH SPACE")?.storage).toBe(STORAGE_SUBDIRECTORY);
+		const maxPath = "A".repeat(64);
+		type(m, files, `MD "${maxPath}"`);
+		expect(files.files.get(`/VOL/${maxPath}`)?.storage).toBe(STORAGE_SUBDIRECTORY);
 		expect(files.prefix).toBe("/VOL/");
 
 		expect(type(m, files, "MD WORK")).toMatch(/\?COMMAND EXIT \$47$/);
@@ -444,6 +449,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const out = type(m, files, "type /vol/notes");
 		expect(out).toContain(`HELLO\nWORLD!\n${"X".repeat(30)}\n${"Y".repeat(30)}\n`);
 		expect(type(m, files, 'TYPE "/VOL/NOTES"')).toContain("HELLO");
+		expect(type(m, files, 'TYPE "/vol/notes   " ignored')).toContain("HELLO");
+		expect(type(m, files, 'TYPE "/vol/notes')).toContain("HELLO");
+		const maxPath = "A".repeat(64);
+		files.files.set(maxPath, { type: TYPE_TXT, aux: 0, data: text });
+		expect(type(m, files, `TYPE ${maxPath}B`)).toContain("HELLO");
 		expect(type(m, files, "TYPE")).toContain("USAGE: TYPE PATH");
 		expect(type(m, files, "TYPE /VOL/MISSING")).toMatch(/\?COMMAND EXIT \$46$/);
 		expect(type(m, files, "TYPE /VOL/WORK")).toMatch(/NOT A FILE\n\?COMMAND EXIT \$4B$/);
@@ -579,12 +589,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("clears only the services owned by the returning command", () => {
 		const files = newFiles();
-		const { entry, selectors, registerService, slotCount } = dispatcherSymbols();
+		const { entry, selectors, shellSelectors, registerService, slotCount } = dispatcherSymbols();
 		const commandAddress = 0x9000;
 		const workspaceResult = 0x6100;
 		const listResult = workspaceResult + 3;
 		const childResult = listResult + 3;
 		const occupiedStatus = childResult + 3;
+		const shellStatus = occupiedStatus + 1;
 		const childSlot = slotCount - 1;
 		const descriptor = 0x6200;
 		const handler = 0x6300;
@@ -623,6 +634,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				"PHP",
 				"PLA",
 				`STA ${occupiedStatus}`,
+				...register(shellSelectors.READPATH!),
+				"PHP",
+				"PLA",
+				`STA ${shellStatus}`,
 				...register(childSlot),
 				...workspaceProbe,
 				...childProbe,
@@ -636,6 +651,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			aux: PROGRAM,
 			data: compileApplesoft(program.bytes, program.address, PROGRAM).bytes,
 		});
+		files.files.set("/VOL/BIN/TYPE", { type: TYPE_BIN, aux: RELOCATABLE, data: shellType });
+		files.files.set("NOTES", { type: TYPE_TXT, aux: 0, data: Buffer.from("SHELL PATH SERVICE\r") });
 		const m = bootSystem(files);
 		m.bus.write(descriptor, handler & 0xff);
 		m.bus.write(descriptor + 1, handler >> 8);
@@ -656,6 +673,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(word(m, workspaceResult)).toBe(basicField);
 		expect(type(m, files, 'SHELL "CLAIM"')).toContain("?COMMAND EXIT $07");
 		expect(m.bus.read(occupiedStatus) & CARRY).toBe(CARRY);
+		expect(m.bus.read(shellStatus) & CARRY).toBe(CARRY);
 		expect(carry(workspaceResult)).toBe(0);
 		expect(word(m, workspaceResult)).toBe(basicField);
 		expect(carry(childResult)).toBe(0);
@@ -665,6 +683,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "LOAD DEMO");
 		expect(type(m, files, "LIST")).toMatch(/10\s+PRINT\s*"REGISTERED"/);
 		type(m, files, "EXIT");
+		expect(type(m, files, "TYPE notes")).toContain("SHELL PATH SERVICE");
 		type(m, files, "PROBE");
 		expect(carry(workspaceResult)).toBe(CARRY);
 		type(m, files, "PROBELIST");
@@ -1307,6 +1326,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("/VOL/SUB", { type: TYPE_DIR, storage: STORAGE_SUBDIRECTORY, aux: 0, data: directory(["NESTED"]) });
 		expect(type(m, files, 'CATALOG "/VOL/SUB"')).toContain("NESTED");
 		expect(files.fileInfoPaths).toContain("/VOL/SUB");
+		files.files.set("/VOL/Mixed", { type: TYPE_DIR, storage: STORAGE_SUBDIRECTORY, aux: 0, data: directory(["MIXED"]) });
+		expect(type(m, files, 'CATALOG -l   "/VOL/Mixed   " ignored')).toContain("MIXED");
+		expect(files.fileInfoPaths).toContain("/VOL/Mixed");
 		expect(m.bus.read(himem)).toBe(BASIC_HEAP_TOP >> 8);
 		m.bus.write(himem, SHELL_ORG >> 8);
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");

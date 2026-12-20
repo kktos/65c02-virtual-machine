@@ -4,8 +4,9 @@
 				.include	"../../../includes/io.asm"
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
+				.include	"../../includes/stubcalls.asm"
+				.include	"../../../includes/shell.intf.asm"
 
-ARGPTR			.equ	$06				; shell commands may use $06/$07 as scratch
 CHAR_HIGH_BIT	.equ	$80
 ASCII_MASK		.equ	$7F
 CR				.equ	sys::CR & ASCII_MASK
@@ -13,54 +14,22 @@ SPACE			.equ	' '
 DEL				.equ	$7F				; the first non-printable character after the ASCII text
 CTRL_C			.equ	$03
 ESC				.equ	$1B
-CASE_BIT		.equ	'a' ^ 'A'
 IOBUF			.equ	SHELL_COMMAND_ORG+prodos::BLOCK_SIZE	; fixed ProDOS buffer shared by shell commands
 CHUNK_SIZE		.equ	128				; bytes read per MLI call
 
 				.segment	TYPE { reloc: true }
 				.segment	TYPE
 TYPE:
-				stx		ARGPTR
-				sty		ARGPTR+1
-				ldx		#0				; the pathname's length
+				stx		PATH_ARGS
+				sty		PATH_ARGS+1
 				ldy		#0
-				lda		(ARGPTR)
-				and		#ASCII_MASK
-				cmp		#'"'
-				bne		:copy
-				iny
-:copy
-				lda		(ARGPTR),y
-				and		#ASCII_MASK
-				cmp		#CR
-				beq		:trim
-				cmp		#'"'
-				beq		:trim
-				cpx		#prodos::PATHMAX
-				bcs		:trim
-				cmp		#'a'
-				bcc		:store
-				cmp		#'z'+1
-				bcs		:store
-				eor		#CASE_BIT
-:store
-				inx
-				sta		PATH,x
-				iny
-				bra		:copy
-:trim
+				readPath	PathMode::Upper, PATH
+				bcs		:missing
 				cpx		#0
-				bne		:untrail
-				jmp		:usage
-:untrail
-				lda		PATH,x
-				cmp		#' '
 				bne		:named
-				dex
-				bra		:trim
+:missing
+				jmp		:usage
 :named
-				stx		PATH
-
 				prodos::GET_FILE_INFO	INFOPARMS
 				bcc		:known
 				rts
@@ -197,5 +166,5 @@ INFOPARMS:		.res	prodos::FileInfoParams { path: PATH }
 OPENPARMS:		.res	prodos::OpenParams { path: PATH, buffer: IOBUF }
 READPARMS:		.res	prodos::ReadParams { buffer: BUFFER }
 CLOSEPARMS:		.res	prodos::CloseParams
-PATH:			.res	prodos::PATHMAX+1
 BUFFER:			.res	CHUNK_SIZE
+PATH:			.res	prodos::PATHMAX+1

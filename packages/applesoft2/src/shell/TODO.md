@@ -4,6 +4,12 @@
 
 - [x] Boot ProDOS with `BIN/MD` installed. Create `BIN` on a second volume and confirm it with `CATALOG`.
 
+## Command context
+
+- [ ] Add a shell-owned `GetCommandContext` service through the fixed stub dispatcher at `$BD00`. Keep the existing command entry contract with the argument length in `A` and the argument pointer in `X/Y`.
+- [ ] Have the service return a pointer to a read-only record containing its size, the argument pointer and length, and the memory ceiling from before the command loaded. Keep the record valid for the invocation, including while a nested command runs. Define the record and selector in the checked-in shell interface.
+- [ ] Use the context's memory ceiling in `BLOAD` and `BRUN` to remove their direct import of `shell::COMMANDHIMEM`. [Binary loader](commands/binload/binload.asm)
+
 ## Remaining BASIC dependencies
 
 The stub has a global service table. BASIC supplies its handlers and banking settings, and the shell clears the slots owned by a command when it returns.

@@ -314,6 +314,7 @@ export const residentSymbols = (): Record<string, number> => symbols.RESIDENT!;
 export const dispatcherSymbols = () => ({
 	entry: STUB,
 	selectors: basicSymbols.SERVICE!,
+	shellSelectors: symbols.SHELLSERVICE!,
 	registerService: basicSymbols.global!.REGISTERSERVICEADDR!,
 	slotCount: symbols.global!.SERVICE_COUNT!,
 });
