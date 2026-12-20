@@ -435,6 +435,7 @@ and are limited to one ProDOS filename component.
 - `MD path` creates one ProDOS subdirectory under an existing parent. Use an absolute pathname or a pathname relative to the current prefix, optionally in double quotes.
   A regular file produces `NOT A DIRECTORY`. An incomplete directory produces `DIRECTORY STRUCTURE DAMAGED`.
   The shell prints a nonzero command exit status for either case and for ProDOS read or close failures.
+- `TYPE path` displays a text file, optionally in double quotes. Bit 7 is ignored, CR ends a line, and the other control characters are skipped. Space pauses and any key resumes, ESC or CTRL-C stops. A directory produces `NOT A FILE`.
 - Install `BIN/BLOAD` and `BIN/BRUN` from the same build as `ASOFT2.SYSTEM`. The shell chooses where to load both commands.
   Run `BLOAD -h` or `BRUN -h` to display usage.
   `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
@@ -453,7 +454,7 @@ A command file is a ProDOS `BIN` (`$06`). Its auxiliary type selects the load an
 | Auxiliary type | Maximum file size | Memory used |
 | --- | ---: | --- |
 | `$B600` | 511 bytes | Directory scratch buffer |
-| `$0000` | the memory below HIMEM | Relocatable commands, including `BASIC`, `ECHO`, `CATALOG`, `MD`, `BLOAD`, and `BRUN` |
+| `$0000` | the memory below HIMEM | Relocatable commands, including `BASIC`, `ECHO`, `CATALOG`, `MD`, `TYPE`, `BLOAD`, and `BRUN` |
 
 The shell calls the entry point after closing the file. On entry, `A` holds the length of the argument tail and
 `X`/`Y` hold its low/high address in a buffer separate from the monitor input buffer, which ProDOS can overwrite.

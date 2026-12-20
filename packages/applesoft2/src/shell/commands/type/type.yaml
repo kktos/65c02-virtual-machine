@@ -1,0 +1,7 @@
+input:
+    cpu: 65C02
+    source: type.asm
+
+output:
+    linker:
+        script: type.linker.asm

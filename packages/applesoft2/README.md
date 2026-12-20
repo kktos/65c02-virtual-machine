@@ -44,6 +44,7 @@ command files below together. `BASIC`, `BASIC.LC`, `BLOAD`, `BRUN`, and `ALIAS` 
 | `build/CATALOG#060000` | `BIN/CATALOG` | `$06` | `$0000` |
 | `build/MD#060000` | `BIN/MD` | `$06` | `$0000` |
 | `build/COLS#060000` | `BIN/COLS` | `$06` | `$0000` |
+| `build/TYPE#060000` | `BIN/TYPE` | `$06` | `$0000` |
 | `build/ALIAS#060000` | `BIN/ALIAS` | `$06` | `$0000` |
 | `build/BLOAD#060000` | `BIN/BLOAD` | `$06` | `$0000` |
 | `build/BRUN#060000` | `BIN/BRUN` | `$06` | `$0000` |
@@ -64,6 +65,7 @@ Hello from disk
 Use `HELP` at either prompt for its built-in commands. At the shell prompt, `CLS` and `HOME` clear the screen.
 Use `BLOAD -h` and `BRUN -h` for their usage.
 `COLS 40` and `COLS 80` switch the screen between 40 and 80 columns, through the 80-column firmware in slot 3.
+`TYPE path` displays a text file: space pauses it (any key goes on) and ESC or CTRL-C stops it.
 `MD path` creates one directory under an existing parent. For example, use `MD WORK` under the current prefix or
 `MD /OTHER.VOL/BIN` to prepare a second volume for the shell commands.
 `LOAD`, `RUN`, and `LIST` work at the BASIC prompt. Use the shell
