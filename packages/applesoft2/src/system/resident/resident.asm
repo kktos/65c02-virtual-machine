@@ -517,6 +517,7 @@ PREFIXPARMS:	.res	prodos::PathParams { path: PATHBUF }
 
 LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not take
 LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays
+LOADMODE:		.db		LM_NONE			; how those two limit a disk command (LM_xxx)
 CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
 CHAIN:			.db		CH_NONE			; a program's RUN, seen by HOOK and RUN
 HSTATE:			.db		HS_IDLE			; the hook's
