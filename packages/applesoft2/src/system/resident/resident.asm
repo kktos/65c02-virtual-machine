@@ -511,7 +511,7 @@ LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not
 LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays
 LOADMODE:		.db		LM_NONE			; how those two limit a disk command (LM_xxx)
 CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
-HSTATE:			.db		HS_IDLE			; the hook's
+HOOKSTATE:		.db		HOOK_IDLE		; the hook's
 ORIGCSW:		.dw		0				; the output the hook passes to
 HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
 LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: BASIC's runtime, unless another one puts its own here

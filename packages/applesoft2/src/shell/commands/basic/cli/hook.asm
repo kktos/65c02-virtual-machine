@@ -5,7 +5,7 @@
    variables only (the zero page is the aux one), X and Y kept. */
 HOOK:
 				sta		session::HOOKA
-				lda		resident::HSTATE
+				lda		resident::HOOKSTATE
 				bne		:busy
 
 				lda		session::HOOKA
@@ -40,14 +40,14 @@ HOOK:
 				jmp		(resident::ORIGCSW)		; (returns to :pass)
 
 :begin
-				lda		#resident::HS_COLLECT
-				sta		resident::HSTATE
+				lda		#resident::HOOK_COLLECT
+				sta		resident::HOOKSTATE
 				stz		session::CMDLEN
 				stz		session::SHELLLINE
 				lda		session::HOOKA
 				rts
 
-:busy									; (the flags are still HSTATE's)
+:busy									; (the flags are still HOOKSTATE's)
 				bmi		:pass
 				lda		session::HOOKA
 				ora		#HIGHBIT
@@ -78,8 +78,8 @@ HOOK:
 				ldx		session::CMDLEN
 				lda		#sys::CR
 				sta		sys::IBUF,x
-				lda		#resident::HS_EXEC
-				sta		resident::HSTATE
+				lda		#resident::HOOK_EXEC
+				sta		resident::HOOKSTATE
 				lda		#resident::LM_STRICT|resident::LM_BOUNDED
 				tsb		resident::LOADMODE
 
@@ -96,7 +96,7 @@ HOOK:
 				ldx		#>EXEC
 :execute
 				jsr		CALLMAIN
-				stz		resident::HSTATE
+				stz		resident::HOOKSTATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
 				lda		session::CHAIN

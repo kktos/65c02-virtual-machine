@@ -30,7 +30,7 @@ BASICENTRY:
 				/* A fresh session: forget the program a previous BASIC left (the workspace outlives the command). */
 				stz		session::LOADED
 				stz		session::READY
-				stz		resident::HSTATE
+				stz		resident::HOOKSTATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
 				stz		session::CHAIN

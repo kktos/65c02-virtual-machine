@@ -475,7 +475,7 @@ PRNUM:
 				errorout	resident::MSGSYNTAX
 :ok
 				jsr		sys::OUTPORT
-				lda		resident::HSTATE
+				lda		resident::HOOKSTATE
 				bpl		:end
 				jmp		resident::HOOKON	; from a program: the hook stays, what it passes on is the new output
 :end
@@ -517,7 +517,7 @@ PREFIX:
 :show
 				prodos::GET_PREFIX	PREFIXPARMS
 				bcs		:fail
-				lda		resident::HSTATE
+				lda		resident::HOOKSTATE
 				bmi		:pend			; from a program: not shown, the next INPUT gets it (as BASIC.SYSTEM does)
 				ldy		#0
 :char

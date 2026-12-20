@@ -18,7 +18,7 @@ haveProgram:
 					lda		#BasicError::NoProgram
 					jmp		errors::REPORT_BASIC
 start:
-					lda		resident::HSTATE
+					lda		resident::HOOKSTATE
 					bpl		RUNLOADED
 
 					lda		#session::CH_RUN
@@ -67,7 +67,7 @@ RUNLOOP:
 				rts
 
 ENTERBASIC:
-				stz		resident::HSTATE
+				stz		resident::HOOKSTATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
 				stz		session::CHAIN
