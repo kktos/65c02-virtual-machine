@@ -1,5 +1,5 @@
 				.once
-SERVICE_COUNT	.equ	32
+SERVICE_COUNT	.equ	36
 
 MAP_KEEP		.equ	%0000_0000
 MAP_ROM			.equ	%1000_0000

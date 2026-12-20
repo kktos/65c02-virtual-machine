@@ -67,6 +67,37 @@ READ_PATH:
 				stx		resident::PATHBUF
 				jmp		stub::COPY_PATH
 
+/* ReadWord: see shell.intf.asm. Scans into the shell's scratch like ReadPath, then copies it out. */
+READ_WORD:
+				jsr		AT_END			; skips the spaces
+				beq		:fail			; nothing but CR
+				ldx		#0
+:read
+				lda		(PATH_ARGS),y
+				ora		#HIGHBIT
+				cmp		#sys::CR
+				beq		:end
+				cmp		#resident::SPACE
+				beq		:end
+				cmp		#'='
+				beq		:end
+				cpx		#prodos::PATHMAX
+				bcs		:fail
+				jsr		resident::UPPER
+				and		#resident::ASCII_MASK
+				inx
+				sta		resident::PATHBUF,x
+				iny
+				bra		:read
+:end
+				cpx		#0
+				beq		:fail			; a word is at least one character
+				stx		resident::PATHBUF
+				jmp		stub::COPY_PATH
+:fail
+				sec
+				rts
+
 PATH_MODE:		.db		0
 PATH_DELIMITER:	.db		0
 
