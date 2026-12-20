@@ -10,6 +10,10 @@
 PATH_ARGS		.equ	$06				; pointer to the command arguments
 PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer
 
+/* The memory ceiling (a page) from before the running command loaded: the shell sets it before it calls a command
+   and restores the outer command's value when it returns, so it holds for the invocation, nested commands included. */
+CMD_HIMEM		.equ	$05
+
 /**
  * Prints "USAGE: ", the text and a CR.
  * @param text - Address of the usage text.

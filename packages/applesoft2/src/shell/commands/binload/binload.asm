@@ -3,6 +3,7 @@
 				.include	"../../../includes/abi.asm"
 				.include	"../../../includes/charmap.asm"
 				.include	"../../../includes/resident.macros.asm"
+				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../../build/binload.imports.asm"
 				.option	charmap coutChar
 
@@ -46,7 +47,7 @@ BINLOADARGS:
 				lda		#>resident::BINFIRST
 				sta		resident::LOWPAGE
 				/* The resident loader can reuse the command image after parsing the arguments. */
-				lda		shell::COMMANDHIMEM
+				lda		CMD_HIMEM
 				sta		resident::HIMEMPAGE
 				sta		resident::LIMITPAGE
 				.if		RUN_BINARY
