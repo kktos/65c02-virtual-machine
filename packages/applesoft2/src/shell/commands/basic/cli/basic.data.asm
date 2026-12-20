@@ -1,6 +1,4 @@
 
-MSGSERVICEBUSY:	cline	"SERVICE SLOT ALREADY IN USE"
-
 /* RUN is also available to the program's DOS hook for chaining. PR# is the shell's own routine (the hook finds the shell's entry first). */
 COMMANDS:
 CMD_RUN:		command	"RUN", RUN
@@ -29,7 +27,6 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 
 BASICEXIT:		.db		0
 ALIASTRIED:		.db		0
-MSGCANTCONT:	cline	"CAN'T CONTINUE ERROR"
 				.if		VM_MEMORY_MAP {
 MAP_WORKSPACE:		.cstr	"BASIC Workspace"
 MAP_EXPR_STACK:		.cstr	"BASIC Expr Stack"

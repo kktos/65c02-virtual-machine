@@ -4,7 +4,8 @@
 LIST:
 				lda		resident::LOADED
 				bne		:loaded
-				errorout	resident::MSGNOPROG
+				lda		#BasicError::NoProgram
+				jmp		errors::REPORT_BASIC
 :loaded
 				jsr		parser::POINT_AT_ARGS
 				stz		resident::DIRECT_FIRST	; from the first line, to the last one
@@ -42,7 +43,8 @@ LIST:
 				atEnd
 				beq		:list
 :syntax
-				errorout	resident::MSGSYNTAX	; (something else after the range)
+				lda		#BasicError::Syntax	; something else after the range
+				jmp		errors::REPORT_BASIC
 :list
 				lda		#MODE_LIST
 				sta		resident::DIRECT

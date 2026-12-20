@@ -15,9 +15,8 @@ BASICENTRY:
 				jsr		REGISTERBASICSERVICES
 				bcc		:registered
 
-				lda		#<MSGSERVICEBUSY
-				ldx		#>MSGSERVICEBUSY
-				jsr		resident::ERRMSG
+				lda		#BasicError::ServiceBusy
+				jsr		errors::REPORT_BASIC
 				bra		LEAVE
 
 :registered
@@ -174,11 +173,13 @@ EXEC:
 
 				jmp		shell::SHELLDISPATCH
 :restricted
-				errorout	resident::MSGNOTHERE
+				lda		#BasicError::Restricted
+				jmp		errors::REPORT_BASIC
 :unknown
 				bit		resident::LOADMODE
 				bmi		:disk
-				errorout	resident::MSGSYNTAX
+				lda		#BasicError::Syntax
+				jmp		errors::REPORT_BASIC
 :disk
 				lda		ALIASTRIED
 				bne		:file
@@ -225,7 +226,8 @@ SHELLCOMMAND:
 				jsr		parser::SKIP_SPACES
 				cmp		#sys::CR
 				bne		:command
-				errorout	resident::MSGSYNTAX
+				lda		#BasicError::Syntax
+				jmp		errors::REPORT_BASIC
 :command
 				ldy		#0
 :copy
@@ -252,7 +254,5 @@ SHELLCOMMAND:
 				.include	"parser.asm"
 				.include	"basic.data.asm"
 				.include	"service-table.asm"
-
-BASICEND:
 
 				.end	namespace

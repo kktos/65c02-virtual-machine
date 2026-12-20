@@ -8,5 +8,8 @@
 				.segment	BASIC
 				.include	"relocator.asm"
 				.include	"basic.asm"
+				.include	"errors.asm"
+
+BASICEND:
 
 				.end	namespace

@@ -699,6 +699,28 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "CONT")).toContain("CAN'T CONTINUE");
 	});
 
+	it("reports BASIC.LC open and read failures once and can retry installation", () => {
+		const files = newFiles();
+		const path = "/VOL/BIN/BASIC.LC";
+		const image = files.files.get(path)!;
+		const m = bootSystem(files);
+
+		files.files.delete(path);
+		let lines = type(m, files, "BASIC").split("\n");
+		expect(lines.filter((line) => line === "?FILE NOT FOUND")).toHaveLength(1);
+		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
+
+		files.files.set(path, { ...image, readErrorAt: BLOCK_SIZE });
+		lines = type(m, files, "BASIC").split("\n");
+		expect(lines.filter((line) => line === "?ERROR $27")).toHaveLength(1);
+		expect(lines.some((line) => line.includes("COMMAND EXIT"))).toBe(false);
+		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
+
+		files.files.set(path, image);
+		type(m, files, "BASIC");
+		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
+	});
+
 	it("clears only the services owned by the returning command", () => {
 		const files = newFiles();
 		const { entry, selectors, shellSelectors, registerService, slotCount } = dispatcherSymbols();
@@ -1103,9 +1125,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	});
 
 	it.each([
-		{ name: "MISSING", message: "FILE NOT FOUND" },
-		{ name: "JUNK", message: "NOT AN APPLESOFT2 PROGRAM" },
-	])("reports a failed SHELL RUN $name once and lets ONERR catch it", ({ name, message }) => {
+		{ command: "RUN MISSING", message: "FILE NOT FOUND" },
+		{ command: "RUN JUNK", message: "NOT AN APPLESOFT2 PROGRAM" },
+		{ command: "CONT", message: "NOT FROM A PROGRAM" },
+	])("reports a failed SHELL $command once and lets ONERR catch it", ({ command, message }) => {
 		const files = newFiles();
 		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM + BLOCK_SIZE, data: Uint8Array.of(0, 0) });
 		installProgram(
@@ -1113,7 +1136,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			"PROG",
 			[
 				"10 ONERR GOTO 40",
-				`20 SHELL "RUN ${name}"`,
+				`20 SHELL "${command}"`,
 				'30 PRINT "NOT HERE": END',
 				'40 PRINT "CAUGHT";PEEK(222)',
 			].join("\n"),

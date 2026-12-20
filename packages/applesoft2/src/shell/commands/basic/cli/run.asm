@@ -10,14 +10,13 @@
 					jsr		LOADNAMED
 					bcc		start
 
-					jmp		REPORT_LOAD_ERROR
+					jmp		errors::REPORT
 haveProgram:
 					lda		resident::LOADED
 					bne		start
 
-					lda		#NO_LOADED_PROGRAM
-					ldx		#LoadErrorSource::Kernel
-					jmp		REPORT_LOAD_ERROR
+					lda		#BasicError::NoProgram
+					jmp		errors::REPORT_BASIC
 start:
 					lda		resident::HSTATE
 					bpl		RUNLOADED
@@ -32,11 +31,13 @@ start:
 					jsr		parser::SKIP_SPACES
 					cmp		#sys::CR
 					beq		check
-					errorout	resident::MSGSYNTAX
+					lda		#BasicError::Syntax
+					jmp		errors::REPORT_BASIC
 check:
 					lda		resident::READY
 					bne		resume
-					errorout	MSGCANTCONT
+					lda		#BasicError::CannotContinue
+					jmp		errors::REPORT_BASIC
 resume:
 					lda		#MODE_CONT
 					sta		resident::DIRECT
