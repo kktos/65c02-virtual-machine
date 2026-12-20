@@ -110,6 +110,7 @@ type Files = {
 	files: Map<string, File>;
 	prefix: string;
 	quit: boolean;
+	fileInfoPaths?: string[];
 	aliasReads?: number;
 	aliasWriteError?: number;
 	aliasRenameError?: number;
@@ -167,6 +168,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 			fs.files.delete(oldPath);
 		}
 	} else if (call === 0xc4) {
+		fs.fileInfoPaths?.push(pathAt(m, word(m, parms + 1)));
 		const file = lookup();
 		if (!file) error = FILE_NOT_FOUND;
 		else {
@@ -1268,16 +1270,20 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("lists a directory, shows and sets the prefix, prints help, and clears the screen", () => {
 		const files = newFiles();
+		files.fileInfoPaths = [];
 		files.files.set("/VOL", { type: TYPE_DIR, storage: STORAGE_VOLUME, aux: 0, data: directory(["HELLO", "SUB/", "WORLD"]) });
 		files.files.set("/VOL/BIN/CATALOG", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCatalog });
 		const m = bootSystem(files);
 		const listing = type(m, files, "catalog");
 		expect(listing).toContain("HELLO\nSUB/\nWORLD");
 		expect(listing).not.toContain("VOL\n");
+		expect(type(m, files, "CATALOG /VOL")).toContain("HELLO\nSUB/\nWORLD");
+		expect(files.fileInfoPaths).not.toContain("/VOL");
 		const himem = residentSymbols().HIMEMPAGE!;
 		m.bus.write(himem, BASIC_HEAP_TOP >> 8);
 		files.files.set("/VOL/SUB", { type: TYPE_DIR, storage: STORAGE_SUBDIRECTORY, aux: 0, data: directory(["NESTED"]) });
 		expect(type(m, files, 'CATALOG "/VOL/SUB"')).toContain("NESTED");
+		expect(files.fileInfoPaths).toContain("/VOL/SUB");
 		expect(m.bus.read(himem)).toBe(BASIC_HEAP_TOP >> 8);
 		m.bus.write(himem, SHELL_ORG >> 8);
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");

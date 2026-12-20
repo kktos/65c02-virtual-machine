@@ -110,6 +110,22 @@ CATALOG:
 				bne		:checkpath
 				dec		PATH
 :checkpath
+				/* An absolute path with one component names a volume. Let OPEN resolve it:
+				   GET_FILE_INFO on a volume scans its allocation bitmap to count free blocks. */
+				ldy		PATH
+				beq		:checktype
+				lda		PATH+1
+				cmp		#'/'
+				bne		:checktype
+				ldy		#1
+:volume
+				iny
+				cpy		PATH			; a final slash may follow the volume name
+				bcs		:open
+				lda		PATH,y
+				cmp		#'/'
+				bne		:volume
+:checktype
 				prodos::GET_FILE_INFO	INFOPARMS
 				bcs		:pathfail
 				lda		INFOPARMS.storageType
