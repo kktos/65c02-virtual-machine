@@ -519,17 +519,10 @@ LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not
 LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays
 LOADMODE:		.db		LM_NONE			; how those two limit a disk command (LM_xxx)
 CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
-CHAIN:			.db		CH_NONE			; a program's RUN, seen by HOOK and RUN
 HSTATE:			.db		HS_IDLE			; the hook's
-CMDLEN:			.db		0				; the command taken so far (in IBUF)
-HOOKA:			.db		0				; the character being printed
 ORIGCSW:		.dw		0				; the output the hook passes to
 HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
-EXECBASICVEC:	.dw		0				; the immediate compiler in that image
-DIRECTBODY:		.dw		0				; bounds of the immediate line's token buffer
-DIRECTEND:		.dw		0
-CALLVEC:		.dw		0				; the routine CALLMAIN calls
-LOADAT:			.dw		0				; the program's address (LOAD)
+LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: BASIC's runtime, unless another one puts its own here
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 ADDRSET:		.db		0
 BINMODE:		.db		0				; BLOAD's messages
@@ -543,13 +536,10 @@ NUM:			.dw		0				; a number read from the line
 TEN:			.dw		0
 QUOTED:			.db		0
 READY:			.db		0				; variable banks initialized for the current program
-LCREADY:		.db		0				; the runtime and the lister are in the aux card (the BASIC command's relocator put them)
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
-/* Keep the immediate-mode name table across reloads of BIN/BASIC. */
-EMPTY_NAMES:	.db		NAME_END
-				.ds		STANDALONE_SLOTS*NAME_ENTRY-1
-EMPTY_NAMES_END:	.ds	1
+/* BASIC's session state, which outlives its command image: the resident only reserves the room, its layout is BASIC's (basic/session.asm). */
+SESSION:		.ds		SESSION_SIZE
 RESIDENTEND:
 
 				.end	namespace

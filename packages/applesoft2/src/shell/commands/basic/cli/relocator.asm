@@ -161,6 +161,8 @@ INSTALL:
 				.if		VM_MEMORY_MAP
 					jsr		ADDREGIONS
 				.end
+				lda		#resident::NAME_END		; the immediate-mode name table starts empty, once
+				sta		resident::EMPTY_NAMES
 				inc		resident::LCREADY
 				clc
 				rts

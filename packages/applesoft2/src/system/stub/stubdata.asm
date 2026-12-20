@@ -12,13 +12,6 @@ ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit
 
 				.end	namespace
 
-LIST_LINE_SIZE	.equ	2
-
-/* TODO: Only BASIC uses DIRECT and the LIST range. Find a way to keep them out of STUBDATA. */
-DIRECT:			.ds		1				; the mode the caller sets before LCENTERADDR (zero for RUN)
-DIRECT_FIRST:	.ds		LIST_LINE_SIZE	; the first line number in the LIST range
-DIRECT_LAST:	.ds		LIST_LINE_SIZE	; the last line number in the LIST range
-
 				.if		VM_MEMORY_MAP
 					.assert	.pc <= shell::MAP_COMMAND, "stub data runs into the command name"
 				.else

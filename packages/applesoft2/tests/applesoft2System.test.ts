@@ -478,9 +478,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const files = newFiles();
 		const m = bootSystem(files);
 		const startupCalls = m.hypercalls.length;
-		const names = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region.name);
-		// (the runtime's and the lister's, which BASIC adds when it installs them, are deleted too)
-		names.splice(names.indexOf("Asoft2 Aux Monitor"), 0, "Asoft2 Runtime (LC Bank 1)", "Asoft2 Lister (LC Bank 2)");
+		const added = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region.name);
+		// the VM deletes by name prefix: one name takes all of Applesoft2's regions (BASIC's own included), HIMEM is the shell's
+		const prefix = "Asoft2 ";
+		expect(added.filter((name) => !name.startsWith(prefix))).toEqual(["HIMEM"]);
+		const names = [prefix, "HIMEM"];
 
 		// The shell can reuse the memory where ProDOS loaded the system image.
 		system.forEach((_, i) => m.bus.write(SYSTEM + i, 0));

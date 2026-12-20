@@ -2,6 +2,7 @@
    BASIC's relocator names its own regions from them, and the stub reads them back when it deletes the regions on quit.
    They are not in the lister's image so that the shell can run, and quit, before BASIC ever has. */
 				.if		VM_MEMORY_MAP
+MAP_PREFIX:			.cstr	"Asoft2 "	; what every name below starts with: the VM deletes the regions by prefix
 MAP_SHELL:			.cstr	"Asoft2 Shell"
 MAP_STUB:			.cstr	"Asoft2 Stub"
 MAP_STUBDATA:		.cstr	"Asoft2 Stub Data"

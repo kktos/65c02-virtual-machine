@@ -16,7 +16,7 @@ START:
 				stx		SP0				; an error comes back here, whatever it was in the middle of
 				stz		ES
 				stz		BASE
-				lda		DIRECT
+				lda		resident::DIRECT
 				beq		:run
 
 				cmp		#MODE_LIST
