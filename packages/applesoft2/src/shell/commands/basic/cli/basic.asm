@@ -39,6 +39,8 @@ BASICENTRY:
 				stz		LOADED
 				stz		READY
 				stz		HSTATE
+				lda		#LM_STRICT
+				trb		LOADMODE
 				stz		CHAIN
 
 				/* The command's arguments are the first line, as if typed at the prompt: BASIC RUN DEMO. */
@@ -135,6 +137,8 @@ LEAVEBASIC:
 				sta		LOADTOP
 				lda		#>LIMIT			; a loaded program without initialized variables ends here or below
 				sta		LOADBASE
+				lda		#LM_BOUNDED
+				tsb		LOADMODE
 				lda		READY
 				beq		:done
 				php
@@ -343,6 +347,8 @@ HOOK:
 				sta		sys::IBUF,x
 				lda		#HS_EXEC
 				sta		HSTATE
+				lda		#LM_STRICT|LM_BOUNDED
+				tsb		LOADMODE
 
 				ldx		#0
 				jsr		LOADBOUNDS
@@ -350,6 +356,8 @@ HOOK:
 				ldx		#>EXEC
 				jsr		CALLMAIN
 				stz		HSTATE
+				lda		#LM_STRICT
+				trb		LOADMODE
 				lda		CHAIN
 				beq		:resume
 
@@ -468,6 +476,8 @@ RUNLOOP:
 
 ENTERBASIC:
 				stz		HSTATE
+				lda		#LM_STRICT
+				trb		LOADMODE
 				stz		CHAIN
 				jsr		HOOKON
 				lda		LOADAT
