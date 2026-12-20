@@ -3,8 +3,9 @@
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
+				.include	"../../includes/stubcalls.asm"
+				.include	"../../../includes/shell.intf.asm"
 
-ARGPTR			.equ	$06				; shell commands may use $06/$07 as scratch
 CHAR_HIGH_BIT	.equ	$80
 ASCII_MASK		.equ	$7F
 CR				.equ	sys::CR & ASCII_MASK
@@ -35,22 +36,21 @@ WIDE_WIDTH		.equ	TYPE_NAME_WIDTH+1+AUX_DIGITS+1+BYTE_DIGITS+1+NAME_FIELD+TIMESTA
 				.segment	CATALOG { reloc: true }
 				.segment	CATALOG
 CATALOG:
-				stx		ARGPTR
-				sty		ARGPTR+1
+				stx		PATH_ARGS
+				sty		PATH_ARGS+1
 				stz		LONG_LIST
-				ldx		#0				; the pathname's length
 				ldy		#0
-				lda		(ARGPTR)
+				lda		(PATH_ARGS)
 				and		#ASCII_MASK
 				cmp		#'-'
 				bne		:path
 				iny
-				lda		(ARGPTR),y
+				lda		(PATH_ARGS),y
 				and		#ASCII_MASK ^ CASE_BIT
 				cmp		#'L'
 				bne		:reset
 				iny
-				lda		(ARGPTR),y
+				lda		(PATH_ARGS),y
 				and		#ASCII_MASK
 				cmp		#CR
 				beq		:option
@@ -62,40 +62,17 @@ CATALOG:
 				cmp		#' '
 				bne		:path
 				iny
-				lda		(ARGPTR),y
+				lda		(PATH_ARGS),y
 				and		#ASCII_MASK
 				bra		:spaces
 :reset
 				ldy		#0
-				lda		(ARGPTR)
-				and		#ASCII_MASK
 :path
-				cmp		#'"'
-				bne		:copy
-				iny
-:copy
-				lda		(ARGPTR),y
-				and		#ASCII_MASK
-				cmp		#CR
-				beq		:trim
-				cmp		#'"'
-				beq		:trim
-				cpx		#prodos::PATHMAX
-				bcs		:trim
-				inx
-				sta		PATH,x
-				iny
-				bra		:copy
-:trim
-				cpx		#0
-				beq		:named
-				lda		PATH,x
-				cmp		#' '
-				bne		:named
-				dex
-				bra		:trim
-:named
-				stx		PATH
+				readPath	PathMode::Remainder, PATH
+				bcc		:parsed
+				lda		#prodos::ERR_BADPATH
+				rts
+:parsed
 				cpx		#0
 				bne		:checkpath
 				prodos::GET_PREFIX	PATHPARMS
@@ -520,5 +497,5 @@ INFOPARMS:		.res	prodos::FileInfoParams { path: PATH }
 OPENPARMS:		.res	prodos::OpenParams { path: PATH, buffer: IOBUF }
 READPARMS:		.res	prodos::ReadParams { buffer: ENTRY }
 CLOSEPARMS:		.res	prodos::CloseParams
-PATH:			.res	prodos::PATHMAX+1
 ENTRY:			.res	prodos::ENTRY_SIZE
+PATH:			.res	prodos::PATHMAX+1

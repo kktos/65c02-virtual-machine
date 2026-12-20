@@ -33,7 +33,7 @@
 				.include	"../includes/hypercalls.macro.asm"
 				.include	"../includes/abi.asm"
 
-				.include	"../includes/stub.intf.asm"
+				.include	"../includes/shell.intf.asm"
 
 				.include	"../shell/commands/basic/runtime/float/defs.asm"
 				.include	"../shell/commands/basic/runtime/core/defs.asm"

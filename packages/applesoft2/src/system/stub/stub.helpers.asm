@@ -144,3 +144,20 @@ BINLOAD:
 BINDONE:
 				lda		#0
 				rts
+
+/* Copy the length-prefixed pathname from shell scratch to the caller's buffer.
+   Keep the scanner's length, stopping character and offset in X, A and Y. */
+COPY_PATH:
+				pha
+				phy
+				txa
+				tay
+:copy
+				lda		resident::PATHBUF,y
+				sta		(PATH_DEST),y
+				dey
+				bpl		:copy
+				ply
+				pla
+				clc
+				rts
