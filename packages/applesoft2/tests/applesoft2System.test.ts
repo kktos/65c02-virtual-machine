@@ -417,6 +417,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(listing).toContain("NOT FROM A PROGRAM");
 		expect(files.quit).toBe(false);
 		expect(type(m, files, "HELP")).toContain("SHELL COMMAND");
+		expect(type(m, files, "LL /VOL")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "SHELL LL /VOL")).toContain("name             typ    bytes modified");
 	});
 
 	it("rejects an oversized alias file and still runs ordinary disk commands", () => {
@@ -1125,12 +1127,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	});
 
 	it.each([
-		{ command: "RUN MISSING", message: "FILE NOT FOUND" },
-		{ command: "RUN JUNK", message: "NOT AN APPLESOFT2 PROGRAM" },
-		{ command: "CONT", message: "NOT FROM A PROGRAM" },
+		{ command: "MISSING", message: "FILE NOT FOUND" },
+		{ command: "JUNK", message: "NOT A BINARY FILE" },
+		{ command: "QUIT", message: "NOT FROM A PROGRAM" },
 	])("reports a failed SHELL $command once and lets ONERR catch it", ({ command, message }) => {
 		const files = newFiles();
-		files.files.set("JUNK", { type: TYPE_BIN, aux: PROGRAM + BLOCK_SIZE, data: Uint8Array.of(0, 0) });
+		files.files.set("/VOL/BIN/JUNK", { type: TYPE_TXT, aux: 0, data: Uint8Array.of(0) });
 		installProgram(
 			files,
 			"PROG",
@@ -1185,6 +1187,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "CONT")).toMatch(/\n1234:KEEP ME\nBREAK IN 50$/);
 		expect(type(m, files, "SHELL ECHO NO ROOM")).toMatch(/\n\?PROGRAM TOO BIG$/);
 		expect(Array.from(program, (_, offset) => m.bus.read(PROGRAM + offset))).toEqual([...program]);
+	});
+
+	it("resolves SHELL commands in the shell even when their names are BASIC commands", () => {
+		const files = aliasFiles("RESUME=CONT\r");
+		files.files.set("/VOL/BIN/CONT", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
+		installProgram(files, "PROG", '10 SHELL "CONT FROM PROGRAM"');
+		const m = startBasic(files);
+		expect(type(m, files, "CONT")).toContain("CAN'T CONTINUE");
+		expect(type(m, files, "SHELL CONT FROM PROMPT")).toMatch(/\nFROM PROMPT$/);
+		expect(type(m, files, "SHELL RESUME FROM ALIAS")).toMatch(/\nFROM ALIAS$/);
+		expect(type(m, files, "RUN PROG")).toMatch(/\nFROM PROGRAM$/);
 	});
 
 	it("passes the literal SHELL command tail at the BASIC prompt", () => {

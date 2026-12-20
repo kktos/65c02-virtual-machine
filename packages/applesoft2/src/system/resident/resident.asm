@@ -530,6 +530,5 @@ READY:			.db		0				; variable banks initialized for the current program
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 /* BASIC's session state, which outlives its command image: the resident only reserves the room, its layout is BASIC's (basic/session.asm). */
 SESSION:		.ds		SESSION_SIZE
-RESIDENTEND:
 
 				.end	namespace

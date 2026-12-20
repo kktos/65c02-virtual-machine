@@ -144,16 +144,10 @@ LOADBOUNDS:
 :done
 				rts
 
-/* The line in IBUF (ended by CR) as a command: from the prompt, or from a program (HOOK, through CALLMAIN) */
+/* BASIC's own CLI and the local commands supported by the legacy Ctrl-D hook. */
 EXEC:
-				stz		ALIASTRIED
-:dispatch
 				jsr		parser::NORMALIZE
 				beq		:empty
-
-				bit		resident::LOADMODE
-				bmi		:dos
-:basic
 				jsr		parser::MATCH
 				bcc		:unknown
 				bit		resident::LOADMODE
@@ -164,32 +158,21 @@ EXEC:
 				jsr		parser::UPPER_ARGS
 				ldy		parser::ARG_OFFSET
 				jmp		(COMMANDS,x)
-:dos
-				jsr		shell::FINDSHELL
-				bcc		:basic
-
-				cpy		#shell::SHELLONLY-shell::SHELLCOMMANDS
-				bcs		:restricted
-
-				jmp		shell::SHELLDISPATCH
 :restricted
 				lda		#BasicError::Restricted
 				jmp		errors::REPORT_BASIC
 :unknown
 				bit		resident::LOADMODE
-				bmi		:disk
+				bmi		FORWARD_LINE
 				lda		#BasicError::Syntax
 				jmp		errors::REPORT_BASIC
-:disk
-				lda		ALIASTRIED
-				bne		:file
-				inc		ALIASTRIED
-				jsr		shell::EXPANDALIAS
-				bcc		:dispatch		; use the same command restrictions after expansion
-				rts
-:file
-				jmp		shell::SHELLFILE
 :empty
+				rts
+
+FORWARD_LINE:
+				lda		#<sys::IBUF
+				ldx		#>sys::IBUF
+				dispatch	ShellService::Execute
 				rts
 
 HELP:
@@ -219,8 +202,7 @@ HELP:
 :done
 				rts
 
-/* SHELL command: move the command tail to the start of IBUF, then use the
-   same dispatch and memory limits as the output hook. */
+/* Send the tail directly to the shell, without reinterpreting it as a BASIC command. */
 SHELLCOMMAND:
 				ldx		parser::ARG_OFFSET
 				jsr		parser::SKIP_SPACES
@@ -229,20 +211,14 @@ SHELLCOMMAND:
 				lda		#BasicError::Syntax
 				jmp		errors::REPORT_BASIC
 :command
-				ldy		#0
-:copy
-				lda		sys::IBUF,x
-				sta		sys::IBUF,y
-				cmp		#sys::CR
-				beq		:run
-				inx
-				iny
-				bra		:copy
-:run
+				phx
 				jsr		SETLOADBOUNDS
 				lda		#resident::LM_STRICT
 				tsb		resident::LOADMODE
-				jsr		EXEC
+				pla
+				.assert	<sys::IBUF == 0, "the monitor input line is page-aligned"
+				ldx		#>sys::IBUF
+				dispatch	ShellService::Execute
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
 				rts

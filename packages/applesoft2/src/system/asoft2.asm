@@ -49,6 +49,12 @@ STUBVARS		.equ	.segment("STUBDATA").start	; the stub variables begin the STUBDAT
 
 				.include	"../shell/shell.asm"
 
+				.segment	RESIDENT
+				.namespace	resident
+RESIDENTEND:
+				.assert	RESIDENTEND <= DIRBUF, "the kernel runs into the directory buffer"
+				.end	namespace
+
 				.include	"../shell/aliases.asm"
 
 				.include	"regions.asm"

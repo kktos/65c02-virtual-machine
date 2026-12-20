@@ -1,7 +1,7 @@
 
 
 /* The output hook while a program runs (CSW points here): what is printed goes to ORIGCSW, except a CTRL-D and what follows it up
-   to the CR: that is a command, run by EXEC in the main world (CALLMAIN). Called from the runtime's world, so: absolute
+   to the CR. The command runs in the main world through CALLMAIN. Called from the runtime's world, so: absolute
    variables only (the zero page is the aux one), X and Y kept. */
 HOOK:
 				sta		resident::HOOKA
@@ -43,6 +43,7 @@ HOOK:
 				lda		#resident::HS_COLLECT
 				sta		resident::HSTATE
 				stz		resident::CMDLEN
+				stz		resident::SHELLLINE
 				lda		resident::HOOKA
 				rts
 
@@ -84,8 +85,16 @@ HOOK:
 
 				ldx		#0
 				jsr		LOADBOUNDS
+				lda		resident::SHELLLINE
+				beq		:legacy
+				stz		resident::SHELLLINE
+				lda		#<FORWARD_LINE
+				ldx		#>FORWARD_LINE
+				bra		:execute
+:legacy
 				lda		#<EXEC
 				ldx		#>EXEC
+:execute
 				jsr		CALLMAIN
 				stz		resident::HSTATE
 				lda		#resident::LM_STRICT

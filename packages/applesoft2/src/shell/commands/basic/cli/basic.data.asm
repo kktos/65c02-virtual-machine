@@ -1,8 +1,8 @@
 
-/* RUN is also available to the program's DOS hook for chaining. PR# is the shell's own routine (the hook finds the shell's entry first). */
+/* RUN is also available to the legacy Ctrl-D hook for chaining. */
 COMMANDS:
 CMD_RUN:		command	"RUN", RUN
-CMD_PRNUM:		command	"PR#", shell::PRNUM
+CMD_PRNUM:		command	"PR#", FORWARD_LINE
 BASICONLY:
 CMD_LOAD:		command	"LOAD", LOAD
 CMD_LIST:		command	"LIST", LIST
@@ -26,7 +26,6 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	COMMANDS_END-COMMANDS, ""
 
 BASICEXIT:		.db		0
-ALIASTRIED:		.db		0
 				.if		VM_MEMORY_MAP {
 MAP_WORKSPACE:		.cstr	"BASIC Workspace"
 MAP_EXPR_STACK:		.cstr	"BASIC Expr Stack"

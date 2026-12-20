@@ -72,36 +72,6 @@ SHELLINIT:
 :done
 				rts
 
-SHELLEXEC:
-				jsr		resident::NORMALIZE
-				beq		:done
-
-				jsr		FINDSHELL
-				bcs		SHELLDISPATCH
-
-				jsr		EXPANDALIAS
-				bcs		:done
-
-				jsr		resident::NORMALIZE
-				jsr		FINDSHELL
-				bcc		SHELLFILE
-
-				bra		SHELLDISPATCH
-:done
-				rts
-
-FINDSHELL:
-				lda		#<SHELLCOMMANDS
-				ldy		#>SHELLCOMMANDS
-				jmp		resident::FINDCOMMAND
-
-SHELLDISPATCH:
-				cpy		#SC_ALIAS+.len("ALIAS")-SHELLCOMMANDS
-				beq		SHELLALIAS
-				jsr		resident::UPPERARGS
-				ldy		resident::LS
-				jmp		(SHELLCOMMANDS,x)
-
 SHELLALIAS:
 				stz		ALIASSTATE		; reload on the next lookup, including after a failed edit
 				ldx		#0
@@ -589,5 +559,6 @@ QUITPARMS:		.res	prodos::QuitParams
 SHELLEND:
 SHELLARGS		.equ	.segment("RESIDENT").start-PAGE_SIZE	; the arguments handed to a command: the page between the shell and the kernel
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"
-				.assert	resident::RESIDENTEND <= resident::DIRBUF, "the kernel runs into the directory buffer"
 				.end	namespace
+
+				.include	"execute.asm"

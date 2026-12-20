@@ -3,7 +3,7 @@
 
 CASE_BIT		.equ	'a' ^ 'A'
 
-/* Normalize the input bytes and find the command start. X is also the shell lookup's input. */
+/* Normalize the input bytes and find the BASIC command start. */
 NORMALIZE:
 				ldx		#0
 :byte

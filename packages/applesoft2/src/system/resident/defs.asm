@@ -49,4 +49,4 @@ HELPPTR			.equ	$08				; help offsets and argument suffixes
 LS				.equ	$0A				; where the arguments start in IBUF
 
 /* The room reserved for BASIC's session state (exactly BASIC's layout: BASIC asserts it) */
-SESSION_SIZE	.equ	$0D
+SESSION_SIZE	.equ	$0E

@@ -16,6 +16,7 @@ CH_RUN			.equ	1				; a program gave RUN: the runtime is left, the program loaded
 					LOADAT			.res	2	; the program's address (LOAD)
 					CHAIN			.res	1	; a program's RUN, seen by HOOK and RUN
 					LCREADY			.res	1	; the runtime and the lister are in the aux card (the relocator put them)
+					SHELLLINE		.res	1	; an explicit SHELL statement is sending the line
 				.end
 
 				.assert	.size(BasicSession) == SESSION_SIZE, "BASIC's session state must fill exactly the room the resident reserves (SESSION_SIZE)"
@@ -29,5 +30,6 @@ CALLVEC			.equ	SESSION+BasicSession.CALLVEC
 LOADAT			.equ	SESSION+BasicSession.LOADAT
 CHAIN			.equ	SESSION+BasicSession.CHAIN
 LCREADY			.equ	SESSION+BasicSession.LCREADY
+SHELLLINE		.equ	SESSION+BasicSession.SHELLLINE
 
 				.end	namespace

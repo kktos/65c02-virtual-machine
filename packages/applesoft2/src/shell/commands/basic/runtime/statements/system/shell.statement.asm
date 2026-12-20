@@ -1,4 +1,4 @@
-; SHELL string: the string as a shell command, as PRINT CHR$(4);string does (the hook, HOOK, runs it: ProDOS commands, disk commands).
+; SHELL string: pass the line to the shell through the main-bank output hook.
 ; A command that fails ends the statement with ERR_SHELL: ONERR GOTO catches it (the message is the shell's own).
 
 S_SHELL:
@@ -11,6 +11,7 @@ S_SHELL:
 				stz		resident::CMDFAIL
 				lda		#resident::CTRL_D
 				jsr		sys::COUT
+				inc		resident::SHELLLINE
 				ldy		#0
 :char
 				cpy		V0

@@ -27,7 +27,7 @@ The stub has a global service table. BASIC supplies its handlers and banking set
 ### Shell
 
 - [x] `LOADCOMMAND` no longer reads BASIC's state: BASIC keeps the resident `LOADMODE` (`LM_BOUNDED`: `LOADBASE`/`LOADTOP` are valid, `LM_STRICT`: a program is calling) and the shell tests it with `BIT`. [Command loading](shell.asm#L180)
-- [x] `CD` no longer reads `HSTATE`: it tests `LOADMODE`'s `LM_STRICT` (set while BASIC invokes a shell command) before initializing the shell's `BIN` path. BASIC still uses the shell's `SHELLONLY` boundary to keep programs from invoking the shell's `QUIT`. [CD](shell.asm#L28) · [Built-in command table](shell.asm#L368)
+- [x] `CD` no longer reads `HSTATE`: it tests `LOADMODE`'s `LM_STRICT` (set while BASIC invokes a shell command) before initializing the shell's `BIN` path. The shell's `Execute` service enforces the `SHELLONLY` boundary for callers such as BASIC. [CD](shell.asm#L32) · [Shell dispatch](execute.asm#L44)
 
 ### Resident and stub
 

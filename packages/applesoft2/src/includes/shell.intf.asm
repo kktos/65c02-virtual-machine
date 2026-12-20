@@ -1,7 +1,15 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	ShellService { Usage = $1B, AtEnd, ReadInt, ReadPath, ReadWord }
+				.enum	ShellService { Usage = $1B, AtEnd, ReadInt, ReadPath, ReadWord, Execute = $22 }
+
+/*
+ * Execute: run a command as if entered at the shell prompt.
+ * A/X = low/high address of a CR-terminated line in main RAM (at most one page including CR).
+ * Call with main zero page and stack selected and the monitor ROM mapped.
+ * The shell copies the line into IBUF. The buffer may be a suffix of the current IBUF line.
+ * Active child-command memory bounds and restrictions apply. The shell reports errors.
+ */
 
 				.enum	PathMode {
 					Remainder = 0, Upper = $40, Single = $80
