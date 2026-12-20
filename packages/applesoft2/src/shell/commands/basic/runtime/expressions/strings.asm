@@ -4,17 +4,6 @@
 ASSIGNSTR:								; the string in V into the variable DST (a descriptor)
 				lda		V0
 				beq		:plain
-				lda		V1
-				cmp		resident::DIRECTBODY
-				lda		V2
-				sbc		resident::DIRECTBODY+1
-				bcc		:heap
-				lda		V1
-				cmp		resident::DIRECTEND
-				lda		V2
-				sbc		resident::DIRECTEND+1
-				bcc		:copy			; an immediate literal is overwritten at the next prompt
-:heap
 				sec						; in the heap? FRETOP <= address < HIMEM (else a literal, in the program: shared)
 				lda		V1
 				sbc		FRETOP
@@ -35,7 +24,6 @@ ASSIGNSTR:								; the string in V into the variable DST (a descriptor)
 				sta		SA+1
 				jsr		BPOWNER
 				bcc		:own			; a temporary: this variable owns it now
-:copy
 				lda		V0
 				jsr		ALLOC			; (V is in flight: if the collector moved its block, V says where)
 				lda		V1
@@ -283,20 +271,23 @@ F_VAL:									; the string's number: its text (ended by a 0) in SBUF, read by F
 				jsr		STRCHK
 				ldy		V0
 				lda		#0
-				sta		SBUF,y
+				sta		(SBUF),y
 :cp
 				tya
 				beq		:copied
 				dey
 				lda		(V1),y
-				sta		SBUF,y
+				sta		(SBUF),y
 				bra		:cp
 :copied
 				lda		V0
 				beq		:zero
-				lda		#<SBUF-1
+				sec
+				lda		SBUF
+				sbc		#1
 				sta		sys::TXTPTR
-				lda		#>SBUF-1
+				lda		SBUF+1
+				sbc		#0
 				sta		sys::TXTPTR+1
 				jsr		sys::CHRGET
 				jsr		FIN

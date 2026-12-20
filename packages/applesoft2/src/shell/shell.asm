@@ -72,35 +72,6 @@ SHELLINIT:
 :done
 				rts
 
-SHELLEXEC:
-				jsr		resident::NORMALIZE
-				beq		:done
-
-				jsr		FINDSHELL
-				bcs		SHELLDISPATCH
-
-				jsr		EXPANDALIAS
-				bcs		:done
-
-				jsr		resident::NORMALIZE
-				jsr		FINDSHELL
-				bcc		SHELLFILE
-
-				bra		SHELLDISPATCH
-:done
-				rts
-
-FINDSHELL:
-				lda		#<SHELLCOMMANDS
-				ldy		#>SHELLCOMMANDS
-				jmp		resident::FINDCOMMAND
-
-SHELLDISPATCH:
-				cpy		#SC_ALIAS+.len("ALIAS")-SHELLCOMMANDS
-				beq		SHELLALIAS
-				jsr		resident::UPPERARGS
-				jmp		(SHELLCOMMANDS,x)
-
 SHELLALIAS:
 				stz		ALIASSTATE		; reload on the next lookup, including after a failed edit
 				ldx		#0
@@ -283,11 +254,13 @@ LOADCOMMAND:
 				.if		VM_MEMORY_MAP
 					jsr		MARKHIMEM
 				.end
-				jsr		stub::CALLCOMMAND
+				jsr		resident::CALLDISKCOMMAND
+				tay						; preserve the command's status while unwinding the memory limits
 				plx
 				stx		resident::HIMEMPAGE
 				pla
 				sta		CMD_HIMEM
+				tya
 				cld
 				io::useROM
 				.if		VM_MEMORY_MAP
@@ -487,9 +460,10 @@ MARKHIMEM:
 MAP_HIMEM:			.cstr	"HIMEM"
 				.end
 
-/* PR# slot: the output to the card in that slot (0 is the screen) */
+/* PR# slot at offset Y in IBUF: output to the card in that slot (0 is the screen). */
 PRNUM:
-				ldx		resident::LS
+				tya
+				tax
 				jsr		resident::SPACES
 				sec
 				sbc		#resident::DIGIT_0
@@ -512,6 +486,7 @@ PRNUM:
 
 /* PREFIX [path] */
 PREFIX:
+				ldx		resident::LS
 				jsr		resident::GETPATH
 				beq		:show
 				cmp		#1
@@ -584,5 +559,6 @@ QUITPARMS:		.res	prodos::QuitParams
 SHELLEND:
 SHELLARGS		.equ	.segment("RESIDENT").start-PAGE_SIZE	; the arguments handed to a command: the page between the shell and the kernel
 				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"
-				.assert	resident::RESIDENTEND <= resident::DIRBUF, "the kernel runs into the directory buffer"
 				.end	namespace
+
+				.include	"execute.asm"

@@ -204,9 +204,12 @@ GC:
 				cpx		RC
 				beq		:dead
 
-				lda		SBUF,x
+				txa
+				tay
+				lda		(SBUF),y
 				sta		DA
-				lda		SBUF+1,x
+				iny
+				lda		(SBUF),y
 				sta		DA+1
 				ldy		#D_ADDR
 				lda		(DA),y
@@ -268,9 +271,12 @@ GC:
 				bne		:fix1
 				jmp		:move
 :fix1
-				lda		SBUF,x
+				txa
+				tay
+				lda		(SBUF),y
 				sta		DA
-				lda		SBUF+1,x
+				iny
+				lda		(SBUF),y
 				sta		DA+1
 				ldy		#D_ADDR
 				lda		(DA),y
@@ -331,11 +337,12 @@ GC:
 				jmp		:block
 
 ADDROOT:								; A/Y = a descriptor's address
-				ldx		RC
-				sta		SBUF,x
-				tya
-				sta		SBUF+1,x
-				inx
-				inx
-				stx		RC
+				phy
+				ldy		RC
+				sta		(SBUF),y
+				iny
+				pla
+				sta		(SBUF),y
+				iny
+				sty		RC
 				rts

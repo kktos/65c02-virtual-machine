@@ -1,6 +1,6 @@
 				.once
 MODE_LIST		.equ	1
-MODE_DIRECT		.equ	2
+MODE_CONT		.equ	2
 
 ; BASIC's service slots. Machine-code extensions use $12 for workspace lookup.
 				.enum	Service {

@@ -1,18 +1,31 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	ShellService { Usage = $1B, AtEnd, ReadInt, ReadPath, ReadWord }
+				.enum	ShellService { Usage = $1B, AtEnd, ReadInt, ReadPath, ReadWord, Execute = $22 }
+
+/*
+ * Execute: run a command as if entered at the shell prompt.
+ * A/X = low/high address of a CR-terminated line in main RAM (at most one page including CR).
+ * Call with main zero page and stack selected and the monitor ROM mapped.
+ * The shell copies the line into IBUF. The buffer may be a suffix of the current IBUF line.
+ * Active child-command memory bounds and restrictions apply. The shell reports errors.
+ */
 
 				.enum	PathMode {
 					Remainder = 0, Upper = $40, Single = $80
 				}
 
-PATH_ARGS		.equ	$06				; pointer to the command arguments
+CMD_PTR			.equ	$06				; main zero-page scratch pointer for commands
+PATH_ARGS		.equ	CMD_PTR			; pointer to the command arguments
 PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer
 
 /* The memory ceiling (a page) from before the running command loaded: the shell sets it before it calls a command
    and restores the outer command's value when it returns, so it holds for the invocation, nested commands included. */
 CMD_HIMEM		.equ	$05
+
+/* Main zero page: address of the shell's scratch buffer for relocatable commands.
+   The buffer is shared with the shell, so its contents do not survive a shell call. */
+CMD_SCRATCH		.equ	$0E
 
 /**
  * Prints "USAGE: ", the text and a CR.

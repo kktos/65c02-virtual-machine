@@ -45,7 +45,6 @@ INPORT			.equ	$FE8B			; IN#: A = the slot
 OUTPORT			.equ	$FE95			; PR#: A = the slot
 
 /* Applesoft ROM entry points */
-CRUNCH			.equ	$D559			; tokenizer: TXTPTR low = first character in IBUF
 LOG				.equ	$E941
 FOUT			.equ	$ED34			; the FAC as text at $0100, ended by 0
 SQR				.equ	$EE8D
@@ -64,8 +63,6 @@ DRAW0			.equ	$F605
 XDRAW0			.equ	$F661
 
 /* Applesoft workspace and vectors */
-CRUNCH_EDIT_FLAG	.equ	$D6			; CRUNCH's deferred line-edit flag
-CRUNCH_INPUT_LIMIT	.equ	$EF			; input limit, including room for CRUNCH's lookahead
 TXTTAB			.equ	$67				; pointer to the start of the standard BASIC program
 CURLIN			.equ	$75				; the line running, as programs read it (Level 2)
 ONERRF			.equ	$D8				; ONERR GOTO is active (Level 2: programs POKE 216,0 to turn it off)

@@ -780,7 +780,7 @@ FIN:
 				bne		:scale
 				jsr		sys::CHRGET
 				bcc		:exp
-				cmp		#ROM_MINUS		; a ROM token from CRUNCH, or an ASCII sign
+				cmp		#ROM_MINUS		; accept a tokenized or ASCII sign
 				beq		:eneg
 				cmp		#'-'
 				beq		:eneg

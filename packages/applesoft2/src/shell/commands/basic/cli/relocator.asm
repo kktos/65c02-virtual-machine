@@ -14,30 +14,44 @@
 				.namespace	relocator
 
 IMAGE_NAME		.equ	"BASIC.LC"
-BUFFER			.equ	resident::DIRBUF	; one page of the file at a time: free while a command runs
 BANK_LC2		.equ	0
 BANK_LC1		.equ	1
 
 RELOCATE:
-				bit		resident::HSTATE
+				/* Keep the command entry arguments across runtime installation. */
+				sta		ENTRY_ARG_LEN
+				stx		ENTRY_ARG_PTR
+				sty		ENTRY_ARG_PTR+1
+				bit		resident::LOADMODE
 				bpl		:bounds
-				lda		#<resident::MSGNOTHERE
-				ldx		#>resident::MSGNOTHERE
-				jmp		resident::ERRMSG
+				lda		#BasicError::Restricted
+				ldx		#errors::BASIC_SOURCE
+				bra		:report
 :bounds
 				/* Leave room for BASIC's default variable banks below the workspace. */
 				lda		resident::HIMEMPAGE
 				cmp		#(>resident::LIMIT)+WORKSPACE_PAGES+1
 				bcs		:start
-				jsr		resident::TOOBIG
+				lda		#LoadError::TooLarge
+				ldx		#LoadErrorSource::Kernel
+:report
+				jsr		errors::REPORT
 				lda		#0
 				rts
 :start
+				lda		CMD_SCRATCH
+				sta		READPARMS.buffer
+				ldx		CMD_SCRATCH+1
+				stx		READPARMS.buffer+1
+				php
+				sei
+				io::useAuxZPLC
+				sta		SBUF
+				stx		SBUF+1
+				io::useMainZPLC
+				plp
 				jsr		INSTALL
-				bcc		:installed
-				lda		#0
-				rts
-:installed
+				bcs		:report
 				sec
 				lda		resident::HIMEMPAGE
 				sbc		#WORKSPACE_PAGES
@@ -51,14 +65,14 @@ RELOCATE:
 					inc		a
 					sta		:ctrl+ADD_REGION_ADDR+1
 :workspace
-					addMemRegion	resident::MAP_WORKSPACE, 0, WORKSPACE_SIZE, VM_MAIN_BANK
+					addMemRegion	basic::MAP_WORKSPACE, 0, WORKSPACE_SIZE, VM_MAIN_BANK
 :expr
-					addMemRegion	resident::MAP_EXPR_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	basic::MAP_EXPR_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
 :ctrl
-					addMemRegion	resident::MAP_CTRL_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
+					addMemRegion	basic::MAP_CTRL_STACK, 0, PAGE_SIZE, VM_MAIN_BANK
 					jsr		shell::MARKHIMEM
 				.end
-				jmp		resident::BASICENTRY
+				jmp		basic::BASICENTRY
 
 /* BASICEND points at the shell's zero-terminated fixups. The runtime patch addresses follow them. */
 BINDWORKSPACE:
@@ -73,9 +87,9 @@ BINDWORKSPACE:
 				sbc		runtime::WORKPAGE	; rebase the already-patched runtime if this launch moved
 				beq		:done
 				sta		L				; temporary page delta in the aux zero page
-				lda		#<resident::BASICEND
+				lda		#<BASICEND
 				sta		TP
-				lda		#>resident::BASICEND
+				lda		#>BASICEND
 				sta		TP+1
 :skip
 				lda		(TP)
@@ -110,7 +124,7 @@ BINDWORKSPACE:
 :advanced
 				rts
 
-/* C clear: the runtime and the lister are in the card. C set: they are not, and the reason is shown. */
+/* C clear: the runtime and lister are installed. C set: A/X hold the error code and source. */
 INSTALL:
 				lda		resident::LCREADY
 				beq		:install
@@ -135,7 +149,7 @@ INSTALL:
 				bcc		:name
 				sty		resident::PATHBUF
 				prodos::OPEN	OPENPARMS
-				bcs		:failed
+				bcs		INSTALL_PRODOS_ERROR
 				lda		OPENPARMS.refNum
 				sta		READPARMS.refNum
 				sta		CLOSEPARMS.refNum
@@ -150,65 +164,57 @@ INSTALL:
 				ldy		#>(.sizeof(RUNTIME)+PAGE_SIZE-1)
 				jsr		COPYIMAGE
 :closed
-				php						; the status of the copy (C set: failed), kept past the CLOSE
+				php						; the copy result must survive CLOSE
 				pha
+				phx
 				prodos::CLOSE	CLOSEPARMS
+				plx
 				pla
 				plp
-				bcs		:report
+				bcs		:done
 
 				jsr		INITAUXZP
 				.if		VM_MEMORY_MAP
 					jsr		ADDREGIONS
 				.end
-				lda		#resident::NAME_END		; the immediate-mode name table starts empty, once
-				sta		resident::EMPTY_NAMES
 				inc		resident::LCREADY
 				clc
+:done
 				rts
-:report
-				cmp		#CARD_ERROR
-				bne		:failed
 
-				lda		#<MSGCARD
-				ldx		#>MSGCARD
-				jsr		resident::ERRMSG
+INSTALL_PRODOS_ERROR:
+				ldx		#LoadErrorSource::ProDOS
 				sec
 				rts
-:failed
-				jmp		resident::LOADFAIL
 
 /* A = the bank, X = the first page's address, Y = the number of pages: the file's next pages to the card.
-   C set on failure: A = the ProDOS error, or CARD_ERROR when the card does not keep what it is given. */
+   C set on failure: A/X hold the error code and source. */
 COPYIMAGE:
 				sta		BANK
 				stx		DESTPAGE
 				sty		PAGES
 :page
 				prodos::READ	READPARMS
-				bcs		:done
+				bcs		INSTALL_PRODOS_ERROR
 				lda		READPARMS.transferred+1
 				cmp		#>PAGE_SIZE
 				bcs		:whole
 
 				lda		#prodos::EOF_ERROR	; the file ends inside the image
-				sec
-				rts
+				bra		INSTALL_PRODOS_ERROR
 :whole
 				jsr		PUTPAGE
 				bcs		:card
 				dec		PAGES
 				bne		:page
 				clc
-:done
 				rts
 :card
-				lda		#CARD_ERROR
+				lda		#BasicError::NoAuxCard
+				ldx		#errors::BASIC_SOURCE
 				rts
 
-CARD_ERROR		.equ	$FF				; (no ProDOS error is)
-
-/* BUFFER to the card's next page, with ProDOS' own state back after: the aux zero page and stack, and the card's bank, are
+/* The scratch buffer to the card's next page, with ProDOS' own state back after: the aux zero page and stack, and the card's bank, are
    in the way of the MLI. The card is read back, a page's first byte: C set when it is not what was written. */
 PUTPAGE:
 				lda		DESTPAGE
@@ -226,7 +232,7 @@ PUTPAGE:
 :copy
 				ldy		#0
 :loop
-				lda		BUFFER,y
+				lda		(SBUF),y
 :write
 				sta		$FF00,y
 				iny
@@ -234,7 +240,7 @@ PUTPAGE:
 :check
 				lda		$FF00			; (the operand is the page, set above)
 				ldx		#0
-				cmp		BUFFER
+				cmp		(SBUF)
 				beq		:same
 				inx
 :same
@@ -289,14 +295,15 @@ ADDREGIONS:
 
 
 OPENPARMS:		.res	prodos::OpenParams { path: resident::PATHBUF, buffer: resident::IOBUF }
-READPARMS:		.res	prodos::ReadParams { buffer: BUFFER, request: PAGE_SIZE }
+READPARMS:		.res	prodos::ReadParams { request: PAGE_SIZE }
 CLOSEPARMS:		.res	prodos::CloseParams
 BANK:			.db		BANK_LC2
 DESTPAGE:		.db		0
 PAGES:			.db		0
+ENTRY_ARG_LEN:	.db		0
+ENTRY_ARG_PTR:	.dw		0
 
 IMAGENAME		.db		... encodeAscii(IMAGE_NAME)
-MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 
 /* the ROM's CHRGET in the zero page ($B1-$C8, TXTPTR inside it) and the random seed after it */
 CHRGETIMG:

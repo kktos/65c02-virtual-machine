@@ -1,5 +1,5 @@
 				.once
-; Fast keyword numbers and the mapping from ROM tokens used by CRUNCH.
+; Fast keyword numbers and the mapping from ROM tokens used by the lister.
 ; kw emits 7-bit text with the high bit set on the last character.
 				.option	charmap none
 				.macro	kw name
@@ -39,7 +39,6 @@ STMT_TOKEN_END	.equ	fastToken("DEFINT")+1
 FN_TOKEN_END	.equ	fastToken("MID$")+1
 TOK_GOTO		.equ	fastToken("GOTO")
 TOK_GOSUB		.equ	fastToken("GOSUB")
-TOK_CONT		.equ	fastToken("CONT")
 TOK_TAB			.equ	fastToken("TAB(")
 TOK_TO			.equ	fastToken("TO")
 TOK_FN			.equ	fastToken("FN")

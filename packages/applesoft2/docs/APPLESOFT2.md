@@ -123,8 +123,8 @@ assembly (`src/shell/commands/basic/main.asm`), written to `BIN/BASIC.LC` (`basi
 The first time `BASIC` runs, its language card installer (`src/shell/commands/basic/cli/relocator.asm`) reads `BASIC.LC` a page at a time through the directory buffer, since the MLI cannot read into the aux
 card, and copies the lister to bank 2 and the runtime to bank 1, then seeds the aux zero page. `resident::LCREADY` records that
 it is done. BASIC publishes the memory a disk command may load into as `LOADBASE`/`LOADTOP`, qualified by `resident::LOADMODE`
-(`LM_BOUNDED` once they are valid, `LM_STRICT` while a program calls), so the shell's `LOADCOMMAND` never reads BASIC's state. The VM memory map's region names stay in `ASOFT2.SYSTEM` (the `MAPNAMES` segment, bank 2 at `$DF00`).
-Each invocation sets the pointers to the output hook, immediate compiler, and immediate token buffer. The runtime
+(`LM_BOUNDED` once they are valid, `LM_STRICT` while BASIC invokes a shell command), so the shell's `LOADCOMMAND` never reads BASIC's state. The VM memory map's region names stay in `ASOFT2.SYSTEM` (the `MAPNAMES` segment, bank 2 at `$DF00`).
+Each BASIC invocation installs an output hook for shell commands issued by a running program. The runtime
 uses an aux zero-page pointer for array scratch space, numeric temporaries, and saved `ONERR`, `RESUME`, and
 `CONT` state. BASIC patches the runtime's high operand bytes for the remaining workspace fields and both stacks.
 The linker appends those patch addresses to
@@ -227,8 +227,7 @@ The operand markers are:
 A negative number is the unary minus token and the constant. In compiled expressions, `$0` through `$FFFF`
 represent the same numeric values as decimal 0 through 65535. `LIST` uses each constant's marker to choose decimal
 or hexadecimal and prints hex in uppercase with no leading zeros. Line numbers and branch targets use decimal.
-Hex expression syntax is currently available through the host compiler. `DATA` and immediate expressions at the
-prompt retain their existing syntax.
+The host compiler handles hexadecimal expressions. `DATA` retains its existing syntax.
 
 `LIST` reconstructs keywords from its own table, variables from the declaration table, and numbers from binary
 constants. The fast form discards `REM` text, variable name characters past the second, and the original spelling of numbers.
@@ -336,8 +335,7 @@ below is parked (it matters again if we ever sit under BASIC.SYSTEM). What we sh
 What it holds and does:
 
 - **The image**: the relocator (this file's code, at `$2000`), then the payloads it installs: the runtime (the `RUNTIME`
-  segment), the stub (the `STUB` segment), the resident shell, and the lister. The BASIC prompt and compiler ship
-  separately as `BIN/BASIC`.
+  segment), the stub (the `STUB` segment), the resident shell, and the lister. The BASIC command prompt ships separately as `BIN/BASIC`.
 - **Start**: checks the machine (an enhanced //e or //c with 128K), installs the stub and the payloads (below), sets the
   ProDOS pieces it relies on (the `$BF00` global page: `MACHID`, `BITMAP`, the interrupt and quit vectors), then asks
   for a program (a prompt, or a path from the system's argument) and runs it: `RUN` = the host or on-machine
@@ -393,7 +391,7 @@ headless tests of the runtime keep their own loader (`installRuntime`) until the
 
 **Step 2, done** (`src/shell/shell.asm` and `src/shell/commands/basic/cli/basic.asm`; tests in `applesoft2System.test.ts`): the command lines.
 The relocator installs the resident kernel and shell at `$AC00` and opens the `>` prompt. The shell relocates
-`BIN/BASIC`, which opens the `]` prompt and supports `LOAD`, `RUN`, `LIST`, `HELP`, `EXIT`/`QUIT`, and immediate BASIC.
+`BIN/BASIC`, which opens the `]` prompt and supports `LOAD`, `RUN`, `CONT`, `LIST`, `PR#`, `SHELL`, `HELP`, `EXIT`, and `QUIT`.
 Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `$B800`. See the
 [installed memory map](#installed-memory-map) for the resident code and buffers.
 
@@ -404,11 +402,8 @@ Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `
   prompt the text mode is restored.
 - Also `LOAD "path"` (a fast-form file into memory), `RUN` alone (the loaded program), `LIST [range]` (the loaded program, listed
   back from the fast form by the runtime's own `LIST`, implemented in `src/shell/commands/basic/runtime/lister/lister.asm`).
-- At the `]` prompt, input outside the shell command table goes through the ROM tokenizer and a one-line fast-form compiler.
-  `HOME` clears the screen, `PRINT` evaluates an expression, and `GOTO 100` enters line 100 of the loaded program with
-  its current variables. A freshly loaded program starts with cleared variables on its first immediate statement.
-  With a program loaded, immediate expressions use the variable names and types in its declaration table.
-  Without a loaded program, the prompt can hold up to 24 BASIC variable names between commands.
+- Compile BASIC source on the host. At the `]` prompt, `CONT` resumes a program paused by `STOP` or Ctrl-C, and
+  `SHELL command` runs a shell command from the same prompt.
 - **Commands from a program**, the DOS way: `PRINT CHR$(4);"BLOAD X,A$6000"`. While a program runs, `CSW` points at the command line's
   `HOOK`: output goes through to the real one, except a CTRL-D and what follows up to the CR, which is a command. It runs in
   the main world (`CALLMAIN`: the stub's way out and in again: main zero page, stack and ROM, the monitor's zero page copied both
@@ -418,8 +413,7 @@ Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `
   `RUN X` from a program is a chain: it loads `X` and flags `CHAIN`; the hook then drops the runtime's stack to `SP0` (an error's way out)
   and the command line's RUN loop starts `X` (variables are cleared, as a RUN does). The runtimes never nest. If `X` cannot be loaded the
   message is printed and the program goes on.
-- Not yet: typing a program (lines, `LIST`, `NEW`) and `RUN` of it: both wait for the on-machine compiler. The file
-  statements (`LOAD`, `SAVE`, `OPEN`...) through the stub: the runtime still has no MLI.
+- Programs use `SHELL` or the output hook for ProDOS access.
 
 ### ProDOS shell commands
 
@@ -493,20 +487,23 @@ a label as zero-page operand. The command's memory map region starts at the page
 
 ### `SHELL` statement
 
+At the BASIC prompt, enter a command directly, for example `SHELL CD /VOL/WORK`.
+The command takes the rest of the line, including embedded quotes and colons.
+In a compiled program, `SHELL` takes a BASIC string expression.
+
 `SHELL a$` and `PRINT CHR$(4);a$` send a command line through the same BASIC output hook. Both can run supported
 built-ins and commands from the shell's `BIN` directory.
 
-Built: token `SHELL` is the slot the tape's `SHLOAD` had (the ROM's `SHLOAD` maps to it: no tape here); the ROM does not know
-the word, so both compilers take a name that starts with `SHELL` as the keyword (spaces are gone by then: `SHELL A$` is
-`SHELLA$`; a variable cannot start with `SHELL`). The statement prints CTRL-D, the string and a CR through the output hook, which
-runs `EXEC`; a command unknown to the shell and to BASIC is then looked for in `BIN` (from a program, as `PRINT CHR$(4);`).
+The host compiler uses the old `SHLOAD` token for `SHELL` and reserves names that start with `SHELL` because tokenized input
+omits spaces. The statement sends CTRL-D, the string, and a CR through the output hook. The command dispatcher
+looks up built-ins, aliases, and commands in `BIN`.
 A failure in `SHELL` sets `ERR_SHELL` (253, `PEEK(222)`) after the shell's own message, which `ONERR GOTO` catches.
 The CTRL-D form reports failures through the shell's output.
 The line is parsed as `GETLN`'s: upper case.
 
 - **The line**: the runtime copies the string to `IBUF` + CR and calls `EXEC` in the main world (`CALLMAIN`, as the CTRL-D
   hook does): the shell parses it as it parses a `GETLN` line. A bare `SHELL` is a syntax error (no sub-shell prompt).
-  The `HSTATE` guard stays: `SHELL "BASIC"` cannot re-enter the runtime.
+  The loader rejects attempts to launch a second BASIC while the session is active.
 - **Errors**: the status the command returns (a nonzero `A`) and the shell's own failures (not found, out of memory) are
   raised as a BASIC error, which `ONERR GOTO` can catch, not only printed as `MSGEXIT`.
 - **Placement**: from BASIC, fixed and relocatable commands use whole free pages above the loaded program, variables,
@@ -682,8 +679,7 @@ line are a few thousand). A dedicated square root:
            execution continues, measured in the emulator. `ONERR`
            receives `ERRNUM` 255 and the interrupted line, and `RESUME` executes the pending statement. Otherwise,
            the runtime prints `BREAK IN n` and `CONT` at the prompt starts at that statement. `CONT` is also available
-           after `STOP`, where it starts at the following statement. Run `CONT` before executing other immediate
-           BASIC statements, which reset the control stack.
+           after `STOP`, where it starts at the following statement.
         3. The ROM's errors not raised yet: `?NEXT WITHOUT FOR` in every case (a `NEXT` of another variable, inside a
            `GOSUB`), `?RETURN WITHOUT GOSUB`, `?OUT OF MEMORY` (control stack full, banks against the heap),
            `?SYNTAX ERROR` of a statement written wrong, `?UNDEF'D STATEMENT` for `RUN n`; the known differences of
