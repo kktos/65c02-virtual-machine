@@ -13,7 +13,7 @@ QUITCMD:
 					io::useROM
 					io::useMainZPLC
 					plp
-					jmp		resident::QUITCMD
+					jmp		shell::QUITCMD
 				.end
 
 READFILEDATA:

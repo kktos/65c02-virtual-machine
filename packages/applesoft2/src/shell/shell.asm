@@ -29,7 +29,7 @@ SHELL:
 				bra		:prompt
 
 SHELLCD:
-				jsr		resident::PREFIX
+				jsr		PREFIX
 				bit		resident::LOADMODE	; from a program (LM_STRICT): BIN stays where it was
 				bpl		SHELLINIT
 				rts
@@ -38,7 +38,7 @@ SHELLCD:
 SHELLINIT:
 				lda		BINPATH
 				bne		:done
-				prodos::GET_PREFIX	resident::PREFIXPARMS
+				prodos::GET_PREFIX	PREFIXPARMS
 				bcs		:done
 				lda		resident::PATHBUF
 				beq		:done
@@ -373,7 +373,7 @@ SHELLHELP:
 
 /* The program's DOS hook can call the commands before SHELLONLY. */
 SHELLCOMMANDS:
-SC_PRNUM:		command	"PR#", resident::PRNUM
+SC_PRNUM:		command	"PR#", PRNUM
 SC_PREFIX:		command	"PREFIX", SHELLCD
 SC_CD:			command	"CD", SHELLCD
 SC_CLS:			command	"CLS", sys::HOME
@@ -386,7 +386,7 @@ SC_QUIT:
 				.if		VM_MEMORY_MAP
 					command	"QUIT", stub::QUITCMD
 				.else
-					command	"QUIT", resident::QUITCMD
+					command	"QUIT", QUITCMD
 				.end
 SHELLCOMMANDS_END:
 				.db		resident::NUL
@@ -483,8 +483,100 @@ MARKHIMEM:
 					rts
 MAP_HIMEM:			.cstr	"HIMEM"
 				.end
+
+/* PR# slot: the output to the card in that slot (0 is the screen) */
+PRNUM:
+				ldx		resident::LS
+				jsr		resident::SPACES
+				sec
+				sbc		#resident::DIGIT_0
+				cmp		#resident::SLOT_MAX+1
+				bcs		:bad			; one digit, 0 to 7, and nothing after it
+				ldy		sys::IBUF+1,x
+				cpy		#sys::CR
+				beq		:ok
+				cpy		#resident::SPACE
+				beq		:ok
+:bad
+				errorout	resident::MSGSYNTAX
+:ok
+				jsr		sys::OUTPORT
+				lda		resident::HSTATE
+				bpl		:end
+				jmp		resident::HOOKON			; from a program: the hook stays, what it passes on is the new output
+:end
+				rts
+
+/* PREFIX [path] */
+PREFIX:
+				jsr		resident::GETPATH
+				beq		:show
+				cmp		#1
+				bne		:set
+				lda		resident::PATHBUF+1
+				cmp		#'/' & resident::ASCII_MASK
+				bne		:set
+				/* Expand a lone slash to the volume in the current prefix. */
+				prodos::GET_PREFIX	PREFIXPARMS
+				bcs		:fail
+				ldx		#1				; skip the leading slash
+:volume
+				cpx		resident::PATHBUF
+				bcs		:missing
+				inx
+				lda		resident::PATHBUF,x
+				cmp		#'/' & resident::ASCII_MASK
+				bne		:volume
+				dex
+				stx		resident::PATHBUF
+:set
+				prodos::SET_PREFIX	PATHPARMS
+				bcc		:ok
+:fail
+				jmp		resident::FAIL
+:missing
+				lda		#prodos::ERR_NOPATH
+				bra		:fail
+:ok
+				rts
+:show
+				prodos::GET_PREFIX	PREFIXPARMS
+				bcs		:fail
+				lda		resident::HSTATE
+				bmi		:pend			; from a program: not shown, the next INPUT gets it (as BASIC.SYSTEM does)
+				ldy		#0
+:char
+				cpy		resident::PATHBUF
+				beq		:end
+				iny
+				lda		resident::PATHBUF,y
+				ora		#HIGHBIT
+				jsr		sys::COUT
+				bra		:char
+:end
+				jmp		sys::CROUT
+:pend
+				ldy		#0
+:keep
+				cpy		resident::PATHBUF
+				beq		:kept
+				iny
+				lda		resident::PATHBUF,y
+				sta		resident::PENDBUF-1,y
+				bra		:keep
+:kept
+				sty		resident::PENDLEN
+				rts
+
+QUITCMD:
+				prodos::QUIT	QUITPARMS
+				brk						; (QUIT does not return)
+
+PATHPARMS:		.res	prodos::PathParams { path: resident::PATHBUF }
+PREFIXPARMS:	.res	prodos::PathParams { path: resident::PATHBUF }
+QUITPARMS:		.res	prodos::QuitParams
 SHELLEND:
-SHELLARGS		.equ	resident::DIRBUF-PAGE_SIZE	; the arguments handed to a command: the page below the command area
-				.assert	SHELLEND <= .segment("RESIDENT").start, "the shell runs into the kernel"
-				.assert	resident::RESIDENTEND <= SHELLARGS, "the kernel runs into the command arguments"
+SHELLARGS		.equ	.segment("RESIDENT").start-PAGE_SIZE	; the arguments handed to a command: the page between the shell and the kernel
+				.assert	SHELLEND <= SHELLARGS, "the shell runs into the command arguments"
+				.assert	resident::RESIDENTEND <= resident::DIRBUF, "the kernel runs into the directory buffer"
 				.end	namespace
