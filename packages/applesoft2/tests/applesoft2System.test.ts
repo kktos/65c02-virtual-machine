@@ -588,11 +588,19 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
 		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
+		const stubRegions = regions.filter(({ start }) => start >= STUB_BASE && start < MLI);
+		expect(stubRegions).toHaveLength(3);
+		for (const { size } of stubRegions) {
+			expect(size).toBeGreaterThan(0);
+			expect(size).toBeLessThanOrEqual(0x100);
+		}
+		const [helpers, stub, data] = stubRegions;
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x700, bank: 0 },
 			{ name: "Asoft2 Kernel", start: 0xb100, size: residentBytes.length - (0xb100 - SHELL_ORG), bank: 0 },
-			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
-			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Stub Helpers", start: STUB_BASE, size: helpers!.size, bank: 0 },
+			{ name: "Asoft2 Stub", start: STUB, size: stub!.size, bank: 0 },
+			{ name: "Asoft2 Stub Data", start: STUB + 0x100, size: data!.size, bank: 0 },
 			{ name: "Asoft2 Shell Arguments", start: 0xb000, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
@@ -1119,6 +1127,82 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const output = screenOutput(m).join("\n");
 		expect(output).not.toContain("Error 255");
 		expect(output).not.toContain("BREAK");
+	});
+
+	it("launches the fast INTRO and falls back to silent graphics when MODPLAYER is absent", () => {
+		const files = newFiles();
+		files.prefix = "/VOL/EXAMPLES/";
+		files.fileInfoPaths = [];
+		files.files.set("/VOL/DEMO", {
+			type: TYPE_BIN,
+			aux: 0x0801,
+			data: readFileSync(new URL("demo.fast%23060801", examples)),
+		});
+		files.files.set("MENU.FX", { type: TYPE_BIN, aux: MENU_FX, data: assembleMenuFx() });
+		const intro = new TextDecoder().decode(readFileSync(new URL("demo-intro.bas", examples)));
+		const launcher = tokenizeApplesoft(intro);
+		const { bytes, address } = compileApplesoft(launcher.bytes, launcher.address);
+		files.files.set("INTRO.FAST", { type: TYPE_BIN, aux: address, data: bytes });
+		// Model INTRO.FX's loading entry and mark when the main entry is called.
+		const graphics = assembleListing(0x4000, "JMP :INTRO\nLDA #1\nSTA $7B16\nRTS\n:INTRO LDA #1\nSTA $6000\nRTS");
+		files.files.set("/VOL/EXAMPLES/INTRO.FX", { type: TYPE_BIN, aux: 0x4000, data: graphics });
+		const m = startBasic(files);
+		const get = runtimeSymbols().S_GET;
+		const inMenu = () => m.bus.altZp && pc(m) === get;
+		typeKeys(m, "RUN /VOL/DEMO\n");
+		go(m, files, inMenu);
+		typeKeys(m, "\n");
+		runUntil(m, () => pc(m) !== get);
+		go(m, files, inMenu);
+		expect(m.bus.read(0x6000)).toBe(1);
+		expect(files.fileInfoPaths).toContain("/VOL/MODPLAYER");
+		expect(screenOutput(m).join("\n")).toContain("DEMOSCENE INTRO");
+	});
+
+	it("gracefully stops PLAY.MOD when its Applesoft2 player is absent", () => {
+		const files = newFiles();
+		files.fileInfoPaths = [];
+		const source = new TextDecoder().decode(readFileSync(new URL("soundcard/play.mod.bas", examples)));
+		installProgram(files, "PLAY.MOD", source);
+		const m = startBasic(files);
+		expect(type(m, files, "RUN PLAY.MOD")).toContain("MODPLAYER VERSION 6 REQUIRED");
+		expect(files.fileInfoPaths).toContain("MODPLAYER");
+		expect(files.fileInfoPaths).not.toContain("TRACKER");
+	});
+
+	it("runs a CALL extension on the main stack and restores the aux runtime with IRQs masked", () => {
+		const files = newFiles();
+		const { entry, selectors } = dispatcherSymbols();
+		const code = 0x6000;
+		files.files.set("NATIVE", {
+			type: TYPE_BIN,
+			aux: code,
+			data: assembleListing(
+				code,
+				[
+					"LDA #<:MAIN",
+					"LDX #>:MAIN",
+					`JSR ${entry}`,
+					`.DB ${selectors.CALLMAIN}`,
+					"PHP",
+					"PLA",
+					"STA $7000",
+					"LDA $C016",
+					"STA $7001",
+					"RTS",
+					":MAIN LDA $C016",
+					"STA $7002",
+					"CLI",
+					"RTS",
+				].join("\n"),
+			),
+		});
+		installProgram(files, "TEST", '10 A%=42: PRINT CHR$(4)"BLOAD NATIVE"\n20 CALL 24576: PRINT A%');
+		const m = startBasic(files);
+		expect(type(m, files, "RUN TEST")).toMatch(/\n42$/);
+		expect(m.bus.read(0x7000) & 0x05).toBe(0x04);
+		expect(m.bus.read(0x7001) & 0x80).toBe(0x80);
+		expect(m.bus.read(0x7002) & 0x80).toBe(0);
 	});
 
 	it("says what is wrong with a file", () => {

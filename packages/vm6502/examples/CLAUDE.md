@@ -18,5 +18,5 @@ or sent by the MCP's `open_file`.
 
 ## Sound card
 
-- **MOD player**: `soundcard-mod.asm` (MODPLAYER, aux memory, `JSR $9800`), its menu `soundcard-modplay.bas`, its
-  viewer `videocard/tracker.asm` (TRACKER, `docs/apple2/TRACKER.md`). Details: `src/machines/apple2/slots/soundcard/CLAUDE.md`.
+- **MOD player**: `soundcard/modplayer.asm` (MODPLAYER, aux memory, `JSR $9800`), its menu `soundcard/play.mod.bas`, its
+  viewer `soundcard/tracker.asm` (TRACKER, `docs/apple2/TRACKER.md`). Details: `src/machines/apple2/slots/soundcard/CLAUDE.md`.

@@ -6,7 +6,7 @@ asm $4000
 ;   - 3 rainbow lines, another range cycled; the letters' gradient, a third
 ;   - a sine scroller: 22 hardware sprites, a 16x16 letter each, their table computed at each VBL
 ;   - a starfield: 32 sprites, 3 layers at 1, 2 and 3 dots a frame, BEHIND the bitmap
-;   - the music: a MOD played by MODPLAYER (examples/soundcard-mod.asm); a level bar a channel,
+;   - the music: a MOD played by MODPLAYER (examples/soundcard/modplayer.asm); a level bar a channel,
 ;     its notes' volumes (STATUS' HITS and volumes), the background flashing every 4 rows; the song's
 ;     title (its first 20 bytes, read from the sound card's RAM) under the subtitle
 ;   - before it, while MODPLAYER loads the song: a loading screen, the bar of 64 cells alone, lit
@@ -27,7 +27,7 @@ asm $4000
 ; Its entry points: $4000 the intro (CALL 16384); $4003 the loading screen (CALL 16387); $4006
 ; the progress hook, LOAD's (A the part loaded, 0-255), drawing nothing without the loading screen.
 ; After $4003, LDOK ($7B16, 31510): 1 the video card found, 0 none (INTRO runs no intro then).
-; Without MODPLAYER ("MP" at $9812) it runs without the music: 4000G in the console works too.
+; Without MODPLAYER it runs without the music: 4000G in the console works too.
 ; Esc returns: the sprites hidden, the cycling stopped, the //e's modes back.
 ; It finds the card's slot (its ROM's ID bytes); without one, it beeps and returns.
 ;
@@ -45,6 +45,7 @@ asm $4000
 :GO       EQU $C08C
 ; INTCXROM: read (bit 7 set: the //e's internal ROM at $C100-$CFFF), off, on
 :RDCXROM  EQU $C015
+:RDALTZP  EQU $C016
 :SLOTCX   EQU $C006
 :INTCX    EQU $C007
 ; The keyboard, its strobe
@@ -53,7 +54,8 @@ asm $4000
 :ESC      EQU $9B
 ; MODPLAYER: its entry point, its "MP"
 :DISPATCH EQU $9800
-:MPSIG    EQU $9812
+:MPSIG    EQU :DISPATCH+$12
+:A2DISPATCH EQU $9000
 ;
 ; The memory: the doubled glyphs, 64 rows of 32 bytes ($6800-$6FFF); the sprites' table, 54
 ; entries of 12 bytes: 0-21 the scroller's letters, 22-53 the stars ($7C00-$7E87)
@@ -126,12 +128,27 @@ asm $4000
         ; MODPLAYER: "MP" in its bridge
         LDA #0
         STA :MUSIC
+        BIT :RDALTZP          ; a direct Applesoft2 CALL is the silent path
+        BMI :NOMP
+        LDX #>:A2DISPATCH
+        LDA :A2DISPATCH+$11
+        CMP #6
+        BNE :ROMMP
+        LDA :A2DISPATCH+$12
+        CMP #$4D
+        BNE :ROMMP
+        LDA :A2DISPATCH+$13
+        CMP #$50
+        BEQ :MPFOUND
+:ROMMP  LDX #>:DISPATCH
         LDA :MPSIG
         CMP #$4D
         BNE :NOMP
         LDA :MPSIG+1
         CMP #$50
         BNE :NOMP
+:MPFOUND STX :SNSTATUS+2
+        STX :SONGSTATUS+2
         INC :MUSIC
 :NOMP   JSR :INIT
         ; 320x200x8; the first list: the cycling stopped, the sprites hidden, the screen cleared,
@@ -267,7 +284,7 @@ asm $4000
 :SONGNAME
         LDA :MUSIC
         BEQ :SN9
-        JSR :DISPATCH
+:SNSTATUS JSR :DISPATCH
         .DB 8
         .DW :STP
         BCS :SN9
@@ -897,7 +914,7 @@ asm $4000
 ; the flash fades: the palette's entry 0, the background, from dark blue to black
 :SONG   LDA :MUSIC
         BEQ :FALL
-        JSR :DISPATCH
+:SONGSTATUS JSR :DISPATCH
         .DB 8
         .DW :STP
         BCS :FALL

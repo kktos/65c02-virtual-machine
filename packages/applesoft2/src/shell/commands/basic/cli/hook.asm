@@ -112,8 +112,20 @@ HOOK:
 				lda		session::HOOKA
 				rts
 
-/* A/X = a routine of this file, called in the main world (the main zero page and stack, the ROM) from the runtime's, and back:
-   LCENTER's way out and in again (stub/stub.asm). The monitor's zero page goes both ways ($20-$39: a PR# changes CSW). */
+/* A/X = a native routine to call from the aux runtime. It must return with RTS.
+   Carry set rejects a call from main memory. The routine's registers are not returned. */
+CALLMAIN_SERVICE:
+				bit		io::RDALTZP
+				bpl		:invalid
+				jsr		CALLMAIN
+				clc
+				rts
+:invalid
+				sec
+				rts
+
+/* Switch to the main zero page, stack and ROM, then restore the aux runtime on return.
+   The monitor's zero page goes both ways ($20-$39: a PR# changes CSW). */
 CALLMAIN:
 				sta		session::CALLVEC
 				stx		session::CALLVEC+1
@@ -136,6 +148,7 @@ CALLMAIN:
 				ldx		stub::MAINS
 				txs
 				jsr		:call
+				sei					; a native main-world callback may have enabled IRQs
 				ldx		#sys::ZP_LEN-1
 :back
 				lda		sys::ZP_FIRST,x

@@ -1,4 +1,4 @@
-// examples/soundcard-mod.asm: the 6502 MOD player, assembled by the console's ASM, run on a //e with the sound card
+// examples/soundcard/modplayer.asm: the 6502 MOD player, assembled by the console's ASM, run on a //e with the sound card
 // (slot 4). Installed as BRUN does (its installer at $2000: the code to the aux memory), then called through its
 // API ($9800). A fake ProDOS MLI at $BF00 (OPEN, GET_EOF, READ, CLOSE, ALLOC / DEALLOC_INTERRUPT) serves it a MOD
 // built here; LOAD reads it into the card's RAM, START ticks the song on the VIA's interrupts, through a fake ProDOS
@@ -22,7 +22,7 @@ import { loadDevices } from "@/virtualmachine/cpu/loaders/device.loader";
 import { AppleBus } from "../apple.bus";
 import { apple2e } from "../apple.machine";
 import { AMIGA_CLOCK, type SoundCard } from "../slots/soundcard/sound.card";
-import listing from "../../../../examples/soundcard-mod.asm?raw";
+import listing from "../../../../examples/soundcard/modplayer.asm?raw";
 
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
 await import("@/commands");
@@ -45,6 +45,7 @@ const RESULT = 0x0270;
 const RESULT2 = 0x0271;
 /** ProDOS's MACHID: a 128K //e */
 const MACHID = 0xbf98;
+const INTTABLE = 0xbf80;
 /** The MLI's calls the fake serves; ProDOS's errors it gives */
 const MLI = {
 	ALLOC: 0x40,
@@ -67,8 +68,8 @@ const DISPATCH = 0xbe00;
 const TICK = 20410;
 
 /** The listing's bytes, by address: assembled as the console does (its first line `asm $6000`, its last `.`) */
-async function assembleListing() {
-	const lines = listing.split("\n");
+async function assembleListing(source: string) {
+	const lines = source.split("\n");
 	const start = Number.parseInt(lines[0]!.replace(/^asm \$/i, ""), 16);
 	const memory = new Map<number, number>();
 	const vm = { writePhysical: (at: number, byte: number) => memory.set(at, byte) } as unknown as VirtualMachine;
@@ -108,10 +109,10 @@ function buildMod(samples: Sample[], patterns: Note[][][], orders: number[]) {
 }
 
 /** JSR DISPATCH_API / .DB the command / .DW its parameters (none: a count of 0) */
-const apiCall = (command: number, params = NO_PARAMS) => [
+const apiCall = (command: number, params = NO_PARAMS, entry = DISPATCH_API) => [
 	0x20,
-	DISPATCH_API & 0xff,
-	DISPATCH_API >> 8,
+	entry & 0xff,
+	entry >> 8,
 	command,
 	params & 0xff,
 	params >> 8,
@@ -120,12 +121,12 @@ const apiCall = (command: number, params = NO_PARAMS) => [
 /** A pattern: `rows[row][channel]`, the rows not given empty */
 const pattern = (rows: Record<number, Note[]>): Note[][] => Array.from({ length: 64 }, (_, row) => rows[row] ?? []);
 
-describe("examples/soundcard-mod.asm", () => {
+describe("examples/soundcard/modplayer.asm", () => {
 	let devices: LoadedDevice[] = [];
 	let program: Map<number, number>;
 	beforeAll(async () => {
 		devices = await loadDevices(apple2e.devices);
-		const { result, memory } = await assembleListing();
+		const { result, memory } = await assembleListing(listing);
 		expect(JSON.stringify(result)).toMatch(/Assembled \$2000-/);
 		program = memory;
 	});
@@ -141,6 +142,8 @@ describe("examples/soundcard-mod.asm", () => {
 		hook?: number;
 		/** Bytes written before it runs, by address */
 		poke?: Record<number, number[]>;
+		/** Expose an Applesoft2 stub reporting this workspace page. */
+		a2Workspace?: number;
 	};
 
 	/**
@@ -165,7 +168,18 @@ describe("examples/soundcard-mod.asm", () => {
 		setRunning(false);
 		setIrqLine(false);
 		bus.setInterruptLines({ irq: setIrqLine, nmi: triggerNmi });
+		const { a2Workspace } = options;
+		const entry = a2Workspace === undefined ? DISPATCH_API : 0x9000;
+		const berr = entry + (BERR - DISPATCH_API);
 		for (const [at, byte] of program) bus.write(at, byte);
+		if (a2Workspace !== undefined) {
+			// Three stub entry JMPs, then a Workspace handler that skips the inline selector.
+			for (let at = 0xbd00; at < 0xbd09; at += 3) {
+				[0x4c, 0x09, 0xbd].forEach((byte, i) => bus.write(at + i, byte));
+			}
+			[0xba, 0xfe, 0x01, 0x01, 0xa2, a2Workspace, 0x18, 0x60].forEach((byte, i) => bus.write(0xbd09 + i, byte));
+			bus.write(berr, 0x7f);
+		}
 		for (const [at, bytes] of Object.entries(options.poke ?? {}))
 			bytes.forEach((byte, i) => bus.write(Number(at) + i, byte));
 		const card = bus.slots[SLOT] as SoundCard;
@@ -225,6 +239,8 @@ describe("examples/soundcard-mod.asm", () => {
 				case MLI.ALLOC: {
 					// Its dispatcher, the //e's $3FE vector to it: JSR the handler / LDA $45 / RTI
 					const handler = word(params + 2);
+					bus.write(INTTABLE, handler & 0xff);
+					bus.write(INTTABLE + 1, handler >> 8);
 					[0x20, handler & 0xff, handler >> 8, 0xa5, 0x45, 0x40].forEach((byte, i) =>
 						bus.write(DISPATCH + i, byte),
 					);
@@ -234,6 +250,8 @@ describe("examples/soundcard-mod.asm", () => {
 					return 0;
 				}
 				case MLI.DEALLOC:
+					bus.write(INTTABLE, 0);
+					bus.write(INTTABLE + 1, 0);
 					bus.write(0x3fe, 0);
 					bus.write(0x3ff, 0);
 					return 0;
@@ -264,9 +282,9 @@ describe("examples/soundcard-mod.asm", () => {
 		// JSR INSTALL / LDA BERR / BNE + / LOAD / BCS + / START / BCS + / LDA #0 / + STA RESULT / JMP *
 		// oxfmt-ignore
 		const program300 = [
-			0x20, INSTALL & 0xff, INSTALL >> 8, 0xad, BERR & 0xff, BERR >> 8, 0xd0, 0x12,
-			...apiCall(LOAD, LOAD_PARAMS), 0xb0, 0x0a,
-			...apiCall(START), 0xb0, 0x02,
+			0x20, INSTALL & 0xff, INSTALL >> 8, 0xad, berr & 0xff, berr >> 8, 0xd0, 0x12,
+			...apiCall(LOAD, LOAD_PARAMS, entry), 0xb0, 0x0a,
+			...apiCall(START, NO_PARAMS, entry), 0xb0, 0x02,
 			0xa9, 0x00, 0x8d, RESULT & 0xff, RESULT >> 8, 0x4c, 0x1d, 0x03,
 		];
 		program300.forEach((byte, index) => bus.write(0x300 + index, byte));
@@ -295,6 +313,44 @@ describe("examples/soundcard-mod.asm", () => {
 
 	const voice = (card: SoundCard, index: number) => card.voices.voices[index]!;
 	const square = Array.from({ length: 32 }, (_, index) => (index < 16 ? 0x40 : 0xc0));
+
+	it("relocates every address operand that changes between the two layouts", async () => {
+		const reference = await assembleListing(listing.replace(":BRIDGE EQU $9800", ":BRIDGE EQU $9000"));
+		expect(JSON.stringify(reference.result)).toMatch(/Assembled \$2000-/);
+		const withoutTable = await assembleListing(listing.replace(/^:RELOCS\n[\s\S]*$/m, ":RELOCS .DW 0\n."));
+		expect(JSON.stringify(withoutTable.result)).toMatch(/Assembled \$2000-/);
+		const table = Math.max(...withoutTable.memory.keys()) - 1;
+		const patched = new Map(program);
+		const read = (at: number) => program.get(at)!;
+		for (let at = table; read(at + 1); at += 2) {
+			const target = read(at) | (read(at + 1) << 8);
+			expect(target).toBeGreaterThanOrEqual(INSTALL);
+			expect(target).toBeLessThan(table);
+			patched.set(target, (patched.get(target)! - 8) & 0xff);
+		}
+		expect([...patched].filter(([at, byte]) => at < table && byte !== reference.memory.get(at))).toEqual([]);
+	});
+
+	it("plays from the lower Applesoft2 range and skips installation if it would overlap BASIC", () => {
+		const mod = buildMod(
+			[{ data: square, loopLength: square.length }],
+			[pattern({ 0: [{ sample: 1, period: 428 }] })],
+			[0],
+		);
+		const a2 = boot(mod, {
+			a2Workspace: 0x92,
+			poke: { 0x9012: [0x4d, 0x50, 1], 0x9200: [0x5a], 0x9800: [0xa5] },
+		});
+		expect(a2.err).toBe(0);
+		expect(a2.calls[0]).toBe(MLI.ALLOC);
+		a2.run(ticks(1));
+		expect(voice(a2.card, 0).playing).toBe(true);
+		expect(a2.main(0x9200)).toBe(0x5a);
+		expect(a2.main(0x9800)).toBe(0xa5);
+		const overlap = boot(mod, { a2Workspace: 0x90, poke: { 0x9000: [0x5a] } });
+		expect(overlap.main(0x9000)).toBe(0x5a);
+		expect(overlap.calls).toEqual([]);
+	});
 
 	it("finds the card, defines the samples after the patterns, plays the first row's notes", () => {
 		const mod = buildMod(

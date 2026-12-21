@@ -279,7 +279,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 - **CHANGED** The demo's menu (`examples/demo.bas`, DEMO) at the volume's root: back to it by `RUN /VOL/DEMO`
   (after a binary, INTRO); a BASIC example run with the prefix at the root (`RUN EXAMPLES/...`), `RUN DEMO` at its
   prompt. INTRO from any prefix (INTRO.FX and DEMO by full pathnames).
-- **ADDED** MODPLAYER (`examples/soundcard-mod.asm`, the API's version 5): LOAD takes an optional progress hook (an
+- **ADDED** MODPLAYER (`examples/soundcard/modplayer.asm`, the API's version 5): LOAD takes an optional progress hook (an
   address after the pathname), JSR'd after each 512 bytes, A the part loaded (0-255). Its code in the bridge (the
   main stub had 13 bytes left). Tested (`soundcardModPlayer.test.ts`).
 
@@ -477,12 +477,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 - **ADDED** the disk editor's raw view, opened from a file's chip: the file's name (back to it), its block / sector
   in the group (Data block 15 / 819), typed or stepped through in the file's order (holes skipped), a data one's
   file offset.
-- **ADDED** TRACKER's browser (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): a fullscreen list of a
+- **ADDED** TRACKER's browser (`examples/soundcard/tracker.asm`, `docs/apple2/TRACKER.md`): a fullscreen list of a
   directory's entries on the video card (their names, types, sizes in K; the directories gold), the current
   volume's at first. The arrows choose, return lists a directory or LOADs and STARTs a song, ← the parent directory,
   ESC back. Opened by XCALL with no song loaded, and by L from the pattern's view (another song). The menu
-  (`soundcard-modplay.bas`) runs the tracker first; its typed names only without a video card.
-- **ADDED** the MOD player's CATALOG (`examples/soundcard-mod.asm`, command $0B, the API's version 4): a directory
+  (`examples/soundcard/play.mod.bas`) runs the tracker first; its typed names only without a video card.
+- **ADDED** the MOD player's CATALOG (`examples/soundcard/modplayer.asm`, command $0B, the API's version 4): a directory
   listed in the aux memory (its full pathname, then 20 bytes an entry: name, type, EOF), a block at a time through
   the main memory's MDIR. LOAD refuses a file that isn't a 4-channel MOD (M.K., M!K!, 4CHN, FLT4 at 1080): $F8.
   FULL moved to $95BC; an empty pathname is the current directory.
@@ -493,12 +493,12 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   (`prodos.write.ts`: a subdirectory's header renamed too, a locked entry or a name taken refused, GS/OS case bits
   cleared), `DiskTarget.rename` / `renameName`, `useDiskEditor().renameEntry`, `DiskRenameField.vue`. Tests:
   `diskWrite.test.ts`, `useDiskEditor.test.ts`.
-- **CHANGED** TRACKER (`examples/videocard-tracker.asm`): a sample's name that's a path (AXEL.F.MOD's
+- **CHANGED** TRACKER (`examples/soundcard/tracker.asm`): a sample's name that's a path (AXEL.F.MOD's
   `HD:Audio/instr/synbras`, an Amiga's `st-01:kick`) shows only what's after its last `/`, `:` or `\` (`:STRIP`,
   as the header is read).
 - **CHANGED** TRACKER: the pattern moves a row at a time, no longer scrolling smoothly through a row's ticks (a row
   is played or it isn't): the row playing sits in the bar for all its ticks, its notes' attack to decay.
-- **ADDED** the MOD player's STEP (`examples/soundcard-mod.asm`, command $0A, the API's version 3): paused, the next
+- **ADDED** the MOD player's STEP (`examples/soundcard/modplayer.asm`, command $0A, the API's version 3): paused, the next
   row played (its ticks), then paused again (the voices stopped, the row left the one played, STATUS's flags bit 5
   while it plays); RESUME from the next row. TRACKER's return key.
 - **FIXED** the //e's $C3 page and $C800-$CFFF (`AppleBus`): SLOTC3ROM was read the wrong way round, $C3xx giving
@@ -513,14 +513,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-04
 
-- **ADDED** TRACKER (`examples/videocard-tracker.asm`, `docs/apple2/TRACKER.md`): the MOD player's viewer on the
+- **ADDED** TRACKER (`examples/soundcard/tracker.asm`, `docs/apple2/TRACKER.md`): the MOD player's viewer on the
   video card's 320x200x8, in the aux memory ($4000, BRUN once, run by the library's XCALL). The pattern scrolling
   smoothly (a ring of 32 rows in the VRAM, a song's row drawn once as it comes in, one COPY a frame, TICK's
   fraction), the row playing through a bar; each channel's sample (number, name), its shape (64x16, from the
   card's RAM), its level; the title, position, pattern, speed, BPM. Pixelon in the card's font 7. Keys: ESC, space
-  (PAUSE / RESUME), 1-4 (MUTE), the arrows (SETPOS). The menu (`examples/soundcard-modplay.bas`) BRUNs it and runs
+  (PAUSE / RESUME), 1-4 (MUTE), the arrows (SETPOS). The menu (`examples/soundcard/play.mod.bas`) BRUNs it and runs
   it once a song plays; without a video card, a key stops the song as before. Tried on AXEL.F.MOD.
-- **CHANGED** the MOD player (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 7, Its API) is a library in the
+- **CHANGED** the MOD player (`examples/soundcard/modplayer.asm`, SOUNDCARD.md's step 7, Its API) is a library in the
   aux memory: a BIN at $2000 BRUN once (its installer: a 128K //e, the card, ProDOS's /RAM disconnected, its
   interrupt handler given to ProDOS once), a 2.5K stub in the main memory ($9000-$99FF: LOAD's MLI part, its
   buffers), its code in the aux ($0800-$1EFF), a bridge at $9800 in both banks. One entry point, the MLI's way
@@ -528,7 +528,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   STATUS (40 bytes: the position, row, tick, speed, BPM, pattern, ROWSEQ; each channel's sample, volume, period,
   effect, HITS), PAUSE, RESUME, SETPOS, MUTE, XCALL (aux code run: the tracker's way in). The handler saves the
   card's ADDR (a client reads the song's RAM, the song playing), claims T1 only when it's on. BASIC gets HIMEM
-  35840 ($8C00), 6.5K more. The menu (`examples/soundcard-modplay.bas`) calls it through the call block. Tried on
+  35840 ($8C00), 6.5K more. The menu (`examples/soundcard/play.mod.bas`) calls it through the call block. Tried on
   AXEL.F.MOD: LOAD, START, STATUS, PAUSE, RESUME, SETPOS, MUTE, XCALL, the errors.
 - **ADDED** the mini-assembler's `.PHASE address` / `.DEPHASE`: the code after it labelled for the address it runs
   at, written where it is (an image copied elsewhere, the aux memory). Its errors say their line, the listing's
@@ -546,7 +546,7 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 - **FIXED** the disk editor didn't see the drive's writes: a BSAVE, a SAVE on the disk it shows, its catalog stayed
   as it was. The drive's writes saved to the library (`useDiskDrive().saveWrites`), the editor reads that disk again
   (`refreshDisk`), staying where it is.
-- **CHANGED** the MOD player's menu (`examples/soundcard-modplay.bas`) BLOADs MODPLAYER again, always: the
+- **CHANGED** the MOD player's menu (`examples/soundcard/play.mod.bas`) BLOADs MODPLAYER again, always: the
   SmartPort disk takes writes now, the player BSAVEd on it (tried on a ProDOS hard disk: BSAVE MODPLAYER, then
   PLAYMOD SAVEd, both there after a cold boot). Gone, its check for a player in memory, not saved.
 - **ADDED** the //e's console commands `BSAVE name start:end` and `BLOAD name [address]`
@@ -562,14 +562,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
   the file to the app (`mediaChanged`, with the key the disk was inserted with), which saves it to the library. A
   URL disk keeps its writes until ejected. A snapshot shares the disk: the next write copies it first, a state
   restored brings back the disk as it was. DOS 3.3's RWTS writes are still refused (write protected)
-- **ADDED** a MOD player for the sound card, on the 6502 (`examples/soundcard-mod.asm`, SOUNDCARD.md's step 4,
+- **ADDED** a MOD player for the sound card, on the 6502 (`examples/soundcard/modplayer.asm`, SOUNDCARD.md's step 4,
   The MOD player): the Amiga's split, the in-card player (MOD, MODCTRL, SYNC / POS / ROW) dropped from the spec.
   MODPLAYER, a library under BASIC.SYSTEM at $7800 (BSAVEd; HIMEM: 29696, BASIC.SYSTEM's 1K buffer at $7400 under
   it): LOAD makes the pathname full (BASIC.SYSTEM leaves ProDOS's prefix empty: the last device's volume), reads
   the file through the MLI (OPEN,
   GET_EOF, READ 1.5K at a time, CLOSE), UPLOADs it to the card's RAM; START gives ProDOS its interrupt handler
   (ALLOC_INTERRUPT), the Mockingboard VIA's T1 ticking the song; STOP; ERR says why one failed. Its menu,
-  `examples/soundcard-modplay.bas`. ProTracker 4-channel MODs, read back through ADDR/DATA, one command list a
+  `examples/soundcard/play.mod.bas`. ProTracker 4-channel MODs, read back through ADDR/DATA, one command list a
   tick; its effects (all but 7, E3 E4 E5 E7 EF), finetunes, the song looping. INTCXROM (on from the console's G,
   and in the ROM's IRQ entry) turned off for the VIA, then put back. 11.7% of the 6502 at 1 MHz on a busy song.
   Tested by assembling it with the console's ASM and running it on a //e, a fake MLI serving the file

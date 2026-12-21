@@ -1,14 +1,14 @@
 asm $2000
 ; TRACKER: the MOD player's viewer (docs/apple2/TRACKER.md) on the video card's 320x200x8, in the //e's aux
 ; memory: the song's patterns scrolling as they play, each channel's sample (its name, its shape) and level.
-; MODPLAYER (examples/soundcard-mod.asm) plays; the tracker follows it through its STATUS.
+; MODPLAYER (examples/soundcard/modplayer.asm) plays; the tracker follows it through its STATUS.
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $2000-$33A2; then BSAVE TRACKER,A$2000,L5027 (the length the assembler reports), from BASIC.SYSTEM.
+; $2000; then BSAVE TRACKER,A$2000,L<length> (the length the assembler reports).
 ; Installing it: BRUN TRACKER (after BRUN MODPLAYER): its installer copies it to aux $4000. Running it: the
-; library's XCALL $4000 (examples/soundcard-modplay.bas: POKE 38944,2: POKE 38945,0: POKE 38946,64: POKE
-; 38921,9: CALL 38918): a song playing, its view; none loaded, the browser first (a song opened from the disk).
-; ESC back to BASIC (the //e's text), the song still playing. The error, PEEK(38928): $F9 no video card.
+; library's XCALL $4000 (examples/soundcard/play.mod.bas): a song playing, its view; none loaded, the browser
+; first. The installer uses the bridge registered by MODPLAYER. ESC returns to BASIC. Error $F9 means
+; no video card, and $F7 means MODPLAYER is missing.
 ;
 ; Its keys: ESC back; space PAUSE / RESUME; return STEP (paused, the next row played); 1-4 a channel muted or not;
 ; the arrows the previous / next position; L the browser.
@@ -44,7 +44,9 @@ asm $2000
 :S_ADDRH EQU $C083
 :S_DATA EQU $C084
 ; The library: DISPATCH (in both banks); its commands
-:DISPATCH EQU $9800
+:INTTABLE EQU $BF80
+:ROMBRIDGE EQU $9800
+:A2BRIDGE EQU $9000
 :K_LOAD EQU $01
 :K_START EQU $02
 :K_PAUSE EQU $04
@@ -55,6 +57,7 @@ asm $2000
 :K_STEP EQU $0A
 :K_CATALOG EQU $0B
 ; Errors
+:E_NOPLAYER EQU $F7
 :E_NOVIDEO EQU $F9
 :E_NOLOAD EQU $FC
 ; The //e: the keyboard, its strobe; INTCXROM read, off, on; RAMWRT main, aux
@@ -178,7 +181,33 @@ asm $2000
 :BPTXT EQU $76A0
 ;
 ; ---- The installer, at $2000 (BRUN): the tracker to aux $4000 ----
-:INSTALL LDA #<:IMG
+; The live ProDOS handler identifies the bridge in both banks.
+:INSTALL LDX #0
+:IRQSCAN LDA :INTTABLE,X
+ CMP #3
+ BNE :IRQNEXT
+ LDA :INTTABLE+1,X
+ CMP #>:ROMBRIDGE
+ BEQ :ROMPLAYER
+ CMP #>:A2BRIDGE
+ BNE :IRQNEXT
+:ROMPLAYER STA :BRIDGEPAGE
+ STA :SRC+1
+ STZ :SRC
+ LDY #$12
+ LDA (:SRC),Y
+ CMP #$4D
+ BNE :IRQNEXT
+ INY
+ LDA (:SRC),Y
+ CMP #$50
+ BEQ :COPY
+:IRQNEXT INX
+ INX
+ CPX #8
+ BCC :IRQSCAN
+ STZ :BRIDGEPAGE
+:COPY LDA #<:IMG
  STA :SRC
  LDA #>:IMG
  STA :SRC+1
@@ -207,8 +236,11 @@ asm $2000
  DEC :LEN+1
 :IC4 DEC :LEN
  BRA :IC1
-:IC9 STA :RAMWRM
+:IC9 LDA :BRIDGEPAGE
+ STA :DISPATCH+2
+ STA :RAMWRM
  RTS
+:BRIDGEPAGE .DB 0
 ;
 ; ---- The tracker, at aux $4000 (XCALL): A 0 and C clear back, or A the error and C set ----
 :IMG
@@ -219,7 +251,12 @@ asm $2000
  SEC
  RTS
 ; No song loaded: the browser first (the current directory)
-:MA1 JSR :SCREEN
+:MA1 LDA :DISPATCH+2
+ BNE :HAVEPLAYER
+ LDA #:E_NOPLAYER
+ SEC
+ RTS
+:HAVEPLAYER JSR :SCREEN
  STZ :BPATH
  JSR :GETSTAT
  LDA :SFLAGS
@@ -282,6 +319,9 @@ asm $2000
  LDA #0
  CLC
  RTS
+;
+; Tail jump keeps the inline arguments adjacent to the caller's JSR.
+:DISPATCH JMP :ROMBRIDGE
 ;
 ; A key (A, its ASCII): space PAUSE / RESUME, return STEP, 1-4 MUTE, the arrows SETPOS
 :KEY CMP #$0D
