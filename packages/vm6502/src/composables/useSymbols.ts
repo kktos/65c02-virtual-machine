@@ -13,6 +13,7 @@ export type SymbolEntry = {
 	addr: number;
 	/** Bytes covered by the label (a LABELS range): `label+offset` is only used inside them */
 	size?: number;
+	fromDiskSymbolSource?: true;
 };
 export type SymbolDict = Record<number, Record<string, SymbolEntry>>;
 /** What is persisted: the disk is implied by the storage key */
@@ -107,6 +108,7 @@ const makeEntry = (disk: string, s: StoredSymbol, id = nextId++): SymbolEntry =>
 	scope: s.scope || "main",
 	src: s.src ?? "",
 	...(s.size !== undefined && { size: s.size }),
+	...(s.fromDiskSymbolSource && { fromDiskSymbolSource: true as const }),
 });
 
 function* allEntries(dict: SymbolDict) {
@@ -117,13 +119,14 @@ function* allEntries(dict: SymbolDict) {
 const persist = (disk: string) =>
 	store.save<StoredSymbol>(
 		disk,
-		Array.from(allEntries(dictFor(disk).value), ({ ns, label, addr, scope, src, size }) => ({
+		Array.from(allEntries(dictFor(disk).value), ({ ns, label, addr, scope, src, size, fromDiskSymbolSource }) => ({
 			ns,
 			label,
 			addr,
 			scope,
 			src,
 			...(size !== undefined && { size }),
+			...(fromDiskSymbolSource && { fromDiskSymbolSource }),
 		})),
 	);
 
@@ -160,11 +163,13 @@ const assertName = (what: string, value: string, re = NAME_RE) => {
 };
 
 /**
- * Parses both symbol text formats:
+ * Parses symbol text formats:
  * - LABELS scripts, as written by the Symbol Manager export:
  *     LABELS <ns> [<scope>] / $ADDR label / END_LABELS
  * - legacy .sym files:
  *     NS [scope=x]: / LABEL: number = $ADDR ;source
+ * - tsAsm .sym files:
+ *     NS: / LABEL.LOCAL: label number = $ADDR ;source
  */
 export const parseSymbolsText = (text: string): StoredSymbol[] => {
 	const symbols: StoredSymbol[] = [];
@@ -172,7 +177,12 @@ export const parseSymbolsText = (text: string): StoredSymbol[] => {
 	let scope = "main";
 	let inLabelsBlock = false;
 
-	for (const rawLine of text.split(/\r?\n/)) {
+	// tsAsm folds long entries, placing the value and source on continuation lines.
+	const unfolded = text.replace(
+		/^([ \t]+[\w.]+:)[ \t]+>-\r?\n[ \t]+(label[ \t]+number[ \t]+=[ \t]+\$[\da-f]+)(?:\r?\n[ \t]+(;[^\r\n]*))?/gim,
+		"$1 $2 $3",
+	);
+	for (const rawLine of unfolded.split(/\r?\n/)) {
 		const line = rawLine.trim();
 		if (!line) continue;
 
@@ -194,15 +204,15 @@ export const parseSymbolsText = (text: string): StoredSymbol[] => {
 			continue;
 		}
 
-		// Legacy .sym: namespace header in column 0: NAMESPACE: or 'NAMESPACE': or NAMESPACE [scope=x]:
-		const nsMatch = rawLine.match(/^(['"]?)([\w%]+)\1(?:\s*\[(.*)\])?:\s*$/);
+		// .sym namespace headers are in column 0 and may include a scope.
+		const nsMatch = rawLine.match(/^(['"]?)([\w%.]+)\1(?:\s*\[(.*)\])?:\s*$/);
 		if (nsMatch) {
 			ns = nsMatch[2]!;
 			scope = nsMatch[3]?.match(/SCOPE=([^\]\s]+)/i)?.[1] ?? "main";
 			continue;
 		}
-		// Legacy .sym: symbol line, indented:   LABEL: number = $HEX ;source
-		const symMatch = rawLine.match(/^\s+(\w+):\s+number\s+=\s+\$([0-9A-Fa-f]+)\s*(?:;(.*))?$/);
+		// tsAsm also emits constants and relocatable offsets. Import absolute labels only.
+		const symMatch = rawLine.match(/^\s+([\w.]+):\s+(?:label\s+)?number\s+=\s+\$([\da-f]+)\s*(?:;(.*))?$/i);
 		if (symMatch)
 			symbols.push({
 				ns,
@@ -561,8 +571,40 @@ export function useSymbols() {
 		return output.trim();
 	};
 
-	/** Imports a LABELS script (as exported) or a legacy .sym file into the current disk */
+	/** Imports a LABELS script or .sym file into the current disk */
 	const addSymbolsFromText = (text: string) => upsertMany(parseSymbolsText(text));
+
+	/** Replace the last successful source import, keeping manually managed symbols. */
+	const replaceDiskSourceSymbols = (disk: string, items: StoredSymbol[]) =>
+		store.enqueue(async () => {
+			if (disk === SYSTEM_DISK || disk !== symbolDiskKey.value) return;
+			const dict: SymbolDict = {};
+			const labelKey = (s: StoredSymbol) => `${s.ns}\0${s.label}`;
+			const byLabel = new Map<string, SymbolEntry>();
+			for (const symbol of allEntries(diskDict.value)) {
+				if (symbol.fromDiskSymbolSource) continue;
+				(dict[symbol.addr] ??= {})[symbol.ns] = symbol;
+				byLabel.set(labelKey(symbol), symbol);
+			}
+			for (const item of items) {
+				const existing = dict[item.addr]?.[item.ns];
+				const previous = byLabel.get(labelKey(item));
+				if ((existing && !existing.fromDiskSymbolSource) || (previous && !previous.fromDiskSymbolSource))
+					continue;
+				if (existing) byLabel.delete(labelKey(existing));
+				if (previous && previous.addr !== item.addr) {
+					const oldSlot = dict[previous.addr]!;
+					delete oldSlot[previous.ns];
+					if (Object.keys(oldSlot).length === 0) delete dict[previous.addr];
+				}
+				const entry = makeEntry(disk, { ...item, fromDiskSymbolSource: true });
+				(dict[item.addr] ??= {})[item.ns] = entry;
+				byLabel.set(labelKey(entry), entry);
+				registerNamespace(item.ns);
+			}
+			diskDict.value = dict;
+			await persist(disk);
+		});
 
 	const getSymbolForAddress = (address: number, scopeOrPath?: string | string[]) => {
 		const finalPath = resolveScopePath(scopeOrPath);
@@ -701,6 +743,7 @@ export function useSymbols() {
 		generateLabelsCommand,
 
 		addSymbolsFromText,
+		replaceDiskSourceSymbols,
 		generateAsmSymFile,
 
 		getLabelForAddress,

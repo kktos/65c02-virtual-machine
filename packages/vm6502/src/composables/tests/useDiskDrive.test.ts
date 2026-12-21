@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { StoredSymbol } from "@/composables/useSymbols";
 
 // localStorage
 const storage = new Map<string, string>();
@@ -11,6 +12,7 @@ vi.stubGlobal("localStorage", {
 // The library (IndexedDB)
 type Rec = { type: "physical" | "url"; name: string; path: string; size: number; data?: ArrayBuffer };
 const library = new Map<unknown, Rec>();
+const symbolSources = new Map<unknown, string | undefined>();
 /** Keys marked as used (the library's recent disks), in order */
 const touched: unknown[] = [];
 vi.mock("@/composables/useDiskStorage", () => ({
@@ -30,6 +32,8 @@ vi.mock("@/composables/useDiskStorage", () => ({
 			const rec = library.get(key);
 			if (rec) Object.assign(rec, { data, size: data.byteLength });
 		},
+		getSymbolSourceUrl: async (key: unknown) => symbolSources.get(key),
+		setSymbolSourceUrl: async (key: unknown, url?: string) => void symbolSources.set(key, url),
 		renameDisk: async (key: unknown, name: string) => {
 			const rec = library.get(key);
 			if (rec) rec.name = name;
@@ -39,11 +43,16 @@ vi.mock("@/composables/useDiskStorage", () => ({
 
 // Metadata: records the order of disk switches and symbol additions
 const events: string[] = [];
+const sourceImports: StoredSymbol[][] = [];
 const setDiskKey = (what: string) => async (key: string) => void events.push(`${what}:${key}`);
-vi.mock("@/composables/useSymbols", () => ({
+vi.mock("@/composables/useSymbols", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/composables/useSymbols")>()),
 	useSymbols: () => ({
 		setDiskKey: setDiskKey("symbols"),
-		addSymbolsFromText: async (text: string) => void events.push(`sym:${text}`),
+		replaceDiskSourceSymbols: async (key: string, symbols: StoredSymbol[]) => {
+			sourceImports.push(symbols);
+			events.push(`source:${key}:${symbols.map((symbol) => symbol.label).join(",")}`);
+		},
 	}),
 }));
 vi.mock("@/composables/useDataFormattings", () => ({ useFormatting: () => ({ setDiskKey: setDiskKey("formats") }) }));
@@ -76,9 +85,11 @@ describe("useDiskDrive", () => {
 	beforeEach(async () => {
 		storage.clear();
 		library.clear();
+		symbolSources.clear();
 		touched.length = 0;
 		await drive.eject(asVm);
 		events.length = 0;
+		sourceImports.length = 0;
 		vm.insertDisk.mockClear();
 		vm.ejectDisk.mockClear();
 		pet.insertDisk.mockClear();
@@ -204,19 +215,90 @@ describe("useDiskDrive", () => {
 		expect(drive.inserted.value).toMatchObject({ key: "new.dsk", size: 8 });
 	});
 
+	it("remembers a local disk's symbol source and reloads it when the disk is restored", async () => {
+		const key = "local.po";
+		const url = "https://example.com/vm/applesoft2/applesoft2.sym";
+		await drive.insertFile(asVm, key, bytes(4));
+		const fetchMock = vi.fn(async () => new Response("BASIC:\n  ENTRY: label number = $2000"));
+		vi.stubGlobal("fetch", fetchMock);
+		vi.stubGlobal("document", { baseURI: "https://example.com/vm/" });
+		await drive.setSymbolSource(key, "applesoft2/applesoft2.sym");
+		expect(symbolSources.get(key)).toBe(url);
+		expect(events).toContain(`source:${key}:ENTRY`);
+
+		fetchMock.mockResolvedValueOnce(new Response("<html>Index page</html>"));
+		await expect(drive.setSymbolSource(key, "https://example.com/bad.sym")).rejects.toThrow("no readable labels");
+		expect(symbolSources.get(key)).toBe(url);
+
+		events.length = 0;
+		await drive.restoreLastDisk(asVm);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+		expect(events).toContain(`source:${key}:ENTRY`);
+
+		await drive.setSymbolSource(key, "");
+		expect(symbolSources.get(key)).toBeUndefined();
+		expect(events).toContain(`source:${key}:`);
+		await drive.restoreLastDisk(asVm);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+	});
+
+	it("loads a directory's listed builds together and keeps the previous import if any file fails", async () => {
+		const key = "local.po";
+		const base = "https://example.com/builds/";
+		await drive.insertFile(asVm, key, bytes(4));
+		let secondBuildAvailable = true;
+		const fetchMock = vi.fn(async (url: string) => {
+			if (url === `${base}symbols.json`)
+				return Response.json({ build2: "two/labels.sym", build1: "one/labels.sym" });
+			if (url === `${base}two/labels.sym` && secondBuildAvailable)
+				return new Response("BASIC [scope=lc_bank1]:\n  ENTRY: label number = $D000");
+			if (url === `${base}one/labels.sym`)
+				return new Response("BASIC [scope=lc_bank1]:\n  ENTRY: label number = $D000");
+			return new Response(null, { status: 404 });
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		await drive.setSymbolSource(key, base);
+		expect(symbolSources.get(key)).toBe(base);
+		expect(sourceImports).toEqual([
+			[
+				{ ns: "BUILD2__BASIC", scope: "lc_bank1", label: "ENTRY", addr: 0xd000, src: "" },
+				{ ns: "BUILD1__BASIC", scope: "lc_bank1", label: "ENTRY", addr: 0xd000, src: "" },
+			],
+		]);
+
+		await drive.restoreLastDisk(asVm);
+		expect(sourceImports).toHaveLength(2);
+		secondBuildAvailable = false;
+		await expect(drive.setSymbolSource(key, base)).rejects.toThrow("/builds/two/labels.sym returned HTTP 404");
+		expect(sourceImports).toHaveLength(2);
+		expect(symbolSources.get(key)).toBe(base);
+	});
+
+	it("uses an explicit source in place of a URL disk's automatic sidecar", async () => {
+		const disk = "https://example.com/game.po";
+		const source = "https://example.com/applesoft2.sym";
+		symbolSources.set(disk, source);
+		const fetchMock = vi.fn(async (url: string) =>
+			url === disk ? new Response(bytes(4)) : new Response("BASIC:\n  ENTRY: label number = $2000"),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		await drive.insertUrl(asVm, disk);
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([disk, source]);
+		expect(events).toContain(`source:${disk}:ENTRY`);
+	});
+
 	it("URL disk: its .sym symbols go to that disk, not the previous one", async () => {
 		const fetchMock = vi.fn(async (url: string) =>
 			url.endsWith(".sym")
-				? { ok: true, text: async () => "SYMS" }
+				? { ok: true, text: async () => "GAME:\n  ENTRY: label number = $2000" }
 				: { ok: true, arrayBuffer: async () => bytes(16), statusText: "" },
 		);
 		vi.stubGlobal("fetch", fetchMock);
 		await drive.insertUrl(asVm, "https://example.com/disks/game.po?x=1");
 
 		expect(fetchMock).toHaveBeenCalledWith("https://example.com/disks/game.sym");
-		expect(events.indexOf("symbols:https://example.com/disks/game.po?x=1")).toBeLessThan(
-			events.indexOf("sym:SYMS"),
-		);
+		const sourceIndex = events.indexOf("source:https://example.com/disks/game.po?x=1:ENTRY");
+		expect(sourceIndex).toBeGreaterThan(events.indexOf("symbols:https://example.com/disks/game.po?x=1"));
 		expect(vm.insertDisk).toHaveBeenCalledWith(expect.any(Uint8Array), { name: "game.po", key: expect.anything() });
 		expect(library.get("https://example.com/disks/game.po?x=1")).toMatchObject({ type: "url" });
 		expect(storage.get(APPLE_URL_KEY)).toBe("https://example.com/disks/game.po?x=1");

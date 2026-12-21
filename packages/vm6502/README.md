@@ -19,6 +19,24 @@ registers, memory and video are shared with the UI through `SharedArrayBuffer`s.
 - Save states
 - An MCP server, so an agent can drive the emulator: see [`../vm6502-mcp`](../vm6502-mcp/README.md)
 
+### Disk symbol sources
+
+With a disk mounted, set **Disk Library → Symbol source** to a `.sym` URL or an app-relative path. To load
+multiple builds, put their symbol files in a directory served by Vite (for example, `public/build-symbols/`).
+Add a `symbols.json` there that maps build aliases to the paths of the files in that directory.
+
+```json
+{
+	"build_2": "build-2/applesoft2.sym",
+	"build_1": "build-1/applesoft2.sym"
+}
+```
+
+Enter `build-symbols/` as the source, including the trailing slash. The VM prefixes namespaces with the build
+alias, so `RUNTIME` becomes `BUILD_2__RUNTIME` for the first file. Put the preferred build first to give its
+labels priority when builds define the same address and scope. Use the namespace switches in disassembly
+settings to choose which builds' labels appear.
+
 ## Running
 
 ```sh

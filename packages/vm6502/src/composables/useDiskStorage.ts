@@ -24,7 +24,7 @@ const STORE_NAME = "disks";
 const META_STORE = "disk_meta";
 const DB_VERSION = 2;
 
-type DiskMeta = Omit<DiskListing, "key"> & { type: StoredDisk["type"] };
+type DiskMeta = Omit<DiskListing, "key"> & { type: StoredDisk["type"]; symbolSourceUrl?: string };
 
 /** A disk record's listing; old records have no type, or their path as `url` / `filepath`. */
 const metaOf = (rec: Record<string, any>): DiskMeta => {
@@ -174,7 +174,7 @@ export function useDiskStorage() {
 	};
 
 	/** Fields of a disk's listing only (when it was last used, pinned); none if the disk isn't in the library. */
-	const updateMeta = (key: IDBValidKey, fields: Pick<DiskMeta, "lastUsed" | "pinned">) =>
+	const updateMeta = (key: IDBValidKey, fields: Pick<DiskMeta, "lastUsed" | "pinned" | "symbolSourceUrl">) =>
 		write((_disks, meta) => {
 			const get = meta.get(key);
 			get.onsuccess = () => {
@@ -187,6 +187,17 @@ export function useDiskStorage() {
 
 	/** Pinned disks stay at the top of the library. */
 	const setDiskPinned = async (key: IDBValidKey, pinned: boolean) => updateMeta(key, { pinned });
+
+	const getSymbolSourceUrl = async (key: IDBValidKey): Promise<string | undefined> => {
+		const db = await getDb();
+		return new Promise((resolve, reject) => {
+			const request = db.transaction(META_STORE, "readonly").objectStore(META_STORE).get(key);
+			request.onsuccess = () => resolve(request.result?.symbolSourceUrl);
+			request.onerror = () => reject(request.error);
+		});
+	};
+
+	const setSymbolSourceUrl = (key: IDBValidKey, symbolSourceUrl?: string) => updateMeta(key, { symbolSourceUrl });
 
 	const renameDisk = async (key: IDBValidKey, newName: string) => {
 		return updateDisk(key, { name: newName });
@@ -210,6 +221,8 @@ export function useDiskStorage() {
 		renameDisk,
 		touchDisk,
 		setDiskPinned,
+		getSymbolSourceUrl,
+		setSymbolSourceUrl,
 		updateDiskData,
 		updateDiskFormatting,
 	};

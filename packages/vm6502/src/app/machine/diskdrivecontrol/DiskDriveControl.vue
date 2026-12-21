@@ -98,6 +98,36 @@
 							View logs
 						</button>
 					</div>
+					<form v-if="inserted" class="mt-2.5" @submit.prevent="applySymbolSource">
+						<label for="disk-symbol-source" class="block text-xs text-gray-400">Symbol source</label>
+						<div class="flex gap-1.5 mt-1">
+							<input
+								id="disk-symbol-source"
+								v-model="symbolSource"
+								type="text"
+								inputmode="url"
+								:disabled="loadingSymbols"
+								placeholder="applesoft2/applesoft2.sym"
+								aria-describedby="disk-symbol-source-help"
+								class="flex-1 min-w-0 bg-gray-800 border border-gray-700 text-gray-200 text-xs rounded px-2 py-1 focus:outline-none focus:border-cyan-500 placeholder-gray-500"
+								@input="symbolSourceStatus = ''"
+							/>
+							<button
+								type="submit"
+								class="add-btn text-xs"
+								:disabled="loadingSymbols || (!symbolSource.trim() && !inserted.symbolSourceUrl)"
+							>
+								<Loader2 v-if="loadingSymbols" class="h-4 w-4 animate-spin" />
+								<template v-else>{{ symbolSource.trim() ? "Load" : "Clear" }}</template>
+							</button>
+						</div>
+						<p id="disk-symbol-source-help" class="mt-1 text-[11px] text-gray-400">
+							Use a symbol file or a directory ending in / with a symbols.json manifest.
+						</p>
+						<p v-if="symbolSourceStatus" role="status" class="mt-1 text-[11px] text-gray-300 break-words">
+							{{ symbolSourceStatus }}
+						</p>
+					</form>
 				</section>
 
 				<!-- Library: search, then click (or Enter) a disk to insert it -->
@@ -315,7 +345,8 @@ import DiskDriveLogs from "./DiskDriveLogs.vue";
 const vm = inject<Ref<VirtualMachine>>("vm");
 
 const { deleteDisk, setDiskPinned } = useDiskStorage();
-const { inserted, listDisks, insertFromLibrary, insertFile, insertUrl, eject, rename } = useDiskDrive();
+const { inserted, listDisks, insertFromLibrary, insertFile, insertUrl, setSymbolSource, eject, rename } =
+	useDiskDrive();
 
 const diskConfig = computed(() => vm?.value?.machineConfig?.disk);
 /** The image files this machine's drive takes */
@@ -326,6 +357,35 @@ const savedDisks: Ref<StoredDisk[]> = ref([]);
 const isLibraryOpen = ref(false);
 const isLogSheetOpen = ref(false);
 const loggingEnabled = ref(false);
+const symbolSource = ref("");
+const symbolSourceStatus = ref("");
+const loadingSymbols = ref(false);
+
+watch(
+	[() => inserted.value?.key, () => inserted.value?.symbolSourceUrl, isLibraryOpen],
+	([, url]) => {
+		symbolSource.value = url ?? "";
+		symbolSourceStatus.value = "";
+	},
+	{ immediate: true },
+);
+
+const applySymbolSource = async () => {
+	const disk = inserted.value;
+	if (!disk || loadingSymbols.value) return;
+	loadingSymbols.value = true;
+	const source = symbolSource.value.trim();
+	try {
+		await setSymbolSource(disk.key, source);
+		await nextTick();
+		if (inserted.value?.key === disk.key)
+			symbolSourceStatus.value = source ? "Symbols loaded" : "Symbol source cleared";
+	} catch (e) {
+		if (inserted.value?.key === disk.key) symbolSourceStatus.value = errorMessage(e, "Could not load symbols");
+	} finally {
+		loadingSymbols.value = false;
+	}
+};
 
 const urlInput = ref("");
 const isFetchingUrl = ref(false);

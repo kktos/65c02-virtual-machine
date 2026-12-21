@@ -9,7 +9,7 @@ import { useDiskEditor } from "@/composables/useDiskEditor";
 import { type StoredDisk, useDiskStorage } from "@/composables/useDiskStorage";
 import { formatExtensions } from "@/lib/disk/formats";
 import { useNotes } from "@/composables/useNotes";
-import { useSymbols } from "@/composables/useSymbols";
+import { parseSymbolsText, useSymbols } from "@/composables/useSymbols";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 
 // What is put back at startup, per machine (the key + ":" + the machine's name): a URL disk, else a library disk;
@@ -19,7 +19,13 @@ const ACTIVE_DISK_URL_KEY = "vm6502_active_disk_url";
 /** Metadata disk key with an empty drive: the system set, as at startup before any disk. */
 const NO_DISK = "*";
 
-export type InsertedDisk = { key: IDBValidKey; name: string; size: number; type: StoredDisk["type"] };
+export type InsertedDisk = {
+	key: IDBValidKey;
+	name: string;
+	size: number;
+	type: StoredDisk["type"];
+	symbolSourceUrl?: string;
+};
 
 const inserted = shallowRef<InsertedDisk | null>(null);
 
@@ -91,10 +97,63 @@ const urlFileName = (url: string) => {
 	return name;
 };
 
+/** A directory source lists build aliases and relative .sym paths in symbols.json. */
+const fetchSourceSymbols = async (url: URL) => {
+	const signal = AbortSignal.timeout(5000);
+	const fetchAsset = async (asset: URL) => {
+		const response = await fetch(asset.href, { cache: "no-cache", signal });
+		if (!response.ok) throw new Error(`${asset.pathname} returned HTTP ${response.status}`);
+		return response;
+	};
+	const readSymbols = async (asset: URL) => {
+		const response = await fetchAsset(asset);
+		const symbols = parseSymbolsText(await response.text());
+		if (!symbols.length) throw new Error(`${asset.pathname} contains no readable labels`);
+		return symbols;
+	};
+	if (!url.pathname.endsWith("/")) return readSymbols(url);
+
+	const response = await fetchAsset(new URL("symbols.json", url));
+	const manifest: unknown = await response.json().catch(() => {
+		throw new Error("symbols.json must be a JSON object mapping build aliases to .sym paths");
+	});
+	if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) || Object.keys(manifest).length === 0)
+		throw new Error("symbols.json must be a non-empty object mapping build aliases to .sym paths");
+
+	const aliases = new Set<string>();
+	const files = Object.entries(manifest).map(([alias, path]) => {
+		const prefix = alias.toUpperCase();
+		if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/i.test(alias) || aliases.has(prefix))
+			throw new Error(`Invalid or duplicate build alias "${alias}" in symbols.json`);
+		aliases.add(prefix);
+		if (typeof path !== "string") throw new Error(`Expected a .sym path for "${alias}" in symbols.json`);
+		const asset = new URL(path, url);
+		if (asset.origin !== url.origin || !asset.pathname.startsWith(url.pathname) || !/\.sym$/i.test(asset.pathname))
+			throw new Error(`Expected a .sym file under the source directory for "${alias}"`);
+		return { prefix, asset };
+	});
+	const groups = await Promise.all(
+		files.map(async ({ prefix, asset }) =>
+			(await readSymbols(asset)).map((symbol) => ({ ...symbol, ns: `${prefix}__${symbol.ns}` })),
+		),
+	);
+	return groups.flat();
+};
+
 export function useDiskDrive() {
-	const { saveDisk, saveUrlDisk, loadDisk, getAllDisks, deleteDisk, renameDisk, touchDisk, updateDiskData } =
-		useDiskStorage();
-	const { addSymbolsFromText, setDiskKey: symbolsSetDiskKey } = useSymbols();
+	const {
+		saveDisk,
+		saveUrlDisk,
+		loadDisk,
+		getAllDisks,
+		deleteDisk,
+		renameDisk,
+		touchDisk,
+		updateDiskData,
+		getSymbolSourceUrl,
+		setSymbolSourceUrl,
+	} = useDiskStorage();
+	const { replaceDiskSourceSymbols, setDiskKey: symbolsSetDiskKey } = useSymbols();
 	const { setDiskKey: formattingsSetDiskKey } = useFormatting();
 	const { setDiskKey: notesSetDiskKey } = useNotes();
 
@@ -103,14 +162,54 @@ export function useDiskDrive() {
 		await Promise.all([symbolsSetDiskKey(key), formattingsSetDiskKey(key), notesSetDiskKey(key)]);
 	};
 
+	const loadUrlSidecar = async (disk: InsertedDisk, url: string) => {
+		const path = url.split(/[?#]/)[0]!;
+		const dot = path.lastIndexOf(".");
+		const symUrl = `${dot > path.lastIndexOf("/") ? path.slice(0, dot) : path}.sym`;
+		try {
+			const response = await fetch(symUrl);
+			if (!response.ok) return;
+			const symbols = parseSymbolsText(await response.text());
+			if (symbols.length && inserted.value === disk) await replaceDiskSourceSymbols(String(disk.key), symbols);
+		} catch (e) {
+			console.warn(`Could not load symbols from ${symUrl}`, e);
+		}
+	};
+
+	const setSymbolSource = async (key: IDBValidKey, source: string) => {
+		const disk = inserted.value;
+		if (!disk || disk.key !== key) throw new Error("Insert the disk before setting its symbol source");
+		const url = source.trim() ? new URL(source.trim(), globalThis.document?.baseURI) : undefined;
+		if (url && url.protocol !== "http:" && url.protocol !== "https:")
+			throw new Error("Use an HTTP(S) URL or a path relative to the app");
+		const symbols = url ? await fetchSourceSymbols(url) : [];
+		await setSymbolSourceUrl(key, url?.href);
+		if (inserted.value !== disk) return;
+		const updated = { ...disk, symbolSourceUrl: url?.href };
+		inserted.value = updated;
+		await replaceDiskSourceSymbols(String(key), symbols);
+		if (!url && disk.type === "url") await loadUrlSidecar(updated, String(key));
+	};
+
 	/**
 	 * `mediaName` is the file name: the drive looks at its extension (`.2mg` has a header). The key comes back
 	 * with the drive's writes (`saveWrites`).
 	 */
 	const insert = async (vm: VirtualMachine, disk: InsertedDisk, data: ArrayBuffer, mediaName: string) => {
+		const url = await getSymbolSourceUrl(disk.key);
+		if (url) disk.symbolSourceUrl = url;
 		vm.insertDisk(new Uint8Array(data), { name: mediaName, key: disk.key });
 		inserted.value = disk;
 		await setMetadataDisk(String(disk.key));
+		if (url) {
+			try {
+				const symbols = await fetchSourceSymbols(new URL(url));
+				if (inserted.value === disk) await replaceDiskSourceSymbols(String(disk.key), symbols);
+			} catch (e) {
+				console.warn(`Could not refresh symbols from ${url}`, e);
+			}
+		}
+		return disk;
 	};
 
 	/** The library's recent disks: a failure there doesn't fail the insertion. */
@@ -128,19 +227,13 @@ export function useDiskDrive() {
 		const response = await fetch(url);
 		if (!response.ok) throw new Error(`Failed to load disk: ${response.statusText}`);
 		const buffer = await response.arrayBuffer();
-		await insert(vm, { key: url, name, size: buffer.byteLength, type: "url" }, buffer, urlFileName(url));
-
-		const dot = url.lastIndexOf(".");
-		const symUrl = `${dot > url.lastIndexOf("/") ? url.slice(0, dot) : url}.sym`;
-		try {
-			const symRes = await fetch(symUrl);
-			if (symRes.ok) {
-				await addSymbolsFromText(await symRes.text());
-				console.log(`Loaded symbols from ${symUrl}`);
-			}
-		} catch (e) {
-			console.warn(`No symbols from ${symUrl}`, e);
-		}
+		const disk = await insert(
+			vm,
+			{ key: url, name, size: buffer.byteLength, type: "url" },
+			buffer,
+			urlFileName(url),
+		);
+		if (!disk.symbolSourceUrl && inserted.value === disk) await loadUrlSidecar(disk, url);
 	};
 
 	/** Inserts a library disk (by key); it comes back at the next startup. */
@@ -245,6 +338,7 @@ export function useDiskDrive() {
 		insertFromLibrary,
 		insertFile,
 		insertUrl,
+		setSymbolSource,
 		eject,
 		rename,
 		restoreLastDisk,

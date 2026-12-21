@@ -27,6 +27,13 @@ loaded bytes under its ProDOS name until the command returns. Main RAM is Bank 0
 auxiliary RAM is Bank 1, which shows both language-card banks. To build for physical hardware, run
 `pnpm --filter applesoft2 build --hardware` from the workspace root. Both builds write the same output path.
 
+The VM-target build publishes `asoft2.sym`, `basic.sym`, the combined `applesoft2.sym` sidecar, and `symbols.json`
+in `packages/vm6502/public/applesoft2/`. The manifest lists all three files and gives the combined sidecar
+priority when labels share an address and scope. With the disk inserted, open **Disk Library**, enter
+`applesoft2/` under **Symbol source**, and click **Load**. The VM remembers the URL for that disk and reloads it
+on insertion. You can also use `applesoft2/applesoft2.sym` directly to keep the original symbol namespaces.
+Use symbols from the same build as the binaries installed on the disk.
+
 `pnpm test` in this package runs the compiler and inspector tests, plus the runtime, floating-point, and
 ProDOS system tests on the headless Apple IIe from `vm6502`. The integration tests use `tsasm` to build
 the system file and are skipped if it is unavailable.

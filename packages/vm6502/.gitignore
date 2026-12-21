@@ -25,3 +25,7 @@ dist-ssr
 
 # ROMs fetched by scripts (not ours to commit)
 public/roms/
+
+# Symbol files and manifest published by the Applesoft2 build
+/public/applesoft2/*.sym
+/public/applesoft2/symbols.json
