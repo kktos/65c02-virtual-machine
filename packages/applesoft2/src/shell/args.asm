@@ -103,27 +103,33 @@ PATH_DELIMITER:	.db		0
 
 
 ARG_ZERO		.equ	'0' & resident::ASCII_MASK
+ARG_DOLLAR		.equ	'$' & resident::ASCII_MASK
+ARG_HEX_A		.equ	'A' & resident::ASCII_MASK
+ARG_UPPER_MASK	.equ	resident::ASCII_MASK & resident::CASE_MASK
 DECIMAL_BASE	.equ	10
+HEX_LETTERS		.equ	6
+NIBBLE_BITS		.equ	4
 TIMES8_SHIFTS	.equ	2				; from 2*value to 8*value
 
-/* ReadInt: see shell.intf.asm. Value = value*10 + digit, with the overflow checked at each step. */
+/* ReadInt: see shell.intf.asm. Check for overflow as each digit is accumulated. */
 READ_INT:
+				jsr		AT_END			; skips spaces
+				phy						; restore the first non-space offset on failure
 				stz		INT_VALUE
 				stz		INT_VALUE+1
 				stz		INT_SEEN
-:skip
-				lda		(PATH_ARGS),y
-				and		#resident::ASCII_MASK
-				cmp		#ARG_SPACE
-				bne		:digit2
+				stz		INT_HEX
+				cmp		#ARG_DOLLAR
+				bne		:digit
+				inc		INT_HEX
 				iny
-				bra		:skip
 :digit
 				lda		(PATH_ARGS),y
 				and		#resident::ASCII_MASK
-:digit2
 				sec
 				sbc		#ARG_ZERO
+				ldx		INT_HEX
+				bne		:hex
 				cmp		#DECIMAL_BASE
 				bcs		:end
 
@@ -166,14 +172,36 @@ READ_INT:
 				inc		INT_SEEN
 				iny
 				bra		:digit
+:hex
+				cmp		#DECIMAL_BASE
+				bcc		:hexvalue
+				lda		(PATH_ARGS),y
+				and		#ARG_UPPER_MASK
+				sbc		#ARG_HEX_A		; C is set by the base comparison
+				cmp		#HEX_LETTERS
+				bcs		:end
+				adc		#DECIMAL_BASE	; C is clear, so A-F become 10-15
+:hexvalue
+				ldx		#NIBBLE_BITS
+:hexshift
+				asl		INT_VALUE
+				rol		INT_VALUE+1
+				bcs		:overflow
+				dex
+				bne		:hexshift
+				ora		INT_VALUE
+				sta		INT_VALUE
+				bra		:next
 :end
 				lda		INT_SEEN
 				beq		:overflow		; no digit at all
+				plx
 				ldx		INT_VALUE
 				lda		INT_VALUE+1
 				clc
 				rts
 :overflow
+				ply
 				sec
 				rts
 
@@ -181,6 +209,7 @@ INT_VALUE:		.dw		0
 INT_TIMES8:		.dw		0
 INT_DIGIT:		.db		0
 INT_SEEN:		.db		0
+INT_HEX:		.db		0
 
 ARG_CR			.equ	sys::CR & resident::ASCII_MASK
 

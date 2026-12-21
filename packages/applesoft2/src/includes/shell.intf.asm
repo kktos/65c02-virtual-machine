@@ -49,12 +49,12 @@ CMD_SCRATCH		.equ	$0E
 				.end
 
 /**
- * Skips the spaces and reads an unsigned decimal number.
+ * Skips the spaces and reads an unsigned decimal or $-prefixed hexadecimal number.
  * @in Y - Starting offset.
  * @out C - Clear on success; set if there is no digit or the value exceeds 65535.
  * @out X - Value, low byte.
  * @out A - Value, high byte.
- * @out Y - Offset after the last digit.
+ * @out Y - Offset after the last digit on success, or at the first non-space character on failure.
  */
 				.macro	readInt
 					dispatch	ShellService::ReadInt

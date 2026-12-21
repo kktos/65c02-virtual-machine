@@ -10,7 +10,7 @@
 
 - [x] `AtEnd`: Y = offset, skips the spaces and returns Z set at CR (Y at it). Replaces the trailing-text loops in `cols.asm` and `md.asm`; `binload.asm` could drop its use of the resident `NEXT_NONSPACE` and `AFTER`.
 - [x] `Usage`: A/X = text; prints `USAGE: `, the text and a CR. Replaces the message loops of `cols.asm` and `type.asm`.
-- [ ] `ReadHex`: the hex twin of `ReadInt` (`$` or bare), for `BLOAD`/`BRUN` addresses and monitor-like commands. Likely a radix mode of `ReadInt` rather than a new service.
+- [x] `ReadHex`: `ReadInt` accepts decimal and `$`-prefixed hexadecimal for all numeric shell arguments.
 - [x] `ReadWord`: a bare identifier into a buffer, upper-cased, for `ALIAS` and `NAME=value` or `-flag` arguments. Stops at a space, CR or `=` and returns the stopping character in A. `ALIAS` is its first caller (23 bytes saved, with its `KEY` sharing `BACKPATH`).
 - [ ] `ReadOption`: match a keyword against a table and return its index, for switches, subcommands and named choices (`ON|OFF`, `ADD|DEL|LIST`, `-R`). Blocked until a command takes a keyword argument; build it on `ReadWord`.
 - [ ] `PrintNumber`: a service wrapper over `PRNUM` for commands that print sizes and counts.

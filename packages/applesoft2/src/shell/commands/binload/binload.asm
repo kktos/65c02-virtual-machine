@@ -3,6 +3,7 @@
 				.include	"../../../includes/abi.asm"
 				.include	"../../../includes/charmap.asm"
 				.include	"../../../includes/resident.macros.asm"
+				.include	"../../includes/stubcalls.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../../build/binload.imports.asm"
 				.option	charmap coutChar
@@ -10,7 +11,7 @@
 				.segment	BINLOAD { reloc: true }
 				.segment	BINLOAD
 BINLOADARGS:
-				/* The shared pathname and address parsers read the monitor input line. */
+				/* The pathname and suffix parsers read the monitor input line. */
 				stx		resident::PTR
 				sty		resident::PTR+1
 				ldy		#0
@@ -81,10 +82,17 @@ GETADDR:
 				bne		:value
 				jsr		resident::NEXT_NONSPACE
 :value
-				jsr		ADDRNUM
-				bcc		:bad
-				jsr		resident::SPACES
-				cmp		#sys::CR
+				lda		#<sys::IBUF
+				sta		PATH_ARGS
+				lda		#>sys::IBUF
+				sta		PATH_ARGS+1
+				txa
+				tay
+				readInt
+				bcs		:bad
+				stx		resident::NUM
+				sta		resident::NUM+1
+				atEnd
 				bne		:bad
 				inc		resident::ADDRSET
 :ok
@@ -94,54 +102,6 @@ GETADDR:
 				printerror	resident::MSGSYNTAX
 				sec
 				rts
-
-/* Read a hexadecimal or decimal address from IBUF. Carry is set when a number was read. */
-ADDRNUM:
-				lda		sys::IBUF,x
-				cmp		#'$'
-				beq		:hex
-				jmp		resident::NUMBER
-:hex
-				inx
-				stz		resident::NUM
-				stz		resident::NUM+1
-				stz		DIGITS			; the digits seen
-:digit
-				lda		sys::IBUF,x
-				sec
-				sbc		#'0'
-				cmp		#resident::RADIX
-				bcc		:got
-				sbc		#'A'-'0'		; (C is set)
-				bcc		:end
-				cmp		#resident::HEX_DIGITS
-				bcs		:end
-				clc
-				adc		#resident::HEX_A
-:got
-				pha
-				ldy		#resident::NIBBLE_BITS
-:shift
-				asl		resident::NUM
-				rol		resident::NUM+1
-				dey
-				bne		:shift
-				pla
-				ora		resident::NUM
-				sta		resident::NUM
-				inc		DIGITS
-				inx
-				bra		:digit
-:end
-				lda		DIGITS
-				beq		:none
-				sec
-				rts
-:none
-				clc
-				rts
-
-DIGITS:			.db		0
 
 MSGUSAGE:
 				.if		RUN_BINARY
