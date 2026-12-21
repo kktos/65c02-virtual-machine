@@ -2,20 +2,6 @@
 
 STACK			.equ	$0100
 
-				.if		VM_MEMORY_MAP
-/* The region names are in aux bank 2. The VM deletes by name prefix: one name takes all of Applesoft2's regions, BASIC's included. Restore the main stack and ROM before entering ProDOS. */
-QUITCMD:
-					php
-					sei
-					io::useAuxZPLC
-					io::useLCBank2
-					delRegions	regions::MAP_PREFIX, shell::MAP_HIMEM
-					io::useROM
-					io::useMainZPLC
-					plp
-					jmp		shell::QUITCMD
-				.end
-
 READFILEDATA:
 				stz		resident::READPARMS.transferred
 				stz		resident::READPARMS.transferred+1
@@ -73,8 +59,8 @@ CALLCOMMAND:
 				ldy		#>shell::SHELLARGS
 				jsr		resident::BINCALL
 				pha
-				ldx		#(SERVICE_COUNT-1)*.size(ServiceEntry)	; a slot's row
-				ldy		#SERVICE_COUNT-1	; and its index in IDS
+				ldx		#(MAX_SERVICE_COUNT-1)*.size(ServiceEntry)	; a slot's row
+				ldy		#MAX_SERVICE_COUNT-1	; and its index in IDS
 :scan
 				lda		CURRENT_OWNER
 				cmp		DISPATCHTABLE+ServiceEntry.Owner,x
@@ -124,3 +110,17 @@ COPY_PATH:
 				pla
 				clc
 				rts
+
+				.if		VM_MEMORY_MAP
+/* The region names are in aux bank 2. The VM deletes by name prefix: one name takes all of Applesoft2's regions, BASIC's included. Restore the main stack and ROM before entering ProDOS. */
+QUITCMD:
+					php
+					sei
+					io::useAuxZPLC
+					io::useLCBank2
+					delRegions	regions::MAP_PREFIX, shell::MAP_HIMEM
+					io::useROM
+					io::useMainZPLC
+					plp
+					jmp		shell::QUITCMD
+				.end

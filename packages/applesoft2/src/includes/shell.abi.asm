@@ -3,7 +3,16 @@
 
 /* What the stub and the resident kernel know of the shell: its service ids and the zero-page cells they share with it.
    The shell's macros and the other zero-page cells of its commands are in shell.intf.asm. */
-				.enum	ShellService { Usage = SYSTEM_ID, AtEnd, ReadInt, ReadPath, ReadWord, Execute = SYSTEM_ID+7, PrintNumber, Call }
+				.enum	ShellService {
+					Usage = SYSTEM_ID,
+					AtEnd,
+					ReadInt,
+					ReadPath,
+					ReadWord,
+					Execute,
+					PrintNumber,
+					Call
+				}
 
 PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer
 
