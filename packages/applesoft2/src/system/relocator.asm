@@ -51,17 +51,17 @@ STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's page
 
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
 
-STUBCODELEN		.equ	.segment("STUBDATA").start-.segment("STUBHELPERS").start	; the helper and entry code pages
-
 				.assert	stub::STUBEND-.segment("STUB").start <= $100, "the stub's code is one page"
 
-MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 MONITOR_LAST	.equ	$FFFF			; the last byte of the ROM, in the monitor image
 
-RESIDENTPAGES	.equ	(resident::RESIDENTEND-.segment("SHELL").start+255)>>8	; the shell and the kernel above it, side by side
-SHELLPAGES		.equ	(shell::SHELLARGS-.segment("SHELL").start)>>8	; the shell alone, below its arguments page
-KERNELPAGES		.equ	RESIDENTPAGES-SHELLPAGES-1	; the kernel alone, above the arguments page
-MAPNAMESPAGES	.equ	segmentPages("MAPNAMES")
+MONITORPAGES	.equ	(MONITOR_LAST + 1 - sys::MONITOR) >>8
+; the shell and the kernel above it, side by side
+RESIDENTPAGES	.equ	(resident::RESIDENTEND - .segment("SHELL").start + 255)>>8
+; the shell alone, below its arguments page
+SHELLPAGES		.equ	(shell::SHELLARGS - .segment("SHELL").start)>>8
+; the kernel alone, above the arguments page
+KERNELPAGES		.equ	RESIDENTPAGES - SHELLPAGES - 1
 
 
 SYSTEM:
@@ -96,8 +96,9 @@ SYSTEM:
 
 				io::useLCBank2
 				copypages	t_aliasoverlay+1, aliasfile::OVERLAY, aliasfile::OVERLAY_PAGES
+
 				.if		VM_MEMORY_MAP
-					copypages	t_mapnames+1, MAPNAMES_ORG, MAPNAMESPAGES
+					copypages	t_mapnames+1, MAPNAMES_ORG, segmentPages("MAPNAMES")
 				.end
 
     /* the card as it was written? (a card absent or write protected reads back what is not ours) */
@@ -131,8 +132,9 @@ SYSTEM:
 					io::useLCBank2
 					addMemRegion	regions::MAP_SHELL, .segment("SHELL").start, SHELLPAGES<<8, VM_MAIN_BANK
 					addMemRegion	regions::MAP_KERNEL, .segment("RESIDENT").start, KERNELPAGES<<8, VM_MAIN_BANK
-					addMemRegion	regions::MAP_STUB, .segment("STUBHELPERS").start, STUBCODELEN, VM_MAIN_BANK
-					addMemRegion	regions::MAP_STUBDATA, .segment("STUBDATA").start, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	regions::MAP_STUBHELPERS, .segment("STUBHELPERS").start, .segment("STUBHELPERS").size, VM_MAIN_BANK
+					addMemRegion	regions::MAP_STUB, .segment("STUB").start, .segment("STUB").size, VM_MAIN_BANK
+					addMemRegion	regions::MAP_STUBDATA, .segment("STUBDATA").start, .segment("STUBDATA").size, VM_MAIN_BANK
 					addMemRegion	regions::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	regions::MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
 					addMemRegion	regions::MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
