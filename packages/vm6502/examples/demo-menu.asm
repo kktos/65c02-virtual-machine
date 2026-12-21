@@ -29,6 +29,7 @@ asm $2400
 ;
 ; Making it: at the BASIC prompt, drop this file on the emulator: it assembles at $2400; then
 ; BSAVE MENU.FX,A$2400,L<the length the assembler reports> in the disk's EXAMPLES folder.
+; Rebuild MENU.FX on disks that still have the old Applesoft2 Workspace selector ($12).
 ;
 ; Applesoft: GETBYT (a byte's expression, in X), COMBYTE (a comma, then GETBYT), CHKCOM (a comma),
 ; FRMEVL (an expression), FRESTR (a string's: its length in A, its address at INDEX), CHRGET /

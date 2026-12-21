@@ -3,24 +3,27 @@
 A MOD's viewer on the video card's 320x200x8 (`docs/apple2/VIDEOCARD.md`), following the sound card's MOD player
 (MODPLAYER, `docs/apple2/SOUNDCARD.md`) as it plays: its patterns scrolling, its channels' samples and levels.
 A viewer first; editing later. Notes from the design discussion of 2026-12-04; done the same day
-(`examples/videocard/tracker.asm`).
+(`examples/soundcard/tracker.asm`).
 
 ## Two programs, in the aux memory
 
-- **MODPLAYER, the library** (`examples/soundcard-mod.asm`): plays the song, says where it is (STATUS); PAUSE,
+- **MODPLAYER, the library** (`examples/soundcard/modplayer.asm`): plays the song, says where it is (STATUS); PAUSE,
   RESUME, STEP, SETPOS, MUTE for the viewer's keys ([Its API](SOUNDCARD.md#its-api)). It knows nothing of the tracker: a
   game, a demo or the BASIC menu use it the same way.
-- **TRACKER, the viewer** (`examples/videocard/tracker.asm`): a BIN at $2000, BRUN once (its installer copies it
-  to aux $4000-$5363, then $2000 is free again), run by the library's XCALL $4000. No song loaded, its
-  [browser](#the-browser) first. Back on ESC (A 0, C clear), the song still playing (if one is); $F9 no video card.
+- **TRACKER, the viewer** (`examples/soundcard/tracker.asm`): a BIN at $2000, BRUN once (its installer copies it
+  to aux $4000-$53FF, then $2000 is free again), run by the library's XCALL $4000. No song loaded, its
+  [browser](#the-browser) first. Back on ESC (A 0, C clear), the song still playing (if one is); $F9 no video card, $F7 no player.
   It reads the song from the sound card's RAM (its header, patterns, samples), the player's state from STATUS; it
   writes only the video card and calls the library (LOAD, START and CATALOG for the browser).
 
-The menu (`examples/soundcard-modplay.bas`): `HIMEM: 35840`, BRUN MODPLAYER, BRUN TRACKER, XCALL $4000 (TRACKER: its
+The menu (`examples/soundcard/play.mod.bas`): `HIMEM: 35840`, BRUN MODPLAYER, BRUN TRACKER, XCALL $4000 (TRACKER: its
 browser, a song, until ESC), STOP. Without a video card, XCALL's $F9: the text menu (CAT, a name typed, LOAD, START,
 a key stops the song).
 
-The aux memory's map: $0800-$1EFF the player, $4000-$5363 the tracker (its code, its lists, Pixelon's glyphs),
+Under Applesoft2, `PLAY.MOD.FAST` uses the same `TRACKER` binary. See the
+[Applesoft2 player setup](SOUNDCARD.md#playing-mods-under-applesoft2).
+
+The aux memory's map: $0800-$1EFF the player, $4000-$53FF the tracker (its code, its lists, Pixelon's glyphs),
 $5800-$6241 the browser's directory (CATALOG's list), $6300-$64FF its rows' texts, $7000-$75BF the variables
 (STATUS's buffer, the song's orders, the samples' lengths and names, the texts), $7600-$76E0 the browser's (the
 directory's pathname, the selection, a command's parameters), $9500-$97FF CATALOG's copies, $9800-$99FF the

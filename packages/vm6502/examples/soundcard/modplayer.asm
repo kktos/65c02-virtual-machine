@@ -3,34 +3,25 @@ asm $2000
 ; in the //e's aux memory. The 6502 runs the song, the card plays its voices, as the Amiga's 68000 and its Paula
 ; did. ProTracker's 4-channel MODs (M.K.), 31 samples, read from a ProDOS disk into the card's RAM.
 ;
-; Making it: at the BASIC prompt, drop this file on the emulator (or paste it in the console): it assembles at
-; $2000-$37B3; then BSAVE MODPLAYER,A$2000,L6068 (the length the assembler reports), from BASIC.SYSTEM.
-; examples/soundcard-modplay.bas is its menu.
+; Assemble at $2000 and BSAVE MODPLAYER using the reported length. The installer selects the layout
+; for BASIC.SYSTEM or Applesoft2. PLAY.MOD sets HIMEM below the player.
+; The installer copies the player to aux memory, disconnects ProDOS's /RAM and allocates its interrupt
+; handler once. Installing again stops the song. BERR is 0 on success, $FA without aux memory,
+; $FE without a sound card, or a ProDOS error.
 ;
-; Installing it, from BASIC: HIMEM: 35840 ($8C00) first, no file open (BASIC.SYSTEM's 1K general buffer at
-; $8C00-$8FFF, the library's stub above it, $9000-$99FF; BASIC.SYSTEM's own code from $9A00), then
-;   PRINT CHR$(4)"BRUN MODPLAYER"
-; its installer at $2000 (free again after it): a 128K //e, the card found (a VIA at $Cn00, then "SC" in its I/O),
-; the stub copied to the main memory, its code to the aux, ProDOS's /RAM disconnected (it is the aux memory:
-; ProDOS Technical Note #8), its interrupt handler given to ProDOS (ALLOC_INTERRUPT, once). PEEK(38928) (BERR,
-; $9810): 0, or $FA no aux memory, $FE no sound card, a ProDOS error. BRUN again: the song stopped, reinstalled.
+; JSR BRIDGE / .DB command / .DW parameters (a byte count, then the bytes): C set, A the error.
+;   $01 LOAD (pathname length, pathname, then optional main progress hook address), $02 START,
+;   $03 STOP, $04 PAUSE, $05 RESUME, $06 SETPOS (position), $07 MUTE (channel mask),
+;   $08 STATUS (40-byte reply), $09 XCALL (aux address), $0A STEP, $0B CATALOG (pathname,
+;   auxiliary destination and maximum entries).
+; From BASIC, POKE the parameters at BRIDGE+$20 and the command at BRIDGE+9, CALL BRIDGE+6,
+; then PEEK BRIDGE+$10 for the error. The Applesoft2 BASIC entry also accepts $0C (call a two-byte main
+; address with IRQs enabled) and $0D (wait for a key with IRQs enabled). Applesoft2 normally
+; masks IRQs while interpreting BASIC. These calls and XCALL let the music advance in native code.
 ;
-; Its API, one entry point, the MLI's way, from the main memory or the aux (the bridge, $9800-$99FF, is in both):
-;   JSR $9800 / .DB the command / .DW its parameters (a count, then that many bytes): C set, A the error
-;   $01 LOAD (the pathname: its length, then its characters; then, optional, a progress hook's address in the
-;   main memory, JSR'd after each 512 bytes, A the part loaded 0-255), $02 START, $03 STOP, $04 PAUSE, $05 RESUME,
-;   $06 SETPOS (the position), $07 MUTE (the channels muted, bits 0-3), $08 STATUS (40 bytes, filled),
-;   $09 XCALL (an address in the aux memory: JSR there, RAMRD / RAMWRT aux), $0A STEP (paused, the next row played,
-;   paused again at its end), $0B CATALOG (a directory listed in the aux memory: the pathname, then the list's
-;   address and the most entries)
-;   The errors: a ProDOS one, $01 an unknown command, $04 the count, $F8 not a MOD (M.K.), $FB SETPOS past the
-;   song, $FC no song loaded, $FD the file over the card's 1M.
-; From BASIC, the call block at $9806 (38918): the parameters POKEd at PBUF ($9820, 38944: the count, then
-; them), the command at 38921, CALL 38918, the error PEEK(38928).
-;
-; The memory: main $9000-$93FF the MLI's buffer, $9400-$95FF the MLI's part (LOAD's, CATALOG's: code, calls),
-; $9600-$97FF the part read, $9800-$99FF the bridge; aux $0800-$1BFF the player's code and tables, $1C00-$1EFF
-; its variables, $9800-$99FF the bridge again.
+; The memory: BASIC.SYSTEM uses main $9000-$99FF, with the bridge at $9800. Applesoft2 uses
+; main $8700-$91FF, with the bridge at $9000. The bridge is also copied to aux memory at the
+; same address. The player runs at aux $0800-$1EFF in either layout.
 ;
 ; LOAD: the pathname made full (ProDOS's prefix, or the last device's volume, in front of a partial one:
 ; BASIC.SYSTEM leaves the prefix empty), the file read through the MLI, 512 bytes at a time, each part UPLOADed to
@@ -81,6 +72,7 @@ asm $2000
 :DEVLST EQU $BF32
 :NODEV EQU $BF10
 :DEVADR32 EQU $BF26
+:INTTABLE EQU $BF80
 :MACHID EQU $BF98
 ; The errors: ProDOS's (past the file's end, a bad pathname, no volume); the library's
 :E_EOF EQU $4C
@@ -88,6 +80,7 @@ asm $2000
 :E_NOVOL EQU $45
 :E_BADCMD EQU $01
 :E_COUNT EQU $04
+:E_NORUNTIME EQU $F7
 :E_NOTMOD EQU $F8
 :E_NOAUX EQU $FA
 :E_POS EQU $FB
@@ -103,19 +96,35 @@ asm $2000
 :RAMWRM EQU $C004
 :RAMWRA EQU $C005
 :RDRAMRD EQU $C013
+:RDALTZP EQU $C016
+:KBD EQU $C000
+:KBDSTRB EQU $C010
+:A2CODE EQU $8700
+:A2DISPATCH EQU $BD00
+:A2WORKSPACE EQU 1
+:A2CALLMAIN EQU 3
+:K_MAINCALL EQU $0C
+:K_WAITKEY EQU $0D
 ; Where the parts go: the main stub's code, the bridge (main and aux), the aux code
-:MAINCODE EQU $9400
 :BRIDGE EQU $9800
+:A2BRIDGE EQU $9000
+:PAGEDELTA EQU $08
+:MAINCODE EQU :BRIDGE-$400
 :AUXCODE EQU $0800
 ; The main memory's: the MLI's buffer (1K, page aligned), the part read, the full pathname OPEN gets (64 at most;
 ; ON_LINE's 16 bytes too)
-:IOBUF EQU $9000
-:RBUF EQU $9600
+:IOBUF EQU :BRIDGE-$800
+:RBUF EQU :BRIDGE-$200
 :RLEN EQU $0200
-:FULL EQU $95BC
+:DIRPAGE EQU :BRIDGE-$300
+:FULL EQU :DIRPAGE+$BC
 ; The bridge's parameters (both banks): their count, then them; LOAD's pathname after its count
-:PBUF EQU $9820
-:PATH EQU $9821
+:BERR EQU :BRIDGE+$10
+:BASICCMD EQU :BRIDGE+9
+:PBUF EQU :BRIDGE+$20
+:PATH EQU :PBUF+1
+:MPSIG EQU :BRIDGE+$12
+:HANDLER EQU :BRIDGE+$14
 ; The installer's zero page (free under BASIC): the copy's source, destination, length
 :SRC EQU $06
 :DST EQU $08
@@ -203,7 +212,45 @@ asm $2000
 :SIG EQU $1E6C
 ;
 ; ---- The installer, at $2000 (BRUN) ----
-:INSTALL LDA :MACHID
+; BRUN enters on the main stack in both systems. Identify the Applesoft2 stub's three JMP
+; entries, then check the BASIC Workspace service before touching the destination range.
+:INSTALL CLD
+ LDY #0
+ LDA :A2DISPATCH
+ CMP #$4C
+ BNE :INLAYOUT
+ LDA :A2DISPATCH+2
+ CMP #>:A2DISPATCH
+ BNE :INLAYOUT
+ LDA :A2DISPATCH+3
+ CMP #$4C
+ BNE :INLAYOUT
+ LDA :A2DISPATCH+6
+ CMP #$4C
+ BNE :INLAYOUT
+ JSR :A2DISPATCH
+ .DB :A2WORKSPACE
+ BCS :INBOUNDS
+ CPX #>(:A2BRIDGE+$200)
+ BCC :INBOUNDS
+ LDY #1
+:INLAYOUT STY :A2MODE
+ CPY :IMGMODE
+ BEQ :INMEM
+ ; Convert the page-aligned address operands in the installer and the images.
+ ; BRUN reloads them, but the same image can also be called again directly.
+ STY :IMGMODE
+ LDA #$100-:PAGEDELTA
+ CPY #1
+ BEQ :INADJUST
+ LDA #:PAGEDELTA
+:INADJUST STA :RDELTA
+ JSR :RELOCATE
+ BRA :INMEM
+:INBOUNDS LDA #:E_NORUNTIME
+ SEC
+ RTS
+:INMEM LDA :MACHID
  AND #$30
  CMP #$30
  BEQ :IN1
@@ -216,30 +263,59 @@ asm $2000
  PLP
  BCC :IN2
  LDA #:E_NOCARD
-:INERR STA $9810
+:INERR STA :BERR
  RTS
-; Installed already ("MP" in the bridge): its song stopped, its interrupt handler kept
+; Reuse a registration only while ProDOS still points to this bridge. A warm boot can leave
+; the bridge in memory while resetting the interrupt table.
 :IN2 STX :ISLOT
  STZ :IINT
- LDA $9812
+ LDX #0
+:INIRQ LDA :INTTABLE,X
+ CMP #3
+ BNE :INNEXT
+ LDA :INTTABLE+1,X
+:RI02 CMP #>:BRIDGE
+ BEQ :INREUSE
+:INNEXT INX
+ INX
+ CPX #8
+ BCC :INIRQ
+ BRA :IN3
+:INREUSE TXA
+ LSR A
+ INC A
+ STA :IINT
+:RI03 LDA :MPSIG
  CMP #$4D
  BNE :IN3
- LDA $9813
+:RI04 LDA :MPSIG+1
  CMP #$50
  BNE :IN3
- LDA $9814
- STA :IINT
- JSR $9800
+:RI05 JSR :DISPATCH
  .DB $03
  .DW :INOPARM
 ; The main stub, the bridge in both banks, the aux code
-:IN3 LDA #<:MAINIMG
+:IN3 LDA :A2MODE
+ BEQ :INMAIN
+ LDA #<:A2IMG
+ STA :SRC
+ LDA #>:A2IMG
+ STA :SRC+1
+ STZ :DST
+ LDA #>:A2CODE
+ STA :DST+1
+ LDA #<(:A2END-:A2IMG)
+ STA :LEN
+ STZ :LEN+1
+ CLC
+ JSR :ICOPY
+:INMAIN LDA #<:MAINIMG
  STA :SRC
  LDA #>:MAINIMG
  STA :SRC+1
  LDA #<:MAINCODE
  STA :DST
- LDA #>:MAINCODE
+:RI06 LDA #>:MAINCODE
  STA :DST+1
  LDA #<(:MAINEND-:MAINIMG)
  STA :LEN
@@ -251,7 +327,15 @@ asm $2000
  JSR :IBRIDGE
  SEC
  JSR :IBRIDGE
- LDA #<:AUXIMG
+ LDA :A2MODE
+ BEQ :INAUX
+ LDA #$4C
+:RI07 STA :BRIDGE+6
+ LDA #<:BASICCALL
+:RI08 STA :BRIDGE+7
+ LDA #>:BASICCALL
+:RI09 STA :BRIDGE+8
+:INAUX LDA #<:AUXIMG
  STA :SRC
  LDA #>:AUXIMG
  STA :SRC+1
@@ -274,26 +358,26 @@ asm $2000
  BCC :IN3A
  JMP :INERR
 :IN3A LDA :P_ALLOC+1
-:IN4 STA $9814
+:IN4 STA :HANDLER
  JSR :INORAM
 ; The slot: the stub's, then the aux code's (INIT, through the bridge)
  LDA :ISLOT
- STA :MSLOT
+:RI11 STA :MSLOT
  STA :IPARM+1
- JSR $9800
+:RI12 JSR :DISPATCH
  .DB $80
  .DW :IPARM
  LDA #0
- STA $9810
+:RI13 STA :BERR
  RTS
-; The bridge's image to $9800, in the main memory (C clear) or the aux (C set)
+; The bridge's image to BRIDGE, in the main memory (C clear) or the aux (C set)
 :IBRIDGE LDA #<:BRIDGEIMG
  STA :SRC
  LDA #>:BRIDGEIMG
  STA :SRC+1
  LDA #<:BRIDGE
  STA :DST
- LDA #>:BRIDGE
+:RI14 LDA #>:BRIDGE
  STA :DST+1
  LDA #<(:BRIDGEEND-:BRIDGEIMG)
  STA :LEN
@@ -390,28 +474,56 @@ asm $2000
  RTS
 :IVIAR LDA $C400,Y
  RTS
+:A2MODE .DB 0
+:IMGMODE .DB 0
+:RDELTA .DB 0
 :ISLOT .DB 0
 :IINT .DB 0
 :ITMP0 .DB 0
 :ICXSAVE .DB 0
 :P_ALLOC .DB 2,0
- .DW $9803
+:RI15 .DW :BRIDGE+3
 :IPARM .DB 1,0
 :INOPARM .DB 0
 ;
-; ---- The main stub, at $9400: LOAD's file part ----
+; Each table entry points to the high byte of an address that follows the bridge.
+; The table itself uses load addresses, so it remains valid after relocation.
+:RELOCATE LDA #<:RELOCS
+ STA :SRC
+ LDA #>:RELOCS
+ STA :SRC+1
+:RELNEXT LDY #1
+ LDA (:SRC),Y
+ BEQ :RELDONE
+ STA :DST+1
+ LDA (:SRC)
+ STA :DST
+ LDA (:DST)
+ CLC
+ ADC :RDELTA
+ STA (:DST)
+ LDA :SRC
+ CLC
+ ADC #2
+ STA :SRC
+ BCC :RELNEXT
+ INC :SRC+1
+ BRA :RELNEXT
+:RELDONE RTS
+;
+; ---- The main stub, at MAINCODE: LOAD's file part ----
 :MAINIMG
  .PHASE :MAINCODE
 ; The file at PATH read into the card's RAM at 0: A 0, or the error; its progress hook (the bridge's MHOOK, MPROG)
 :MLOAD JSR :MHOOK
- JSR :MOPEN
+:RM02 JSR :MOPEN
  BCC :ML5
  RTS
 :ML5 JSR :MLI
  .DB :M_GETEOF
- .DW :P_EOF
+:RM03 .DW :P_EOF
  BCC :ML5A
- JMP :MLCL
+:RM04 JMP :MLCL
 ; PATH (uppercase) opened, full (a trailing / left out: "/VOL/", ProDOS's prefix, the volume's directory), its
 ; reference number in GET_EOF's, READ's and CLOSE's parameters: C set, A the error
 :MOPEN LDX :PATH
@@ -427,137 +539,137 @@ asm $2000
  BNE :ML2
 :ML3 JSR :FULLPATH
  BCS :MO9
- LDX :FULL
+:RM09 LDX :FULL
  CPX #2
  BCC :MO1
- LDA :FULL,X
+:RM10 LDA :FULL,X
  CMP #$2F
  BNE :MO1
- DEC :FULL
+:RM11 DEC :FULL
 :MO1 JSR :MLI
  .DB :M_OPEN
- .DW :P_OPEN
+:RM12 .DW :P_OPEN
  BCS :MO9
- LDA :P_OPEN+5
- STA :P_EOF+1
- STA :P_READ+1
- STA :P_CLOSE+1
+:RM13 LDA :P_OPEN+5
+:RM14 STA :P_EOF+1
+:RM15 STA :P_READ+1
+:RM16 STA :P_CLOSE+1
 :MO9 RTS
 ; Over 1M ($100000): too big for the card
 :ML5A LDA :P_EOF+4
  CMP #$10
  BCC :ML6
  BNE :MLBIG
- LDA :P_EOF+2
- ORA :P_EOF+3
+:RM18 LDA :P_EOF+2
+:RM19 ORA :P_EOF+3
  BEQ :ML6
 :MLBIG LDA #:E_TOOBIG
- JMP :MLCL
+:RM20 JMP :MLCL
 :ML6 STZ :CADR
- STZ :CADR+1
- STZ :CADR+2
+:RM22 STZ :CADR+1
+:RM23 STZ :CADR+2
 ; A part read, UPLOADed to the card's RAM at CADR; until the file's end
 :ML7 JSR :MLI
  .DB :M_READ
- .DW :P_READ
+:RM24 .DW :P_READ
  BCC :ML8
  CMP #:E_EOF
  BNE :MLCL
  LDA #0
  BRA :MLCL
 :ML8 LDA #:C_UPLOAD
- STA :MLIST
- LDA :CADR
- STA :MLIST+1
- LDA :CADR+1
- STA :MLIST+2
- LDA :CADR+2
- STA :MLIST+3
+:RM25 STA :MLIST
+:RM26 LDA :CADR
+:RM27 STA :MLIST+1
+:RM28 LDA :CADR+1
+:RM29 STA :MLIST+2
+:RM30 LDA :CADR+2
+:RM31 STA :MLIST+3
  LDA #<:RBUF
- STA :MLIST+4
- LDA #>:RBUF
- STA :MLIST+5
- LDA :P_READ+6
- STA :MLIST+6
- LDA :P_READ+7
- STA :MLIST+7
- STZ :MLIST+8
- LDX :MSLOT
+:RM32 STA :MLIST+4
+:RM33 LDA #>:RBUF
+:RM34 STA :MLIST+5
+:RM35 LDA :P_READ+6
+:RM36 STA :MLIST+6
+:RM37 LDA :P_READ+7
+:RM38 STA :MLIST+7
+:RM39 STZ :MLIST+8
+:RM40 LDX :MSLOT
  LDA #<:MLIST
  STA :CMD_LO,X
- LDA #>:MLIST
+:RM41 LDA #>:MLIST
  STA :CMD_HI,X
  STA :GO,X
  CLC
- LDA :CADR
- ADC :P_READ+6
- STA :CADR
- LDA :CADR+1
- ADC :P_READ+7
- STA :CADR+1
+:RM42 LDA :CADR
+:RM43 ADC :P_READ+6
+:RM44 STA :CADR
+:RM45 LDA :CADR+1
+:RM46 ADC :P_READ+7
+:RM47 STA :CADR+1
  BCC :ML9
- INC :CADR+2
+:RM48 INC :CADR+2
 :ML9 JSR :MPROG
  BRA :ML7
 ; The file closed, A the error (0: none)
 :MLCL PHA
  JSR :MLI
  .DB :M_CLOSE
- .DW :P_CLOSE
+:RM50 .DW :P_CLOSE
  PLA
  RTS
 ;
 ; CATALOG's part (A: 0 PATH opened, 1 its next block read, 2 closed): A 0, or C set and the error. Opened or read,
-; $9500-$97FF copied to the aux memory, the same addresses: FULL (the directory's full pathname) and the block
+; DIRPAGE through the end of RBUF copied to the aux memory, the same addresses: FULL (the directory's full pathname) and the block
 :MDIR CMP #1
  BEQ :MD2
  BCS :MD4
- JSR :MOPEN
+:RM51 JSR :MOPEN
  BCS :MD9
  BRA :MD3
 :MD2 JSR :MLI
  .DB :M_READ
- .DW :P_READ
+:RM52 .DW :P_READ
  BCS :MD9
 :MD3 STA :RAMWRA
  LDY #0
-:MD5 LDA $9500,Y
- STA $9500,Y
- LDA $9600,Y
- STA $9600,Y
- LDA $9700,Y
- STA $9700,Y
+:MD5 LDA :DIRPAGE,Y
+:RM54 STA :DIRPAGE,Y
+:RM55 LDA :RBUF,Y
+:RM56 STA :RBUF,Y
+:RM57 LDA :RBUF+$100,Y
+:RM58 STA :RBUF+$100,Y
  INY
  BNE :MD5
  STA :RAMWRM
  LDA #0
 :MD9 RTS
 :MD4 LDA #0
- JMP :MLCL
+:RM59 JMP :MLCL
 ;
 ; FULL: PATH as a full pathname. A partial one gets ProDOS's prefix in front; none set (BASIC.SYSTEM leaves it
 ; empty), the volume of the last device used (DEVNUM, its ON_LINE name), as BASIC.SYSTEM does. C set: an error (A)
 :FULLPATH LDA #0
- STA :FULL
- LDX :PATH
+:RM60 STA :FULL
+:RM61 LDX :PATH
  BEQ :FP0
- LDA :PATH+1
+:RM62 LDA :PATH+1
  CMP #$2F
  BEQ :FP3
 :FP0 JSR :MLI
  .DB :M_PREFIX
- .DW :P_PREFIX
+:RM63 .DW :P_PREFIX
  BCS :FP9
- LDA :FULL
+:RM64 LDA :FULL
  BNE :FP3
  LDA :DEVNUM
- STA :P_ONLINE+1
+:RM65 STA :P_ONLINE+1
  JSR :MLI
  .DB :M_ONLINE
- .DW :P_ONLINE
+:RM66 .DW :P_ONLINE
  BCS :FP9
 ; Its first byte the unit and the name's length, the name after: "/NAME/"
- LDA :FULL+1
+:RM67 LDA :FULL+1
  AND #$0F
  BNE :FP1
  LDA #:E_NOVOL
@@ -565,11 +677,11 @@ asm $2000
  RTS
 :FP1 TAX
  LDA #$2F
- STA :FULL+1
- STA :FULL+2,X
+:RM68 STA :FULL+1
+:RM69 STA :FULL+2,X
  INX
  INX
- STX :FULL
+:RM70 STX :FULL
 ; PATH after it, 64 at most
 :FP3 LDX :FULL
  LDY #0
@@ -579,8 +691,8 @@ asm $2000
  INX
  CPX #65
  BCS :FP8
- LDA :PATH,Y
- STA :FULL,X
+:RM73 LDA :PATH,Y
+:RM74 STA :FULL,X
  BRA :FP4
 :FP5 STX :FULL
  CLC
@@ -591,19 +703,19 @@ asm $2000
 ; The MLI's parameters: OPEN (the reference number at +5), GET_EOF, READ (the count read at +6), CLOSE, the
 ; prefix, ON_LINE
 :P_OPEN .DB 3
- .DW :FULL
- .DW :IOBUF
+:RM76 .DW :FULL
+:RM77 .DW :IOBUF
  .DB 0
 :P_EOF .DB 2,0,0,0,0
 :P_READ .DB 4,0
- .DW :RBUF
+:RM78 .DW :RBUF
  .DW :RLEN
  .DW 0
 :P_CLOSE .DB 1,0
 :P_PREFIX .DB 1
- .DW :FULL
+:RM79 .DW :FULL
 :P_ONLINE .DB 2,0
- .DW :FULL+1
+:RM80 .DW :FULL+1
 ; The card's slot * $10; the card's RAM where the next part read goes; the UPLOAD's list
 :MSLOT .DB 0
 :CADR .DB 0,0,0
@@ -611,24 +723,24 @@ asm $2000
  .DEPHASE
 :MAINEND
 ;
-; ---- The bridge, at $9800 in both banks: the same bytes where the 6502 reads, main or aux ----
+; ---- The bridge, at BRIDGE in both banks: the instructions that switch banks match ----
 :BRIDGEIMG
  .PHASE :BRIDGE
-; $9800: DISPATCH; $9803: ProDOS's interrupt handler
+; BRIDGE: DISPATCH; BRIDGE+3: ProDOS's interrupt handler
 :DISPATCH JMP :DISP
- JMP :IRQT
-; $9806: BASIC's call block (CALL 38918): the command at $9809, its parameters at PBUF; the error at $9810 (BERR)
- JSR :DISPATCH
+:RB02 JMP :IRQT
+; BRIDGE+6: BASIC's call block: the command at BRIDGE+9, its parameters at PBUF; the error at :BERR (BERR)
+:RB03 JSR :DISPATCH
  .DB 0
- .DW :PBUF
- STA $9810
+:RB04 .DW :PBUF
+:RB05 STA :BERR
  RTS
-; $9810: BERR; $9811: the API's version; "MP"; $9814: ProDOS's number of the interrupt handler
- .DB 0,5
+; BERR, the API's version, "MP", and ProDOS's number of the interrupt handler
+ .DB 0,6
  .DB "MP"
  .DB 0
  .DB 0,0,0,0,0,0,0,0,0,0,0
-; $9820: PBUF, the parameters (80 bytes): their count, then them
+; BRIDGE+$20: PBUF, the parameters (80 bytes): their count, then them
  .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
  .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
  .DB 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
@@ -640,27 +752,27 @@ asm $2000
 :DISP CLD
  TSX
  LDA $0101,X
- STA :RD+1
+:RB06 STA :RD+1
  CLC
  ADC #3
  STA $0101,X
  LDA $0102,X
- STA :RD+2
+:RB07 STA :RD+2
  ADC #0
  STA $0102,X
  LDY #3
- JSR :RD
- STA :PRD+2
+:RB08 JSR :RD
+:RB09 STA :PRD+2
  PHA
  DEY
- JSR :RD
- STA :PRD+1
+:RB10 JSR :RD
+:RB11 STA :PRD+1
  PHA
  DEY
- JSR :RD
+:RB12 JSR :RD
  PHA
  LDY #0
- JSR :PRD
+:RB13 JSR :PRD
  CMP #80
  BCC :DI1
  LDA #79
@@ -671,9 +783,9 @@ asm $2000
 ; The stack: the caller's bank (bit 7: aux), the count, the command, the parameters' address
 :DI2 JSR :PRD
  STA :RAMWRM
- STA :PBUF,Y
+:RB15 STA :PBUF,Y
  STA :RAMWRA
- STA :PBUF,Y
+:RB16 STA :PBUF,Y
  DEY
  BPL :DI2
 ; In the aux memory now (this page's other copy)
@@ -688,9 +800,9 @@ asm $2000
  CMP #$08
  BNE :DI5
  LDA $0106,X
- STA :PWR+1
+:RB17 STA :PWR+1
  LDA $0107,X
- STA :PWR+2
+:RB18 STA :PWR+2
  LDY $0104,X
  LDA $0103,X
  BMI :DI3
@@ -705,18 +817,18 @@ asm $2000
  STA :RAMWRM
  STA :RAMRDM
 :DI6 PLA
- STA :RA
+:RB20 STA :RA
  PLA
- STA :RP
+:RB21 STA :RP
  TSX
  TXA
  CLC
  ADC #5
  TAX
  TXS
- LDA :RP
+:RB22 LDA :RP
  PHA
- LDA :RA
+:RB23 LDA :RA
  PLP
  RTS
 :RD LDA $FFFF,Y
@@ -735,62 +847,62 @@ asm $2000
 ; LOAD's file part, from the aux code: the main memory's, then back
 :MAINLOAD STA :RAMRDM
  STA :RAMWRM
- JSR :MLOAD
+:RB24 JSR :MLOAD
  STA :RAMWRA
  STA :RAMRDA
  RTS
 ; CATALOG's part (A, MDIR's), from the aux code: the main memory's, then back (A and C kept)
 :MAINDIR STA :RAMRDM
  STA :RAMWRM
- JSR :MDIR
+:RB25 JSR :MDIR
  STA :RAMWRA
  STA :RAMRDA
  RTS
 ; LOAD's progress hook (in the bridge: the main stub is full), from MLOAD: after the pathname (the count 3 more than
 ; its length), its address; none, its high byte 0
 :MHOOK STZ :HOOK+1
- LDA :PATH
+:RB27 LDA :PATH
  CLC
  ADC #3
- CMP :PBUF
+:RB28 CMP :PBUF
  BEQ :MH1
  BCS :MH9
 :MH1 LDX :PATH
- LDA :PATH+1,X
- STA :HOOK
- LDA :PATH+2,X
- STA :HOOK+1
+:RB30 LDA :PATH+1,X
+:RB31 STA :HOOK
+:RB32 LDA :PATH+2,X
+:RB33 STA :HOOK+1
 :MH9 RTS
 ; The hook (its high byte 0: none) called, A the part of the file in the card's RAM: 0-255, 255 all of it. In 256
 ; bytes, the part read L (CADR / 256), the file T (its EOF / 256, 4096 at most): L * 256 / T, a bit at a time
 :MPROG LDA :HOOK+1
  BEQ :MP9
- LDA :CADR+1
- STA :PR
- CMP :P_EOF+3
- LDA :CADR+2
- STA :PR+1
- SBC :P_EOF+4
+:RB35 LDA :CADR+1
+:RB36 STA :PR
+:RB37 CMP :P_EOF+3
+:RB38 LDA :CADR+2
+:RB39 STA :PR+1
+:RB40 SBC :P_EOF+4
  BCS :MPALL
  LDX #8
 :MP1 ASL :PR
- ROL :PR+1
- LDA :PR
+:RB42 ROL :PR+1
+:RB43 LDA :PR
  SEC
- SBC :P_EOF+3
+:RB44 SBC :P_EOF+3
  TAY
- LDA :PR+1
- SBC :P_EOF+4
+:RB45 LDA :PR+1
+:RB46 SBC :P_EOF+4
  BCC :MP2
- STA :PR+1
- STY :PR
+:RB47 STA :PR+1
+:RB48 STY :PR
 :MP2 ROL :PQ
  DEX
  BNE :MP1
- LDA :PQ
- JMP (:HOOK)
+:RB50 LDA :PQ
+:RB51 JMP (:HOOK)
 :MPALL LDA #255
- JMP (:HOOK)
+:RB52 JMP (:HOOK)
 :MP9 RTS
 ; The hook; the division's remainder, its quotient
 :HOOK .DW 0
@@ -798,6 +910,51 @@ asm $2000
 :PQ .DB 0
  .DEPHASE
 :BRIDGEEND
+;
+; ---- Applesoft2's BASIC entry, in main RAM below the player's ProDOS buffer ----
+:A2IMG
+ .PHASE :A2CODE
+; BASIC's main-world call: the A2 service restores its aux stack and masks IRQs on return.
+; The legacy caller already shares the main stack with ProDOS.
+:BASICCALL BIT :RDALTZP
+ BPL :MAINBASIC
+ LDA #<:MAINBASIC
+ LDX #>:MAINBASIC
+ JSR :A2DISPATCH
+ .DB :A2CALLMAIN
+ BCC :BCDONE
+ LDA #:E_NORUNTIME
+:RC01 STA :BERR
+:BCDONE RTS
+:MAINBASIC LDA :BASICCMD
+ CMP #:K_MAINCALL
+ BEQ :BCCALL
+ CMP #:K_WAITKEY
+ BEQ :BCWAIT
+ STA :BCCMD
+:RC03 JSR :DISPATCH
+:BCCMD .DB 0
+:RC04 .DW :PBUF
+:RC05 STA :BERR
+ RTS
+:BCCALL LDA :PBUF
+ CMP #2
+ BNE :BCBAD
+ CLI
+ JSR :BCJUMP
+ BRA :BCOK
+:BCJUMP JMP (:PBUF+1)
+:BCWAIT CLI
+:BCKEY LDA :KBD
+ BPL :BCKEY
+ BIT :KBDSTRB
+:BCOK LDA #0
+ BRA :BCRESULT
+:BCBAD LDA #:E_COUNT
+:BCRESULT STA :BERR
+ RTS
+ .DEPHASE
+:A2END
 ;
 ; ---- The player, at $0800 in the aux memory ----
 :AUXIMG
@@ -815,7 +972,7 @@ asm $2000
  BCS :KBAD
  LDA :KCOUNT,X
  BMI :K2
- CMP :PBUF
+:RA01 CMP :PBUF
  BEQ :K2
  LDA #:E_COUNT
  SEC
@@ -857,7 +1014,7 @@ asm $2000
  LDA :SFLAGS
  AND #$FE
  STA :SFLAGS
- JSR :MAINLOAD
+:RA03 JSR :MAINLOAD
  CMP #0
  BEQ :LO1
  SEC
@@ -1077,10 +1234,10 @@ asm $2000
  SEI
  LDA :MUTED
  EOR #$FF
- AND :PBUF+1
+:RA05 AND :PBUF+1
  AND #$0F
  PHA
- LDA :PBUF+1
+:RA06 LDA :PBUF+1
  AND #$0F
  STA :MUTED
  PLA
@@ -1094,7 +1251,7 @@ asm $2000
  SEI
  LDX #39
 :SA1 LDA :STAT,X
- STA :PBUF+1,X
+:RA07 STA :PBUF+1,X
  DEX
  BPL :SA1
  PLP
@@ -1107,25 +1264,25 @@ asm $2000
 ; listed in the aux memory at the address after the pathname (then the most entries): the directory's full
 ; pathname (65 bytes: its length, then it), the entries' count, then each entry, 20 bytes: its storage type and
 ; name's length, its name (15), its file type, its EOF (3, low byte first). Read a block at a time (MDIR, in the
-; main memory, copies each to the aux's $9600)
+; main memory, copies each to the aux's RBUF)
 :CATALOG LDX :PATH
  TXA
  CLC
  ADC #4
- CMP :PBUF
+:RA10 CMP :PBUF
  BEQ :CA1
  LDA #:E_COUNT
  SEC
  RTS
 :CA1 LDA :PATH+1,X
  STA :CAW+1
- LDA :PATH+2,X
+:RA12 LDA :PATH+2,X
  STA :CAW+2
- LDA :PATH+3,X
+:RA13 LDA :PATH+3,X
  STA :CMAX
  STZ :CCNT
  LDA #0
- JSR :MAINDIR
+:RA14 JSR :MAINDIR
  BCC :CA2
  RTS
 ; The full pathname, then the count's place (written at the end)
@@ -1142,7 +1299,7 @@ asm $2000
  JSR :CAPUT
 ; A block: its 13 entries at 4 + 39 * n; deleted ones (storage type 0) and the headers ($E, $F) left out
 :CA3 LDA #1
- JSR :MAINDIR
+:RA16 JSR :MAINDIR
  BCC :CA4
  CMP #:E_EOF
  BNE :CA8
@@ -1150,7 +1307,7 @@ asm $2000
  BRA :CA8
 :CA4 LDA #<(:RBUF+4)
  STA :CAR+1
- LDA #>(:RBUF+4)
+:RA17 LDA #>(:RBUF+4)
  STA :CAR+2
  LDA #13
  STA :CI
@@ -1191,7 +1348,7 @@ asm $2000
  LDA :CCNT
 :CAC STA $FFFF
  LDA #2
- JSR :MAINDIR
+:RA18 JSR :MAINDIR
  PLA
  BNE :CA9
  JMP :KOK
@@ -2327,4 +2484,77 @@ asm $2000
 .DB $FF,$FD,$FA,$F4,$EB,$E0,$D4,$C5,$B4,$A1,$8D,$78,$61,$4A,$31,$18
  .DEPHASE
 :AUXEND
+;
+; Load address minus execution address for each copied image.
+:MAINLOADOFF EQU :MAINIMG-:MAINCODE
+:BRIDGELOADOFF EQU :BRIDGEIMG-:BRIDGE
+:A2LOADOFF EQU :A2IMG-:A2CODE
+:AUXLOADOFF EQU :AUXIMG-:AUXCODE
+; High-byte fixups, grouped by the image holding the operand.
+:RELOCS
+; Install
+ .DW :INERR+2,:RI02+1,:RI03+2
+ .DW :RI04+2,:RI05+2,:RI06+1
+ .DW :RI07+2,:RI08+2,:RI09+2
+ .DW :IN4+2,:RI11+2,:RI12+2
+ .DW :RI13+2,:RI14+1,:RI15+1
+; Main
+ .DW :MAINLOADOFF+:MLOAD+2,:MAINLOADOFF+:RM02+2,:MAINLOADOFF+:RM03+1
+ .DW :MAINLOADOFF+:RM04+2,:MAINLOADOFF+:MOPEN+2,:MAINLOADOFF+:ML2+2
+ .DW :MAINLOADOFF+:ML2A+2,:MAINLOADOFF+:ML3+2,:MAINLOADOFF+:RM09+2
+ .DW :MAINLOADOFF+:RM10+2,:MAINLOADOFF+:RM11+2,:MAINLOADOFF+:RM12+1
+ .DW :MAINLOADOFF+:RM13+2,:MAINLOADOFF+:RM14+2,:MAINLOADOFF+:RM15+2
+ .DW :MAINLOADOFF+:RM16+2,:MAINLOADOFF+:ML5A+2,:MAINLOADOFF+:RM18+2
+ .DW :MAINLOADOFF+:RM19+2,:MAINLOADOFF+:RM20+2,:MAINLOADOFF+:ML6+2
+ .DW :MAINLOADOFF+:RM22+2,:MAINLOADOFF+:RM23+2,:MAINLOADOFF+:RM24+1
+ .DW :MAINLOADOFF+:RM25+2,:MAINLOADOFF+:RM26+2,:MAINLOADOFF+:RM27+2
+ .DW :MAINLOADOFF+:RM28+2,:MAINLOADOFF+:RM29+2,:MAINLOADOFF+:RM30+2
+ .DW :MAINLOADOFF+:RM31+2,:MAINLOADOFF+:RM32+2,:MAINLOADOFF+:RM33+1
+ .DW :MAINLOADOFF+:RM34+2,:MAINLOADOFF+:RM35+2,:MAINLOADOFF+:RM36+2
+ .DW :MAINLOADOFF+:RM37+2,:MAINLOADOFF+:RM38+2,:MAINLOADOFF+:RM39+2
+ .DW :MAINLOADOFF+:RM40+2,:MAINLOADOFF+:RM41+1,:MAINLOADOFF+:RM42+2
+ .DW :MAINLOADOFF+:RM43+2,:MAINLOADOFF+:RM44+2,:MAINLOADOFF+:RM45+2
+ .DW :MAINLOADOFF+:RM46+2,:MAINLOADOFF+:RM47+2,:MAINLOADOFF+:RM48+2
+ .DW :MAINLOADOFF+:ML9+2,:MAINLOADOFF+:RM50+1,:MAINLOADOFF+:RM51+2
+ .DW :MAINLOADOFF+:RM52+1,:MAINLOADOFF+:MD5+2,:MAINLOADOFF+:RM54+2
+ .DW :MAINLOADOFF+:RM55+2,:MAINLOADOFF+:RM56+2,:MAINLOADOFF+:RM57+2
+ .DW :MAINLOADOFF+:RM58+2,:MAINLOADOFF+:RM59+2,:MAINLOADOFF+:RM60+2
+ .DW :MAINLOADOFF+:RM61+2,:MAINLOADOFF+:RM62+2,:MAINLOADOFF+:RM63+1
+ .DW :MAINLOADOFF+:RM64+2,:MAINLOADOFF+:RM65+2,:MAINLOADOFF+:RM66+1
+ .DW :MAINLOADOFF+:RM67+2,:MAINLOADOFF+:RM68+2,:MAINLOADOFF+:RM69+2
+ .DW :MAINLOADOFF+:RM70+2,:MAINLOADOFF+:FP3+2,:MAINLOADOFF+:FP4+2
+ .DW :MAINLOADOFF+:RM73+2,:MAINLOADOFF+:RM74+2,:MAINLOADOFF+:FP5+2
+ .DW :MAINLOADOFF+:RM76+1,:MAINLOADOFF+:RM77+1,:MAINLOADOFF+:RM78+1
+ .DW :MAINLOADOFF+:RM79+1,:MAINLOADOFF+:RM80+1
+; Bridge
+ .DW :BRIDGELOADOFF+:DISPATCH+2,:BRIDGELOADOFF+:RB02+2,:BRIDGELOADOFF+:RB03+2
+ .DW :BRIDGELOADOFF+:RB04+1,:BRIDGELOADOFF+:RB05+2,:BRIDGELOADOFF+:RB06+2
+ .DW :BRIDGELOADOFF+:RB07+2,:BRIDGELOADOFF+:RB08+2,:BRIDGELOADOFF+:RB09+2
+ .DW :BRIDGELOADOFF+:RB10+2,:BRIDGELOADOFF+:RB11+2,:BRIDGELOADOFF+:RB12+2
+ .DW :BRIDGELOADOFF+:RB13+2,:BRIDGELOADOFF+:DI2+2,:BRIDGELOADOFF+:RB15+2
+ .DW :BRIDGELOADOFF+:RB16+2,:BRIDGELOADOFF+:RB17+2,:BRIDGELOADOFF+:RB18+2
+ .DW :BRIDGELOADOFF+:DI3+2,:BRIDGELOADOFF+:RB20+2,:BRIDGELOADOFF+:RB21+2
+ .DW :BRIDGELOADOFF+:RB22+2,:BRIDGELOADOFF+:RB23+2,:BRIDGELOADOFF+:RB24+2
+ .DW :BRIDGELOADOFF+:RB25+2,:BRIDGELOADOFF+:MHOOK+2,:BRIDGELOADOFF+:RB27+2
+ .DW :BRIDGELOADOFF+:RB28+2,:BRIDGELOADOFF+:MH1+2,:BRIDGELOADOFF+:RB30+2
+ .DW :BRIDGELOADOFF+:RB31+2,:BRIDGELOADOFF+:RB32+2,:BRIDGELOADOFF+:RB33+2
+ .DW :BRIDGELOADOFF+:MPROG+2,:BRIDGELOADOFF+:RB35+2,:BRIDGELOADOFF+:RB36+2
+ .DW :BRIDGELOADOFF+:RB37+2,:BRIDGELOADOFF+:RB38+2,:BRIDGELOADOFF+:RB39+2
+ .DW :BRIDGELOADOFF+:RB40+2,:BRIDGELOADOFF+:MP1+2,:BRIDGELOADOFF+:RB42+2
+ .DW :BRIDGELOADOFF+:RB43+2,:BRIDGELOADOFF+:RB44+2,:BRIDGELOADOFF+:RB45+2
+ .DW :BRIDGELOADOFF+:RB46+2,:BRIDGELOADOFF+:RB47+2,:BRIDGELOADOFF+:RB48+2
+ .DW :BRIDGELOADOFF+:MP2+2,:BRIDGELOADOFF+:RB50+2,:BRIDGELOADOFF+:RB51+2
+ .DW :BRIDGELOADOFF+:RB52+2
+; Basic
+ .DW :A2LOADOFF+:RC01+2,:A2LOADOFF+:MAINBASIC+2,:A2LOADOFF+:RC03+2
+ .DW :A2LOADOFF+:RC04+1,:A2LOADOFF+:RC05+2,:A2LOADOFF+:BCCALL+2
+ .DW :A2LOADOFF+:BCJUMP+2,:A2LOADOFF+:BCRESULT+2
+; Aux
+ .DW :AUXLOADOFF+:RA01+2,:AUXLOADOFF+:INIT+2,:AUXLOADOFF+:RA03+2
+ .DW :AUXLOADOFF+:PS1+2,:AUXLOADOFF+:RA05+2,:AUXLOADOFF+:RA06+2
+ .DW :AUXLOADOFF+:RA07+2,:AUXLOADOFF+:XCALL+2,:AUXLOADOFF+:CATALOG+2
+ .DW :AUXLOADOFF+:RA10+2,:AUXLOADOFF+:CA1+2,:AUXLOADOFF+:RA12+2
+ .DW :AUXLOADOFF+:RA13+2,:AUXLOADOFF+:RA14+2,:AUXLOADOFF+:CA2A+2
+ .DW :AUXLOADOFF+:RA16+2,:AUXLOADOFF+:RA17+1,:AUXLOADOFF+:RA18+2
+ .DW 0
 .

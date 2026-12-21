@@ -57,7 +57,7 @@ const RUNTIME_ORG = RUNTIME;
 const TXTTAB = 0x67; // the standard program's start: the runtime's own zero page (aux) has to be told
 const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the ROM's cold start in the main zero page
 const RNDSEED_END = 0xcd;
-export const STUB_BASE = 0xbc00; // the stub's first page: its service table
+export const STUB_BASE = 0xbc00; // the stub's first page: its helpers
 export const STUB = STUB_BASE + 0x100; // main RAM: JMP to the dispatcher
 export const STUB_RUN = STUB + 3; // JMP to the runtime entry
 export const PROGRAM = 0x6800; // between the test driver and the graphics shape table
@@ -328,7 +328,7 @@ export const dispatcherSymbols = () => ({
 	entry: STUB,
 	selectors: basicSymbols.SERVICE!,
 	shellSelectors: symbols.SHELLSERVICE!,
-	registerService: basicSymbols.global!.REGISTERSERVICEADDR!,
+	registerService: STUB + 6, // third JMP in StubEntrypoints
 	slotCount: symbols.global!.SERVICE_COUNT!,
 	mapRom: symbols.global!.MAP_ROM!,
 });

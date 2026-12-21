@@ -9,7 +9,7 @@ discussion of 2026-12-08.
 - Video card: sprites and their collisions (`walk`, `collisions`, `invaders`), hardware scrolling (`platformer`,
   `scroll-log`, `scroll-log-text`, `scroll-text`), fonts (`font`, `font-pixelon`, `fonts`), EXPAND (`expand`), the
   console's colours (`colours-40.bas`, `colours-80.bas`).
-- Sound card: the MOD player (`soundcard-mod.asm`), its menu (`soundcard-modplay.bas`), its viewer (`tracker`);
+- Sound card: the MOD player (`examples/soundcard/modplayer.asm`), its menu (`examples/soundcard/play.mod.bas`), its viewer (`tracker`);
   PLAY, SET (the volume, the rate), the pan, MIXER, ENDED read: the keyboard (`demo-keys.asm`).
 - Both: PAT8, the collision masks, PLAY's offset, samples built by the 6502: the breakout (`demo-breakout.asm`).
 
@@ -50,12 +50,17 @@ The order: 1 (the showpiece), 3 (quick, very visual), 6 (sound played), 2 (a gam
 
 ## The intro
 
-`examples/demo-intro.asm` (BSAVEd as INTRO.FX, $4000-$4FBF) and its launcher `examples/demo-intro.bas` (INTRO), in
+`examples/demo-intro.asm` (BSAVEd as INTRO.FX at $4000) and its launcher `examples/demo-intro.bas` (INTRO), in
 the disk's EXAMPLES folder; the first of `demo.bas`' menu (DEMO at the volume's root). INTRO, from any prefix:
 HIMEM: 35840, BLOAD EXAMPLES/INTRO.FX, the loading screen at once (`CALL 16387`; no video card, LDOK 0 at $7B16:
 no intro, back to DEMO), BRUN MODPLAYER (the volume's root), LOAD SONGS/AXEL.F.MOD with INTRO.FX's progress hook ($4006),
 START, the intro (`CALL 16384`), STOP at its return, RUN DEMO. Without MODPLAYER ("MP" at $9812) or the song, the
 intro runs silent.
+
+For Applesoft2, compile `demo-intro.bas` with `bas2tok --fast` and install the fast form as `EXAMPLES/INTRO.FAST`.
+Install the fast menu as `DEMO` at the volume root so Esc from the intro returns to it. Install `MODPLAYER`
+at the volume root for music. The intro uses the silent path when the player or song is unavailable. See the
+[Applesoft2 player setup](SOUNDCARD.md#playing-mods-under-applesoft2).
 
 INTRO.FX's entry points, a JMP each: $4000 the intro, $4003 the loading screen, $4006 LOAD's progress hook.
 
@@ -249,7 +254,7 @@ back at the quit.
 
 ## The menu's &
 
-`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $2400-$2A15, the & vector at $3F5; the
+`demo.bas` draws through MENU.FX (`examples/demo-menu.asm`, BLOADed at $2400-$2A36, the & vector at $3F5; the
 program's LOMEM at $2C00, its text below $2400):
 
 - `& row, col, colour, width, string [, colour, width, string]...`: strings written straight into the text page,

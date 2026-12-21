@@ -1,7 +1,7 @@
 # The sound card
 
 A //e slot card (`slots/soundcard/`, `soundcard` in the slots' list): a Mockingboard, and beside it a sample player
-with its own RAM, its voices for a MOD player the 6502 runs (`examples/soundcard-mod.asm`). The video card's way:
+with its own RAM, its voices for a MOD player the 6502 runs (`examples/soundcard/modplayer.asm`). The video card's way:
 what exists keeps working, the new runs on a coprocessor the 6502 gives commands to. Notes from the design
 discussion of 2026-12-04.
 
@@ -40,8 +40,8 @@ The emulator's card is then the firmware's reference: its AYs and VIAs are alrea
    on the Mockingboard (the Mockingboard card's too, not only this one's).
 3. **Voices** (done, version 2): SAMPLE, PLAY, SET, STOP; ENDED and its IRQ.
 4. **The MOD player** (done, version 3, [The MOD player](#the-mod-player)): on the 6502, not in the card. PLAY's
-   offset (a MOD's 9xx); `examples/soundcard-mod.asm`, a library under BASIC.SYSTEM reading the song from a ProDOS
-   disk; its menu, `examples/soundcard-modplay.bas`.
+   offset (a MOD's 9xx); `examples/soundcard/modplayer.asm`, a library under BASIC.SYSTEM reading the song from a ProDOS
+   disk; its menu, `examples/soundcard/play.mod.bas`.
 5. **The mixer** (done, version 4): MIXER.
 6. **Its panel** (done, [Its panel](#its-panel)): its voices, its samples, its sample RAM.
 7. **The library in the aux memory** (done, [Its API](#its-api)): a stub in the main memory, one entry point,
@@ -181,14 +181,14 @@ mixer   .db $06, 255, 255, 64      ; MIXER: master, AYs, voices
 
 ## The MOD player
 
-On the 6502 (`examples/soundcard-mod.asm`), not in the card: the Amiga's way, its 68000 running the song, its Paula
+On the 6502 (`examples/soundcard/modplayer.asm`), not in the card: the Amiga's way, its 68000 running the song, its Paula
 playing the samples. The card stays a sound chip; the program has the song in hand (its own sync points, effects,
 formats; sound effects on the voices after the song's).
 
-- **A library under BASIC.SYSTEM, in the aux memory**: MODPLAYER, a BIN at $2000 (assembled from the listing, then
-  BSAVEd on the ProDOS disk: `BSAVE MODPLAYER,A$2000,L5460`, the length the assembler reports), its installer and
+- **A library for BASIC.SYSTEM and Applesoft2, in the aux memory**: MODPLAYER, a BIN at $2000 (assembled from the
+  listing and BSAVEd using the length the assembler reports), its installer and
   the images of its three parts. `HIMEM: 35840` ($8C00) first, no file open (BASIC.SYSTEM's 1K general buffer at
-  HIMEM, $8C00-$8FFF), then `BRUN MODPLAYER`. Its menu, `examples/soundcard-modplay.bas` (PLAYMOD): the directory,
+  HIMEM, $8C00-$8FFF), then `BRUN MODPLAYER`. Its menu, `examples/soundcard/play.mod.bas` (PLAYMOD): the directory,
   a file asked for, played until a key. A game can use it the same way, with its own menu.
 - **Installing**: a 128K //e (MACHID; $FA otherwise), the card found (a VIA at $Cn00, then `"SC"` in that slot's
   I/O; $FE otherwise); the main stub to $9000-$99FF (below BASIC.SYSTEM's $9A00), its code to aux $0800-$1EFF, the
@@ -234,6 +234,25 @@ list    .db $03, 0, 1        ; PLAY voice 0, sample 1
         .db 0                ; END
 ```
 
+### Playing MODs under Applesoft2
+
+1. Install `ASOFT2.SYSTEM`, `BIN/BASIC`, and `BIN/BASIC.LC` from the same build with `CallMain` support.
+2. Assemble `examples/soundcard/modplayer.asm` and `examples/soundcard/tracker.asm`. Install them at the volume
+   root as `MODPLAYER` and `TRACKER`, both ProDOS BIN files at `$2000`. Use the same binaries with BASIC.SYSTEM.
+   MODPLAYER detects Applesoft2 at launch and TRACKER uses the installed player's bridge.
+3. Compile `examples/soundcard/play.mod.bas` with `bas2tok --fast` and install the fast form as `PLAY.MOD.FAST`
+   at the volume root. Enter `BASIC` from the shell and run `RUN /VOLUME/PLAY.MOD.FAST`, or choose `PLAY.MOD` in DEMO.
+
+Under Applesoft2, the player uses main `$8700-$91FF` and places the bridge in both banks at `$9000`. Set BASIC's HIMEM
+to `$8400` before installing it and leave BASIC's workspace at `$9200` or higher. The launcher sets HIMEM and
+the installer checks the workspace address. For the intro, use the same `MODPLAYER` and the updated
+`INTRO.FX` and `INTRO.FAST`.
+
+From Applesoft2 BASIC, write the command at `$9009` and its parameters at `$9020`, then call `$9006` and read
+the error at `$9010`. Playback advances while the player has control with ProDOS interrupts available.
+Use the tracker (`$09`, XCALL), `$0C` to call a main-memory routine with interrupts enabled, or `$0D` to wait
+for a key. The interpreter masks IRQs while it runs BASIC statements.
+
 ### Its memory
 
 | Where       | What                                                                                      |
@@ -250,8 +269,8 @@ bridge is free (the tracker's at $4000), $9500-$97FF but while CATALOG runs (its
 
 ### Its API
 
-Version 2 of the library (not the card's): one entry point, the MLI's way, in the main memory or the aux. For the
-programs following the song (a viewer: [the tracker](TRACKER.md); a game's sync points).
+The native interface for the BASIC.SYSTEM layout uses one entry point in main or aux memory. For Applesoft2,
+the native entry is `$9000` and uses the same inline arguments with main zero page and stack selected.
 
 ```asm
         JSR $9800        ; DISPATCH

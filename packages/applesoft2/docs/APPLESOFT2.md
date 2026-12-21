@@ -288,7 +288,7 @@ Recompile older fast files to use this format.
   TXTPTR $B8, the ROM's FRMNUM, CHKCOM, GETADR entries): a shim table at those addresses. An Applesoft2 `&` routine
   returns with `A = 0` on success or an `ERRNUM` code in `A` to raise a BASIC error.
 
-Machine-code extensions can look up a workspace field with `JSR $BD00` followed by `.db $12`
+Machine-code extensions can look up a workspace field with `JSR $BD00` followed by `.db $01`
 (`Service::Workspace`). Pass the workspace selector in `Y`. The service returns the address of a two-byte
 pointer in `A` (low) and `X` (high) with carry clear. An unknown selector or an empty handler slot returns carry set.
 The call leaves the memory banking unchanged. Selectors 1–4 refer to auxiliary zero page while the runtime is active.
@@ -300,6 +300,12 @@ The call leaves the memory banking unchanged. Selectors 1–4 refer to auxiliary
 | 2        | Integer bank                           |
 | 3        | String bank                            |
 | 4        | Array bank                             |
+
+`JSR $BD00` followed by `.db $03` (`Service::CallMain`) takes a native routine's address in A/X.
+From the aux runtime it calls the routine with main zero page, main stack and ROM mapped. The routine can
+enable ProDOS interrupts during playback. It returns with `RTS`; Applesoft2 masks IRQs before restoring
+the aux runtime. Carry is clear on return, or set if called from the main environment. The callback's
+registers are not returned.
 
 ## Stub service slots
 
