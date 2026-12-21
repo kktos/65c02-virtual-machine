@@ -79,4 +79,15 @@ describe("useDiskStorage", () => {
 		await setDiskPinned("a.po", false);
 		expect((await getAllDisks())[0].pinned).toBe(false);
 	});
+
+	it("keeps a disk's symbol source across library updates and removes it when cleared", async () => {
+		const { saveDisk, renameDisk, setSymbolSourceUrl, getSymbolSourceUrl } = useDiskStorage();
+		await saveDisk("a.po", "A", "a.po", bytes(4));
+		await setSymbolSourceUrl("a.po", "https://example.com/applesoft2.sym");
+		await renameDisk("a.po", "Renamed");
+		await saveDisk("a.po", "A", "a.po", bytes(8));
+		expect(await getSymbolSourceUrl("a.po")).toBe("https://example.com/applesoft2.sym");
+		await setSymbolSourceUrl("a.po", undefined);
+		expect(await getSymbolSourceUrl("a.po")).toBeUndefined();
+	});
 });

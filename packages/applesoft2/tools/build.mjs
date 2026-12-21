@@ -10,6 +10,33 @@ const build = new URL("build/", project);
 const lock = new URL(".version.lock", build);
 const state = new URL(".version.json", build);
 const pending = new URL(".version.tmp", build);
+const vm = new URL("../vm6502/", project);
+const publicSymbols = new URL("public/applesoft2/", vm);
+
+const publishSymbols = () => {
+	const manifest = { applesoft2: "applesoft2.sym", asoft2: "asoft2.sym", basic: "basic.sym" };
+	const system = readFileSync(new URL(manifest.asoft2, build), "utf8");
+	const basic = readFileSync(new URL(manifest.basic, build), "utf8");
+	// Scope the overlapping language-card addresses for the VM's debugger.
+	const sidecar = [
+		system.replace(/^REGIONS:(?=\r?$)/m, "REGIONS [scope=lc_bank2]:"),
+		basic
+			.replace(/^RUNTIME:(?=\r?$)/m, "RUNTIME [scope=lc_bank1]:")
+			.replace(/^LISTER:(?=\r?$)/m, "LISTER [scope=lc_bank2]:"),
+	].join("\n");
+
+	mkdirSync(publicSymbols, { recursive: true });
+	for (const [name, text] of [
+		[manifest.asoft2, system],
+		[manifest.basic, basic],
+		[manifest.applesoft2, sidecar],
+		["symbols.json", `${JSON.stringify(manifest, null, 2)}\n`],
+	]) {
+		const staged = new URL(`${name}.tmp`, build);
+		writeFileSync(staged, text);
+		renameSync(staged, new URL(name, publicSymbols));
+	}
+};
 
 mkdirSync(build, { recursive: true });
 mkdirSync(lock);
@@ -43,6 +70,7 @@ try {
 	if (!process.exitCode) {
 		writeFileSync(pending, JSON.stringify({ version, subversion }) + "\n");
 		renameSync(pending, state);
+		if (!values.hardware && existsSync(new URL("vite.config.ts", vm))) publishSymbols();
 	}
 } finally {
 	rmdirSync(lock);

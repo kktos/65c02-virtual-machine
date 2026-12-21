@@ -61,6 +61,63 @@ describe("text parsers", () => {
 });
 
 describe("symbols storage", () => {
+	it("replaces a disk's sourced symbols while preserving manual labels", async () => {
+		let app = await loadApp();
+		await app.symbols.initSymbols(MACHINE);
+		await app.symbols.setDiskKey("local.po");
+		await app.symbols.addSymbol(0x2000, "MANUAL", "BASIC");
+		await app.symbols.replaceDiskSourceSymbols("local.po", [
+			{ ns: "BASIC", scope: "main", label: "COLLISION", addr: 0x2000, src: "" },
+			{ ns: "BASIC", scope: "main", label: "ENTRY", addr: 0x2001, src: "" },
+		]);
+		expect(app.symbols.getLabelForAddress(0x2000, "main")).toBe("MANUAL");
+		expect(app.symbols.getLabelForAddress(0x2001, "main")).toBe("ENTRY");
+
+		app = await loadApp();
+		await app.symbols.initSymbols(MACHINE);
+		await app.symbols.setDiskKey("local.po");
+		await app.symbols.replaceDiskSourceSymbols("local.po", [
+			{ ns: "BASIC", scope: "main", label: "NEW_ENTRY", addr: 0x2002, src: "" },
+		]);
+		expect(app.symbols.getLabelForAddress(0x2001, "main")).toBeUndefined();
+		expect(app.symbols.getLabelForAddress(0x2002, "main")).toBe("NEW_ENTRY");
+		await app.symbols.replaceDiskSourceSymbols("local.po", []);
+		expect(app.symbols.getLabelForAddress(0x2002, "main")).toBeUndefined();
+		expect(app.symbols.getLabelForAddress(0x2000, "main")).toBe("MANUAL");
+	});
+
+	it("imports tsAsm absolute labels into the active disk", async () => {
+		const app = await loadApp();
+		await app.symbols.initSymbols(MACHINE);
+		await app.symbols.setDiskKey("applesoft2.po");
+		await app.symbols.addSymbolsFromText(
+			[
+				"ALIASES:",
+				"  EXPAND: label number = $B600 ;../shell/aliases.asm:6:1",
+				"  EXPAND.CACHED: label number = $B608 ;../shell/aliases.asm:10:1",
+				"  CACHE_SIZE: const number = $0400",
+				"BASIC:",
+				"  ENTRY: label reloc = BASIC+$0000",
+				"  INSTALL: >-",
+				"    label number = $BD00",
+				"    ;../../install.asm:12:1",
+			].join("\r\n"),
+		);
+
+		expect(app.symbols.getLabelForAddress(0xb600, "main")).toBe("EXPAND");
+		expect(app.symbols.getAddressForLabel("EXPAND.CACHED", "ALIASES")).toBe(0xb608);
+		expect(app.symbols.getSymbolForAddress(0xbd00, "main")).toMatchObject({
+			ns: "BASIC",
+			label: "INSTALL",
+			src: "../../install.asm:12:1",
+		});
+		expect(app.symbols.getLabelForAddress(0x0400, "main")).toBeUndefined();
+		expect(app.symbols.getLabelForAddress(0x0000, "main")).toBeUndefined();
+
+		await app.symbols.setDiskKey("other.po");
+		expect(app.symbols.getLabelForAddress(0xb600, "main")).toBeUndefined();
+	});
+
 	it("persists system and disk symbols across reloads", async () => {
 		let app = await loadApp();
 		await app.symbols.initSymbols(MACHINE);
