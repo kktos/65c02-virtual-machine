@@ -1,7 +1,7 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	KernelService { LoadProgram = SYSTEM_ID+5, MarkCommandFailed }
+				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed }
 				.enum	LoadErrorSource { ProDOS = 0, Kernel }
 				.enum	LoadError { InvalidPath = 0, NotBinary, AddressOutOfRange, TooLarge }
 

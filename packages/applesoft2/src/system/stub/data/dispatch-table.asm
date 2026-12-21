@@ -1,28 +1,55 @@
 /* The installer copies the table with the shell's services owned by zero.
-   Commands can claim the empty slots for the lifetime of their invocation. The types are in stub.intf.asm. */
+   Commands can claim the free slots for the lifetime of their invocation. The types are in stub.intf.asm. */
 CURRENT_OWNER:	.db		0
 
-/* The id of each slot, in the order of the table below, and 0 for a free one: the dispatcher looks for the id here and
-   takes the row at the same index. */
-IDS:			.db		ShellService::Usage, ShellService::AtEnd, ShellService::ReadInt, ShellService::ReadPath
-				.db		ShellService::ReadWord, KernelService::LoadProgram, KernelService::MarkCommandFailed
-				.db		ShellService::Execute, ShellService::PrintNumber, ShellService::Call
-				.assert	.pc-IDS == SHELL_SERVICES
-				.ds		COMMAND_SERVICES
-				.assert	.pc-IDS == SERVICE_COUNT
-				.assert	ServiceTable.Free == SHELL_SERVICES*.size(ServiceEntry)
-				.assert	.size(ServiceTable) == SERVICE_COUNT*.size(ServiceEntry), "SERVICE_COUNT must match the table"
+/* The table and IDS share the stub's data page with its variables and, at the page's end, the pending input or the
+   command name (see stub.data.asm): the slots that fit are 5 bytes each, a row and an id. */
+MAX_SERVICE_COUNT	.equ	28
 
-DISPATCHTABLE:	.res	ServiceTable {
-					Usage:			{ Target: shell::USAGE, Flags: MAP_KEEP },
-					AtEnd:			{ Target: shell::AT_END, Flags: MAP_KEEP },
-					ReadInt:		{ Target: shell::READ_INT, Flags: MAP_KEEP },
-					ReadPath:		{ Target: shell::READ_PATH, Flags: MAP_KEEP },
-					ReadWord:		{ Target: shell::READ_WORD, Flags: MAP_KEEP },
-					LoadProgram:	{ Target: resident::LOADPROGRAM, Flags: MAP_KEEP },
-					MarkFailed:		{ Target: resident::MARK_COMMAND_FAILED, Flags: MAP_KEEP },
-					Execute:		{ Target: shell::EXECUTE_LINE, Flags: MAP_KEEP },
-					PrintNumber:	{ Target: shell::PRINT_NUMBER, Flags: MAP_KEEP }
-				}
+/* The id of each slot is in IDS and its row in DISPATCHTABLE, at the same index: the dispatcher looks for the id and takes
+   the row. A service is declared once with the service macro, which emits the row and records the id, so the two
+   cannot drift. IDS follows the rows. The slots left come last, free, with a zero id: serviceCount counts them down. */
+SERVICE_IDS		=		[]
+serviceCount	=		MAX_SERVICE_COUNT
 
-				.assert	SERVICE_COUNT*.size(ServiceEntry) < $100, "service offsets and table size must fit in X"
+/**
+ * Declares a service of the shell or the kernel: appends its row to the table and its id to IDS.
+ * @param id - The service's id (a ShellService or KernelService member).
+ * @param handler - Its handler, or 0 when the dispatcher fills it in (ShellService::Call).
+ * @param mapping - The MAP_* bank it runs in.
+ */
+				.macro	service id, handler, mapping
+					.res	ServiceEntry { Target: handler, Flags: mapping }
+					.let	SERVICE_IDS = .push(SERVICE_IDS, id)
+					.let	serviceCount = serviceCount-1
+				.end
+
+DISPATCHTABLE:
+				service	ShellService::Usage, shell::USAGE, MAP_KEEP
+				service	ShellService::AtEnd, shell::AT_END, MAP_KEEP
+				service	ShellService::ReadInt, shell::READ_INT, MAP_KEEP
+				service	ShellService::ReadPath, shell::READ_PATH, MAP_KEEP
+				service	ShellService::ReadWord, shell::READ_WORD, MAP_KEEP
+				service	ShellService::Execute, shell::EXECUTE_LINE, MAP_KEEP
+				service	ShellService::PrintNumber, shell::PRINT_NUMBER, MAP_KEEP
+				service	KernelService::LoadProgram, resident::LOADPROGRAM, MAP_KEEP
+				service	KernelService::MarkCommandFailed, resident::MARK_COMMAND_FAILED, MAP_KEEP
+
+/* The dispatcher fills this row from the inline operands of ShellService::Call. */
+CALL_ENTRY:
+				service	ShellService::Call, 0, MAP_KEEP
+
+				; The shell's and the kernel's services
+				; the slots left are for the services the commands register.
+				.const	SHELL_SERVICES = .len(SERVICE_IDS)
+
+				.assert	serviceCount >= 0, "more services than MAX_SERVICE_COUNT slots"
+
+				.ds		serviceCount*.size(ServiceEntry)
+
+IDS:			.db		... SERVICE_IDS
+				.ds		serviceCount
+
+				.assert	.pc-IDS == MAX_SERVICE_COUNT
+				.assert	IDS-DISPATCHTABLE == MAX_SERVICE_COUNT*.size(ServiceEntry)
+				.assert	MAX_SERVICE_COUNT*.size(ServiceEntry) < $100, "service offsets and table size must fit in X"
