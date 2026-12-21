@@ -131,7 +131,7 @@ export let BASIC_ORG: number; // default placement of BIN/BASIC in the ProDOS fi
 export let BASIC_HEAP_TOP: number;
 export const PRODOS_BLOCK_SIZE = 0x200;
 export const saplingBlocks = (size: number) => 1 + Math.ceil(size / PRODOS_BLOCK_SIZE);
-export const SHELL_ORG = 0xaa00;
+export const SHELL_ORG = 0xa900;
 export let BASIC_ESTK: number;
 export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
@@ -250,16 +250,15 @@ const installBasicServices = (m: Machine) => {
 	const { WORKSPACE_PAGE, BASIC_SERVICES, BASIC_SERVICES_END } = basicSymbols.BASIC!;
 	const code = BASIC_ORG + basicSymbols.global!.RELOC_HEADER!;
 	m.bus.write(code + WORKSPACE_PAGE!, BASIC_HEAP_TOP >> 8);
-	const descriptorSize = 3; // Target and mapping flags.
-	const entrySize = 4; // The global table also stores the owner.
+	const descriptorSize = 4; // The id, the target and the mapping flags.
+	const entrySize = 4; // The global table's row also stores the owner.
 	const tableAt = code + BASIC_SERVICES! - BASIC_ORG;
 	const tableEnd = code + BASIC_SERVICES_END! - BASIC_ORG;
-	for (
-		let at = tableAt, target = symbols.STUB!.DISPATCHTABLE!;
-		at < tableEnd;
-		at += descriptorSize, target += entrySize
-	) {
-		command.subarray(at, at + descriptorSize).forEach((byte, i) => m.bus.write(target + i, byte));
+	const { IDS, DISPATCHTABLE } = symbols.STUB!;
+	// What REGISTER_SERVICE does: the descriptors go in the first slots after the shell's.
+	for (let at = tableAt, slot = symbols.global!.SHELL_SERVICES!; at < tableEnd; at += descriptorSize, slot++) {
+		m.bus.write(IDS! + slot, command[at]!);
+		command.subarray(at + 1, at + descriptorSize).forEach((byte, i) => m.bus.write(DISPATCHTABLE! + slot * entrySize + i, byte));
 	}
 };
 
@@ -331,6 +330,7 @@ export const dispatcherSymbols = () => ({
 	shellSelectors: symbols.SHELLSERVICE!,
 	registerService: basicSymbols.global!.REGISTERSERVICEADDR!,
 	slotCount: symbols.global!.SERVICE_COUNT!,
+	mapRom: symbols.global!.MAP_ROM!,
 });
 
 export const firmwareSymbols = (): Record<string, number> => symbols.SYS!;

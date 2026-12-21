@@ -434,7 +434,7 @@ F_SQR:
 				jmp		SQR
 F_RND:
 				jsr		TOFAC
-				dispatch	Service::RND
+				callTo	sys::RND, MAP_ROM
 				rts
 F_LOG:
 				jsr		TOFAC
@@ -444,17 +444,17 @@ F_EXP:
 				jmp		EXP
 F_COS:
 				jsr		TOFAC
-				dispatch	Service::COS
+				callTo	sys::COS, MAP_ROM
 				rts
 F_SIN:
 				jsr		TOFAC
-				dispatch	Service::SIN
+				callTo	sys::SIN, MAP_ROM
 				rts
 F_TAN:
 				jsr		TOFAC
-				dispatch	Service::TAN
+				callTo	sys::TAN, MAP_ROM
 				rts
 F_ATN:
 				jsr		TOFAC
-				dispatch	Service::ATN
+				callTo	sys::ATN, MAP_ROM
 				rts

@@ -2,11 +2,10 @@
 MODE_LIST		.equ	1
 MODE_CONT		.equ	2
 
-; BASIC's service slots. Machine-code extensions use $12 for workspace lookup.
+; BASIC's service ids (the commands' range, $01-$7F): the handlers that live in its relocatable image. The ROM and
+; runtime routines are reached by callTo instead. Machine-code extensions call Workspace for workspace lookup.
 				.enum	Service {
-					HGR1 = 0, HGR2, HPOSN, HPLOT0, HGLIN, DRAW0, XDRAW0,
-					LOG, SQR, EXP, RND, COS, SIN, TAN, ATN, FOUT,
-					ListFout, List, Workspace = $12, RomGet, ListCout, ListSyntax
+					Workspace = 1, RomGet
 				}
 
 ; Y selectors for the BASIC workspace handler.

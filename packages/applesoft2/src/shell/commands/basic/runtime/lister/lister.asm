@@ -650,11 +650,11 @@ ROM_TO_FAST:
 
 /* Output can enter main RAM through CSW. The dispatcher selects bank 2 again on return. */
 LISTCOUT:
-				dispatch	Service::ListCout
+				callTo	sys::COUT, MAP_KEEP | RETURN_LC2
 				rts
 
 LISTFOUT:
-				dispatch	Service::ListFout
+				callTo	sys::FOUT, MAP_ROM | RETURN_LC2
 				rts
 
 LISTEREND:

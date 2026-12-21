@@ -1,5 +1,6 @@
 /*
- * JSR DISPATCHADDR / .db selector. Each selector indexes a four-byte row.
+ * JSR DISPATCHADDR / .db id. The id is looked up in IDS; its index selects a four-byte row of the table.
+ * ShellService::Call takes the target and the flags from the three bytes after it, into a row of its own.
  * Bank switches preserve the caller's current zero page and stack.
  * The patched operands are consumed before the target can call DISPATCH again.
  * Each call keeps its bank-restoring return address on its own stack frame.
@@ -53,16 +54,11 @@ ENTRY:
 					sta		:fetch+2
 :fetch
 					lda		PATCHED_ADDRESS
-					cmp		#SERVICE_COUNT
+					jsr		resident::LOOKUP_SERVICE
 					bcs		:invalid
-					asl
-					asl
-					tax
 
 					lda		DISPATCHTABLE+ServiceEntry.Target,x
 					sta		:invoke+1
-					ora		DISPATCHTABLE+ServiceEntry.Target+1,x
-					beq		:invalid
 					lda		DISPATCHTABLE+ServiceEntry.Target+1,x
 					sta		:invoke+2
 

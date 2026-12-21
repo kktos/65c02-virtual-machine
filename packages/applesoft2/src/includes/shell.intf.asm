@@ -1,7 +1,7 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	ShellService { Usage = $1B, AtEnd, ReadInt, ReadPath, ReadWord, Execute = $22 }
+				.enum	ShellService { Usage = SYSTEM_ID, AtEnd, ReadInt, ReadPath, ReadWord, Execute = SYSTEM_ID+7, PrintNumber, Call }
 
 /*
  * Execute: run a command as if entered at the shell prompt.
@@ -97,4 +97,32 @@ CMD_SCRATCH		.equ	$0E
 					ldx		#>destination
 					stx		PATH_DEST+1
 					dispatch	ShellService::ReadWord
+				.end
+
+/**
+ * Prints an unsigned 24-bit number in decimal, right-aligned in a field of spaces.
+ * A number wider than the field is printed whole. Keeps A, X and Y.
+ * @param width - Minimum field width (0 for none).
+ * @in A - Value, low byte.
+ * @in X - Value, middle byte.
+ * @in Y - Value, high byte.
+ */
+				.macro	printNumber width
+					pha
+					lda		#width
+					sta		PATH_DEST
+					pla
+					dispatch	ShellService::PrintNumber
+				.end
+
+/**
+ * Calls a routine by its address, with no slot in the dispatch table. The four bytes after the call are the selector,
+ * the address and the bank flags, so the registers reach the routine as the caller set them.
+ * @param address - The routine.
+ * @param flags - A MAP_* bank (with RETURN_LC2 for a bank 2 return).
+ */
+				.macro	callTo address, flags
+					dispatch	ShellService::Call
+					.dw		address
+					.db		flags
 				.end

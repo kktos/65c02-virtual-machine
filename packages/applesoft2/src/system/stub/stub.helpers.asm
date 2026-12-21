@@ -65,46 +65,6 @@ RELOCBOUNDS:
 				sec
 				rts
 
-/* Claim slot Y with the descriptor at A/X (low/high), in main RAM. Keeps Y, uses resident::PTR.
- * C is clear on success, set if the slot is occupied or out of range, or the handler is zero.
- */
-SET_SERVICE:
-				cpy		#SERVICE_COUNT
-				bcs		:invalid
-				sta		resident::PTR
-				stx		resident::PTR+1
-				tya
-				asl
-				asl
-				tax
-				lda		DISPATCHTABLE+ServiceEntry.Target,x
-				ora		DISPATCHTABLE+ServiceEntry.Target+1,x
-				bne		:invalid
-
-				phy
-				ldy		#ServiceDescriptor.Target+1
-				lda		(resident::PTR),y
-				ora		(resident::PTR)
-				beq		:empty
-				lda		CURRENT_OWNER
-				sta		DISPATCHTABLE+ServiceEntry.Owner,x
-				ldy		#ServiceDescriptor.Flags
-				lda		(resident::PTR),y
-				sta		DISPATCHTABLE+ServiceEntry.Flags,x
-				dey
-				lda		(resident::PTR),y
-				sta		DISPATCHTABLE+ServiceEntry.Target+1,x
-				lda		(resident::PTR)
-				sta		DISPATCHTABLE+ServiceEntry.Target,x
-				ply
-				clc
-				rts
-:empty
-				ply
-:invalid
-				sec
-				rts
-
 /* A child can call its parent's services. Release just the child's slots when it returns. */
 CALLCOMMAND:
 				inc		CURRENT_OWNER
@@ -112,25 +72,28 @@ CALLCOMMAND:
 				ldx		#<shell::SHELLARGS
 				ldy		#>shell::SHELLARGS
 				jsr		resident::BINCALL
-				tay
-				lda		CURRENT_OWNER
-				ldx		#0
+				pha
+				ldx		#(SERVICE_COUNT-1)*.size(ServiceEntry)	; a slot's row
+				ldy		#SERVICE_COUNT-1	; and its index in IDS
 :scan
+				lda		CURRENT_OWNER
 				cmp		DISPATCHTABLE+ServiceEntry.Owner,x
 				bne		:next
 				stz		DISPATCHTABLE+ServiceEntry.Target,x
 				stz		DISPATCHTABLE+ServiceEntry.Target+1,x
 				stz		DISPATCHTABLE+ServiceEntry.Flags,x
 				stz		DISPATCHTABLE+ServiceEntry.Owner,x
+				lda		#FREE_ID
+				sta		IDS,y
 :next
-				inx
-				inx
-				inx
-				inx
-				cpx		#SERVICE_COUNT*.size(ServiceEntry)
-				bcc		:scan
+				dex
+				dex
+				dex
+				dex
+				dey
+				bpl		:scan
 				dec		CURRENT_OWNER
-				tya
+				pla
 				rts
 
 /* Finish BLOAD and BRUN outside the command image, which the binary can overwrite. */

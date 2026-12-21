@@ -589,7 +589,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
-			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x600, bank: 0 },
+			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x700, bank: 0 },
 			{ name: "Asoft2 Kernel", start: 0xb100, size: residentBytes.length - (0xb100 - SHELL_ORG), bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB_BASE, size: 0x200, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: 0xbe00, size: 0x100, bank: 0 },
@@ -729,14 +729,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("clears only the services owned by the returning command", () => {
 		const files = newFiles();
-		const { entry, selectors, shellSelectors, registerService, slotCount } = dispatcherSymbols();
+		const { entry, selectors, shellSelectors, registerService } = dispatcherSymbols();
 		const commandAddress = 0x9000;
 		const workspaceResult = 0x6100;
 		const listResult = workspaceResult + 3;
 		const childResult = listResult + 3;
 		const occupiedStatus = childResult + 3;
 		const shellStatus = occupiedStatus + 1;
-		const childSlot = slotCount - 1;
+		const childId = 0x40; // in the commands' range, offered by nobody
 		const descriptor = 0x6200;
 		const handler = 0x6300;
 		const childValue = 0x5678;
@@ -756,10 +756,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			data: assembleListing(commandAddress, lines.join("\n")),
 		});
 		const workspaceProbe = probe(selectors.WORKSPACE!, workspaceResult);
-		const listProbe = probe(selectors.LIST!, listResult);
-		const childProbe = probe(childSlot, childResult);
-		const register = (selector: number) => [
-			`LDY #${selector}`,
+		const listProbe = probe(selectors.ROMGET!, listResult);
+		const childProbe = probe(childId, childResult);
+		const register = (id: number) => [
+			`LDA #${id}`,
+			`STA ${descriptor}`, // the descriptor's id; its handler and mapping are set below
 			`LDA #${descriptor & 0xff}`,
 			`LDX #${descriptor >> 8}`,
 			`JSR ${registerService}`,
@@ -778,7 +779,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				"PHP",
 				"PLA",
 				`STA ${shellStatus}`,
-				...register(childSlot),
+				...register(childId),
 				...workspaceProbe,
 				...childProbe,
 				"LDA #7",
@@ -794,9 +795,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("/VOL/BIN/TYPE", { type: TYPE_BIN, aux: RELOCATABLE, data: shellType });
 		files.files.set("NOTES", { type: TYPE_TXT, aux: 0, data: Buffer.from("SHELL PATH SERVICE\r") });
 		const m = bootSystem(files);
-		m.bus.write(descriptor, handler & 0xff);
-		m.bus.write(descriptor + 1, handler >> 8);
-		m.bus.write(descriptor + 2, 0); // Keep the current mapping.
+		m.bus.write(descriptor + 1, handler & 0xff);
+		m.bus.write(descriptor + 2, handler >> 8);
+		m.bus.write(descriptor + 3, 0); // Keep the current mapping.
 		assembleListing(handler, `LDA #${childValue & 0xff}\nLDX #${childValue >> 8}\nCLC\nRTS`).forEach((byte, i) =>
 			m.bus.write(handler + i, byte),
 		);
@@ -828,6 +829,45 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(carry(workspaceResult)).toBe(CARRY);
 		type(m, files, "PROBELIST");
 		expect(carry(listResult)).toBe(CARRY);
+	});
+
+	it("calls a routine by the address and flags that follow ShellService::Call, with the registers untouched", () => {
+		const files = newFiles();
+		const { entry, shellSelectors } = dispatcherSymbols();
+		const commandAddress = 0x9000;
+		const handler = 0x6300;
+		const seen = 0x6400; // A, X and Y as the routine got them
+		const returned = 0x6403; // A the routine returned
+		const after = 0x6404; // set by the code after the operands
+		const mapKeep = 0;
+		const call = (selector: number) => [
+			"LDA #$11",
+			"LDX #$22",
+			"LDY #$33",
+			`JSR ${entry}`,
+			`.DB ${selector}`,
+			`.DW ${handler}`,
+			`.DB ${mapKeep}`,
+			`STA ${returned}`,
+			"LDA #$5A",
+			`STA ${after}`,
+			"LDA #0",
+			"RTS",
+		];
+		files.files.set("/VOL/BIN/PROBECALL", {
+			type: TYPE_BIN,
+			aux: commandAddress,
+			data: assembleListing(commandAddress, call(shellSelectors.CALL!).join("\n")),
+		});
+		const m = bootSystem(files);
+		assembleListing(handler, [`STA ${seen}`, `STX ${seen + 1}`, `STY ${seen + 2}`, "LDA #$99", "RTS"].join("\n")).forEach(
+			(byte, i) => m.bus.write(handler + i, byte),
+		);
+
+		type(m, files, "PROBECALL");
+		expect([m.bus.read(seen), m.bus.read(seen + 1), m.bus.read(seen + 2)]).toEqual([0x11, 0x22, 0x33]);
+		expect(m.bus.read(returned)).toBe(0x99);
+		expect(m.bus.read(after)).toBe(0x5a);
 	});
 
 	it("reads the initial BASIC command from the pointer passed at entry", () => {

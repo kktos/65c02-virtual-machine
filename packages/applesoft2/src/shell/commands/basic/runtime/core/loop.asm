@@ -33,7 +33,7 @@ START:
 
 /* LIST runs in bank 2 with the runtime's zero page and stack. */
 LISTBANK:
-				dispatch	Service::List
+				callTo	lister::LISTSTMT, MAP_LC2
 				rts
 
 INITRUN:

@@ -173,7 +173,7 @@ READITEM:
 				cmp		#FastMarker::StringVar
 				bne		:done
 				jsr		TOFAC
-				dispatch	Service::FOUT
+				callTo	sys::FOUT, MAP_ROM
 				ldx		#0
 				lda		sys::FOUTBUF
 				cmp		#' '
