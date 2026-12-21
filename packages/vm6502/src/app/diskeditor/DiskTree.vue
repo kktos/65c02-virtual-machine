@@ -28,9 +28,11 @@
 					<span class="w-3 shrink-0"></span>
 					<File class="h-3.5 w-3.5 shrink-0 text-gray-400" />
 				</template>
-				<span class="truncate font-mono whitespace-pre">{{ entry.name }}</span>
+				<span class="truncate font-mono whitespace-pre">{{ entry.displayName ?? entry.name }}</span>
 				<Lock v-if="entry.locked" class="h-3 w-3 shrink-0 text-amber-400" />
-				<span class="ml-auto pl-2 text-[10px] text-gray-500 font-mono">{{ entry.type }}</span>
+				<span v-if="!entry.displayName" class="ml-auto pl-2 text-[10px] text-gray-500 font-mono">{{
+					entry.type
+				}}</span>
 			</button>
 			<DiskTree
 				v-if="entry.isDir && expanded.has(entry.id) && depth < MAX_DEPTH"

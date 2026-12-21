@@ -43,6 +43,8 @@ export type DiskEntry = {
 	id: string;
 	isDir: boolean;
 	name: string;
+	/** What the tree shows instead of the name, when it carries the type (NAME.BIN): the type then has no column */
+	displayName?: string;
 	/** Short, in the tree */
 	type: string;
 	title?: string;
