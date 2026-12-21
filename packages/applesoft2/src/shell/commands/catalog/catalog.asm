@@ -427,6 +427,7 @@ TYPE_NAMES:
 				type_name	$E0, "lbr"
 				type_name	$EF, "pas"
 				type_name	$F0, "cmd"
+				type_name	$F1, "as2"
 				type_name	$F9, "os "
 				type_name	$FA, "int"
 				type_name	$FB, "ivr"

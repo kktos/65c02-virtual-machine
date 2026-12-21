@@ -402,7 +402,7 @@ Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `
 [installed memory map](#installed-memory-map) for the resident code and buffers.
 
 - `RUN` loads a **fast-form file** at the address in its ProDOS auxiliary type, checks the magic and version (`$A2 $07`), and calls
-  the stub. `pnpm bas2tok --fast` defaults to `NAME.fast#060801` (ProDOS type `$06`, auxiliary type `$0801`).
+  the stub. `pnpm bas2tok --fast` defaults to `NAME.fast#f10801` (ProDOS type `$F1`, auxiliary type `$0801`).
   Use `--fast-address` to set a different address. A program lives in
   `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
   prompt the text mode is restored.
@@ -449,7 +449,7 @@ and are limited to one ProDOS filename component.
   `SHELL` statement, and retains the argument tail.
 - `HELP` lists built-in shell commands, and `QUIT` returns to ProDOS.
 
-A command file is a ProDOS `BIN` (`$06`). Its auxiliary type selects the load and entry address in main RAM.
+A command file is a ProDOS `CMD` (`$F0`). Its auxiliary type selects the load and entry address in main RAM.
 
 | Auxiliary type | Maximum file size | Memory used |
 | --- | ---: | --- |
@@ -552,7 +552,7 @@ ROM Applesoft (under BASIC.SYSTEM, `RUN NAME`) against the fast form (`RUN "NAME
 listing, measured in the emulator (2026-12-11, runtime of stage 4 step 2). Programs in `samples/`.
 Cycles are the emulator's counter between two points, `elapsed_cycles` of two `run_until`s; the time is at 1.02 MHz.
 
-- **Method.** Boot the disk (`tokenize` with `pnpm bas2tok --fast`, `send_file` the `NAME#fc0801` and the `NAME.fast#060801`).
+- **Method.** Boot the disk (`tokenize` with `pnpm bas2tok --fast`, `send_file` the `NAME#fc0801` and the `NAME.fast#f10801`).
   ROM: from the first `NEWSTT` (`$D7D2`, TXTPTR `$0800`) to the next `GETLN` (`$FD6A`). Fast: from the stub's runtime entry in that build
   (`$BD00`) to the instruction after the command line's call (`$A1FD`). Per section: `bench2.bas` has a
   `CALL 768` (an `RTS` poked there) between the sections and a breakpoint at `$0300` times each. The two programs must

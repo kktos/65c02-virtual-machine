@@ -1,5 +1,5 @@
 /* BIN/BASIC: the prompt, compiler, and language card installer. */
-.OUTPUT "../../../../build/BASIC#060000"
+.OUTPUT "../../../../build/BASIC#f00000"
 .include "../../../includes/relocs.linker.asm"
 WRITE_RELOC_COMMAND "BASIC"
 

@@ -31,7 +31,9 @@ ERR_DIR_DAMAGE	.equ	$51
 /* Files and directories */
 PATHMAX			.equ	64
 FT_TXT			.equ	$04
-FT_BIN			.equ	$06				; the file type of a program
+FT_BIN			.equ	$06				; the file type of a binary
+FT_CMD			.equ	$F0				; a shell command (BIN/NAME)
+FT_AS2			.equ	$F1				; an Applesoft2 program, in its fast form
 FT_DIR			.equ	$0F
 ACCESS_DEFAULT	.equ	$C3				; destroy, rename, write, and read
 STORAGE_SEEDLING	.equ	$01

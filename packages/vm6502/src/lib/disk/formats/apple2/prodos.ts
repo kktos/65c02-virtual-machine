@@ -35,6 +35,7 @@ export const FILE_TYPES: Record<number, string> = {
 	0xe0: "LBR",
 	0xef: "PAS",
 	0xf0: "CMD",
+	0xf1: "AS2",
 	0xf9: "OS",
 	0xfa: "INT",
 	0xfb: "IVR",

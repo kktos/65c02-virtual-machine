@@ -7,7 +7,7 @@
 // Both formats default to $0801. Addresses accept decimal, 0x hex, or $ hex.
 //   --out FILE           standard tokenized BASIC (default: <name>#fc<addr> beside the listing, ProDOS type $FC BAS)
 //   --address ADDR       load address for standard tokenized BASIC
-//   --fast               also write <name>.fast#06<addr> (ProDOS type $06 BIN), for ASOFT2.SYSTEM's `RUN "NAME.FAST"`
+//   --fast               also write <name>.fast#f1<addr> (ProDOS type $F1), for ASOFT2.SYSTEM's `RUN "NAME.FAST"`
 //   --fast-address ADDR  load address for the fast form
 //
 // Into the running emulator (MCP load_binary at the address), then set the pointers it prints: TXTTAB $67,
@@ -81,7 +81,7 @@ if (opt.fast) {
 		if (e instanceof CompileError) fail(`${input}: ${e.message}`);
 		throw e;
 	}
-	const fastOut = path.join(path.dirname(input), `${base}.fast#06${addressSuffix(fast.address)}`);
+	const fastOut = path.join(path.dirname(input), `${base}.fast#f1${addressSuffix(fast.address)}`);
 	writeFileSync(fastOut, fast.bytes);
 	console.log(
 		`${fastOut}: ${fast.bytes.length} bytes, ${hex(fast.address)}-${hex(fast.address + fast.bytes.length - 1)}`,

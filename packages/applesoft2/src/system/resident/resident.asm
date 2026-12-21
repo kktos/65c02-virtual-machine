@@ -264,7 +264,7 @@ HOOKON:
 				sta		sys::CSW+1
 				rts
 
-/* Get PATHBUF's file info into INFOPARMS (its aux type is the file's own load address) and check it is a BIN file.
+/* Get PATHBUF's file info into INFOPARMS (its aux type is the file's own load address) and check it is a loadable file: BIN, CMD or A2B.
    Return with C clear on success. On failure, print the message and return with C set. */
 FILEINFO:
 				jsr		CHECK_FILE
@@ -278,7 +278,12 @@ CHECK_FILE:
 				bcs		PRODOS_LOAD_ERROR
 				lda		INFOPARMS.fileType
 				cmp		#prodos::FT_BIN
+				beq		:ok
+				cmp		#prodos::FT_CMD
+				beq		:ok
+				cmp		#prodos::FT_AS2
 				bne		:notbin
+:ok
 				clc
 				rts
 :notbin
