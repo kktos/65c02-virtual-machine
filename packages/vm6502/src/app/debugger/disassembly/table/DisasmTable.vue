@@ -93,6 +93,16 @@
 							:class="[cellTextClass(row)]"
 						>
 							<CellValue :col="col.key" :line="row.line" :data-id="col.key" />
+							<span
+								v-if="col.key === 'opc' && row.highlight === 'pc' && branchTaken !== null"
+								class="ml-2"
+								:class="branchTaken ? 'text-green-400' : 'text-red-400'"
+								:title="branchTaken ? 'Branch taken' : 'Branch not taken'"
+								:aria-label="branchTaken ? 'Branch taken' : 'Branch not taken'"
+								role="img"
+							>
+								{{ branchTaken ? "→" : "↓" }}
+							</span>
 						</div>
 					</div>
 				</template>
@@ -112,6 +122,8 @@ import type { DisassemblyLine, DisassemblyLineKeys } from "@/types/disassemblyli
 import { useSettings } from "@/composables/useSettings";
 import { useBreakpoints } from "@/composables/useBreakpoints";
 import { useDisasmSelection } from "@/composables/useDisasmSelection";
+import { useMachine } from "@/composables/useMachine";
+import type { EmulatorRegisters } from "@/types/emulatorstate.interface";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import BlockCommentViewer from "./BlockCommentViewer.vue";
 
@@ -119,6 +131,7 @@ import BlockCommentViewer from "./BlockCommentViewer.vue";
 
 const vm = inject<Ref<VirtualMachine>>("vm");
 const { settings } = useSettings();
+const { isRunning } = useMachine();
 
 // ── XRef State ─────────────────────────────────────────────────────────────
 
@@ -153,6 +166,7 @@ interface ColumnDef {
 const props = defineProps<{
 	address: number;
 	lines: DisassemblyLine[];
+	registers: EmulatorRegisters;
 	onRowClick?: (row: DisassemblyRow) => void;
 }>();
 
@@ -193,6 +207,37 @@ const rows = computed(() =>
 		highlight: (props.address === line.addr ? "pc" : null) as HighlightReason,
 	})),
 );
+
+const branchTaken = computed(() => {
+	if (isRunning.value) return null;
+
+	const line = props.lines.find((line) => line.addr === props.address);
+	if (line?.mode !== "REL") return null;
+
+	const { C, Z, N, V } = props.registers;
+	switch (line.opc.toUpperCase()) {
+		case "BCC":
+			return !C;
+		case "BCS":
+			return C;
+		case "BEQ":
+			return Z;
+		case "BNE":
+			return !Z;
+		case "BMI":
+			return N;
+		case "BPL":
+			return !N;
+		case "BVC":
+			return !V;
+		case "BVS":
+			return V;
+		case "BRA":
+			return true;
+		default:
+			return null;
+	}
+});
 
 const columns = computed(() => {
 	const DEFAULT_COLUMNS: ColumnDef[] = [
@@ -395,7 +440,7 @@ const CellValue = defineComponent(
 						props.line["opc"],
 					),
 				);
-				return h("div", children);
+				return h("span", children);
 			}
 			if (props.col === "faddr")
 				return h(
