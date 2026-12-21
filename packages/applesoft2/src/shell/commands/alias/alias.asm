@@ -3,7 +3,7 @@
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
 				.include	"../../includes/aliases.defs.asm"
-				.include	"../../includes/stubcalls.asm"
+				.include	"../../includes/stub.calls.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../../build/alias.imports.asm"
 

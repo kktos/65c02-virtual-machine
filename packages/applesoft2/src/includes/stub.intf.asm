@@ -50,9 +50,9 @@ SYSTEM_ID		.equ	$80
    before they include this file); the image, which has the segments, takes it from the STUB segment. */
 				.macro	dispatch selector
 					.if		.def(DISPATCHADDR)
-						jsr		DISPATCHADDR
+						jsr		StubDispatch
 					.else
-						jsr		.segment("STUB").start
+						jsr		STUB
 					.end
 					.db		selector
 				.end
