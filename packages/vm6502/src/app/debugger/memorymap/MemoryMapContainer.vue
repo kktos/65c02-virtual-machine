@@ -75,7 +75,8 @@
 						class="absolute inset-x-0 z-10 cursor-pointer border-t-2 transition-[filter]"
 						:class="hovered === region.name ? 'brightness-150' : ''"
 						:style="region.style"
-						@click="onRegionClick(region)"
+						@click="onRegionClick(region, $event)"
+						@dblclick="onRegionDblClick(region, $event)"
 						@mouseenter="hovered = region.name"
 						@mouseleave="hovered = null"
 						:title="tooltip(region)"
@@ -86,7 +87,8 @@
 						class="absolute rounded-[1px] border border-gray-950 shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] cursor-pointer transition-[filter,box-shadow]"
 						:class="hovered === region.name ? 'z-10 brightness-125 ring-1 ring-white' : ''"
 						:style="region.style"
-						@click="onRegionClick(region)"
+						@click="onRegionClick(region, $event)"
+						@dblclick="onRegionDblClick(region, $event)"
 						@mouseenter="hovered = region.name"
 						@mouseleave="hovered = null"
 						:title="tooltip(region)"
@@ -121,7 +123,8 @@
 							hovered && hovered !== label.name ? 'opacity-40' : '',
 						]"
 						:style="{ top: `${label.y}px`, height: `${LABEL_H}px` }"
-						@click="onRegionClick(label.region)"
+						@click="onRegionClick(label.region, $event)"
+						@dblclick="onRegionDblClick(label.region, $event)"
 						@mouseenter="hovered = label.name"
 						@mouseleave="hovered = null"
 						:title="tooltip(label.region)"
@@ -226,7 +229,8 @@
 						:key="region.name"
 						class="flex items-center justify-between text-xs px-2 py-1.5 rounded cursor-pointer"
 						:class="hovered === region.name ? 'bg-gray-700/80' : 'bg-gray-900/50'"
-						@click="onRegionClick(region)"
+						@click="onRegionClick(region, $event)"
+						@dblclick="onRegionDblClick(region, $event)"
 						@mouseenter="hovered = region.name"
 						@mouseleave="hovered = null"
 					>
@@ -265,6 +269,7 @@
 import { useElementSize, useLocalStorage } from "@vueuse/core";
 import { ChevronLeft, ChevronRight, Layers, Lock, Maximize2, Minimize2, Pencil, Pin, Plus } from "lucide-vue-next";
 import { computed, inject, nextTick, type Ref, ref } from "vue";
+import { useDisassembly } from "@/composables/useDisassembly";
 import { useDebuggerNav } from "@/composables/useDebuggerNav";
 import { isMarker, type MemoryRegion, useMemoryMap } from "@/composables/useMemoryMap";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
@@ -296,14 +301,35 @@ const toggleCompact = () => {
 	emit("resize-by", isCompact.value ? -width * (1 - MAP_RATIO) : width * (1 / MAP_RATIO - 1));
 };
 const hovered = ref<string | null>(null);
-const { memoryViewAddress } = useDebuggerNav();
+const { memoryViewAddress, setActiveTab } = useDebuggerNav();
+const { requestJump } = useDisassembly();
 
 const mapArea = ref<HTMLElement | null>(null);
 const { width: mapWidth, height: mapHeight } = useElementSize(mapArea);
 
-const onRegionClick = (region: MemoryRegion) => {
+const regionAddress = (region: MemoryRegion) => {
 	const bank = region.bank !== undefined ? region.bank : currentBank.value;
-	memoryViewAddress.value = (bank << 16) | region.start;
+	return (bank << 16) | region.start;
+};
+
+const isDisasmClick = (event: MouseEvent) => event.ctrlKey || event.metaKey;
+
+/** Click: the memory view goes to the region; with Ctrl (or Cmd), the disassembly view */
+const onRegionClick = (region: MemoryRegion, event: MouseEvent) => {
+	if (isDisasmClick(event)) requestJump(regionAddress(region));
+	else memoryViewAddress.value = regionAddress(region);
+};
+
+/** Double click: show the memory view at the region; with Ctrl (or Cmd) the disassembly view instead */
+const onRegionDblClick = (region: MemoryRegion, event: MouseEvent) => {
+	const address = regionAddress(region);
+	if (isDisasmClick(event)) {
+		requestJump(address);
+		setActiveTab("disassembly");
+	} else {
+		memoryViewAddress.value = address;
+		setActiveTab("memory");
+	}
 };
 
 const totalBanks = computed(() => vm?.value?.machineConfig?.memory?.banks ?? 1);

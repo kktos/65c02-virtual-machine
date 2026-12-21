@@ -2,6 +2,11 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-21
+
+- **ADDED** Memory map: a click on a region sets the memory view to its address, Ctrl/Cmd + click the disassembly view; a double
+  click also shows that view, opening its window if hidden.
+
 ### 2026-12-19
 
 - **ADDED** Memory map markers: a region of size 0 is a marker, a single address drawn as a line across the map
