@@ -9,16 +9,10 @@ LIMIT			.equ	$8000			; a program ends below the variable banks
 
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 SLOT_MAX		.equ	7
-DIGIT_0			.equ	'0'
-RADIX			.equ	10
 NUL				.equ	0
 SPACE			.equ	' '
 QUOTE			.equ	'"'
 COMMA			.equ	','
-DOLLAR			.equ	'$'
-HEX_DIGITS		.equ	6				; A-F
-HEX_A			.equ	10
-NIBBLE_BITS		.equ	4
 LOWER_A			.equ	'a'
 LOWER_Z			.equ	'z'
 CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program

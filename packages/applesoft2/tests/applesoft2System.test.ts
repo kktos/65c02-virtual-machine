@@ -486,7 +486,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "TYPE /VOL/WORK")).toMatch(/NOT A FILE\n\?COMMAND EXIT \$4B$/);
 	});
 
-	it("reads the COLS number through the shell's ReadInt service", () => {
+	it("reads decimal and hexadecimal COLS arguments through ReadInt", () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/COLS", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCols });
 		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
@@ -502,10 +502,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			"COLS 99999",
 			"COLS 65576",
 			"COLS 296",
+			"COLS $",
+			"COLS $ 28",
+			"COLS $28G",
+			"COLS $10028",
 		]) {
 			expect(answer(line)).toContain("USAGE: COLS 40|80");
 		}
-		for (const line of ["COLS 40", "COLS   40  ", "COLS 080"]) {
+		for (const line of ["COLS 40", "COLS   40  ", "COLS 080", "COLS $28", "COLS   $0028  "]) {
 			expect(answer(line)).not.toContain("USAGE");
 		}
 	});
@@ -1354,13 +1358,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, `BLOAD CODE,A=${OTHER + 0x100}`);
 		expect(loaded(OTHER + 0x100)).toBe(true);
 		expect(m.bus.read(MARK)).not.toBe(MARKER);
-		type(m, files, 'BRUN "CODE"');
+		type(m, files, 'BRUN "CODE", A = $6a00');
+		expect(loaded(0x6a00)).toBe(true);
 		expect(m.bus.read(MARK)).toBe(MARKER);
 		expect(pc(m)).toBe(GETLN); // back at the prompt
 		expect(type(m, files, "BLOAD")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD CODE,B$6000")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD CODE,A$")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD CODE,A$6000 X")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "BLOAD CODE,A$16200")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, `BLOAD CODE,A=${0x10000 + OTHER}`)).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
 		const lastPage = SHELL_ORG - 0x100;
@@ -1782,6 +1789,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(last("LIST 65536")).toContain("?SYNTAX ERROR");
 		expect(last("LIST 10-65536")).toContain("?SYNTAX ERROR");
 		expect(last("LIST 10-65535")).toContain(" 80  DEFINT");
+		const listing = range.slice(range.indexOf("\n"));
+		for (const command of ["LIST $19 - 40", "LIST 25 - $28"]) {
+			expect(last(command).slice(command.length + 1)).toBe(listing);
+		}
+		expect(last("LIST $a-$fFfF")).toContain(" 80  DEFINT");
+		expect(last("LIST 10-$10000")).toContain("?SYNTAX ERROR");
+		expect(last("LIST 10-$")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, 'RUN "HELLO"')).toContain("HELLO"); // (the program just loaded replaces it)
 		expect(type(m, files, "LIST")).toContain(' 10  PRINT "HELLO"');
 		expect(last("LOAD FAST")).not.toContain("ERROR");
@@ -1793,8 +1807,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const files = newFiles();
 		const m = bootSystem(files);
 		expect(type(m, files, "PR# 9")).toContain("?SYNTAX ERROR");
+		expect(type(m, files, "PR# $0 X")).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "PR#")).toContain("?SYNTAX ERROR");
 		type(m, files, `PR#${SLOT}`);
+		expect(m.bus.read(CSW + 1)).toBe(SLOT_PAGE_BASE + SLOT);
+		type(m, files, "PR#$0");
+		expect(m.bus.read(CSW + 1)).not.toBe(SLOT_PAGE_BASE + SLOT);
+		type(m, files, `PR# $${SLOT}`);
 		expect(m.bus.read(CSW + 1)).toBe(SLOT_PAGE_BASE + SLOT);
 		type(m, files, "PR# 0");
 		expect(m.bus.read(CSW + 1)).not.toBe(SLOT_PAGE_BASE + SLOT);

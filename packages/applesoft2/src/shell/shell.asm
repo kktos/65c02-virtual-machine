@@ -459,21 +459,22 @@ MAP_HIMEM:			.cstr	"HIMEM"
 
 /* PR# slot at offset Y in IBUF: output to the card in that slot (0 is the screen). */
 PRNUM:
-				tya
-				tax
-				jsr		resident::SPACES
-				sec
-				sbc		#resident::DIGIT_0
-				cmp		#resident::SLOT_MAX+1
-				bcs		:bad			; one digit, 0 to 7, and nothing after it
-				ldy		sys::IBUF+1,x
-				cpy		#sys::CR
-				beq		:ok
-				cpy		#resident::SPACE
+				lda		#<sys::IBUF
+				sta		PATH_ARGS
+				lda		#>sys::IBUF
+				sta		PATH_ARGS+1
+				jsr		READ_INT
+				bcs		:bad
+				cmp		#0
+				bne		:bad
+				cpx		#resident::SLOT_MAX+1
+				bcs		:bad
+				jsr		AT_END
 				beq		:ok
 :bad
 				errorout	resident::MSGSYNTAX
 :ok
+				txa
 				jsr		sys::OUTPORT
 				lda		resident::HOOKSTATE
 				bpl		:end

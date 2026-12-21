@@ -442,57 +442,6 @@ SPACES:
 				beq		NEXT_NONSPACE
 				rts
 
-/* Parse a decimal number at X in IBUF, skipping spaces. Return it in NUM with C set.
-   If there is no number, return the first non-space character in A with C clear. */
-NUMBER:
-				jsr		SPACES
-				cmp		#DIGIT_0
-				bcc		:none
-				cmp		#DIGIT_0+RADIX
-				bcs		:none
-				stz		NUM
-				stz		NUM+1
-:digit
-				lda		sys::IBUF,x
-				sec
-				sbc		#DIGIT_0
-				cmp		#RADIX
-				bcs		:end
-				pha
-    /* NUM * 10 + digit: (NUM*4 + NUM)*2 */
-				lda		NUM+1
-				sta		TEN+1
-				lda		NUM
-				sta		TEN
-				asl		NUM
-				rol		NUM+1
-				asl		NUM
-				rol		NUM+1
-				clc
-				lda		NUM
-				adc		TEN
-				sta		NUM
-				lda		NUM+1
-				adc		TEN+1
-				sta		NUM+1
-				asl		NUM
-				rol		NUM+1
-				pla
-				clc
-				adc		NUM
-				sta		NUM
-				bcc		:next
-				inc		NUM+1
-:next
-				inx
-				bra		:digit
-:end
-				sec
-				rts
-:none
-				clc
-				rts
-
 MSGSYNTAX:		cline	"SYNTAX ERROR"
 MSGBADPATH:		cline	"BAD PATHNAME"
 MSGNOPATH:		cline	"PATH NOT FOUND"
@@ -523,7 +472,6 @@ LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0
 NUM:			.dw		0				; a number read from the line
-TEN:			.dw		0
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 /* BASIC's session state, which outlives its command image: the resident only reserves the room, its layout is BASIC's (basic/session.asm). */

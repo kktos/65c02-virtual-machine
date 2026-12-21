@@ -63,6 +63,8 @@ Hello from disk
 
 Use `HELP` at either prompt for its built-in commands. At the shell prompt, `CLS` and `HOME` clear the screen.
 Use `BLOAD -h` and `BRUN -h` for their usage.
+Numeric command arguments accept decimal or `$`-prefixed hexadecimal, for example `COLS $28`,
+`BLOAD CODE,A=$6200`, or `LIST $0A-20`.
 `COLS 40` and `COLS 80` switch the screen between 40 and 80 columns, through the 80-column firmware in slot 3.
 `TYPE path` displays a text file: space pauses it (any key goes on) and ESC or CTRL-C stops it.
 `MD path` creates one directory under an existing parent. For example, use `MD WORK` under the current prefix or
