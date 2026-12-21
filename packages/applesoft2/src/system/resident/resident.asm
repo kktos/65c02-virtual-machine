@@ -6,6 +6,13 @@
 IOBUF			.equ	.segment("STUBHELPERS").start-prodos::IOBUF_SIZE	; ProDOS' buffer for the open file: 1K, on a page boundary
 				.include	"defs.asm"
 
+/* The pending input is the last bytes of the stub data page, so the BASIC command imports these two. */
+STUBVARS_SIZE	.equ	$100
+
+				.const	PENDMAX = prodos::PATHMAX	; a prefix is a pathname
+				.const	PENDLEN = .segment("STUBDATA").start+STUBVARS_SIZE-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
+PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
+
 /* Set the high bit for both dispatch paths. Keep the case for BASIC string literals. */
 NORMALIZE:
 				ldx		#0

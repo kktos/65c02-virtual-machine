@@ -12,7 +12,7 @@
  *   MAPNAMES  MAPNAMES_ORG  the VM memory map's region names, aux language card bank 2
  *   STUBHELPERS STUBBASE the shell's quit and file-read helpers, in the page before the stub code
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
- *   STUBDATA  STUBVARS   stub variables and service table, in the page after the stub code
+ *   STUBDATA  STUBDATA   stub variables and service table, in the page after the stub code
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
@@ -33,20 +33,16 @@
 				.include	"../includes/hypercalls.macro.asm"
 				.include	"../includes/abi.asm"
 
-				.include	"../includes/shell.intf.asm"
+				.include	"../includes/shell.abi.asm"
 				.include	"../includes/kernel.intf.asm"
 
 				.include	"../includes/basic.abi.asm"
 
 				.include	"segments.asm"
 
-STUBVARS		.equ	.segment("STUBDATA").start	; the stub variables begin the STUBDATA segment
-
 				.include	"resident/resident.asm"
 
 /* The shell sits right under the kernel, and the file keeps them side by side. */
-				.include	"../shell/aliases.defs.asm"
-
 				.include	"../shell/shell.asm"
 
 				.segment	RESIDENT

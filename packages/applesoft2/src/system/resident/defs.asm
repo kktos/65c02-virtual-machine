@@ -16,11 +16,6 @@ COMMA			.equ	','
 LOWER_A			.equ	'a'
 LOWER_Z			.equ	'z'
 CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
-STUBVARS_SIZE	.equ	$100
-
-				.const	PENDMAX = prodos::PATHMAX	; a prefix is a pathname
-				.const	PENDLEN = STUBVARS+STUBVARS_SIZE-PENDMAX-1	; the line a command left for the program's next INPUT (BASIC.SYSTEM's PREFIX): its length,
-PENDBUF			.equ	PENDLEN+1		; and its characters (the runtime's READLINE takes them)
 
 CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
 

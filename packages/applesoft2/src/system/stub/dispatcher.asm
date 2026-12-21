@@ -111,4 +111,4 @@ ENTRY:
 
 				.end	proc
 
-				.assert	.pc <= STUBVARS, "dispatcher exceeds stub code page"
+				.assert	.pc <= .segment("STUBDATA").start, "dispatcher exceeds stub code page"

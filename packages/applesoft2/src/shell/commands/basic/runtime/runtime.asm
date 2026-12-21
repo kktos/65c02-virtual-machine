@@ -40,7 +40,7 @@
 
 				.segment	LISTER
 				.include	"lister/lister.asm"
-				.include	"../../../aliases.defs.asm"
+				.include	"../../../includes/aliases.defs.asm"
 				.assert	lister::LISTEREND <= aliasfile::CACHE, "the lister runs into the alias cache (language card bank 2)"
 
 				.segment	RUNTIME
