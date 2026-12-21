@@ -55,7 +55,7 @@ asm $2400
 ; Applesoft2's text pointer and the stub service that locates its private workspace fields
 :TXTPTR   EQU $B8
 :DISPATCH EQU $BD00
-:WORKSPACE EQU $12
+:WORKSPACE EQU 1             ; BASIC registers its Workspace service under this id
 :WORKBANK EQU 0
 :WORKHDR  EQU 1
 :WORKINT  EQU 2

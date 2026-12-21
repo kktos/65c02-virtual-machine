@@ -31,7 +31,7 @@ S_PRINT:
 				jsr		PRTSGN
 				bra		:item
 :real
-				dispatch	Service::FOUT	; the text at $0100, ended by 0
+				callTo	sys::FOUT, MAP_ROM	; the text at $0100, ended by 0
 				ldx		#0
 :rc
 				lda		sys::FOUTBUF,x

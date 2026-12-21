@@ -59,7 +59,7 @@ args:
 go:
 					jmp		LISTSTART
 syntax:
-					dispatch	Service::ListSyntax
+					callTo	runtime::E_SYNTAX, MAP_LC1 | RETURN_LC2
 					rts
 number:									; a line number constant at TP: C set and V0/V1 = it, TP past it
 					lda		(TP)

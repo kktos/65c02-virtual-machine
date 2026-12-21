@@ -38,7 +38,7 @@ DRAWSHAPE:								; DRAW n [AT x,y]: shape n of the table at HSHAPE (its first b
 				bne		:draw
 				jsr		INCTP
 				jsr		HFNS
-				dispatch	Service::HPOSN
+				callTo	sys::HPOSN, MAP_ROM
 :draw
 				pla
 				sta		MEMP
@@ -51,8 +51,8 @@ DRAWSHAPE:								; DRAW n [AT x,y]: shape n of the table at HSHAPE (its first b
 				jmp		(MEMP)
 
 DRAW0:
-				dispatch	Service::DRAW0
+				callTo	sys::DRAW0, MAP_ROM
 				rts
 XDRAW0:
-				dispatch	Service::XDRAW0
+				callTo	sys::XDRAW0, MAP_ROM
 				rts

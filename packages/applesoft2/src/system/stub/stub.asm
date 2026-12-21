@@ -3,7 +3,7 @@
  *   DISPATCHADDR   JSR followed by a selector for ROM, RAM and language-card services
  *   LCENTERADDR    JSR with A/X = the fast program address. Switches to the aux zero page, stack and card for the runtime.
  *                  Interrupts are masked while it runs because ProDOS' handler is in the main card.
- *   REGISTERSERVICEADDR  JSR with Y = slot and A/X = descriptor address (low/high).
+ *   REGISTERSERVICEADDR  JSR with A/X = a ServiceDescriptor's address (low/high): registers the service under its id.
  * The monitor's zero page ($20-$39: window, cursor, CSW, KSW) is the caller's: copied to the aux zero page on entry
  * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
  * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
@@ -19,7 +19,7 @@
 				.assert	.pc == .segment("STUB").start+3, "LCENTERADDR (shell/includes/stubcalls.asm) is the stub's second entry"
 				jmp		LCENTER
 				.assert	.pc == .segment("STUB").start+6, "REGISTERSERVICEADDR is the stub's third entry"
-				jmp		SET_SERVICE
+				jmp		resident::REGISTER_SERVICE
 
 LCENTER:
 				php

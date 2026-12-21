@@ -14,6 +14,22 @@ Build with `pnpm build` in this folder. See the [tsAsm references](../vm6502/CLA
   `src/shell/commands/basic/runtime/core/defs.asm` (for example, `FastMarker` and `ExprEntry`).
 - **Check a refactor is byte-exact**: build before and after (`git stash`), `cmp build/ASOFT2.SYSTEM`.
 - Multi-line comments: `/* */`.
+- **Document what is called with `/** */`**: macros, procs, functions and labels that other code calls get a structured
+  block on its own lines directly above the definition, with no blank line between. The summary comes first, then the
+  tags: `@param name - description` for each macro argument, `@in REG - description` for a register or flag the
+  caller sets, `@out REG - description` for what it returns (`C`, `Z`, `A`, `X`, `Y`). Descriptions may span lines and
+  use Markdown. The VS Code extension shows the block on hover for macros only for now, but write it for every
+  routine that is called, as in `src/includes/shell.intf.asm`. A plain `/* */` stays for comments on the code inside.
+
+```asm
+/**
+ * Reads a word into a length-prefixed buffer.
+ * @param destination - Buffer address.
+ * @in Y - Starting offset.
+ * @out C - Clear on success.
+ */
+				.macro	readWord destination
+```
 - **Zero-page indirect**: use `lda (ptr)` and the other 65C02 `(zp)` forms for offset zero when the index
   setup is unnecessary. Use indexed addressing for the remaining offsets.
 - **Flags instead of CMP**: `LDA` sets N and Z, so a state variable of up to three values is chosen as `0` (Z: `beq`/`bne`),

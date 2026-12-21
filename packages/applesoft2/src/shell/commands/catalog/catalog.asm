@@ -26,8 +26,6 @@ TIME_HOUR_MASK	.equ	$1F
 TYPE_NAME_WIDTH	.equ	3
 AUX_DIGITS		.equ	4
 BYTE_DIGITS		.equ	8
-EOF_BYTES		.equ	3
-VALUE_BITS		.equ	EOF_BYTES*8
 DECIMAL_RADIX	.equ	10
 NAME_FIELD		.equ	prodos::NAME_LEN+2	; optional directory slash and a space
 TIMESTAMP_WIDTH	.equ	16
@@ -274,14 +272,10 @@ PRINT_DETAILS:
 				jsr		sys::PRBYTE
 				jsr		PRINT_SPACE
 :size
+				ldy		ENTRY+ENTRY_EOF+2
+				ldx		ENTRY+ENTRY_EOF+1
 				lda		ENTRY+ENTRY_EOF
-				sta		DECIMAL_VALUE
-				lda		ENTRY+ENTRY_EOF+1
-				sta		DECIMAL_VALUE+1
-				lda		ENTRY+ENTRY_EOF+2
-				sta		DECIMAL_VALUE+2
-				ldy		#BYTE_DIGITS
-				jsr		PRINT_DECIMAL
+				printNumber	BYTE_DIGITS
 PRINT_SPACE:
 				lda		#SPACE
 				jmp		sys::COUT
@@ -408,43 +402,6 @@ PRINT_TYPE:
 				bne		:character
 				rts
 
-/* Y = field width. Divide the 24-bit value by 10 until the quotient is zero, stacking the digits. */
-PRINT_DECIMAL:
-				cld
-				lda		#0
-				pha
-:next
-				lda		#0
-				ldx		#VALUE_BITS
-:bit
-				asl		DECIMAL_VALUE
-				rol		DECIMAL_VALUE+1
-				rol		DECIMAL_VALUE+2
-				rol
-				cmp		#DECIMAL_RADIX
-				bcc		:keep
-				sbc		#DECIMAL_RADIX
-				inc		DECIMAL_VALUE
-:keep
-				dex
-				bne		:bit
-				clc
-				adc		#'0' | CHAR_HIGH_BIT
-				pha
-				dey
-				lda		DECIMAL_VALUE
-				ora		DECIMAL_VALUE+1
-				ora		DECIMAL_VALUE+2
-				bne		:next
-				jsr		PRINT_SPACES
-:digit
-				pla
-				beq		:done
-				jsr		sys::COUT
-				bra		:digit
-:done
-				rts
-
 				.macro	type_name code, name
 					.db		code
 					.text	name
@@ -484,7 +441,6 @@ WIDE_COLUMNS:	.cstr	"name             typ aux     bytes modified"
 ERROR_TEXT:
 NOT_DIRECTORY:	.cstr	"NOT A DIRECTORY"
 DAMAGED_DIRECTORY:	.cstr	"DIRECTORY STRUCTURE DAMAGED"
-DECIMAL_VALUE:	.res	EOF_BYTES
 LONG_LIST:		.db		0
 WIDE_LIST:		.db		0
 IS_DIR:			.db		0

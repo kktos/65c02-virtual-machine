@@ -13,7 +13,7 @@
 - [x] `ReadHex`: `ReadInt` accepts decimal and `$`-prefixed hexadecimal for all numeric shell arguments.
 - [x] `ReadWord`: a bare identifier into a buffer, upper-cased, for `ALIAS` and `NAME=value` or `-flag` arguments. Stops at a space, CR or `=` and returns the stopping character in A. `ALIAS` is its first caller (23 bytes saved, with its `KEY` sharing `BACKPATH`).
 - [ ] `ReadOption`: match a keyword against a table and return its index, for switches, subcommands and named choices (`ON|OFF`, `ADD|DEL|LIST`, `-R`). Blocked until a command takes a keyword argument; build it on `ReadWord`.
-- [ ] `PrintNumber`: a service wrapper over `PRNUM` for commands that print sizes and counts.
+- [x] `PrintNumber`: prints an unsigned 24-bit value in decimal (A/X/Y = low/mid/high), right-aligned in a field of the given width. `CATALOG` uses it for sizes, replacing its own routine. The SHELL segment moved down to `$A900` for it, and the stub's last service slot is taken (the dispatch test now claims the slot below `Usage`).
 
 ## Command context
 

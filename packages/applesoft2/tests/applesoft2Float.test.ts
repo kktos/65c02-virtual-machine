@@ -153,7 +153,7 @@ const setArg = (arg: number) => {
 };
 
 /** Runs `routine` at `target` with the inputs, from a clean zero page; what it left. */
-const call = (routine: Routine, target: number, inputs: Inputs, selector?: number): Snapshot => {
+const call = (routine: Routine, target: number, inputs: Inputs, inline: number[] = []): Snapshot => {
 	if (inCard) cardOn(m);
 	else romOn(m);
 	for (let a = 0x5e; a < 0xb0; a++) m.bus.write(a, 0);
@@ -174,12 +174,12 @@ const call = (routine: Routine, target: number, inputs: Inputs, selector?: numbe
 		m.bus.write(0xb8, (TEXT - 1) & 255);
 		m.bus.write(0xb9, (TEXT - 1) >> 8);
 	}
-	// [JSR CHRGET] | CLC LDY #y LDX #x LDA #a, then JSR target [selector] STA OUT JMP SPIN
+	// [JSR CHRGET] | CLC LDY #y LDX #x LDA #a, then JSR target [inline bytes] STA OUT JMP SPIN
 	const code: number[] = [];
 	if (routine === "FIN") code.push(0x20, 0xb1, 0x00);
 	else code.push(0x18, 0xa0, inputs.y ?? 0, 0xa2, inputs.x ?? 0, 0xa9, inputs.a ?? 0); // A last: the T entries take Z from it
 	code.push(0x20, target & 255, target >> 8);
-	if (selector !== undefined) code.push(selector);
+	code.push(...inline);
 	code.push(0x8d, OUT & 255, OUT >> 8, 0x4c, SPIN & 255, SPIN >> 8);
 	expect(code.length).toBeLessThanOrEqual(SPIN - DRIVER + 3);
 	code.forEach((b, i) => m.bus.write(DRIVER + i, b));
@@ -210,10 +210,11 @@ const same = (routine: Routine, inputs: Inputs, a = false) => {
 		inCard = true;
 		const target = symbols[routine];
 		if (target === undefined) {
-			const { entry, selectors } = dispatcherSymbols();
-			const selector = selectors[routine];
-			expect(selector).toBeDefined();
-			ours = call(routine, entry, inputs, selector);
+			// A ROM routine: reached through ShellService::Call, with the address and the bank after the selector.
+			const { entry, shellSelectors, mapRom } = dispatcherSymbols();
+			const address = ROM[routine as keyof typeof ROM];
+			expect(address).toBeDefined();
+			ours = call(routine, entry, inputs, [shellSelectors.CALL!, address & 255, address >> 8, mapRom]);
 		} else {
 			ours = call(routine, target, inputs);
 		}

@@ -9,7 +9,7 @@ LOG:									; the ROM's, for an argument above 0
 				jsr		SIGN
 				bmi		:bad
 				beq		:bad
-				dispatch	Service::LOG
+				callTo	sys::LOG, MAP_ROM
 				rts
 :bad
 				jmp		E_QUANT
@@ -19,7 +19,7 @@ SQR:									; the ROM's, for an argument of 0 or more
 				bpl		:ok
 				jmp		E_QUANT
 :ok
-				dispatch	Service::SQR
+				callTo	sys::SQR, MAP_ROM
 				rts
 
 EXP:									; the ROM's, below 127 ln 2 (a bigger argument: ?OVERFLOW)
@@ -32,7 +32,7 @@ EXP:									; the ROM's, below 127 ln 2 (a bigger argument: ?OVERFLOW)
 				jsr		FCOMP
 				bpl		:over			; the FAC is not below it
 :ok
-				dispatch	Service::EXP
+				callTo	sys::EXP, MAP_ROM
 				rts
 :over
 				jmp		E_OVER

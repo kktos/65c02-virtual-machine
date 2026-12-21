@@ -1,12 +1,15 @@
+/**
+ * Registers BASIC's services, one descriptor after the other.
+ * @out C - Clear on success; set if a service could not be registered (its id is taken, or no slot is free).
+ */
 				.proc	REGISTERBASICSERVICES {
 					cld
 					lda		#<BASIC_SERVICES
 					ldx		#>BASIC_SERVICES
-					ldy		#0
 :register
 					pha
 					phx
-					jsr		REGISTERSERVICEADDR
+					jsr		REGISTERSERVICEADDR	; clobbers Y: the table's end is the loop's bound
 					plx
 					pla
 					bcs		:done
@@ -15,9 +18,10 @@
 					bcc		:next
 					inx
 :next
-					iny
-					cpy		#.size(Service)
-					bcc		:register
+					cmp		#<BASIC_SERVICES_END
+					bne		:register
+					cpx		#>BASIC_SERVICES_END
+					bne		:register
 					clc
 :done
 					rts

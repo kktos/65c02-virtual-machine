@@ -234,7 +234,7 @@ F_CHR:
 F_STR:									; the number as FOUT prints it
 				jsr		NUMCHK
 				jsr		TOFAC
-				dispatch	Service::FOUT
+				callTo	sys::FOUT, MAP_ROM
 				ldx		#0
 FSTRCOPY:								; copy the formatted number from FOUTBUF+X to a temporary
 				phx

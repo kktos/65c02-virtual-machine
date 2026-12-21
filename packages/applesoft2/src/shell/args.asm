@@ -252,3 +252,54 @@ USAGE:
 				rts
 
 USAGE_PREFIX:	.cstr	"USAGE: "
+
+NUM_VALUE:		.res	3
+NUM_BITS		.equ	24
+
+/* PrintNumber: see shell.intf.asm. PATH_DEST (low byte) is the field width. Divide by 10 until the quotient is zero, stacking the digits. */
+PRINT_NUMBER:
+				sta		NUM_VALUE
+				stx		NUM_VALUE+1
+				sty		NUM_VALUE+2
+				cld
+				ldy		PATH_DEST
+				lda		#0
+				pha
+:next
+				lda		#0
+				ldx		#NUM_BITS
+:bit
+				asl		NUM_VALUE
+				rol		NUM_VALUE+1
+				rol		NUM_VALUE+2
+				rol
+				cmp		#DECIMAL_BASE
+				bcc		:keep
+				sbc		#DECIMAL_BASE
+				inc		NUM_VALUE
+:keep
+				dex
+				bne		:bit
+				clc
+				adc		#ARG_ZERO | HIGHBIT
+				pha
+				dey
+				lda		NUM_VALUE
+				ora		NUM_VALUE+1
+				ora		NUM_VALUE+2
+				bne		:next
+:pad
+				tya
+				beq		:digit			; field filled
+				bmi		:digit			; or exceeded
+				lda		#resident::SPACE | HIGHBIT
+				jsr		sys::COUT
+				dey
+				bra		:pad
+:digit
+				pla
+				beq		:done
+				jsr		sys::COUT
+				bra		:digit
+:done
+				rts
