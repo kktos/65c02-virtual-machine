@@ -4,34 +4,7 @@
 	<!-- Along a side edge (useAppLayout): one column -->
 	<div class="@container flex items-center gap-1 p-1 bg-gray-800" :class="toolbarVertical ? 'flex-col' : 'flex-wrap'">
 		<!-- Execution -->
-		<button
-			@click="toggle"
-			class="toolbar-btn text-white"
-			:class="isRunning ? 'bg-red-600 hover:bg-red-500' : 'bg-green-600 hover:bg-green-500'"
-			:title="isRunning ? 'Pause' : 'Run'"
-		>
-			<Pause v-if="isRunning" class="h-4 w-4" />
-			<Play v-else class="h-4 w-4" />
-		</button>
-		<button
-			@click="vm?.stepOver($event.altKey)"
-			:disabled="isRunning"
-			class="toolbar-btn"
-			title="Step Over (F10)&#10;Alt: through the breakpoints (Alt+F10)"
-		>
-			<RedoDot class="h-4 w-4" />
-		</button>
-		<button @click="vm?.step()" :disabled="isRunning" class="toolbar-btn" title="Step Into (F11)">
-			<ArrowDownToDot class="h-4 w-4" />
-		</button>
-		<button
-			@click="vm?.stepOut($event.altKey)"
-			:disabled="isRunning"
-			class="toolbar-btn"
-			title="Step Out (Shift+F11)&#10;Alt: through the breakpoints (Alt+Shift+F11)"
-		>
-			<ArrowUpFromDot class="h-4 w-4" />
-		</button>
+		<RunPauseButton />
 
 		<div class="toolbar-sep"></div>
 
@@ -48,7 +21,6 @@
 
 		<div class="toolbar-sep"></div>
 
-		<!-- Reset: kept in its own group, away from the stepping buttons, so a slip while stepping can't wipe the machine -->
 		<button @click="vm?.reset()" class="toolbar-btn group hover:bg-red-900/30" title="Reset the CPU and memory">
 			<RotateCcw class="h-4 w-4 text-red-400 group-hover:text-red-300" />
 		</button>
@@ -91,24 +63,13 @@
 	</div>
 </template>
 <script lang="ts" setup>
-import {
-	ArrowDownToDot,
-	ArrowUpFromDot,
-	ClipboardPaste,
-	Monitor,
-	Octagon,
-	Pause,
-	Play,
-	RedoDot,
-	RefreshCw,
-	RotateCcw,
-	Terminal,
-} from "lucide-vue-next";
+import { ClipboardPaste, Monitor, Octagon, RefreshCw, RotateCcw, Terminal } from "lucide-vue-next";
 import { inject, type Ref } from "vue";
 import BreakpointsWindow from "@/app/debugger/BreakpointsWindow.vue";
 import MemoryMap from "@/app/debugger/memorymap/MemoryMap.vue";
 import MachineState from "@/app/debugger/MachineState.vue";
 import Interrupts from "@/app/debugger/Interrupts.vue";
+import RunPauseButton from "@/app/debugger/RunPauseButton.vue";
 import LayoutPicker from "@/app/layout/LayoutPicker.vue";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import { useAppLayout } from "@/composables/useAppLayout";
@@ -121,11 +82,6 @@ interface Props {
 	isRunning: boolean;
 }
 const { isRunning } = defineProps<Props>();
-
-const toggle = () => {
-	if (isRunning) vm?.value.pause();
-	else vm?.value.play();
-};
 
 const { breakOnBrk, setBreakOnBrk } = useMachine();
 const toggleBreakOnBrk = () => setBreakOnBrk(!breakOnBrk.value);

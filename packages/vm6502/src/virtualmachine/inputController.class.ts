@@ -1,4 +1,6 @@
 import { KeyboardJoystick } from "./keyboardJoystick";
+import { resolveDebuggerShortcut } from "./debuggerShortcuts";
+import { useSettings } from "@/composables/useSettings";
 
 const kbdElements = new Set<string>(["INPUT", "TEXTAREA", "SELECT"]);
 
@@ -9,6 +11,7 @@ const isPageInput = (event: Event) => {
 };
 
 const logShortcutError = (e: unknown) => console.error("Debugger shortcut:", e);
+const { settings } = useSettings();
 
 /** What the host keyboard drives: the machine's keyboard (`post`), the debugger shortcuts, the joystick inputs. */
 export interface InputHost {
@@ -25,7 +28,7 @@ export interface InputHost {
 
 /**
  * The page's keyboard and clipboard, to the machine: keys down / up to its keyboard (or its keyboard joystick),
- * the debugger shortcuts (F5, F10, F11), a paste typed in. Listens on `window` between `attach` and `detach`.
+ * the debugger shortcuts, a paste typed in. Listens on `window` between `attach` and `detach`.
  */
 export class InputController {
 	/** Host keys as the joystick (off unless the user turned it on) */
@@ -57,21 +60,25 @@ export class InputController {
 	private onKeyDown = (event: KeyboardEvent) => {
 		if (isPageInput(event)) return;
 
-		// Debugger Shortcuts; with Alt, step over / out go through the breakpoints
-		if (event.code === "F10") {
+		const shortcut = resolveDebuggerShortcut(event, settings.disassembly.shortcuts);
+		if (shortcut) {
 			event.preventDefault();
-			this.host.stepOver(event.altKey).catch(logShortcutError);
-			return;
-		}
-		if (event.code === "F11") {
-			event.preventDefault();
-			(event.shiftKey ? this.host.stepOut(event.altKey) : this.host.step()).catch(logShortcutError);
-			return;
-		}
-		if (event.code === "F5") {
-			event.preventDefault();
-			if (this.host.isRunning) this.host.pause();
-			else this.host.play();
+			if (shortcut.action === "runPause") {
+				if (this.host.isRunning) this.host.pause();
+				else this.host.play();
+			} else if (!this.host.isRunning) {
+				switch (shortcut.action) {
+					case "stepInto":
+						this.host.step().catch(logShortcutError);
+						break;
+					case "stepOver":
+						this.host.stepOver(shortcut.through).catch(logShortcutError);
+						break;
+					case "stepOut":
+						this.host.stepOut(shortcut.through).catch(logShortcutError);
+						break;
+				}
+			}
 			return;
 		}
 
