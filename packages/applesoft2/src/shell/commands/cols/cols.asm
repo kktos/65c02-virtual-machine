@@ -2,9 +2,9 @@
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/abi.asm"
 				.include	"../../../includes/charmap.asm"
-				.include	"../../includes/stubcalls.asm"
+				.include	"../../includes/stub.calls.asm"
 				.include	"../../../includes/shell.intf.asm"
-				.option		charmap coutChar
+				.option	charmap coutChar
 
 COLS_40			.equ	40
 COLS_80			.equ	80
@@ -26,7 +26,7 @@ COLS:
 				beq		:eighty
 				cpx		#COLS_40
 				bne		:usage
-				atEnd							; nothing after the number
+				atEnd					; nothing after the number
 				bne		:usage
 				jsr		:firmware		; the firmware on, then out of it: it restores the 40-column output and input
 				lda		#CTRL_U|CHAR_HIGH_BIT

@@ -3,7 +3,7 @@
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
-				.include	"../../includes/stubcalls.asm"
+				.include	"../../includes/stub.calls.asm"
 				.include	"../../../includes/shell.intf.asm"
 
 CHAR_HIGH_BIT	.equ	$80

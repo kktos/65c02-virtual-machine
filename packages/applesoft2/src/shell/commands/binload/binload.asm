@@ -3,7 +3,7 @@
 				.include	"../../../includes/abi.asm"
 				.include	"../../../includes/charmap.asm"
 				.include	"../../../includes/resident.macros.asm"
-				.include	"../../includes/stubcalls.asm"
+				.include	"../../includes/stub.calls.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../../build/binload.imports.asm"
 				.option	charmap coutChar

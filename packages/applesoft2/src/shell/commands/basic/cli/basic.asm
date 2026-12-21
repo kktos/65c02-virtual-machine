@@ -12,7 +12,7 @@
 BASICENTRY:
 				lda		resident::HIMEMPAGE
 				sta		WORKSPACE_PAGE
-				jsr		REGISTERBASICSERVICES
+				jsr		RegisterBasicServices
 				bcc		:registered
 
 				lda		#BasicError::ServiceBusy

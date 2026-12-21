@@ -10,16 +10,16 @@
  */
 				.namespace	stub
 
-				.include	"stubdata.asm"
-				.include	"stub.helpers.asm"
-
 				.segment	STUB
 
-/* Fixed entries (shell/includes/stubcalls.asm). */
-				jmp		DISPATCH
-				jmp		LCENTER
-				jmp		resident::REGISTER_SERVICE
-
+/* Fixed entries (shell/includes/stub.calls.asm). */
+ENTRYPOINTS
+				.res	StubEntrypoints {
+					Dispatch:		{ Target: DISPATCH },
+					LCEnter:		{ Target: LCENTER },
+					RegisterService: { Target: resident::REGISTER_SERVICE }
+				}
+				.assert	ENTRYPOINTS == STUB, "the entrypoints must sit at STUB"
 
 LCENTER:
 				php
@@ -69,5 +69,9 @@ LCENTER:
 				rts
 
 				.include	"dispatcher.asm"
+
+				.include	"data/stub.data.asm"
+				.include	"stub.helpers.asm"
+
 STUBEND:
 				.end	namespace
