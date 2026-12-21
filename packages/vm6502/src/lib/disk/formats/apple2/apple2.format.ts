@@ -306,12 +306,15 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 		return dir?.entries.find((e) => e.name === path.slice(at + 1)) ?? null;
 	};
 
+	/** Files show their type as an extension (NAME.BIN), directories only their name: the type has no column */
+	const prodosDisplayName = (entry: ProdosEntry) =>
+		isDirectory(entry) ? entry.name : `${entry.name}.${fileTypeName(entry.fileType)}`;
+
 	const readDir = (id: string): DiskDirectory => {
 		const dir = findDir(id);
 		const columns = [
 			{ label: "", cls: "w-4 text-amber-400" },
 			{ label: "Name", cls: "font-mono text-gray-100" },
-			{ label: "Type", cls: "w-10 font-mono" },
 			{ label: "Aux", cls: "w-14 font-mono text-gray-400" },
 			{ label: "Storage", cls: "w-20 text-gray-400" },
 			{ label: "Blocks", cls: "w-12 text-right tabular-nums" },
@@ -330,13 +333,13 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 				id: `${id}/${entry.name}`,
 				isDir: isDirectory(entry),
 				name: entry.name,
+				displayName: prodosDisplayName(entry),
 				type: fileTypeName(entry.fileType),
 				title: `${fileTypeName(entry.fileType)} · ${entry.eof.toLocaleString()} bytes`,
 				locked: (entry.access & 0xc2) !== 0xc2,
 				cells: [
 					(entry.access & 0xc2) !== 0xc2 ? "*" : "",
-					`${entry.name}${isDirectory(entry) ? "/" : ""}`,
-					fileTypeName(entry.fileType),
+					isDirectory(entry) ? `${entry.name}/` : prodosDisplayName(entry),
 					`$${toHex(entry.auxType, 4)}`,
 					STORAGE_TYPES[entry.storageType] ?? String(entry.storageType),
 					String(entry.blocksUsed),

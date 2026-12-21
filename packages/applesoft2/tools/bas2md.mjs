@@ -28,7 +28,7 @@ try {
 		const hex = (address) => address.toString(16).padStart(4, "0");
 		const outputs = [
 			[`${stem}#fc${hex(program.address)}`, program.bytes],
-			[`${stem}.fast#06${hex(fast.address)}`, fast.bytes],
+			[`${stem}.fast#f1${hex(fast.address)}`, fast.bytes],
 			[`${stem}.fast.md`, report],
 		];
 		for (const [file, contents] of outputs) {

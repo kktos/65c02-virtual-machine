@@ -10,7 +10,7 @@ pnpm --filter applesoft2 bas2tok /path/to/program.bas --fast
 pnpm --filter applesoft2 test
 ```
 
-The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#060801` beside the source. Copy the fast-form file to ProDOS as type `$06` with the auxiliary type encoded in its filename. Install `BIN/BASIC` from the same build as described below. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt. The first time, `BASIC` installs the runtime and the lister in the aux language card from `BIN/BASIC.LC`, which has to be next to it.
+The build produces `build/ASOFT2.SYSTEM` inside this package. Install it on a ProDOS volume as file type `$FF`. By default, the conversion command writes `program#fc0801` and `program.fast#f10801` beside the source. Copy the fast-form file to ProDOS as type `$F1` (`AS2`) with the auxiliary type encoded in its filename. Install `BIN/BASIC` from the same build as described below. Start `ASOFT2.SYSTEM`, type `BASIC` at the `>` shell prompt, then type `RUN "PROGRAM.FAST"` at the `]` prompt. The first time, `BASIC` installs the runtime and the lister in the aux language card from `BIN/BASIC.LC`, which has to be next to it.
 
 The `]` prompt runs compiled programs. Use `LOAD` and `LIST` to inspect a program, `RUN` to start it, and `CONT` to resume after `STOP` or Ctrl-C. Type `HELP` for the available commands.
 
@@ -45,16 +45,16 @@ command files below together. `BASIC`, `BASIC.LC`, `BLOAD`, `BRUN`, and `ALIAS` 
 
 | Build output | ProDOS path | File type | Auxiliary type |
 | --- | --- | --- | --- |
-| `build/BASIC#060000` | `BIN/BASIC` | `$06` | `$0000` |
+| `build/BASIC#f00000` | `BIN/BASIC` | `$F0` | `$0000` |
 | `build/BASIC.LC#06d000` | `BIN/BASIC.LC` | `$06` | `$D000` |
-| `build/ECHO#060000` | `BIN/ECHO` | `$06` | `$0000` |
-| `build/CATALOG#060000` | `BIN/CATALOG` | `$06` | `$0000` |
-| `build/MD#060000` | `BIN/MD` | `$06` | `$0000` |
-| `build/COLS#060000` | `BIN/COLS` | `$06` | `$0000` |
-| `build/TYPE#060000` | `BIN/TYPE` | `$06` | `$0000` |
-| `build/ALIAS#060000` | `BIN/ALIAS` | `$06` | `$0000` |
-| `build/BLOAD#060000` | `BIN/BLOAD` | `$06` | `$0000` |
-| `build/BRUN#060000` | `BIN/BRUN` | `$06` | `$0000` |
+| `build/ECHO#f00000` | `BIN/ECHO` | `$F0` | `$0000` |
+| `build/CATALOG#f00000` | `BIN/CATALOG` | `$F0` | `$0000` |
+| `build/MD#f00000` | `BIN/MD` | `$F0` | `$0000` |
+| `build/COLS#f00000` | `BIN/COLS` | `$F0` | `$0000` |
+| `build/TYPE#f00000` | `BIN/TYPE` | `$F0` | `$0000` |
+| `build/ALIAS#f00000` | `BIN/ALIAS` | `$F0` | `$0000` |
+| `build/BLOAD#f00000` | `BIN/BLOAD` | `$F0` | `$0000` |
+| `build/BRUN#f00000` | `BIN/BRUN` | `$F0` | `$0000` |
 
 `ASOFT2.SYSTEM` opens the `>` prompt at startup. `BASIC` starts a fresh session at the `]` prompt.
 You can pass the first line as arguments, for example `BASIC RUN DEMO`. `EXIT` (or `QUIT`) returns to the shell.
@@ -107,14 +107,14 @@ Use `bas2md` to tokenize a BASIC source file and inspect its compiled structure 
 pnpm --filter applesoft2 bas2md /path/to/program.bas
 ```
 
-It writes `program#fc0801`, `program.fast#060801`, and `program.fast.md` beside the source.
+It writes `program#fc0801`, `program.fast#f10801`, and `program.fast.md` beside the source.
 
 `tok2md` reads an Applesoft2 fast-form binary and writes Markdown.
 The report shows the header fields, variable declarations, typed DATA values, and each line's links, tokens,
 and operands. Tables include file offsets, load addresses, and raw bytes.
 
 ```sh
-pnpm --filter applesoft2 tok2md '/path/to/program.fast#060801' --out /tmp/program.md
+pnpm --filter applesoft2 tok2md '/path/to/program.fast#f10801' --out /tmp/program.md
 ```
 
 Omit `--out` to write to standard output. The tool infers the load address from the binary. You can pass

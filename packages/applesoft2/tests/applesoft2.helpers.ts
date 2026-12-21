@@ -189,16 +189,16 @@ export const buildRuntime = (): Uint8Array => {
 		});
 		execFileSync("node", ["tools/build.mjs"], { cwd: scratch, stdio: "pipe" });
 		systemFile = new Uint8Array(readFileSync(join(scratch, "build", "ASOFT2.SYSTEM")));
-		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#060000")));
+		shellBasic = new Uint8Array(readFileSync(join(scratch, "build", "BASIC#f00000")));
 		basicLc = new Uint8Array(readFileSync(join(scratch, "build", "BASIC.LC#06d000")));
-		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#060000")));
-		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#060000")));
-		shellMd = new Uint8Array(readFileSync(join(scratch, "build", "MD#060000")));
-		shellType = new Uint8Array(readFileSync(join(scratch, "build", "TYPE#060000")));
-		shellCols = new Uint8Array(readFileSync(join(scratch, "build", "COLS#060000")));
-		shellAlias = new Uint8Array(readFileSync(join(scratch, "build", "ALIAS#060000")));
-		shellBload = new Uint8Array(readFileSync(join(scratch, "build", "BLOAD#060000")));
-		shellBrun = new Uint8Array(readFileSync(join(scratch, "build", "BRUN#060000")));
+		shellEcho = new Uint8Array(readFileSync(join(scratch, "build", "ECHO#f00000")));
+		shellCatalog = new Uint8Array(readFileSync(join(scratch, "build", "CATALOG#f00000")));
+		shellMd = new Uint8Array(readFileSync(join(scratch, "build", "MD#f00000")));
+		shellType = new Uint8Array(readFileSync(join(scratch, "build", "TYPE#f00000")));
+		shellCols = new Uint8Array(readFileSync(join(scratch, "build", "COLS#f00000")));
+		shellAlias = new Uint8Array(readFileSync(join(scratch, "build", "ALIAS#f00000")));
+		shellBload = new Uint8Array(readFileSync(join(scratch, "build", "BLOAD#f00000")));
+		shellBrun = new Uint8Array(readFileSync(join(scratch, "build", "BRUN#f00000")));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 		basicSymbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "basic.sym"))));
 	} finally {
@@ -254,9 +254,9 @@ const installBasicServices = (m: Machine) => {
 	const entrySize = 4; // The global table's row also stores the owner.
 	const tableAt = code + BASIC_SERVICES! - BASIC_ORG;
 	const tableEnd = code + BASIC_SERVICES_END! - BASIC_ORG;
-	const { IDS, DISPATCHTABLE } = symbols.STUB!;
+	const { IDS, DISPATCHTABLE, SHELL_SERVICES } = symbols.STUB!;
 	// What REGISTER_SERVICE does: the descriptors go in the first slots after the shell's.
-	for (let at = tableAt, slot = symbols.global!.SHELL_SERVICES!; at < tableEnd; at += descriptorSize, slot++) {
+	for (let at = tableAt, slot = SHELL_SERVICES!; at < tableEnd; at += descriptorSize, slot++) {
 		m.bus.write(IDS! + slot, command[at]!);
 		command.subarray(at + 1, at + descriptorSize).forEach((byte, i) => m.bus.write(DISPATCHTABLE! + slot * entrySize + i, byte));
 	}
