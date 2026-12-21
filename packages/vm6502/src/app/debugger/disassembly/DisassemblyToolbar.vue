@@ -1,5 +1,5 @@
 <template>
-	<div class="flex items-center gap-1 shrink-0 bg-gray-800 border-b border-gray-700">
+	<div class="flex flex-wrap items-center gap-1 shrink-0 bg-gray-800 border-b border-gray-700">
 		<AddressNavigator name="disassembly" @goto="(addr) => $emit('gotoAddress', addr)" />
 
 		<div class="flex items-center">
@@ -17,6 +17,23 @@
 					<LockOpen class="h-4 w-4" v-if="!isFollowingPc" /><Lock v-if="isFollowingPc" class="h-4 w-4" />PC
 				</div>
 			</button>
+			<div class="toolbar-sep"></div>
+			<RunPauseButton plain />
+			<button
+				@click="vm?.stepOver($event.altKey)"
+				:disabled="isRunning"
+				class="toolbar-btn"
+				:title="stepOverTitle"
+			>
+				<RedoDot class="h-4 w-4" />
+			</button>
+			<button @click="vm?.step()" :disabled="isRunning" class="toolbar-btn" :title="stepIntoTitle">
+				<ArrowDownToDot class="h-4 w-4" />
+			</button>
+			<button @click="vm?.stepOut($event.altKey)" :disabled="isRunning" class="toolbar-btn" :title="stepOutTitle">
+				<ArrowUpFromDot class="h-4 w-4" />
+			</button>
+			<div class="toolbar-sep"></div>
 			<button
 				@click="openWindow('symbol_manager')"
 				title="Symbol Manager"
@@ -45,10 +62,14 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import AddressNavigator from "@/app/debugger/AddressNavigator.vue";
+import RunPauseButton from "@/app/debugger/RunPauseButton.vue";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
-import { Binary, Lock, LockOpen, Settings2, Tags } from "lucide-vue-next";
+import { useMachine } from "@/composables/useMachine";
+import { useSettings } from "@/composables/useSettings";
+import { debuggerStepTitle } from "@/virtualmachine/debuggerShortcuts";
+import { ArrowDownToDot, ArrowUpFromDot, Binary, Lock, LockOpen, RedoDot, Settings2, Tags } from "lucide-vue-next";
 
 const props = defineProps<{
 	isFollowingPc: boolean;
@@ -65,6 +86,12 @@ const emit = defineEmits<{
 }>();
 
 const { open: openWindow } = useFloatingWindows();
+const { vm, isRunning } = useMachine();
+
+const { settings } = useSettings();
+const stepOverTitle = computed(() => debuggerStepTitle("stepOver", settings.disassembly.shortcuts));
+const stepIntoTitle = computed(() => debuggerStepTitle("stepInto", settings.disassembly.shortcuts));
+const stepOutTitle = computed(() => debuggerStepTitle("stepOut", settings.disassembly.shortcuts));
 
 const settingsBtnRef = ref<HTMLElement | null>(null);
 defineExpose({ settingsBtnRef });

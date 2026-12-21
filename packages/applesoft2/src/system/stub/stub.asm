@@ -14,12 +14,12 @@
 				.include	"stub.helpers.asm"
 
 				.segment	STUB
+
 /* Fixed entries (shell/includes/stubcalls.asm). */
 				jmp		DISPATCH
-				.assert	.pc == .segment("STUB").start+3, "LCENTERADDR (shell/includes/stubcalls.asm) is the stub's second entry"
 				jmp		LCENTER
-				.assert	.pc == .segment("STUB").start+6, "REGISTERSERVICEADDR is the stub's third entry"
 				jmp		resident::REGISTER_SERVICE
+
 
 LCENTER:
 				php

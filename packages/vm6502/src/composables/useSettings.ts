@@ -1,4 +1,5 @@
 import { reactive, watch } from "vue";
+import type { DebuggerShortcutOverrides } from "@/virtualmachine/debuggerShortcuts";
 
 const SETTINGS_KEY = "vm6502_debugger_settings";
 
@@ -13,6 +14,7 @@ interface DebuggerSettings {
 		highlightPc: boolean;
 		addressWidth: number;
 		lowercase: boolean;
+		shortcuts: DebuggerShortcutOverrides;
 		scopeColors: Record<string, string>;
 		syntax: {
 			addr: string;
@@ -41,6 +43,7 @@ const defaultSettings: DebuggerSettings = {
 		showContextBadge: true,
 		addressWidth: 4,
 		lowercase: false,
+		shortcuts: {},
 		scopeColors: {
 			main: "#000000",
 		},
@@ -63,7 +66,7 @@ const defaultSettings: DebuggerSettings = {
 // Load initial settings from localStorage or use defaults
 const loadSettings = (): DebuggerSettings => {
 	try {
-		const saved = localStorage.getItem(SETTINGS_KEY);
+		const saved = globalThis.localStorage?.getItem(SETTINGS_KEY);
 		if (saved) {
 			const parsed = JSON.parse(saved);
 			// Merge with defaults to handle new settings being added later
@@ -96,7 +99,7 @@ const settings = reactive<DebuggerSettings>(loadSettings());
 watch(
 	settings,
 	(newSettings) => {
-		localStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
+		globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
 	},
 	{ deep: true },
 );

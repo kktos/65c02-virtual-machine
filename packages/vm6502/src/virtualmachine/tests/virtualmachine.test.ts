@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MachineConfig } from "@/types/machine.interface";
 import { DEFAULT_KEYBOARD_JOYSTICK } from "../keyboardJoystick";
+import { useSettings } from "@/composables/useSettings";
+import { conflictingDebuggerAction, type DebuggerShortcut } from "../debuggerShortcuts";
 
 const outputs: { destroyed: boolean }[] = [];
 vi.mock("@/virtualmachine/video/video.output", () => ({
@@ -144,7 +146,13 @@ describe("VirtualMachine.terminate", () => {
 });
 
 describe("VirtualMachine keyboard", () => {
-	const key = (type: "keydown" | "keyup", code: string, mods: { ctrlKey?: boolean; metaKey?: boolean } = {}) =>
+	const key = (
+		type: "keydown" | "keyup",
+		code: string,
+		options: Partial<
+			Pick<KeyboardEvent, "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "key" | "preventDefault">
+		> = {},
+	) =>
 		listeners.get(type)?.({
 			type,
 			code,
@@ -155,7 +163,7 @@ describe("VirtualMachine keyboard", () => {
 			shiftKey: false,
 			target: null,
 			preventDefault() {},
-			...mods,
+			...options,
 		});
 	const keyMessages = () =>
 		FakeWorker.last.posted.filter((m) => m.command === "keydown" || m.command === "keyup").map((m) => m.command);
@@ -180,6 +188,61 @@ describe("VirtualMachine keyboard", () => {
 		new VirtualMachine(machine());
 		key("keydown", "v", { metaKey: true });
 		expect(keyMessages().filter((m) => m === "keydown")).toEqual([]);
+	});
+
+	it.each(["MacIntel", "Win32"])("uses only the function-key defaults on %s", (platform) => {
+		vi.stubGlobal("navigator", { platform });
+		new VirtualMachine(machine());
+		const worker = FakeWorker.last;
+		key("keydown", "Backslash", { metaKey: true });
+		key("keydown", "Quote", { metaKey: true });
+		key("keydown", "Semicolon", { metaKey: true });
+		key("keydown", "Semicolon", { metaKey: true, shiftKey: true });
+		key("keydown", "F5");
+		worker.emit({ type: "isRunning", isRunning: true });
+		key("keydown", "F5");
+		worker.emit({ type: "isRunning", isRunning: false });
+		key("keydown", "F10", { altKey: true });
+		key("keydown", "F11");
+		key("keydown", "F11", { shiftKey: true, altKey: true });
+
+		expect(worker.commands()).toEqual(["run", "pause", "stepOver", "step", "stepOut"]);
+		expect(worker.posted[2]).toMatchObject({ through: true });
+		expect(worker.posted[4]).toMatchObject({ through: true });
+	});
+
+	it("replaces the default with the recorded AZERTY shortcut and frees its old key", () => {
+		vi.stubGlobal("navigator", { platform: "MacIntel" });
+		new VirtualMachine(machine());
+		const { settings } = useSettings();
+		const shortcut: DebuggerShortcut = {
+			code: "KeyQ",
+			key: "a",
+			metaKey: true,
+			ctrlKey: false,
+			shiftKey: false,
+			altKey: false,
+		};
+		const overrides = { stepOver: shortcut };
+		expect(conflictingDebuggerAction("runPause", { ...shortcut, altKey: true }, overrides)).toBe("stepOver");
+		const f10 = { ...shortcut, code: "F10", key: "F10", metaKey: false };
+		expect(conflictingDebuggerAction("runPause", f10, {})).toBe("stepOver");
+		expect(conflictingDebuggerAction("runPause", f10, overrides)).toBeUndefined();
+
+		try {
+			settings.disassembly.shortcuts = overrides;
+			key("keydown", "F10");
+			key("keydown", "KeyQ", { metaKey: true, key: "a" });
+			key("keydown", "KeyQ", { metaKey: true, altKey: true, key: "æ" });
+			settings.disassembly.shortcuts.stepOver = null;
+			key("keydown", "KeyQ", { metaKey: true, key: "a" });
+			key("keydown", "F10");
+
+			expect(FakeWorker.last.commands()).toEqual(["keydown", "stepOver", "stepOver", "stepOver"]);
+			expect(FakeWorker.last.posted.slice(1).map((message) => message.through)).toEqual([false, true, false]);
+		} finally {
+			settings.disassembly.shortcuts = {};
+		}
 	});
 });
 

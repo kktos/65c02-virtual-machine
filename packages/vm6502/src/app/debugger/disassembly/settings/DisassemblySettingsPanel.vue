@@ -1,5 +1,7 @@
 <template>
 	<SettingsPanel :is-open="isOpen" title="Settings" :ignore-ref="ignoreRef" @close="$emit('close')">
+		<DebuggerShortcutSettings />
+
 		<SettingsGroup label="Symbol Namespaces">
 			<SettingRow v-for="[ns, isActive] in getNamespaceList()" :key="ns" :label="ns">
 				<CheckBox :model-value="isActive" @update:model-value="toggleNamespace(ns)" />
@@ -128,6 +130,7 @@ import SettingsPanel from "@/components/settings/SettingsPanel.vue";
 import { useSettings } from "@/composables/useSettings";
 import { useFormatting } from "@/composables/useDataFormattings";
 import { useSymbols } from "@/composables/useSymbols";
+import DebuggerShortcutSettings from "./DebuggerShortcutSettings.vue";
 
 defineProps<{
 	isOpen: boolean;
