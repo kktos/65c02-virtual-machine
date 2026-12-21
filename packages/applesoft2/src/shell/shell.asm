@@ -1,3 +1,6 @@
+				.include	"../includes/shell.intf.asm"
+				.include	"includes/aliases.defs.asm"
+
 				.segment	SHELL
 				.namespace	shell
 

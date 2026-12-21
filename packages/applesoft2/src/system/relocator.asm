@@ -40,11 +40,7 @@
 				.end
 
 STACK			.equ	$0100
-PROBE			.equ	$FC				; a zero page byte for the aux test
 PTR				.equ	$FE				; the message being printed
-
-PROBE_MAIN		.equ	$A5
-PROBE_AUX		.equ	$5A
 
 ; helpers, entry code, then data (ASOFT2.SYSTEM marks the pages in the BITMAP)
 STUBPAGES		.equ	3
@@ -52,9 +48,13 @@ STUBPAGES		.equ	3
 STUBBYTE		.equ	prodos::BITMAP+(.segment("STUBHELPERS").start>>11)	; the BITMAP byte of the stub's first page
 STUBBIT			.equ	(.segment("STUBHELPERS").start>>8)&7	; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
+
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
-STUBCODELEN		.equ	STUBVARS-.segment("STUBHELPERS").start	; the helper and entry code pages
+
+STUBCODELEN		.equ	.segment("STUBDATA").start-.segment("STUBHELPERS").start	; the helper and entry code pages
+
 				.assert	stub::STUBEND-.segment("STUB").start <= $100, "the stub's code is one page"
+
 MONITORPAGES	.equ	($10000-sys::MONITOR)>>8
 MONITOR_LAST	.equ	$FFFF			; the last byte of the ROM, in the monitor image
 
@@ -68,31 +68,9 @@ SYSTEM:
 				cld
 				io::useROM
 				printmsg	MSGHELLO
-    /* the machine */
-				lda		sys::IDMODEL
-				cmp		#sys::IDMODEL_E
-				bne		:wrong
-				lda		sys::IDLEVEL
-				cmp		#sys::IDLEVEL_EE
-				beq		:aux
-				cmp		#sys::IDLEVEL_C
-				bne		:wrong
-:aux
-				lda		PROBE
-				tax
-				lda		#PROBE_MAIN
-				sta		PROBE
-				io::useAuxZPLC
-				lda		#PROBE_AUX
-				sta		PROBE
-				io::useMainZPLC
-				lda		PROBE
-				stx		PROBE
-				cmp		#PROBE_MAIN		; still the main one: the write went to the aux page, which exists
-				beq		:stub
-:wrong
-				printAndQuit	MSGMACHINE
-    /* the stub's pages */
+
+				jsr		CHECKMACHINE
+
 :stub
 				lda		STUBBYTE
 				and		#STUBMASK
@@ -145,6 +123,7 @@ SYSTEM:
 
     /* the resident shell, moved out of the way: $2000 is the hi-res page 1 */
 				copypages	t_resident+1, .segment("SHELL").start, RESIDENTPAGES
+
 				.if		VM_MEMORY_MAP
 					php
 					sei
@@ -153,7 +132,7 @@ SYSTEM:
 					addMemRegion	regions::MAP_SHELL, .segment("SHELL").start, SHELLPAGES<<8, VM_MAIN_BANK
 					addMemRegion	regions::MAP_KERNEL, .segment("RESIDENT").start, KERNELPAGES<<8, VM_MAIN_BANK
 					addMemRegion	regions::MAP_STUB, .segment("STUBHELPERS").start, STUBCODELEN, VM_MAIN_BANK
-					addMemRegion	regions::MAP_STUBDATA, STUBVARS, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
+					addMemRegion	regions::MAP_STUBDATA, .segment("STUBDATA").start, (STUBPAGES<<8)-STUBCODELEN, VM_MAIN_BANK
 					addMemRegion	regions::MAP_SHELLARGS, shell::SHELLARGS, PAGE_SIZE, VM_MAIN_BANK
 					addMemRegion	regions::MAP_DIRBUF, resident::DIRBUF, prodos::BLOCK_SIZE, VM_MAIN_BANK
 					addMemRegion	regions::MAP_IOBUF, resident::IOBUF, prodos::IOBUF_SIZE, VM_MAIN_BANK
@@ -162,12 +141,55 @@ SYSTEM:
 					io::useMainZPLC
 					plp
 				.end
+
 				cld
 				ldx		#STACK-1
 				txs
 				jsr		sys::HOME
 				printmsg	MSGBANNER
 				jmp		shell::SHELL
+
+
+/**
+ * Checks the machine: an enhanced //e or a //c, with the aux 64K. Any other one is told so and back to ProDOS.
+ * @out A,X,Y - Clobbered, when the machine is the right one.
+ */
+				.proc	CHECKMACHINE {
+PROBE				.equ	$FC			; a zero page byte for the aux test
+PROBE_MAIN			.equ	$A5
+PROBE_AUX			.equ	$5A
+
+					lda		sys::IDMODEL
+					cmp		#sys::IDMODEL_E
+					bne		wrong
+
+					lda		sys::IDLEVEL
+					cmp		#sys::IDLEVEL_EE
+					beq		aux
+
+					cmp		#sys::IDLEVEL_C
+					bne		wrong
+aux
+					lda		PROBE
+					tax
+					lda		#PROBE_MAIN
+					sta		PROBE
+					io::useAuxZPLC
+					lda		#PROBE_AUX
+					sta		PROBE
+					io::useMainZPLC
+					lda		PROBE
+					stx		PROBE
+					cmp		#PROBE_MAIN	; still the main one: the write went to the aux page, which exists
+					beq		ok
+wrong
+					printAndQuit	MSG
+ok
+					rts
+
+MSG:				cline	"NEEDS AN ENHANCED //E OR //C, 128K"
+				}
+
 
 /* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
 COPY:
@@ -212,7 +234,6 @@ QUITPARMS:		.res	prodos::QuitParams
 MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
 				cline	"HELP FOR THE COMMANDS"
 MSGHELLO:		cline	"ASOFT2.SYSTEM"
-MSGMACHINE:		cline	"NEEDS AN ENHANCED //E OR //C, 128K"
 MSGBUSY:		cline	"NO ROOM UNDER PRODOS"
 MSGCARD:		cline	"THE AUX LANGUAGE CARD IS NOT THERE"
 

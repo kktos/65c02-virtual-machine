@@ -2,7 +2,7 @@
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
-				.include	"../../aliases.defs.asm"
+				.include	"../../includes/aliases.defs.asm"
 				.include	"../../includes/stubcalls.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../../build/alias.imports.asm"
