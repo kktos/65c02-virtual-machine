@@ -22,11 +22,14 @@ The host compiler used to drop a `REM` and its text, with the `:` before it, and
 An editor built on that would delete every comment on the first save. The fix, done before EDIT:
 
 - **Format**: the `REM` token, then its text as typed up to the line's `$00`, kept wherever it is (statement start,
-  after `:`, after `THEN`), with the `:` before it. The text is ASCII (bit 7 clear) and holds no `$00`. The fast-format
+  after `:`, after `THEN`), with the `:` before it. The text is ASCII (bit 7 clear) and holds no `$00`. At a line's
+  start, a `$00` comes before the `REM`: the runtime's empty line, which `STMT` leaves at once. The fast-format
   version goes from 7 to 8 (`fast-format.json`): older files are recompiled from source, as for 5 and 6.
 - **Runtime**: nothing to add. `S_REM` already jumps to `EOL`, which follows the next-line link: the text is never
-  scanned. A `REM` at a statement's start reaches `S_REM` through the dispatch, the cost the ROM pays too.
-- **Lister**: nothing to add: the text is below $80, so its bytes print as plain characters, as they are.
+  scanned. After `:` or `THEN`, a `REM` reaches `S_REM` through the dispatch; at a line's start, the `$00` before it
+  ends the line in `STMT`, with no dispatch and no cost on the other lines.
+- **Lister**: the text is below $80, so its bytes print as plain characters, as they are; a line's leading `$00` is
+  skipped.
 - **Host compiler**: keep the token and the text; its tests and the corpus' expected fast forms updated.
 - **Docs**: `APPLESOFT2.md` (Tokens, A line) and the lister's header comment.
 

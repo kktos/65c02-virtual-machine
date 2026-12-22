@@ -54,6 +54,8 @@ describe("Applesoft2 Markdown inspector", () => {
 		expect(markdown).toContain("| Keyword | ` REM ` |");
 		expect(markdown).toContain('| Comment text | ` " X: PRINT \\"Y\\"" ` |');
 		expect(markdown).not.toContain("PRINT ` |");
+		expect(markdown).not.toContain("Comment line");
+		expect(inspectApplesoft2(fastForm("10 REM X"))).toContain("| Comment line (the runtime skips it) | ` $00 ` |");
 	});
 
 	it("handles an empty program and rejects malformed files", () => {

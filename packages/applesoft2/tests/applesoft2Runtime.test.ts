@@ -478,6 +478,7 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 
 	it("REM: the rest of the line is skipped, LIST prints its text as typed", () => {
 		same('10 PRINT 1: REM X: PRINT 2\n20 IF 1 THEN REM Y: PRINT 3\n30 PRINT 4');
+		same('10 GOSUB 100: GOTO 200\n100 REM SUB: PRINT "NO"\n110 PRINT "SUB": RETURN\n200 REM\n210 PRINT "END"');
 		same(
 			'10 REM HELLO: "X\n20 A=1:REM  TWO SPACES\n30 IF A THEN REM Y\n40 REM\n50 REMARK\n60 REM A LONG COMMENT THAT GOES PAST THE WRAP COLUMN OF LIST\n70 LIST',
 		);

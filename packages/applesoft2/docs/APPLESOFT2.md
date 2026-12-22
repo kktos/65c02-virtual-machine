@@ -202,7 +202,9 @@ would also need to preserve statement boundaries and the behavior of `IF ... THE
 The next-line address is **the** way to the next line: no scan for the $00, which can appear inside a number's bytes.
 So the false `IF` is "go to the next line" with no search. A `REM` keeps its token and its text, as typed, wherever it
 is (a statement's start, after `:` or after `THEN`): the text runs to the line's $00, is ASCII (bit 7 clear) and holds
-no $00. The runtime never reads it: `REM` goes to the next line through the link.
+no $00. The runtime never reads it: `REM` goes to the next line through the link. A line that starts with `REM`
+starts with a $00 before it: the runtime takes it for an empty line and goes to the next one without a dispatch, and
+`LIST` skips that $00.
 
 ### Tokens
 

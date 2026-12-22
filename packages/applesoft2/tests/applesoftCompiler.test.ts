@@ -162,10 +162,10 @@ describe("Applesoft2 compiler", () => {
 		expect(lines[2]?.next).toBe(0);
 	});
 
-	it("keeps a REM and its text as typed, wherever it is", () => {
+	it("keeps a REM and its text as typed, wherever it is; at a line's start, after a $00", () => {
 		const text = (s: string) => [...s].map((c) => c.charCodeAt(0));
 		const { lines } = compile('10 REM hello\n20 A=1:REM x: "y\n30 IF B THEN REM y\n40 REM');
-		expect(lines[0]?.body).toEqual([fastToken("REM"), ...text(" hello")]);
+		expect(lines[0]?.body).toEqual([0, fastToken("REM"), ...text(" hello")]);
 		expect(lines[1]?.body).toEqual([
 			...[FAST.VAR[0], 0, fastToken("="), FAST.INT8, 1],
 			...text(":"),
@@ -173,7 +173,7 @@ describe("Applesoft2 compiler", () => {
 			...text(' x: "y'),
 		]);
 		expect(lines[2]?.body.slice(-3)).toEqual([fastToken("REM"), ...text(" y")]);
-		expect(lines[3]?.body).toEqual([fastToken("REM")]);
+		expect(lines[3]?.body).toEqual([0, fastToken("REM")]);
 	});
 
 	it("stores DATA values once, inline in their binary or string form", () => {

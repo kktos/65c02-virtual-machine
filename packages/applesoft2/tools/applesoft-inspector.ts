@@ -164,6 +164,8 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 				),
 			);
 		};
+		if (bytes[cursor] === 0 && bytes[cursor + 1] === REM)
+			rows.push(row(take(1), 1, "Comment line (the runtime skips it)", code("$00")));
 		while (cursor < limit) {
 			const start = take(1);
 			const marker = bytes[start];

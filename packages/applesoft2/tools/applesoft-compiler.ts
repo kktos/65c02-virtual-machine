@@ -4,7 +4,8 @@
 //
 // It reads the token stream the ROM's tokenizer made (tools/applesoft-tokenizer.ts, or a program DOS loaded), never
 // source text. What is not in the spec's text and is decided here:
-//   - REM: its token, then its text as typed up to the line's end, bit 7 clear (the runtime never reads it).
+//   - REM: its token, then its text as typed up to the line's end, bit 7 clear (the runtime never reads it). At the
+//     line's start, a $00 comes first: the runtime sees an empty line and goes to the next one, no dispatch.
 //   - DATA: typed items in the line, indexed by the DATA table.
 //   - THEN n: THEN, GOTO, the target (the runtime cannot tell an address from a statement)
 //   - DEFINT: the standard DEF and INT tokens become a single fast-form token. A name without a suffix whose first
@@ -55,6 +56,7 @@ const CHAR_A = 0x41;
 const CHAR_F = 0x46;
 const CHAR_Z = 0x5a;
 const TABLE_END = 0xff;
+const LINE_END = 0x00;
 const ASCII_MASK = 0x7f; // a REM's text is kept with bit 7 clear
 const MAX_BYTE = 0xff;
 const MAX_WORD = 0xffff;
@@ -184,6 +186,7 @@ function scanLine(
 				break;
 			}
 			case REM:
+				if (items.length === 0) items.push(LINE_END); // the runtime's empty line; LIST skips it
 				items.push(fastToken("REM"), ...body.slice(i + 1).map((c) => c & ASCII_MASK));
 				break scan;
 			case DATA: {
