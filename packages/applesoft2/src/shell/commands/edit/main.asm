@@ -1,7 +1,7 @@
 /*
  * EDIT (PLAN.md): a full-screen editor in 80 columns. One assembly, two files (edit.linker.asm):
- *   - BIN/EDIT (edit.asm), the shell command in main RAM: it checks the display, loads EDIT.AUX in aux RAM, installs
- *     the crossing (crossing.asm) and runs the editor through it;
+ *   - BIN/EDIT (edit.asm), the shell command in main RAM: it checks the display, loads EDIT.AUX in aux RAM and runs
+ *     the editor through the stub's crossing (AUXENTERADDR);
  *   - BIN/EDIT.AUX (aux/editor.asm), the editor, in aux RAM.
  * Phase 1: a text editor on its own, on an empty buffer.
  */
@@ -17,5 +17,4 @@
 				.include	"edit.segments.asm"
 				.include	"edit.defs.asm"
 				.include	"edit.asm"
-				.include	"crossing.asm"
 				.include	"aux/editor.asm"

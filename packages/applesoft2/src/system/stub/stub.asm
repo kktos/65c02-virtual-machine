@@ -4,6 +4,9 @@
  *   LCENTERADDR    JSR with A/X = the fast program address. Switches to the aux zero page, stack and card for the runtime.
  *                  Interrupts are masked while it runs because ProDOS' handler is in the main card.
  *   REGISTERSERVICEADDR  JSR with A/X = a ServiceDescriptor's address (low/high): registers the service under its id.
+ *   AUXENTERADDR   JSR with A/X = code in aux RAM ($0200-$BBFF): runs it, RAMRD and RAMWRT on. It ends by a JMP to
+ *                  AUXLEAVEADDR, which returns from the JSR. The relocator copies the stub's pages to aux RAM too, so
+ *                  that both halves of the crossing are at the same address in main and aux.
  * The monitor's zero page ($20-$39: window, cursor, CSW, KSW) is the caller's: copied to the aux zero page on entry
  * and back on exit. The rest of the aux zero page is the runtime's own and lasts between calls (CONT).
  * The ROM routines raise no error of their own here (the hi-res graphics): a routine that can goes in guarded.
@@ -17,7 +20,9 @@ ENTRYPOINTS
 				.res	StubEntrypoints {
 					Dispatch:		{ Target: DISPATCH },
 					LCEnter:		{ Target: LCENTER },
-					RegisterService: { Target: resident::REGISTER_SERVICE }
+					RegisterService: { Target: resident::REGISTER_SERVICE },
+					AuxEnter:		{ Target: AUXENTER },
+					AuxLeave:		{ Target: AUXLEAVE }
 				}
 				.assert	ENTRYPOINTS == STUB, "the entrypoints must sit at STUB"
 
@@ -72,6 +77,7 @@ LCENTER:
 
 				.include	"data/stub.data.asm"
 				.include	"stub.helpers.asm"
+				.include	"aux.crossing.asm"
 
 STUBEND:
 				.end	namespace

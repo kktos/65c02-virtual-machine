@@ -5,5 +5,5 @@ EDIT_ZP			.equ	$E0
 EDIT_ZP_SIZE	.equ	$10
 
 /* Aux RAM: EDIT.AUX's code and data from the segment's start, then the gap buffer up to the compiler's scratch. */
-AUX_SCRATCH		.equ	$9000			; the compiler's (phase 3), up to $BFFF, but for the crossing page
-				.assert	CROSSING_PAGE >= AUX_SCRATCH, "the crossing page is in the scratch area, out of the gap buffer"
+AUX_SCRATCH		.equ	$9000			; the compiler's (phase 3), up to the stub's pages (STUB_FIRST_PAGE)
+				.assert	AUX_SCRATCH < STUB_FIRST_PAGE, "the scratch area ends under the stub's pages"

@@ -28,6 +28,7 @@ import {
 	saplingBlocks,
 	basicLc,
 	residentSymbols,
+	stubSymbols,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -53,8 +54,6 @@ import {
 	shellType,
 	LISTER,
 	SHELL_ORG,
-	MEM_TOP,
-	CROSSING_PAGE,
 	shellEdit,
 	editAux,
 	editSymbols,
@@ -78,6 +77,7 @@ const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x0e; // $BC, $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
+const STUB_ENTRIES_SIZE = 5 * 3; // StubEntrypoints: five JMPs
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
 const PROMPT = 0x33; // monitor prompt character
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
@@ -94,7 +94,7 @@ const TYPE_BIN = 0x06;
 const RELOCATABLE = 0x0000; // the aux type of a command that goes where it fits
 const RELOC_VERSION = 1; // as src/includes/abi.asm
 const BLOCK_SIZE = PRODOS_BLOCK_SIZE;
-const ECHO_AT = MEM_TOP - BLOCK_SIZE;
+const ECHO_AT = SHELL_ORG - BLOCK_SIZE;
 const HIMEM_MARKER = "HIMEM";
 const isHimemMarker = (call: { cmd: number; region?: { name: string } }) =>
 	call.cmd === HC_ADD_REGION && call.region?.name === HIMEM_MARKER;
@@ -614,7 +614,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		]);
 	});
 
-	it("reserves the crossing page under the shell and disconnects /RAM", () => {
+	it("disconnects /RAM and copies the stub to aux RAM", () => {
 		const NODEV = 0xbf10;
 		const DEVADR32 = 0xbf26;
 		const DEVCNT = 0xbf31;
@@ -622,8 +622,6 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const RAM_DRIVER = 0xff00; // any address but NODEV's
 		const NO_DEVICE = 0xbe00;
 		const units = [0x60, 0xbf, 0x70]; // S6D1, /RAM (S3D2), S7D1
-		const crossingByte = BITMAP + (CROSSING_PAGE >> 11);
-		const crossingBit = 0x80 >> ((CROSSING_PAGE >> 8) & 7);
 		const m = bootSystem(newFiles(), 0, (m) => {
 			m.bus.write(NODEV, NO_DEVICE & 0xff);
 			m.bus.write(NODEV + 1, NO_DEVICE >> 8);
@@ -632,15 +630,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			m.bus.write(DEVCNT, units.length - 1);
 			units.forEach((unit, i) => m.bus.write(DEVLST + i, unit));
 		});
-		expect(m.bus.read(crossingByte) & crossingBit).toBe(crossingBit);
+		// what runs on both sides of the crossing: the entries and the trampoline (the dispatcher patches itself in main)
+		const { AUXENTER, AUXEND } = stubSymbols();
+		const copies = (from: number, to: number) =>
+			(["MAIN", "AUX"] as const).map((ramView) => Array.from(m.bus.readPhysicalRange(from, to - from, { ramView })));
+		const [entries, auxEntries] = copies(STUB, STUB + STUB_ENTRIES_SIZE);
+		expect(auxEntries).toEqual(entries);
+		const [crossing, auxCrossing] = copies(AUXENTER!, AUXEND!);
+		expect(auxCrossing).toEqual(crossing);
 		expect(word(m, DEVADR32)).toBe(NO_DEVICE);
 		expect(m.bus.read(DEVCNT)).toBe(units.length - 2);
 		expect([0, 1].map((i) => m.bus.read(DEVLST + i))).toEqual([0x60, 0x70]);
-	});
-
-	it("refuses when the crossing page is taken", () => {
-		const m = bootSystem(newFiles(), 0, (m) => m.bus.write(BITMAP + (CROSSING_PAGE >> 11), 0x80 >> ((CROSSING_PAGE >> 8) & 7)));
-		expect(screenOutput(m).join("\n")).toContain("NO ROOM UNDER PRODOS");
 	});
 
 	describe("EDIT", () => {
@@ -777,7 +777,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			go(m, files, () => pc(m) === GETLN);
 			expect(Array.from({ length: EDIT_ZP_SIZE }, (_, i) => m.bus.read(EDIT_ZP + i))).toEqual(zp);
 			expect(program(0x0800, 0x9000)).toEqual(before);
-			typeKeys(m, "EDIT\n"); // again: the crossing is reinstalled, and Esc on an unchanged text quits at once
+			typeKeys(m, "EDIT\n"); // again: Esc on an unchanged text quits at once
 			runUntil(m, () => pc(m) !== GETLN);
 			go(m, files, () => waiting(m));
 			expect(rows(m)[1]).toBe("");
@@ -793,12 +793,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			m.hypercalls
 				.filter((call) => isHimemMarker(call))
 				.map((call) => (call as { region: { start: number } }).region.start);
-		expect(marks()).toEqual([MEM_TOP]);
+		expect(marks()).toEqual([SHELL_ORG]);
 		type(m, files, "BASIC");
 		expect(marks()).toContain(BASIC_ORG);
 		expect(marks()).toContain(BASIC_HEAP_TOP);
 		type(m, files, "EXIT");
-		expect(marks().at(-1)).toBe(MEM_TOP);
+		expect(marks().at(-1)).toBe(SHELL_ORG);
 	});
 
 	it("refuses when the stub's pages are taken", () => {
@@ -1096,7 +1096,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "EXIT");
 
 		const himem = residentSymbols().HIMEMPAGE!;
-		const lowerLimit = MEM_TOP - BLOCK_SIZE;
+		const lowerLimit = SHELL_ORG - BLOCK_SIZE;
 		m.bus.write(himem, lowerLimit >> 8);
 		expect(type(m, files, "BASIC HELP")).toContain("SHELL COMMAND");
 		expect(m.bus.read(himem) << 8).toBe(BASIC_HEAP_TOP - BLOCK_SIZE);
@@ -1672,10 +1672,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, `BLOAD CODE,A=${0x10000 + OTHER}`)).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
-		const lastPage = MEM_TOP - 0x100;
+		const lastPage = SHELL_ORG - 0x100;
 		type(m, files, `BLOAD CODE,A=${lastPage}`);
 		expect(loaded(lastPage)).toBe(true);
-		const commandAt = MEM_TOP - BLOCK_SIZE; // Both command files occupy one ProDOS block.
+		const commandAt = SHELL_ORG - BLOCK_SIZE; // Both command files occupy one ProDOS block.
 		type(m, files, `BLOAD CODE,A=${commandAt}`);
 		expect(loaded(commandAt)).toBe(true);
 		expect(type(m, files, `BLOAD CODE,A$${BASIC_ORG.toString(16)}`)).toContain("LOADS OUTSIDE");
@@ -1709,13 +1709,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("CODE", { type: TYPE_BIN, aux: BASIC_ORG, data: code });
 		const m = bootSystem(files);
 		const limit = () => m.bus.read(residentSymbols().HIMEMPAGE!);
-		expect(limit()).toBe(MEM_TOP >> 8);
+		expect(limit()).toBe(SHELL_ORG >> 8);
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
 		type(m, files, "BASIC");
 		expect(limit()).toBe(BASIC_HEAP_TOP >> 8);
 		type(m, files, "EXIT");
-		expect(limit()).toBe(MEM_TOP >> 8);
+		expect(limit()).toBe(SHELL_ORG >> 8);
 	});
 
 	it("reinitializes BASIC after a shell binary load overwrites its workspace", () => {
@@ -1864,7 +1864,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, 'CATALOG -l   "/VOL/Mixed   " ignored')).toContain("MIXED");
 		expect(files.fileInfoPaths).toContain("/VOL/Mixed");
 		expect(m.bus.read(himem)).toBe(BASIC_HEAP_TOP >> 8);
-		m.bus.write(himem, MEM_TOP >> 8);
+		m.bus.write(himem, SHELL_ORG >> 8);
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");
 		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");
 		expect(type(m, files, "PREFIX")).toContain("/OTHER/");

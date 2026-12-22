@@ -43,16 +43,16 @@ redo all of that anyway.
 ## The pieces
 
 ```text
- main RAM                          aux RAM ($0800-$BFFF)                    aux LC bank 2
+ main RAM                          aux RAM ($0800-$BBFF)                    aux LC bank 2
  ---------------------------       --------------------------------------   ----------------
  BIN/EDIT (relocatable CMD)        EDIT.AUX image: editor + compiler          lister (exists)
    checks, loads EDIT.AUX  ──────▶   decompile: drives the lister  ◀───────  LISTSTART, raw mode
-   trampoline main ⇄ aux             gap buffer (the text)
+   (stub's crossing main ⇄ aux)      gap buffer (the text)
    fast form at LOADAT  ◀──────────  compile: text ─▶ fast form ─▶ copy
 ```
 
 1. **`BIN/EDIT`** (main, relocatable, small): the shell command. It checks the preconditions, loads `BIN/EDIT.AUX`
-   into aux RAM, saves the zero page it borrows, and enters the aux code through a trampoline. On return it restores
+   into aux RAM, saves the zero page it borrows, and enters the aux code through the stub's crossing. On return it restores
    them and the screen state.
 2. **`BIN/EDIT.AUX`** (aux RAM, fixed address): the editor, the decompiler driver and the compiler. Loaded each time,
    like `BIN/BASIC` (the cost is a few blocks; nothing stays resident).
@@ -70,7 +70,8 @@ Nothing goes in the main or aux language cards beyond the lister's raw mode (a f
 | `$0400-$07FF`   |   1K | 80-column text page, even columns (untouched: 80STORE keeps it the screen's)  |
 | `$0800-$27FF`   |   8K | `EDIT.AUX` code and data: editor, compiler, keyword table                    |
 | `$2800-$8FFF`   |  26K | Gap buffer: the program as text                                              |
-| `$9000-$BFFF`   |  12K | Compiler scratch: line index, name table, item stream, the new fast form     |
+| `$9000-$BBFF`   |  11K | Compiler scratch: line index, name table, item stream, the new fast form     |
+| `$BC00-$BEFF`   | 768 | The stub's pages, copied there by ASOFT2.SYSTEM: the main/aux crossing        |
 
 Sizes are a first cut, to fix with a measure: the corpus' largest program as text, and the compiler once written.
 The boundaries are `.equ`s in one place (`edit.segments.asm`), and the gap buffer takes whatever the code leaves.
@@ -86,7 +87,7 @@ the runtime already uses). `ASOFT2.SYSTEM` disconnects `/RAM` at startup (ProDOS
 
 `BIN/EDIT` is a relocatable command: the shell places it. It needs:
 
-- the trampoline (below), at a fixed address both sides reserve;
+- the trampoline (below), in the stub, at the same address in main and aux;
 - a save area for the zero page bytes the editor uses (main ZP: ProDOS and the monitor stay valid; `ALTZP` would give
   the runtime's zero page and the aux card, which the editor must not touch).
 
@@ -98,22 +99,25 @@ costs a `$03ED`/`$03EE` setup and the firmware's own switching on every crossing
 stack, so a `jsr` from main can come back by an `rts` executed in main after the return crossing.
 
 ```text
-          main bytes                       aux bytes
-ENTER:    sta RAMRDON          ─────▶     ENTER+3: sta RAMWRTON
-                                                   jmp EDIT_MAIN
-LEAVE:    (unused)                         LEAVE:   sta RAMRDOFF
-LEAVE+3:  sta RAMWRTOFF        ◀─────
-          rts                              (unused)
+          main bytes                       aux bytes (the same: the stub's copy)
+AUXENTER: php, sei
+          sta RAMWRTON
+          sta AUXVEC / stx AUXVEC+1   (to aux)
+          sta RAMRDON          ─────▶     jmp (AUXVEC)
+AUXLEAVE:                                 sta RAMWRTOFF
+                               ◀─────     sta RAMRDOFF
+          plp, rts
 ```
 
-`BIN/EDIT` does `jsr ENTER`; the editor ends with `jmp LEAVE`, and the `rts` returns into `BIN/EDIT`. About 15 bytes
-on each side. Where in main: **a page of its own** (decided), reserved by the relocator in the ProDOS bitmap as it does
-for the stub's pages, with the same page kept free in `EDIT.AUX`'s aux layout: `CROSSING_PAGE` = `$A800`
-(`src/includes/abi.asm`), right under the shell; HIMEM starts below it. In aux it falls in the compiler's scratch area,
-which must skip it (phase 3). The rest of the page is room for the
-other crossings and for the editor's main-side helpers. The address is a
-literal in the segments file, shared by both builds. Calls from aux to main (the lister's sink is the other way, and
-later the MLI for load and save) use the same pair with other entry points.
+Where: **in the stub** (decided). A command is loaded anywhere in main RAM, so it can't own a fixed address there (an
+earlier `CROSSING_PAGE` at `$A800` was dropped for that). The stub's entries `AuxEnter`/`AuxLeave`
+(`src/includes/stub.entrypoints.asm`, `AUXENTERADDR`/`AUXLEAVEADDR` in `src/shell/includes/stub.calls.asm`) jump to the
+trampoline, in the stub's helpers page. ASOFT2.SYSTEM's relocator copies the stub's three pages to aux RAM too, so the
+stub owns `$BC00-$BEFF` (`STUB_FIRST_PAGE`) in both; the compiler's scratch area ends under it (phase 3). `BIN/EDIT`
+does `jsr AUXENTERADDR` with the editor's address in A/X; the editor ends with `jmp AUXLEAVEADDR`, and the `rts` returns
+into `BIN/EDIT`. A direct entry, not a dispatched service: the dispatcher's lookup would cost every crossing, and the
+lister's sink (phase 2) crosses once per byte. Calls from aux to main (the lister's sink, later the MLI for load and
+save) get another pair of entries built the same way.
 
 ### Running in aux
 
@@ -263,7 +267,8 @@ memory changes.
 - `EDIT.AUX` is checked by its size against the image `BIN/EDIT` was built with: `EDIT.AUX DOES NOT MATCH EDIT`.
 - Phase 1: Esc on a changed text asks `QUIT WITHOUT SAVING? (Y/N)`; Open-Apple `S` comes with the compiler (phase 3).
 
-- The trampoline: a range at the same address on both sides (not `XFER`), in a page of its own.
+- The trampoline: in the stub, at the same address on both sides (not `XFER`); the relocator copies the stub's pages to
+  aux RAM. No page of main RAM of its own: a command is relocatable, nothing of it has a fixed address in main.
 - Save sorts the lines by number; the last of a duplicate number wins; the text stays as typed.
 - Reals: a copy of `FIN` in `EDIT.AUX`.
 - `REM` and its text are kept in the fast form (phase 0); long variable names come later; no warning on entry.

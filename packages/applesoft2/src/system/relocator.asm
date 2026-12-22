@@ -4,7 +4,7 @@
  *
  *   - the machine: an enhanced //e or a //c, with the aux 64K
  *   - the stub (the STUB segment) goes to STUB, just under ProDOS' global page: the pages are checked free in the
- *     BITMAP, then marked taken; so is the crossing page (CROSSING_PAGE), right under the shell
+ *     BITMAP, then marked taken. The same pages are copied to aux RAM, where the stub owns them too
  *   - /RAM is disconnected: its volume is the aux 64K, where BASIC and EDIT keep their code and data
  *   - the aux language card gets the monitor's ROM copied in it ($F800-$FFFF; ProDOS keeps its kernel, interrupt
  *     handlers and drivers in the whole main card) and, for the VM's memory map, the names of the regions (the MAPNAMES
@@ -50,13 +50,8 @@ STUBBYTE		.equ	prodos::BITMAP+(.segment("STUBHELPERS").start>>11)	; the BITMAP b
 STUBBIT			.equ	(.segment("STUBHELPERS").start>>8)&7	; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 
+				.assert	.segment("STUBHELPERS").start == STUB_FIRST_PAGE, "STUB_FIRST_PAGE is the stub's first page"
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
-
-CROSSBYTE		.equ	prodos::BITMAP+(CROSSING_PAGE>>11)	; the BITMAP byte of the crossing page
-CROSSMASK		.equ	HIGHBIT>>((CROSSING_PAGE>>8)&7)	; and its bit
-
-				.assert	.lobyte(CROSSING_PAGE) == 0, "the crossing page is a whole page"
-				.assert	CROSSING_PAGE+PAGE_SIZE == .segment("SHELL").start, "the crossing page is right under the shell"
 
 				.assert	stub::STUBEND-.segment("STUB").start <= $100, "the stub's code is one page"
 
@@ -81,21 +76,29 @@ SYSTEM:
 :stub
 				lda		STUBBYTE
 				and		#STUBMASK
-				bne		:busy
-				lda		CROSSBYTE
-				and		#CROSSMASK
 				beq		:free
-:busy
 				printAndQuit	MSGBUSY
 :free
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
-				lda		CROSSBYTE
-				ora		#CROSSMASK
-				sta		CROSSBYTE
 				jsr		DISCONNECTRAM
 				copypages	t_stub+1, .segment("STUBHELPERS").start, STUBPAGES
+
+    /* the stub's pages in aux RAM too: the crossing between main and aux runs from both copies (stub.asm, AUXENTER) */
+				php
+				sei
+				sta		io::RAMWRTON	; read main, write aux
+				ldy		#0
+:aux
+				.repeat	STUBPAGES AS page FROM 0
+					lda		.segment("STUBHELPERS").start+page*PAGE_SIZE,y
+					sta		.segment("STUBHELPERS").start+page*PAGE_SIZE,y
+				.end
+				iny
+				bne		:aux
+				sta		io::RAMWRTOFF
+				plp
 
     /* the monitor, in the aux card */
 				php						; save status on the main stack before switching stacks

@@ -1,6 +1,6 @@
 /*
- * EDIT.AUX: the editor (PLAN.md, The editor), in aux RAM. The crossing enters it at EDITOR with RAMRD and RAMWRT on,
- * ALTZP off (main zero page and stack) and the interrupts masked; it leaves by crossing::LEAVE.
+ * EDIT.AUX: the editor (PLAN.md, The editor), in aux RAM. The stub's crossing (AUXENTERADDR) enters it at EDITOR with
+ * RAMRD and RAMWRT on, ALTZP off (main zero page and stack) and the interrupts masked; it leaves by AUXLEAVEADDR.
  *   - the text: a gap buffer (buffer.asm) from BUF_START to BUF_END, lines ended by CR, characters without bit 7;
  *   - the screen (screen.asm): drawn on the text page directly, the status bar on row 0, the text on rows 1-22,
  *     messages on row 23;
@@ -114,7 +114,7 @@ EDITOR:
 				bit		QUIT
 				bpl		:loop
 				sta		io::PAGE2OFF
-				jmp		crossing::LEAVE
+				jmp		AUXLEAVEADDR
 
 /**
  * Waits for a key.

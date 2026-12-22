@@ -1,6 +1,6 @@
 /*
  * BIN/EDIT: the shell command (PLAN.md, The pieces). No argument. It checks the 80-column display, loads BIN/EDIT.AUX
- * in aux RAM, saves the zero page the editor borrows and runs the editor through the crossing, interrupts masked.
+ * in aux RAM, saves the zero page the editor borrows and runs the editor through the stub's crossing (AUXENTERADDR).
  * Back from it, it restores the zero page and the display switches, and clears the screen.
  * A = argument length, X/Y = its address.
  */
@@ -56,11 +56,9 @@ EDIT:
 				lda		io::RDALTCHAR
 				sta		ALTCHAR
 
-				php
-				sei
-				jsr		crossing::INSTALL
-				jsr		crossing::ENTER
-				plp
+				lda		#<editor::EDITOR
+				ldx		#>editor::EDITOR
+				jsr		AUXENTERADDR
 
 				ldx		#EDIT_ZP_SIZE-1
 :restore

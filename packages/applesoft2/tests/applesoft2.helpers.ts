@@ -132,8 +132,6 @@ export let BASIC_HEAP_TOP: number;
 export const PRODOS_BLOCK_SIZE = 0x200;
 export const saplingBlocks = (size: number) => 1 + Math.ceil(size / PRODOS_BLOCK_SIZE);
 export const SHELL_ORG = 0xa900;
-export const CROSSING_PAGE = 0xa800; // reserved under the shell for EDIT's crossing: the top of the free memory
-export const MEM_TOP = CROSSING_PAGE;
 export let BASIC_ESTK: number;
 export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
@@ -213,7 +211,7 @@ export const buildRuntime = (): Uint8Array => {
 		rmSync(scratch, { recursive: true });
 	}
 	const { RUNTIME, LISTER: lister } = basicSymbols;
-	BASIC_ORG = MEM_TOP - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
+	BASIC_ORG = SHELL_ORG - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
 	BASIC_HEAP_TOP = BASIC_ORG - basicSymbols.global!.WORKSPACE_PAGES! * PAGE;
 	BASIC_ESTK = BASIC_HEAP_TOP + PAGE;
 	BASIC_WORKSPACE_SIZE = basicSymbols.global!.WORKSPACE_SIZE!;
@@ -331,6 +329,7 @@ export const runtimeSymbols = (): Record<string, number> => {
 
 /** The resident shell's labels. */
 export const residentSymbols = (): Record<string, number> => symbols.RESIDENT!;
+export const stubSymbols = (): Record<string, number> => symbols.STUB!;
 
 export const dispatcherSymbols = () => ({
 	entry: STUB,
