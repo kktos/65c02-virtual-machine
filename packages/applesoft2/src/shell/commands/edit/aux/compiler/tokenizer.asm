@@ -354,7 +354,7 @@ HEX:
 				rts
 
 /**
- * The keyword the text at SRC starts with: the first of KWTABLE, in ROM token order, whose characters it holds,
+ * The keyword the text at SRC starts with: the first of its first character's bucket, in ROM token order, whose characters it holds,
  * spaces skipped after the first one.
  * @in SRC - A character that is not a space.
  * @out C - Clear when found.
@@ -363,9 +363,18 @@ HEX:
  * @out X - Clobbered.
  */
 KEYWORD:
-				lda		#<KWTABLE
+				lda		(SRC)			; the keywords that start with its first character
+				jsr		UPPER
+				sec
+				sbc		#KW_LOW
+				bcc		:none
+				cmp		#KW_RANGE
+				bcs		:none
+				asl
+				tax
+				lda		KWBUCKETS,x
 				sta		KWPTR
-				lda		#>KWTABLE
+				lda		KWBUCKETS+1,x
 				sta		KWPTR+1
 :entry
 				lda		(KWPTR)
@@ -516,12 +525,40 @@ ISALNUM:
 :done
 				rts
 
-/* The keywords in ROM token order (keywords.json), each with its fast token: the characters, bit 7 set on the last. */
-KWTABLE:
-				.repeat	.len(romKeywords) AS i FROM 0
-					kw		romKeywords[i]
-					.db		romToFastToken(romKeywords[i])
+/*
+ * The keywords in buckets, one per first character from KW_LOW to KW_HIGH (a pointer to each in KWBUCKETS), each in
+ * ROM token order (keywords.json) and ended by KWTABLE_END: a keyword, the characters with bit 7 set on the last,
+ * then its fast token.
+ */
+KW_LOW			.equ	'&'
+KW_HIGH			.equ	'^'
+KW_RANGE		.equ	KW_HIGH-KW_LOW+1
+				.function	kwFirst(word) = .split(word, "")[0] | 0
+
+kwOffset		=		0
+KWBUCKETS:
+				.repeat	KW_RANGE AS c FROM KW_LOW
+					.dw		KWTABLE+kwOffset
+					.repeat	.len(romKeywords) AS i FROM 0
+						.if		kwFirst(romKeywords[i]) == c
+kwOffset					=		kwOffset+.len(romKeywords[i])+1
+						.end
+					.end
+kwOffset			=		kwOffset+1
 				.end
-				.db		KWTABLE_END
+KWTABLE:
+				.repeat	KW_RANGE AS c FROM KW_LOW
+					.repeat	.len(romKeywords) AS i FROM 0
+						.if		kwFirst(romKeywords[i]) == c
+							kw		romKeywords[i]
+							.db		romToFastToken(romKeywords[i])
+						.end
+					.end
+					.db		KWTABLE_END
+				.end
+				.assert	* - KWTABLE == kwOffset, "KWBUCKETS points in KWTABLE"
+				.repeat	.len(romKeywords) AS i FROM 0
+					.assert	kwFirst(romKeywords[i]) >= KW_LOW && kwFirst(romKeywords[i]) <= KW_HIGH, "a keyword outside the buckets"
+				.end
 
 				.end	namespace

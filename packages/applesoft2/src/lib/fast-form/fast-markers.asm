@@ -23,8 +23,10 @@
 
 ; Fast-form DATA record tags shared by READ and LIST.
 				.enum	DataItemKind
-					Empty = 1
-					Overflow = 3
+					End = 0
+					Empty
+					Text
+					Overflow
 					Invalid
 					Byte = $EB
 					Real = $ED
