@@ -570,6 +570,7 @@ KEYBUF:			.res	KEY_SLOTS		; ASCII plus Open-Apple in bit 7
 
 				.include	"buffer.asm"
 				.include	"screen.asm"
+				.include	"compiler/compiler.asm"
 
 				.segment	EDITAUX
 				.namespace	editor

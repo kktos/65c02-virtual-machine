@@ -15,7 +15,7 @@
 				.include	"../float/defs.asm"
 				.include	"../core/defs.asm"
 				.include	"../core/workspace.asm"
-				.include	"../core/tokens.asm"
+				.include	"../../../../../lib/fast-form/tokens.asm"
 
 				.namespace	lister
 ; Fast-form literals and keyword table entries use raw character codes.

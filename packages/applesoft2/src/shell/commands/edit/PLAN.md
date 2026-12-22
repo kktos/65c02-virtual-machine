@@ -70,14 +70,14 @@ Nothing goes in the main or aux language cards beyond the lister's raw mode (a f
 | `$0400-$07FF`   |   1K | 80-column text page, even columns (untouched: 80STORE keeps it the screen's)  |
 | `$0800-$27FF`   |   8K | `EDIT.AUX` code and data: editor, compiler, keyword table                    |
 | `$2800-$8FFF`   |  26K | Gap buffer: the program as text                                              |
-| `$9000-$BBFF`   |  11K | Compiler scratch: line index, name table, item stream, the new fast form     |
+| `$9000-$BBFF`   |  11K | Compiler scratch: line index, name table                                     |
 | `$BC00-$BEFF`   | 768 | The stub's pages, copied there by ASOFT2.SYSTEM: the main/aux crossing        |
 
 Sizes are a first cut, to fix with a measure: the corpus' largest program as text, and the compiler once written.
 The boundaries are `.equ`s in one place (`edit.segments.asm`), and the gap buffer takes whatever the code leaves.
 
-The new fast form is built in aux first and copied to `LOADAT` only when the compile succeeds: an error leaves the
-loaded program untouched.
+The new fast form is written to `LOADAT` only by the compiler's second pass, which cannot fail: an error leaves the
+loaded program untouched (Compile, below).
 
 **Prerequisite: `/RAM` (done).** ProDOS's `/RAM` driver keeps its volume in aux `$0800-$BFFF` (and the aux card, which
 the runtime already uses). `ASOFT2.SYSTEM` disconnects `/RAM` at startup (ProDOS 8 Technical Note #10,
@@ -123,7 +123,7 @@ save) get another pair of entries built the same way.
 
 - **Banks**: `RAMRD` and `RAMWRT` on while the editor runs; `ALTZP` off (main zero page and stack); 80STORE on, so
   `PAGE2` selects which half of the text page `$0400-$07FF` is written whatever `RAMRD`/`RAMWRT` say.
-- **Copying to main**: the final copy reads aux and writes main (`RAMRD` on, `RAMWRT` off), from code in aux.
+- **Writing main**: the compiler's pass 2 reads aux and writes main (`RAMWRT` off around each byte), from code in aux.
 - **Interrupts**: masked (`SEI`) while in aux. The keyboard is polled. (verify) whether ProDOS's IRQ handler copes
   with `RAMRD`/`RAMWRT` on; until then, no IRQ may reach it.
 - **Leaving**: the trampoline back to main, `RAMRD`/`RAMWRT` off, `CLI`, `RTS` with the status.
@@ -195,43 +195,68 @@ Open-Apple is `$C061` bit 7. Insert mode only. Find, cut/paste and undo are late
 
 ## Compile: text → fast form
 
-The on-machine compiler, the counterpart of [applesoft-compiler.ts](../../../../tools/applesoft-compiler.ts) and
-[applesoft-tokenizer.ts](../../../../tools/applesoft-tokenizer.ts). It must produce **the same bytes** as
-`bas2tok --fast` for the same source: that is its test oracle.
+The on-machine compiler, the counterpart of [applesoft-tokenizer.ts](../../../../tools/applesoft-tokenizer.ts) and
+[applesoft-compiler.ts](../../../../tools/applesoft-compiler.ts). It must produce **the same bytes** as
+`bas2tok --fast` for the same source: that is its test oracle. It is a module of `EDIT.AUX` (`aux/compiler/`, its own
+namespace), in the same image as the editor: no second file to load and check.
 
-It reads the text and writes ROM tokens nowhere: it goes from text straight to fast items, line by line, in passes.
+### One line at a time, in the host's two stages
 
-0. **Index and sort** the lines: one entry per line (number, offset in the gap buffer), sorted by number, a line of
-   the same number twice keeps the last one (the ROM's line entry: typing a line replaces it). The text's order does
-   not matter: typing `15 ...` at the end inserts it between 10 and 20. A line number that is not 0-63999 or a line
-   that does not start with one is `?SYNTAX ERROR`, the cursor sent to it. Empty lines are skipped.
-   The next-line links alone would chain the lines in order whatever their byte order, but the passes below must walk
-   the lines **in program order** anyway: `DEFINT` acts from its line onward, slot ties go by first appearance, and the
-   DATA table follows `READ`'s order. So every pass walks the sorted index, the bytes come out in order, and the result
-   matches `bas2tok --fast` byte for byte. The text itself stays as typed (decided): only the compiled program is in
-   order.
-1. **Scan** each line (pass 1, writes the item stream in the scratch area):
-   - keywords: the ROM tokenizer's rules (spaces dropped outside strings, the longest keyword in table order, `AT`/`ATN`,
-     `?` for `PRINT`), giving fast keyword numbers from the same table as the lister's
-     (`runtime/core/fast-keywords.json`, generated into an `.asm` table at build time);
-   - numbers: decimal and hex to the markers `$EC`-`$F0`. Reals go through **a copy of `FIN`** in `EDIT.AUX`
-     (decided: no bank switching per number). The runtime's `FIN` (`runtime/float/float.asm`) already is the ROM's
-     algorithm; the copy needs its own character fetch in place of `sys::CHRGET` (main zero page has no `CHRGET`) and
-     the float zero page (FAC `$9D`, ARG `$A5`, FACEXT `$AC`) saved with the rest. Better than a copy: make `FIN` and
-     what it calls an include both builds assemble, so one source stays (to see once the dependencies are listed);
-   - strings to `$F1`, `DATA` records, `REM` and its text (the phase 0 format), `DEFINT` ranges;
-   - names: two significant characters and the class; a lookup in the name table, use count + 1;
-   - line targets (`GOTO`, `GOSUB`, `THEN n`, `ON..GOTO`, `ONERR GOTO`, `RUN n`) as a number to resolve.
-2. **Rank**: slots by decreasing use, ties in order of first appearance, per class (a sort of at most 256 per class).
-   More than 256 names in a class is an error.
-3. **Lay out**: line sizes → line addresses from `LOADAT`, the DATA table's size, the header's fields. The whole program
-   must end below the variable banks' default base (`$8000`, or what `LOMEM:` allows): else `?OUT OF MEMORY`.
-4. **Emit** into the scratch area: header, declaration table, DATA table, lines with variable slots and resolved
-   targets (an unknown line gives `$0000`, as the host compiler does).
-5. **Commit**: copy to `LOADAT`, set `session::READY` to 0 (variables reset, `CONT` refused). The program is `LOADED`.
+For each line, as the host does for the whole program:
 
-Errors stop at the first one: the message on row 23, the cursor on the line (and column when known). Nothing in main
-memory changes.
+1. **Tokenize** the line's text into a line buffer (256 bytes): the ROM tokenizer's rules (spaces dropped outside
+   strings, the first keyword in ROM token order that matches, spaces inside a keyword allowed (`GO TO`), `AT`/`ATN`/
+   `ATO`, `?` for `PRINT`, `$` hex vs a string name, `REM` and `DATA` text kept as typed). The keyword table is in the
+   ROM's matching order but gives **fast** token numbers (the tape's `SHLOAD` slot is `SHELL`), generated at build time
+   from `keywords.json` and `fast-keywords.json` (`src/lib/fast-form/`, shared with the runtime and the lister with
+   `tokens.asm` and `fast-markers.asm`): the host's `translate` disappears. Over 239 bytes is an error.
+2. **Scan** the line buffer to fast items: the counterpart of `scanLine` (numbers, hex, strings, `REM`, `DATA` records,
+   `&`, `DEFINT`, names, line targets, `THEN n`, `ON..GOTO` lists, `SHELL`).
+
+The quirks stay in the tokenizer, which is tested line by line against `tokenizeApplesoft`; the scanner is tested
+against `compileApplesoft`.
+
+### Two passes over the text, no item stream
+
+0. **Prepare**: the gap moved to the text's end (the cursor to the end), so the text is contiguous; put back after.
+1. **Index**: one entry per line (number, offset), sorted by number (an insertion sort: the text is mostly in order).
+   The last line of a duplicate number wins; a number alone deletes the line (the ROM's line entry). A line that does
+   not start with a number 0-63999 is `?SYNTAX ERROR`; empty lines are skipped. **`REM` continuation**: a row after a
+   `REM` line that starts with a space or a tab and not with a digit continues the `REM`'s text, a CR before it (the
+   host tokenizer's rule): a `REM` may hold CRs. The text stays as typed; only the compiled program is in order.
+2. **Pass 1** (may fail) walks the index in order: tokenize and scan each line, count the names (name table: class,
+   two characters, uses, first appearance), the line's size, the DATA items; check the reals for overflow. **Every
+   error is raised here**: the message on row 23, the cursor on the line.
+3. **Rank**: slots by decreasing use, ties in order of first appearance, per class. More than 256 names in a class is
+   an error.
+4. **Lay out**: line addresses from `LOADAT`, the DATA table, the header. The program must end below the variable
+   banks' base (`$8000`, or what `LOMEM:` allows): else `?OUT OF MEMORY`.
+5. **Pass 2** (cannot fail): the same tokenize and scan code in emit mode, writing **straight to `LOADAT` in main RAM**
+   (`RAMWRT` off around each byte written): header, declaration table, DATA table (filled as the lines go), lines with
+   their slots and resolved targets (an unknown line gives `$0000`, as the host does). No copy of the fast form in aux.
+6. **Commit**: `BIN/EDIT` tells BASIC through `Service::ProgramChanged` (`session::READY` to 0: variables reset,
+   `CONT` refused). The program is `LOADED`.
+
+Since only pass 1 can fail, an error leaves the loaded program untouched. `BIN/EDIT` is safe from pass 2: from BASIC
+it is loaded above the variables, which start at `$8000` or above.
+
+### Numbers
+
+- Integers 0-65535 and hex: the markers `$EC`-`$EF`, no float code.
+- Reals in the text: as `packApplesoftFloat` (`MUL10` and `ADDACC` per digit, `MUL10`/`DIV10` for the exponent,
+  `MOVMF`). In `DATA`: as `readDataFloat` (the 8-bit signed scale, the unrounded value and `FACEXT`). Neither is
+  `FIN`, so no copy of `FIN`.
+- **The float core is shared by source, not by calls**: the moves, normalize, round, `FADD`, `FDIV`, `MUL10`, `DIV10`,
+  `ADDACC` and `MOVMF` move from `float.asm` to `src/lib/float/`, above both users, an include both builds assemble; BASIC's runtime and `EDIT.AUX`
+  each get their copy (about 1K). The overflow goes through a hook: the runtime's raises `E_OVER`, EDIT's restores the
+  stack and returns with C set. (Calling the runtime is not possible: it runs with `ALTZP` on in aux LC bank 1, its
+  addresses are not an interface, and it may not be installed.)
+
+### Memory
+
+The scratch area (`AUX_SCRATCH`, `$9000-$BBFF`) holds only the line index (about 6 bytes a line) and the name table
+(about 6 bytes a name); limits as `.equ`s, over them an error. The compiler's code goes with the editor's
+(`$0800-$27FF`): about 5K for 2.7K of editor today. The boundaries move freely (the corpus' largest text is 1.5K).
 
 ## Phases
 
@@ -245,9 +270,13 @@ memory changes.
    No preconditions on BASIC yet: it runs from `>` and from `]`.
 2. _Done_: **Feed it text: the loaded program, through the lister.** EDIT fills its gap buffer with the raw listing
    before displaying it. Without a loaded program it opens an empty buffer. Quitting discards edits until phase 3.
-3. **The tokenizer/compiler and save.** The compiler, its errors, the commit to `LOADAT`, Open-Apple `S`. Test: for
-   every corpus program, decompile → compile on the machine gives the same bytes as `bas2tok --fast` on the `LIST`
-   text of the program (byte-exact, `cmp`). Then RUN after save gives the same screen as before.
+3. **The tokenizer/compiler and save** (into memory at `LOADAT`; a disk save comes later), in steps of a PR each:
+   1. **3a** the line tokenizer and its keyword table, tested line by line against `tokenizeApplesoft`;
+   2. **3b** index and sort (with `REM` continuation), pass 1, rank, layout, pass 2, all but the reals;
+   3. **3c** the shared float core, the reals in the text and in `DATA`;
+   4. **3d** Open-Apple `S`, the errors on row 23, `Service::ProgramChanged`. Test: for every corpus program,
+      decompile → compile on the machine gives the same bytes as `bas2tok --fast` on the `LIST` text of the program
+      (byte-exact). Then RUN after save gives the same screen as before.
 4. **Later**: a disk `SAVE` (BASIC has none yet), editing a source file (text, or the standard `BAS` `$FC` form) for a
    lossless round trip, long variable names, a renumber command, find, cut/paste, loading a program from `>` (the
    lister callable without BASIC's workspace, or EDIT loading the file itself).
@@ -262,6 +291,10 @@ memory changes.
 - The trampoline: in the stub, at the same address on both sides (not `XFER`); the relocator copies the stub's pages to
   aux RAM. No page of main RAM of its own: a command is relocatable, nothing of it has a fixed address in main.
 - Save sorts the lines by number; the last of a duplicate number wins; the text stays as typed.
-- Reals: a copy of `FIN` in `EDIT.AUX`.
+- Reals: the float core shared by source with the runtime (an include both builds assemble), not a copy of `FIN`.
+- The compiler: a module of `EDIT.AUX`; per line, tokenize then scan (the host's two stages); pass 1 raises every
+  error, pass 2 writes straight to `LOADAT`.
+- Commit: a new BASIC service, `Service::ProgramChanged`. Save writes main RAM only for now.
+- A `REM` keeps CRs: an indented row with no number after a `REM` line continues it.
 - `REM` and its text are kept in the fast form (phase 0); long variable names come later; no warning on entry.
 - Loading a program from the `>` prompt: later.
