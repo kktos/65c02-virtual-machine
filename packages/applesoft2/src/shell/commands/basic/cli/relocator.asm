@@ -5,9 +5,10 @@
  * them, so the relocator reads that file a page at a time through a buffer in main RAM and copies each page to the card:
  *   - the lister to bank 2 at LISTER_ORG
  *   - the runtime to bank 1 at RUNTIME_ORG
+ *   - the runtime API dispatcher to bank 2 after the alias cache
  *   - the aux zero page gets what the runtime reads and no ProDOS start leaves there: the ROM's CHRGET and its seed
  *     (BASIC.SYSTEM's cold start does it for the ROM's Applesoft), TXTTAB
- * It runs once: the card keeps them from a BASIC to the next one (session::LCREADY).
+ * The card keeps the installed images across BASIC invocations. The kernel records their ABI version.
  *
  */
 
@@ -126,12 +127,18 @@ BINDWORKSPACE:
 
 /* C clear: the runtime and lister are installed. C set: A/X hold the error code and source. */
 INSTALL:
-				lda		session::LCREADY
-				beq		:install
+				ldx		#KernelComponent::BasicRuntime
+				dispatch	KernelService::GetComponent
+				bcs		:unsupported
+				cmp		#BASIC_RUNTIME_VERSION
+				bne		:install
 				clc
 				rts
 :install
-    /* BASIC.LC is next to the command: BIN's path, then the file's name */
+				lda		#COMPONENT_ABSENT	; a failed replacement can leave a partial image
+				dispatch	KernelService::SetComponent
+				bcs		:unsupported
+				/* BASIC.LC is next to the command: BIN's path, then the file's name. */
 				ldy		shell::BINPATH
 :path
 				lda		shell::BINPATH,y
@@ -163,6 +170,11 @@ INSTALL:
 				ldx		#>RUNTIME_ORG
 				ldy		#>(.sizeof(RUNTIME)+PAGE_SIZE-1)
 				jsr		COPYIMAGE
+				bcs		:closed
+				lda		#BANK_LC2
+				ldx		#>.segment("RUNTIMEAPI").start
+				ldy		#>(.sizeof(RUNTIMEAPI)+PAGE_SIZE-1)
+				jsr		COPYIMAGE
 :closed
 				php						; the copy result must survive CLOSE
 				pha
@@ -177,9 +189,16 @@ INSTALL:
 				.if		VM_MEMORY_MAP
 					jsr		ADDREGIONS
 				.end
-				inc		session::LCREADY
-				clc
+				lda		#BASIC_RUNTIME_VERSION
+				ldx		#KernelComponent::BasicRuntime
+				dispatch	KernelService::SetComponent
+				bcs		:unsupported
 :done
+				rts
+:unsupported
+				lda		#BasicError::KernelTooOld
+				ldx		#errors::BASIC_SOURCE
+				sec
 				rts
 
 INSTALL_PRODOS_ERROR:
@@ -203,6 +222,15 @@ COPYIMAGE:
 				lda		#prodos::EOF_ERROR	; the file ends inside the image
 				bra		INSTALL_PRODOS_ERROR
 :whole
+				lda		BANK
+				bne		:copy
+				lda		DESTPAGE
+				cmp		#>LISTER_ORG
+				bne		:copy
+				lda		(CMD_SCRATCH)
+				cmp		#BASIC_RUNTIME_VERSION
+				bne		:version
+:copy
 				jsr		PUTPAGE
 				bcs		:card
 				dec		PAGES
@@ -212,6 +240,11 @@ COPYIMAGE:
 :card
 				lda		#BasicError::NoAuxCard
 				ldx		#errors::BASIC_SOURCE
+				rts
+:version
+				lda		#BasicError::RuntimeImageVersion
+				ldx		#errors::BASIC_SOURCE
+				sec
 				rts
 
 /* The scratch buffer to the card's next page, with ProDOS' own state back after: the aux zero page and stack, and the card's bank, are

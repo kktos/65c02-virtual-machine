@@ -15,7 +15,7 @@ CH_RUN			.equ	1				; a program gave RUN: the runtime is left, the program loaded
 					CALLVEC			.res	2	; the routine CALLMAIN calls
 					LOADAT			.res	2	; the program's address (LOAD)
 					CHAIN			.res	1	; a program's RUN, seen by HOOK and RUN
-					LCREADY			.res	1	; the runtime and the lister are in the aux card (the relocator put them)
+					Reserved		.res	1	; former runtime-ready byte, kept for the session layout
 					SHELLLINE		.res	1	; an explicit SHELL statement is sending the line
 					LOADED			.res	1	; a program is loaded (at LOADAT)
 					READY			.res	1	; variable banks initialized for the current program
@@ -31,7 +31,6 @@ DIRECT_LAST		.equ	resident::SESSION+BasicSession.DIRECT_LAST
 CALLVEC			.equ	resident::SESSION+BasicSession.CALLVEC
 LOADAT			.equ	resident::SESSION+BasicSession.LOADAT
 CHAIN			.equ	resident::SESSION+BasicSession.CHAIN
-LCREADY			.equ	resident::SESSION+BasicSession.LCREADY
 SHELLLINE		.equ	resident::SESSION+BasicSession.SHELLLINE
 LOADED			.equ	resident::SESSION+BasicSession.LOADED
 READY			.equ	resident::SESSION+BasicSession.READY

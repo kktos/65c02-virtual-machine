@@ -26,9 +26,14 @@ LORESSW			.equ	$C056			; low-resolution graphics
 CLRALTZP		.equ	$C008			; main zero page, stack and language card
 SETALTZP		.equ	$C009			; aux zero page, stack and language card
 RDALTZP			.equ	$C016			; bit 7 set with aux zero page selected
+RDLCBANK2		.equ	$C011			; bit 7 set with language-card bank 2 selected
+RDRAMRD			.equ	$C013			; bit 7 set with aux RAM reads
+RDRAMWRT		.equ	$C014			; bit 7 set with aux RAM writes
+LC2READ			.equ	$C080			; read bank 2 RAM, disable LC writes
 ROMRD_RAMWR		.equ	$C081			; read ROM, write bank 2 RAM after two reads
 ROMON			.equ	$C082			; read ROM, write-protect language card RAM
 LC2ON			.equ	$C083			; read bank 2 RAM, enable writes after two reads
+LC1READ			.equ	$C088			; read bank 1 RAM, disable LC writes
 LCON			.equ	$C08B			; read bank 1 RAM, enable writes after two reads
 
 /* ALTZP selects the zero page, stack and language card together. */

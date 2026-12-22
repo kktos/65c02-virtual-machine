@@ -1,6 +1,6 @@
 /*
- * BIN/EDIT: the shell command (PLAN.md, The pieces). No argument. It checks the 80-column display, loads BIN/EDIT.AUX
- * in aux RAM, fills the text buffer, saves the editor's zero page and enters aux through the stub (AUXENTERADDR).
+ * BIN/EDIT accepts an optional AS2 pathname. It checks the 80-column display, loads BIN/EDIT.AUX and fills the
+ * aux text buffer. It saves the editor's zero page and enters aux through the stub (AUXENTERADDR).
  * Back from it, it restores the zero page and the display switches, and clears the screen.
  * A = argument length, X/Y = its address.
  */
@@ -8,7 +8,9 @@
 				.namespace	edit
 
 IOBUF			.equ	SHELL_COMMAND_ORG+prodos::BLOCK_SIZE	; the ProDOS buffer shared by shell commands
-DEST			.equ	CMD_PTR			; the aux page being written
+DEST			.equ	CMD_PTR			; the aux page or the program address
+AUX_STACK_TOP	.equ	PAGE_SIZE-1
+PROGRAM_VERSION_OFFSET	.equ	1
 				.const	IMAGE_NAME = "EDIT.AUX"
 				.const	AUX_START = .segment("EDITAUX").start
 				.const	AUX_END_PAGE = .ceil(editor::EDITOREND/PAGE_SIZE)	; the page after the image's last
@@ -19,14 +21,55 @@ EDIT:
 				ldy		#0
 				atEnd
 				beq		:noargs
+				cmp		#'"'
+				php						; remember whether the pathname began with a quote
+				readPath	PathMode::Single | PathMode::Upper, PROGRAM_PATH
+				bcs		:badpath
+				cpx		#0
+				beq		:badpath
+				plp
+				bne		:tail
+				cmp		#'"'|HIGHBIT
+				bne		:usage
+				iny
+:tail
+				atEnd
+				beq		:display
+				bra		:usage
+:badpath
+				plp
+:usage
 				usage	MSGUSAGE
 				rts
 :noargs
+				stz		PROGRAM_PATH
+:display
 				bit		io::RD80VID
 				bmi		:eighty
 				ldy		#MSG80-MESSAGES
 				jmp		FAIL
 :eighty
+				stz		RUNTIME_READY
+				ldx		#KernelComponent::BasicRuntime
+				dispatch	KernelService::GetComponent
+				bcs		:runtime
+				cmp		#BASIC_RUNTIME_VERSION
+				bne		:runtime
+				inc		RUNTIME_READY
+:runtime
+				lda		PROGRAM_PATH
+				beq		:aux
+				lda		RUNTIME_READY
+				bne		:checksession
+				ldy		#MSGRUNTIME-MESSAGES
+				jmp		FAIL
+:checksession
+				ldy		#WorkspaceField::Banks
+				dispatch	Service::Workspace
+				bcs		:aux
+				ldy		#MSGEXIT-MESSAGES
+				jmp		FAIL
+:aux
 				binDir	PATH
 				bcc		:bin
 				lda		#prodos::ERR_NOPATH
@@ -47,6 +90,10 @@ EDIT:
 :loaded
 				jsr		FILLBUFFER
 				bcc		:savezp
+				cmp		#0
+				beq		:fail
+				rts						; return a ProDOS error to the shell
+:fail
 				jmp		FAIL
 :savezp
 				ldx		#EDIT_ZP_SIZE-1
@@ -89,39 +136,116 @@ EDIT:
 				rts
 
 /**
- * Lists the loaded program into the beginning of the aux buffer. An inactive BASIC leaves the buffer empty.
- * @out C - Set on failure, with Y the diagnostic offset.
+ * Lists the named or currently loaded program into the aux buffer.
+ * @out C - Set on failure, with a ProDOS error in A or zero and the diagnostic offset in Y.
  */
 FILLBUFFER:
 				stz		SINKSTORE+1		; BUF_START is page-aligned
 				lda		#>editor::BUF_START
 				sta		SINKSTORE+2
 				stz		OVERFLOW
+				lda		PROGRAM_PATH
+				beq		:current
+				jsr		LOADNAMED
+				bcs		:done
+				jsr		LISTNAMED
+				beq		:ready
+				cmp		#BasicRuntimeError::OutputFull
+				beq		:big
+				bra		:update
+:current
+				lda		RUNTIME_READY
+				beq		:checkbasic
 				lda		#<LISTSINK
 				ldx		#>LISTSINK
 				dispatch	Service::ListForEdit
 				bcs		:checkbasic
 				cmp		#EditListing::NeedPrompt
 				beq		:busy
+:overflow
 				lda		OVERFLOW
 				bne		:big
 :ready
 				clc
+:done
 				rts
 :checkbasic
 				ldy		#WorkspaceField::Banks
-				dispatch	Service::Workspace	; older BASIC registers Workspace but not ListForEdit
+				dispatch	Service::Workspace	; an active BASIC without a compatible lister needs an upgrade
 				bcs		:ready
+:update
 				ldy		#MSGUPDATE-MESSAGES
-				sec
-				rts
+				bra		:diagnostic
 :busy
 				ldy		#MSGPROMPT-MESSAGES
-				sec
-				rts
+				bra		:diagnostic
 :big
 				ldy		#MSGBIG-MESSAGES
+:diagnostic
+				lda		#0
 				sec
+				rts
+
+/**
+ * Loads the named AS2 program into the kernel's program area and checks its format signature.
+ * @out C - Set on failure, with a ProDOS error in A or zero and the diagnostic offset in Y.
+ */
+LOADNAMED:
+				lda		#<PROGRAM_PATH
+				ldx		#>PROGRAM_PATH
+				dispatch	KernelService::LoadProgram
+				bcc		:loaded
+				cpx		#LoadErrorSource::ProDOS
+				beq		:done
+				ldy		#MSGBIG-MESSAGES
+				cmp		#LoadError::TooLarge
+				beq		:diagnostic
+				bra		:invalid
+:loaded
+				sta		DEST
+				stx		DEST+1
+				lda		(DEST)
+				cmp		#MAGIC0
+				bne		:invalid
+				ldy		#PROGRAM_VERSION_OFFSET
+				lda		(DEST),y
+				cmp		#MAGIC1
+				bne		:invalid
+				clc
+:done
+				rts
+:invalid
+				ldy		#MSGINVALID-MESSAGES
+:diagnostic
+				lda		#0
+				sec
+				rts
+
+/**
+ * Runs the installed lister with the program at DEST and the editor's sink.
+ * The shell is at its prompt, so the aux stack is available.
+ * @out A,Z - Zero on success, otherwise a BasicRuntimeError.
+ */
+LISTNAMED:
+				lda		DEST
+				sta		LISTPARAMS.Program
+				lda		DEST+1
+				sta		LISTPARAMS.Program+1
+				php
+				sei
+				tsx
+				stx		MAIN_STACK
+				io::useAuxZPLC
+				ldx		#AUX_STACK_TOP	; leave room for the ROM's FOUT buffer at the bottom
+				txs
+				bit		io::LC1READ
+				basicRuntimeCall	BasicRuntimeCall::ListText, LISTPARAMS
+				io::useROM
+				io::useMainZPLC
+				ldx		MAIN_STACK
+				txs
+				plp
+				cmp		#0
 				rts
 
 /**
@@ -240,22 +364,29 @@ PRINT:
 :end
 				jmp		sys::CROUT
 
+OPENPARMS:		.res	prodos::OpenParams { path: PATH, buffer: IOBUF }
+READPARMS:		.res	prodos::ReadParams { request: PAGE_SIZE }
+CLOSEPARMS:		.res	prodos::CloseParams
+LISTPARAMS:		.res	BasicListTextParams { Sink: LISTSINK }
+STORE80:		.db		0				; the switches as BIN/EDIT found them (bit 7)
+ALTCHAR:		.db		0
+OVERFLOW:		.db		0
+RUNTIME_READY:	.db		0
+ZPSAVE:			.res	EDIT_ZP_SIZE
+MAIN_STACK:		.db		0
+PATH:			.res	prodos::PATHMAX+1
+PROGRAM_PATH:	.res	prodos::PATHMAX+1
+
 MESSAGES:
 MSG80:			.cstr	"80 COLUMNS ONLY: COLS 80 FIRST"
 MSGIMAGE:		.cstr	"EDIT.AUX DOES NOT MATCH EDIT"
 MSGPROMPT:		.cstr	"RUN EDIT FROM THE BASIC PROMPT"
 MSGBIG:			.cstr	"PROGRAM TOO BIG TO EDIT"
 MSGUPDATE:		.cstr	"UPDATE BASIC AND BASIC.LC, THEN REBOOT"
-MSGUSAGE:		.cstr	"EDIT"
+MSGRUNTIME:		.cstr	"RUN BASIC ONCE BEFORE EDITING A FILE"
+MSGEXIT:		.cstr	"EXIT BASIC BEFORE EDITING A FILE"
+MSGINVALID:		.cstr	"NOT AN AS2 PROGRAM"
+MSGUSAGE:		.cstr	"EDIT [PATH]"
 IMAGENAME:		.text	IMAGE_NAME
-
-OPENPARMS:		.res	prodos::OpenParams { path: PATH, buffer: IOBUF }
-READPARMS:		.res	prodos::ReadParams { request: PAGE_SIZE }
-CLOSEPARMS:		.res	prodos::CloseParams
-STORE80:		.db		0				; the switches as BIN/EDIT found them (bit 7)
-ALTCHAR:		.db		0
-OVERFLOW:		.db		0
-ZPSAVE:			.res	EDIT_ZP_SIZE
-PATH:			.res	prodos::PATHMAX+1
 
 				.end	namespace

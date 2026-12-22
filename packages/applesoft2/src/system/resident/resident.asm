@@ -449,6 +449,31 @@ MARK_COMMAND_FAILED:
 				inc		CMDFAIL
 				rts
 
+/**
+ * Reads a component version.
+ * @in X - KernelComponent ID.
+ * @out C - Set for an unknown ID.
+ * @out A - Version on success, or COMPONENT_ABSENT.
+ */
+GET_COMPONENT:
+				cpx		#.size(KernelComponent)
+				bcs		COMPONENT_DONE
+				lda		COMPONENTS,x
+				rts
+
+/**
+ * Sets or clears a component version.
+ * @in X - KernelComponent ID.
+ * @in A - Version, or COMPONENT_ABSENT to clear it.
+ * @out C - Set for an unknown ID.
+ */
+SET_COMPONENT:
+				cpx		#.size(KernelComponent)
+				bcs		COMPONENT_DONE
+				sta		COMPONENTS,x
+COMPONENT_DONE:
+				rts
+
 /* Skip spaces at X in IBUF and return the first non-space character in A. */
 NEXT_NONSPACE:
 				inx
@@ -490,6 +515,7 @@ READERR:		.db		0
 NUM:			.dw		0				; a number read from the line
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
+COMPONENTS:		.ds		.size(KernelComponent)
 /* BASIC's session state, which outlives its command image: the resident only reserves the room, its layout is BASIC's (basic/session.asm). */
 SESSION:		.ds		SESSION_SIZE
 

@@ -3,7 +3,7 @@
  *   - BIN/EDIT (edit.asm), the shell command in main RAM: it checks the display, loads EDIT.AUX in aux RAM and runs
  *     the editor through the stub's crossing (AUXENTERADDR);
  *   - BIN/EDIT.AUX (aux/editor.asm), the editor, in aux RAM.
- * Opens the loaded BASIC program or an empty buffer.
+ * Opens a named AS2 file from the shell, the loaded BASIC program, or an empty buffer.
  */
 				.include	"../../../includes/charmap.asm"
 				.include	"../../../includes/firmware.asm"

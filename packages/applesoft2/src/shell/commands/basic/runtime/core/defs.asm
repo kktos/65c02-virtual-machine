@@ -72,7 +72,6 @@ ND				.equ	$8C				; and its bytes
 GF				.equ	$8E				; the block has an owner
 ALN				.equ	$8F				; ALLOC's length
 
-LISTER_ORG		.equ	$D000			; the lister in auxiliary language-card bank 2
 SBUF			.equ	$0E				; aux zero-page pointer to scratch space for VAL and the collector
 BANKS			.equ	$8000			; where the variable banks sit by default (LOMEM: moves them; the spec puts them after the fast form)
 L				.equ	$F2				; an operand (the left one), 16 bits
@@ -88,8 +87,6 @@ WORKSPACE_PAGES	.equ	3				; workspace, expression stack, control stack
 PROMPT_Q		.equ	$BF				; '?'
 
 ; Fast-form program header (see docs/APPLESOFT2.md).
-MAGIC0			.equ	$A2				; a fast form's first bytes (tools/applesoft-compiler.ts MAGIC)
-
 				.struct	FastHeader {
 					Magic			.byte	MAGIC0
 					Version			.byte	MAGIC1

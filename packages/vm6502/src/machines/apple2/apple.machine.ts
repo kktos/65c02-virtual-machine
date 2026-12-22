@@ -12,7 +12,7 @@ import { appleCommands } from "./commands/video.commands";
 import { applesoftCommands } from "./commands/applesoft.commands";
 
 export const apple2e: MachineConfig = {
-	name: "Apple //e",
+	name: "Apple //e enhanced",
 	hypercalls: true,
 	// Applesoft's CURLIN: the line being run ($FFxx in direct mode)
 	profileLine: 0x75,

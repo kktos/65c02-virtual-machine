@@ -1,10 +1,11 @@
 				.namespace	errors
 
 				.enum	BasicError {
-					InvalidProgram = .size(LoadError), NoProgram, Syntax, Restricted, CannotContinue, ServiceBusy, NoAuxCard
+					InvalidProgram = .size(LoadError), NoProgram, Syntax, Restricted, CannotContinue, ServiceBusy, NoAuxCard, KernelTooOld
+					RuntimeImageVersion
 				}
 				.enum	PathMessage {
-					BadPath = BasicError::NoAuxCard+1, NoPath, NoFile
+					BadPath = BasicError::RuntimeImageVersion+1, NoPath, NoFile
 				}
 
 BASIC_SOURCE	.equ	.size(LoadErrorSource)
@@ -30,7 +31,7 @@ REPORT:
 				beq		:nofile
 				bra		:code
 :command
-				cmp		#BasicError::NoAuxCard+1
+				cmp		#BasicError::RuntimeImageVersion+1
 				bcs		:code
 				bra		:print
 :badpath
@@ -76,8 +77,8 @@ PRINT:
 MESSAGES:
 				.dw		MSG_SYNTAX, MSG_INVALID_PROGRAM, MSG_LOAD_ADDRESS, MSG_TOO_LARGE
 				.dw		MSG_INVALID_PROGRAM, MSG_NO_PROGRAM, MSG_SYNTAX, MSG_RESTRICTED
-				.dw		MSG_CANNOT_CONTINUE, MSG_SERVICE_BUSY, MSG_NO_AUX_CARD
-				.dw		MSG_BAD_PATH, MSG_NO_PATH, MSG_NO_FILE
+				.dw		MSG_CANNOT_CONTINUE, MSG_SERVICE_BUSY, MSG_NO_AUX_CARD, MSG_KERNEL_TOO_OLD
+				.dw		MSG_RUNTIME_IMAGE_VERSION, MSG_BAD_PATH, MSG_NO_PATH, MSG_NO_FILE
 
 				.assert	.pc-MESSAGES == (PathMessage::NoFile+1)*2, "one message pointer is required for each error"
 
@@ -90,6 +91,8 @@ MSG_RESTRICTED:	cline	"NOT FROM A PROGRAM"
 MSG_CANNOT_CONTINUE:	cline	"CAN'T CONTINUE ERROR"
 MSG_SERVICE_BUSY:	cline	"SERVICE SLOT ALREADY IN USE"
 MSG_NO_AUX_CARD:	cline	"THE AUX LANGUAGE CARD IS NOT THERE"
+MSG_KERNEL_TOO_OLD:	cline	"UPDATE ASOFT2.SYSTEM"
+MSG_RUNTIME_IMAGE_VERSION:	cline	"BASIC.LC DOES NOT MATCH BASIC"
 MSG_BAD_PATH:	cline	"BAD PATHNAME"
 MSG_NO_PATH:	cline	"PATH NOT FOUND"
 MSG_NO_FILE:	cline	"FILE NOT FOUND"
