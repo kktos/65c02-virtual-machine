@@ -1,8 +1,9 @@
 /*
  * Applesoft2's lister: LIST, from the fast form (docs/APPLESOFT2.md). The keywords come from its own table, the
  * variables from the header's declaration table, and the numbers from their binary values. What the fast form dropped
- * stays dropped: a REM's text, a variable's characters past the second, and a number's exact spelling. Hexadecimal
- * literals keep their radix. THEN GOTO n lists as THEN n.
+ * stays dropped: a variable's characters past the second, and a number's exact spelling. Hexadecimal literals keep
+ * their radix. THEN GOTO n lists as THEN n. A REM's text is ASCII: its bytes print as they are, as any character. A
+ * line that starts with REM starts with a $00 (the runtime's empty line): skipped.
  *
  * It lives in aux language card bank 2 at LISTER. The prompt's LIST and the runtime's LIST statement call it
  * through LISTBANK with the aux zero page in place, so it reads HDR (the program) and LSTART/LEND (the range).
@@ -100,6 +101,9 @@ LISTLINE:
 				adc		#0
 				sta		DA+1
 				stz		ASSIGN
+				lda		(DA)			; a line that starts with REM: a $00 first, the runtime's empty line
+				bne		:body
+				jsr		GETDA
 :body
 				jsr		WRAP
 				jsr		GETDA

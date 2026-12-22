@@ -200,14 +200,18 @@ would also need to preserve statement boundaries and the behavior of `IF ... THE
 | n    | Statements, separated by `:` ($3A), ended by $00    |
 
 The next-line address is **the** way to the next line: no scan for the $00, which can appear inside a number's bytes.
-So the false `IF` is "go to the next line" with no search. A `REM` line keeps its header (it may be a target) and no
-statement.
+So the false `IF` is "go to the next line" with no search. A `REM` keeps its token and its text, as typed, wherever it
+is (a statement's start, after `:` or after `THEN`): the text runs to the line's $00, is ASCII (bit 7 clear) and holds
+no $00. The runtime never reads it: `REM` goes to the next line through the link. A line that starts with `REM`
+starts with a $00 before it: the runtime takes it for an empty line and goes to the next one without a dispatch, and
+`LIST` skips that $00.
 
 ### Tokens
 
 The compiler translates ROM tokens to the fast keyword numbers in [fast-keywords.json](../src/shell/commands/basic/runtime/core/fast-keywords.json).
 Statements and functions each occupy a contiguous range in their dispatch tables. The arguments to `&` keep their
-ROM tokens for the machine-code handler. Version 7 changes the operand markers. Recompile version 5 and 6 files from BASIC source.
+ROM tokens for the machine-code handler. Version 7 changes the operand markers, version 8 keeps a `REM`'s text.
+Recompile version 5 to 7 files from BASIC source.
 
 The operand markers are:
 
@@ -230,7 +234,8 @@ or hexadecimal and prints hex in uppercase with no leading zeros. Line numbers a
 The host compiler handles hexadecimal expressions. `DATA` retains its existing syntax.
 
 `LIST` reconstructs keywords from its own table, variables from the declaration table, and numbers from binary
-constants. The fast form discards `REM` text, variable name characters past the second, and the original spelling of numbers.
+constants. It prints a `REM`'s text as it is stored. The fast form discards variable name characters past the second
+and the original spelling of numbers.
 
 ### `LIST` spacing
 

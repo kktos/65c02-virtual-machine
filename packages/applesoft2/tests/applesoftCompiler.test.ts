@@ -42,7 +42,7 @@ describe("Applesoft2 compiler", () => {
 
 	it("makes the header: magic, addresses, counts", () => {
 		const { fast, b, w } = compile('10 A=1:B%=2:C$="x":DIM D(3):DEF FN F(X)=X');
-		expect([b[0], b[1]]).toEqual([0xa2, 0x07]);
+		expect([b[0], b[1]]).toEqual([0xa2, 0x08]);
 		expect(w(6)).toBe(0x1000 + HEADER_SIZE);
 		expect(fast.slots).toEqual([2, 1, 1, 1, 0, 0, 1]); // A and X; B%; C$; D(; -; -; F
 		expect([...b.subarray(8, 15)]).toEqual(fast.slots);
@@ -162,11 +162,18 @@ describe("Applesoft2 compiler", () => {
 		expect(lines[2]?.next).toBe(0);
 	});
 
-	it("drops a REM's text, keeps its line", () => {
-		const { lines } = compile("10 REM hello\n20 A=1:REM x\n30 IF B THEN REM y");
-		expect(lines[0]?.body).toEqual([]);
-		expect(lines[1]?.body).toEqual([FAST.VAR[0], 0, fastToken("="), FAST.INT8, 1]);
-		expect(lines[2]?.body.at(-1)).toBe(fastToken("REM"));
+	it("keeps a REM and its text as typed, wherever it is; at a line's start, after a $00", () => {
+		const text = (s: string) => [...s].map((c) => c.charCodeAt(0));
+		const { lines } = compile('10 REM hello\n20 A=1:REM x: "y\n30 IF B THEN REM y\n40 REM');
+		expect(lines[0]?.body).toEqual([0, fastToken("REM"), ...text(" hello")]);
+		expect(lines[1]?.body).toEqual([
+			...[FAST.VAR[0], 0, fastToken("="), FAST.INT8, 1],
+			...text(":"),
+			fastToken("REM"),
+			...text(' x: "y'),
+		]);
+		expect(lines[2]?.body.slice(-3)).toEqual([fastToken("REM"), ...text(" y")]);
+		expect(lines[3]?.body).toEqual([0, fastToken("REM")]);
 	});
 
 	it("stores DATA values once, inline in their binary or string form", () => {

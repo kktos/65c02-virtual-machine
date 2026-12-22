@@ -9,25 +9,27 @@ into the fast form at the same address. It is stage 5 of [APPLESOFT2.md](../../.
 The fast form is the only copy in memory, and it is lossy ([APPLESOFT2.md, Tokens](../../../../docs/APPLESOFT2.md#tokens)).
 The editor shows what `LIST` shows:
 
-- a `REM`'s text is gone today: the fast form must keep it (below, phase 0);
+- a `REM` keeps its text (phase 0, done);
 - a variable keeps two characters (`COUNT` lists as `CO`): long names come later, in the compiler and the format;
 - a number keeps its value, not its spelling (`0012` lists as `12`, `1E3` as `1000`).
 
 So EDIT → save rewrites the program with these losses made permanent, and the line the user typed is stored as its
 `LIST` form. That is acceptable for editing what is loaded, once `REM` survives. No warning on entry.
 
-### Prerequisite: `REM` in the fast form
+### Prerequisite: `REM` in the fast form (done)
 
-Today the host compiler drops a `REM` and its text, with the `:` before it, and keeps a bare `REM` token after `THEN`
-(`applesoft-compiler.ts`, the `REM` case of `scanLine`). An editor built on that would delete every comment on the
-first save. The fix, before EDIT can save:
+The host compiler used to drop a `REM` and its text, with the `:` before it, and keep a bare `REM` token after `THEN`.
+An editor built on that would delete every comment on the first save. The fix, done before EDIT:
 
 - **Format**: the `REM` token, then its text as typed up to the line's `$00`, kept wherever it is (statement start,
-  after `:`, after `THEN`), with the `:` before it. The text is ASCII (bit 7 clear) and holds no `$00`. The fast-format
+  after `:`, after `THEN`), with the `:` before it. The text is ASCII (bit 7 clear) and holds no `$00`. At a line's
+  start, a `$00` comes before the `REM`: the runtime's empty line, which `STMT` leaves at once. The fast-format
   version goes from 7 to 8 (`fast-format.json`): older files are recompiled from source, as for 5 and 6.
 - **Runtime**: nothing to add. `S_REM` already jumps to `EOL`, which follows the next-line link: the text is never
-  scanned. A `REM` at a statement's start reaches `S_REM` through the dispatch, the cost the ROM pays too.
-- **Lister**: after `REM`, the bytes up to `$00` as they are, no keyword or marker decoding.
+  scanned. After `:` or `THEN`, a `REM` reaches `S_REM` through the dispatch; at a line's start, the `$00` before it
+  ends the line in `STMT`, with no dispatch and no cost on the other lines.
+- **Lister**: the text is below $80, so its bytes print as plain characters, as they are; a line's leading `$00` is
+  skipped.
 - **Host compiler**: keep the token and the text; its tests and the corpus' expected fast forms updated.
 - **Docs**: `APPLESOFT2.md` (Tokens, A line) and the lister's header comment.
 
@@ -143,6 +145,8 @@ first to the last line):
   byte):
   - no wrap at `LIST_WRAP`, no indent;
   - no leading space: the line starts with its number;
+  - no space after `REM`: `LIST` prints one, as the ROM, before the text that already starts with the typed one, so
+    each save would add a space;
   - a `CR` after each line, not before;
 - the output goes through `COUT` as today; `CSW` points to a sink in `BIN/EDIT` (main) that appends the byte to the
   gap buffer (`sta RAMWRTON` / `sta (ptr)` / `sta RAMWRTOFF`), strips bit 7, and checks the buffer's end (a full
@@ -231,7 +235,7 @@ memory changes.
 
 ## Phases
 
-0. **`REM` kept in the fast form** (above): host compiler, lister, format version 8, docs. Independent of EDIT.
+0. _Done_: **`REM` kept in the fast form** (above): host compiler, lister, format version 8, docs. Independent of EDIT.
 1. **A text editor that works on its own.** No program involved: EDIT opens an empty buffer.
    1. Infrastructure: `/RAM` disconnect (if missing), `BIN/EDIT` + `EDIT.AUX` build (`edit.yaml`, two outputs as
       `basic.yaml` does), the aux loader, the trampoline, the 80-column check. EDIT enters aux, clears the screen,

@@ -1888,7 +1888,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(last("LOAD FAST")).not.toContain("?");
 		const all = type(m, files, "LIST");
 		for (const line of [
-			" 10\n",
+			" 10  REM  TEXT\n",
 			" 20  DIM A%(5),N$(2)\n",
 			" 25  LET CO= 2500 + 7\n",
 			" 30  FOR I= 1 TO 3: NEXT\n",
