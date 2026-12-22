@@ -19,6 +19,7 @@ START:
 				lda		session::DIRECT
 				beq		:run
 
+				bmi		:list
 				cmp		#MODE_LIST
 				beq		:list
 

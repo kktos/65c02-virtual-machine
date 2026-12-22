@@ -6,6 +6,7 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 
 				.proc	LISTSTMT
 					lda		session::DIRECT		; the command line's LIST: the range it was given, no arguments
+					bmi		raw
 					cmp		#MODE_LIST
 					bne		args0
 
@@ -16,6 +17,13 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 					lda		session::DIRECT_LAST
 					sta		LEND
 					lda		session::DIRECT_LAST+1
+					sta		LEND+1
+					bra		go
+raw:
+					stz		LSTART
+					stz		LSTART+1
+					lda		#LIST_END_FILL
+					sta		LEND
 					sta		LEND+1
 					bra		go
 args0:

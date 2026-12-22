@@ -51,3 +51,38 @@ LIST:
 				callstub	session::LOADAT
 				stz		session::DIRECT
 				jmp		sys::SETTXT
+
+/**
+ * Lists the loaded program to the caller's character sink from the BASIC prompt.
+ * @in A,X - The sink address, low/high.
+ * @out C - Clear.
+ * @out A - An EditListing status.
+ */
+LISTFOREDIT:
+				ldy		session::LOADED
+				beq		:ready
+				bit		resident::HOOKSTATE
+				bmi		:busy			; a running program already owns the aux stack
+
+				ldy		sys::CSW
+				phy
+				ldy		sys::CSW+1
+				phy
+				sta		sys::CSW
+				stx		sys::CSW+1
+				lda		#MODE_EDIT
+				sta		session::DIRECT
+				callstub	session::LOADAT
+				stz		session::DIRECT
+				ply
+				sty		sys::CSW+1
+				ply
+				sty		sys::CSW
+:ready
+				lda		#EditListing::Ready
+				clc
+				rts
+:busy
+				lda		#EditListing::NeedPrompt
+				clc
+				rts

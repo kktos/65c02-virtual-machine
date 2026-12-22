@@ -9,6 +9,7 @@
  * through LISTBANK with the aux zero page in place, so it reads HDR (the program) and LSTART/LEND (the range).
  * Lines start with a space, the number, and a space. Keywords are spaced except at a function's opening parenthesis
  * and to the left of an assignment's '='. A line wraps at column LIST_WRAP, indented by LIST_INDENT.
+ * MODE_EDIT skips screen formatting and sends the bytes directly to the sink at CSW.
  */
 
 				.include	"../float/defs.asm"
@@ -63,10 +64,16 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 				sbc		LSTART+1
 				bcc		:next
 				jsr		LISTLINE
+				bcc		:next
+				bit		session::DIRECT
+				bmi		:stop			; the raw sink is full
 :next
+				bit		session::DIRECT
+				bmi		:link
 				lda		io::KBD
 				cmp		#runtime::CTRL_C_PENDING
 				beq		:break
+:link
 				lda		(LPT)
 				tax
 				ldy		#1
@@ -80,11 +87,14 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 				rts
 :break
 				bit		io::KBDSTRB
+:stop
 				sec
 				rts
 
 /* the line at LPT (V0/V1 = its number) */
 LISTLINE:
+				bit		session::DIRECT
+				bmi		:number
 				lda		sys::CH			; from the start of a line
 				beq		:start
 				lda		#sys::CR
@@ -92,6 +102,7 @@ LISTLINE:
 :start
 				lda		#SPACE
 				jsr		PUTCH
+:number
 				jsr		PRINT16
 				lda		#SPACE
 				jsr		PUTCH
@@ -130,7 +141,9 @@ LISTLINE:
 				jmp		LISTCOUT
 :marked
 				cmp		#TOKEN_END
-				bcs		:constant
+				bcc		:keyword
+				jmp		:constant
+:keyword
 				jsr		PRTOKEN
 				lda		TOKNO
 				cmp		#TOK_REM
@@ -173,10 +186,13 @@ LISTLINE:
 				cmp		#0
 				beq		:end
 				ora		#HIGHBIT
+				bit		session::DIRECT
+				bmi		:remraw
 				cmp		#sys::CR
 				beq		:remcr
 				cmp		#REM_TAB
 				beq		:remtab
+:remraw
 				jsr		PUTCH
 				bra		:rem
 :remcr
@@ -394,6 +410,8 @@ PUTCH:
 				jmp		LISTCOUT
 
 WRAP:
+				bit		session::DIRECT
+				bmi		:ok
 				lda		sys::CH
 				cmp		#LIST_WRAP
 				bcc		:ok
@@ -662,6 +680,12 @@ PRTOKEN:
 				cmp		#'('
 				beq		:done
 :trailing
+				lda		TOKNO
+				cmp		#TOK_REM
+				bne		:space
+				bit		session::DIRECT
+				bmi		:done
+:space
 				lda		#SPACE
 				jmp		LISTCOUT
 :done
@@ -686,8 +710,12 @@ ROM_TO_FAST:
 
 /* Output can enter main RAM through CSW. The dispatcher selects bank 2 again on return. */
 LISTCOUT:
+				bit		session::DIRECT
+				bmi		:raw
 				callTo	sys::COUT, MAP_KEEP | RETURN_LC2
 				rts
+:raw
+				jmp		(sys::CSW)		; keep the sink's carry and bypass console formatting
 
 LISTFOUT:
 				callTo	sys::FOUT, MAP_ROM | RETURN_LC2

@@ -6,6 +6,7 @@ CMD_PRNUM:		command	"PR#", FORWARD_LINE
 BASICONLY:
 CMD_LOAD:		command	"LOAD", LOAD
 CMD_LIST:		command	"LIST", LIST
+CMD_EDIT:		command	"EDIT", EDITCOMMAND
 CMD_HELP:		command	"HELP", HELP
 CMD_SHELL:		command	"SHELL", SHELLCOMMAND
 CMD_CONT:		command	"CONT", CONT
@@ -18,6 +19,7 @@ MSGHELP:		helpentry	CMD_LOAD-COMMANDS, ' "PATH"'
 				helpentry	CMD_RUN-COMMANDS, ' ["PATH"]'
 				helpentry	CMD_CONT-COMMANDS, ""
 				helpentry	CMD_LIST-COMMANDS, " [FIRST-LAST]"
+				helpentry	CMD_EDIT-COMMANDS, ""
 				helpentry	CMD_PRNUM-COMMANDS, " SLOT"
 				helpentry	CMD_SHELL-COMMANDS, " COMMAND"
 				helpentry	CMD_HELP-COMMANDS, ""

@@ -135,7 +135,7 @@ LINESTART:
 
 /**
  * The column of PTR, in the text before the gap: its distance from its line's start.
- * @out A - The column.
+ * @out A,X - The column, low/high.
  * @out PTR - The line's start.
  */
 LINECOL:
@@ -144,11 +144,16 @@ LINECOL:
 				lda		NUM
 				sec
 				sbc		PTR
+				tay
+				lda		NUM+1
+				sbc		PTR+1
+				tax
+				tya
 				rts
 
 /**
  * The cursor's column, counted in the text.
- * @out A - The column.
+ * @out A,X - The column, low/high.
  */
 COLSCAN:
 				copyw	GAPLO, PTR
@@ -156,7 +161,7 @@ COLSCAN:
 
 /**
  * The length of the line before the cursor's, when the cursor is at its line's start (after a CR).
- * @out A - The length.
+ * @out A,X - The length, low/high.
  */
 PREVLEN:
 				copyw	GAPLO, PTR
@@ -165,7 +170,7 @@ PREVLEN:
 
 /**
  * The number of characters from the cursor to its line's end.
- * @out A - The count.
+ * @out A,X - The count, low/high.
  * @out C - Set when the line is the last one (no CR ends it).
  */
 RESTLEN:
@@ -174,7 +179,7 @@ RESTLEN:
 
 /**
  * The length of the line after the cursor's, when the cursor is on its line's CR.
- * @out A - The length.
+ * @out A,X - The length, low/high.
  */
 NEXTLEN:
 				copyw	GAPHI, PTR
@@ -183,21 +188,26 @@ NEXTLEN:
 
 /**
  * The length of the cursor's line.
- * @out A - The length.
+ * @out A,X - The length, low/high.
  */
 LINELEN:
 				jsr		RESTLEN
 				clc
 				adc		CURCOL
+				tay
+				txa
+				adc		CURCOL+1
+				tax
+				tya
 				rts
 
 /**
  * Counts the characters from PTR, after the gap, to the line's CR or the text's end.
- * @out A - The count.
+ * @out A,X - The count, low/high.
  * @out C - Set when the text's end came first.
- * @out Y - Clobbered.
  */
 COUNTLINE:
+				ldx		#0
 				ldy		#0
 :char
 				lda		PTR
@@ -210,6 +220,9 @@ COUNTLINE:
 				cmp		#CR
 				beq		:line
 				iny
+				bne		:advance
+				inx
+:advance
 				incw	PTR
 				bra		:char
 :line

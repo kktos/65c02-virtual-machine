@@ -38,10 +38,11 @@ REDRAW:
 				ldx		#FIRST_TEXT_ROW
 :row
 				stx		ROW
-				ldy		#0
+				stz		SKIP
+				stz		SKIP+1
 				cpx		CURROW
 				bne		:fill
-				ldy		HSCROLL
+				copyw	HSCROLL, SKIP
 :fill
 				jsr		FILLROW
 				ldx		ROW
@@ -95,10 +96,15 @@ SCROLLVIEW:
 				lda		CURCOL
 				sec
 				sbc		#SCREEN_COLS-1
+				tax
+				lda		CURCOL+1
+				sbc		#0
 				bcs		:scroll
-				lda		#0
+				ldx		#0
+				txa
 :scroll
-				sta		HSCROLL
+				stx		HSCROLL
+				sta		HSCROLL+1
 				rts
 
 /**
@@ -122,21 +128,24 @@ FINDTOP:
 
 /**
  * Fills LINEBUF with the line at PTR, and moves PTR to the next line. Past the text's end, the row is blank.
- * @in Y - How many of the line's characters to skip (the horizontal scroll).
+ * @in SKIP - How many of the line's characters to skip (the horizontal scroll).
  */
 FILLROW:
-				sty		SKIP
 				ldy		#0
 :next
 				jsr		NEXTCHAR
 				bcs		PADROW
 				cmp		#CR
 				beq		PADROW
-				ldx		SKIP
+				pha
+				lda		SKIP
+				ora		SKIP+1
 				beq		:put
-				dec		SKIP
+				decw	SKIP
+				pla
 				bra		:next
 :put
+				pla
 				cpy		#SCREEN_COLS
 				bcs		:next			; past the screen's edge
 				ora		#HIGHBIT
@@ -230,7 +239,7 @@ STATUS:
 				clc
 				adc		#1
 				sta		NUM
-				lda		#0
+				lda		CURCOL+1
 				adc		#0
 				sta		NUM+1
 				jsr		PUTNUM
@@ -362,9 +371,9 @@ MSGFULL:		.cstr	"NO ROOM LEFT"
 MSGDISCARD:		.cstr	"QUIT WITHOUT SAVING? (Y/N)"
 
 CURROW:			.db		0				; the cursor's screen row
-HSCROLL:		.db		0				; the columns of the cursor's line scrolled out on the left
+HSCROLL:		.dw		0				; the columns of the cursor's line scrolled out on the left
 ROW:			.db		0
-SKIP:			.db		0
+SKIP:			.dw		0
 LEAD:			.db		0				; FLAG_ON once a digit is written
 DIGIT:			.db		0
 LINEBUF:		.res	SCREEN_COLS
