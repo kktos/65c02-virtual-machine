@@ -1,6 +1,6 @@
 /*
  * BIN/EDIT: the shell command (PLAN.md, The pieces). No argument. It checks the 80-column display, loads BIN/EDIT.AUX
- * in aux RAM, saves the zero page the editor borrows and runs the editor through the stub's crossing (AUXENTERADDR).
+ * in aux RAM, fills the text buffer, saves the editor's zero page and enters aux through the stub (AUXENTERADDR).
  * Back from it, it restores the zero page and the display switches, and clears the screen.
  * A = argument length, X/Y = its address.
  */
@@ -45,6 +45,10 @@ EDIT:
 				bcc		:loaded
 				rts
 :loaded
+				jsr		FILLBUFFER
+				bcc		:savezp
+				jmp		FAIL
+:savezp
 				ldx		#EDIT_ZP_SIZE-1
 :save
 				lda		EDIT_ZP,x
@@ -56,6 +60,10 @@ EDIT:
 				lda		io::RDALTCHAR
 				sta		ALTCHAR
 
+				lda		SINKSTORE+1
+				sta		EDIT_ZP			; the editor takes the listing end as its initial GAPLO
+				lda		SINKSTORE+2
+				sta		EDIT_ZP+1
 				lda		#<editor::EDITOR
 				ldx		#>editor::EDITOR
 				jsr		AUXENTERADDR
@@ -78,6 +86,70 @@ EDIT:
 :home
 				jsr		sys::HOME
 				lda		#0
+				rts
+
+/**
+ * Lists the loaded program into the beginning of the aux buffer. An inactive BASIC leaves the buffer empty.
+ * @out C - Set on failure, with Y the diagnostic offset.
+ */
+FILLBUFFER:
+				stz		SINKSTORE+1		; BUF_START is page-aligned
+				lda		#>editor::BUF_START
+				sta		SINKSTORE+2
+				stz		OVERFLOW
+				lda		#<LISTSINK
+				ldx		#>LISTSINK
+				dispatch	Service::ListForEdit
+				bcs		:checkbasic
+				cmp		#EditListing::NeedPrompt
+				beq		:busy
+				lda		OVERFLOW
+				bne		:big
+:ready
+				clc
+				rts
+:checkbasic
+				ldy		#WorkspaceField::Banks
+				dispatch	Service::Workspace	; older BASIC registers Workspace but not ListForEdit
+				bcs		:ready
+				ldy		#MSGUPDATE-MESSAGES
+				sec
+				rts
+:busy
+				ldy		#MSGPROMPT-MESSAGES
+				sec
+				rts
+:big
+				ldy		#MSGBIG-MESSAGES
+				sec
+				rts
+
+/**
+ * Appends a raw character to the aux buffer. The operand of SINKSTORE is the write pointer.
+ * @in A - The character, with bit 7 set.
+ * @out C - Set when a character does not fit.
+ */
+LISTSINK:
+				pha
+				lda		SINKSTORE+2
+				cmp		#>editor::BUF_END
+				bcs		SINKFULL
+				pla
+				and		#editor::ASCII_MASK
+				sta		io::RAMWRTON
+SINKSTORE:
+				sta		editor::BUF_START
+				sta		io::RAMWRTOFF
+				inc		SINKSTORE+1
+				bne		:done
+				inc		SINKSTORE+2
+:done
+				clc
+				rts
+SINKFULL:
+				pla
+				sta		OVERFLOW
+				sec
 				rts
 
 /**
@@ -171,6 +243,9 @@ PRINT:
 MESSAGES:
 MSG80:			.cstr	"80 COLUMNS ONLY: COLS 80 FIRST"
 MSGIMAGE:		.cstr	"EDIT.AUX DOES NOT MATCH EDIT"
+MSGPROMPT:		.cstr	"RUN EDIT FROM THE BASIC PROMPT"
+MSGBIG:			.cstr	"PROGRAM TOO BIG TO EDIT"
+MSGUPDATE:		.cstr	"UPDATE BASIC AND BASIC.LC, THEN REBOOT"
 MSGUSAGE:		.cstr	"EDIT"
 IMAGENAME:		.text	IMAGE_NAME
 
@@ -179,6 +254,7 @@ READPARMS:		.res	prodos::ReadParams { request: PAGE_SIZE }
 CLOSEPARMS:		.res	prodos::CloseParams
 STORE80:		.db		0				; the switches as BIN/EDIT found them (bit 7)
 ALTCHAR:		.db		0
+OVERFLOW:		.db		0
 ZPSAVE:			.res	EDIT_ZP_SIZE
 PATH:			.res	prodos::PATHMAX+1
 

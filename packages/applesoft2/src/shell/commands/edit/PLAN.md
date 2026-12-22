@@ -45,16 +45,16 @@ redo all of that anyway.
 ```text
  main RAM                          aux RAM ($0800-$BBFF)                    aux LC bank 2
  ---------------------------       --------------------------------------   ----------------
- BIN/EDIT (relocatable CMD)        EDIT.AUX image: editor + compiler          lister (exists)
-   checks, loads EDIT.AUX  ──────▶   decompile: drives the lister  ◀───────  LISTSTART, raw mode
+ BIN/EDIT (relocatable CMD)        EDIT.AUX image: editor + compiler          lister
+   checks, loads EDIT.AUX  ──────▶   editor                         ◀───────  LISTSTART, raw mode
    (stub's crossing main ⇄ aux)      gap buffer (the text)
    fast form at LOADAT  ◀──────────  compile: text ─▶ fast form ─▶ copy
 ```
 
 1. **`BIN/EDIT`** (main, relocatable, small): the shell command. It checks the preconditions, loads `BIN/EDIT.AUX`
-   into aux RAM, saves the zero page it borrows, and enters the aux code through the stub's crossing. On return it restores
-   them and the screen state.
-2. **`BIN/EDIT.AUX`** (aux RAM, fixed address): the editor, the decompiler driver and the compiler. Loaded each time,
+   into aux RAM, captures the listing, saves the zero page it borrows, and enters the aux code through the stub's
+   crossing. On return it restores the zero page and the screen state.
+2. **`BIN/EDIT.AUX`** (aux RAM, fixed address): the editor and the future compiler. Loaded each time,
    like `BIN/BASIC` (the cost is a few blocks; nothing stays resident).
 3. **The lister** (aux LC bank 2, already there): reused for decompiling, with a small "raw" mode. One formatter for
    `LIST` and EDIT, so what EDIT shows is exactly what `LIST` shows.
@@ -132,33 +132,26 @@ save) get another pair of entries built the same way.
 
 | Check                                   | Error                                      |
 | --------------------------------------- | ------------------------------------------ |
-| A program is loaded (`session::LOADED`) | `NO PROGRAM` (BASIC's existing message)    |
 | The 80-column display is on (`RD80VID`) | `80 COLUMNS ONLY` (suggest `COLS 80`)      |
-| `BASIC` is active (see below)           | `RUN FROM BASIC` (or `BASIC` first)        |
+| A running BASIC program invokes EDIT    | `RUN EDIT FROM THE BASIC PROMPT`           |
 | `EDIT.AUX` loads                        | the shell's file error                     |
 
-**Where EDIT runs from.** The lister runs through the runtime's entry with the aux zero page (`HDR`, `LSTART`, `LEND`)
-and BASIC's workspace, which BASIC registers on entry and drops on exit. From the `]` prompt (`EDIT` forwarded to the
-shell, or `SHELL EDIT`) all of that is valid. From the `>` prompt after `EXIT`, the workspace pages may have been
-reused. From phase 2, loading the program runs from `]` only; open question 1.
+**Where EDIT runs from.** From the `]` prompt, use `EDIT` or `SHELL EDIT` to open a loaded program. From the
+`>` prompt, or from BASIC before a program is loaded, EDIT opens an empty buffer. An executing BASIC program
+already owns the runtime's aux stack, so it cannot invoke the lister through EDIT.
 
 ## Decompile: fast form → text
 
-`EDIT.AUX` fills the gap buffer one line at a time, through the runtime's `LIST` entry (`MODE_LIST`, range from the
-first to the last line):
+Before entering the aux editor, `BIN/EDIT` calls BASIC's `ListForEdit` service with a character sink. The service
+temporarily sets `CSW` to the sink and enters the runtime with `session::DIRECT = MODE_EDIT`. The lister walks the
+full range in raw mode:
 
-- a new lister mode, **raw** (a flag the lister reads; `session::DIRECT` = `MODE_EDIT`, or a bit in `LEND`'s high
-  byte):
-  - no wrap at `LIST_WRAP`, no indent;
-  - no leading space: the line starts with its number;
-  - no space after `REM`: `LIST` prints one, as the ROM, before the text that already starts with the typed one, so
-    each save would add a space;
-  - a `CR` after each line, not before;
-- the output goes through `COUT` as today; `CSW` points to a sink in `BIN/EDIT` (main) that appends the byte to the
-  gap buffer (`sta RAMWRTON` / `sta (ptr)` / `sta RAMWRTOFF`), strips bit 7, and checks the buffer's end (a full
-  buffer stops the listing and EDIT reports `PROGRAM TOO BIG TO EDIT`).
+- Lines start with their number and end with a CR. Screen wrapping and indentation are disabled.
+- REM text keeps its original bytes, including spaces and tabs. The lister skips the additional space used by LIST.
+- The raw output calls the sink via `CSW`. The sink strips bit 7 and writes to the start of the aux buffer using
+  `RAMWRT`. If it runs out of room, the lister stops after the current line and EDIT reports `PROGRAM TOO BIG TO EDIT`.
 
-The decompile happens in `BIN/EDIT` (main), before entering the aux code, so the lister is called the usual way.
+On entry, the aux editor moves the listing to the end of the gap buffer and puts the cursor at the first character.
 
 ## The editor
 
@@ -166,7 +159,7 @@ The decompile happens in `BIN/EDIT` (main), before entering the aux code, so the
 
 - Row 0: status bar, inverse: `EDIT`, line:column, `*` when modified, free bytes in the buffer.
 - Rows 1-22: the text. A line longer than 80 columns scrolls horizontally on the cursor's row only (an Applesoft line
-  reaches 239 characters).
+  takes up to 239 tokenized bytes and its listing can be longer).
 - Row 23: messages (errors, prompts). Cleared on the next key.
 - Drawn by writing the text page directly (even columns aux, odd main, through `PAGE2`), not through `COUT`: a full
   redraw is about 1,900 bytes, fast enough to redraw the window on every scroll. A row-address table (24 entries)
@@ -249,10 +242,8 @@ memory changes.
    2. The gap buffer, the screen (status bar, direct text-page drawing, horizontal scroll), the keys above, quit.
       Test: typed keys against expected buffers and screens (`screen_text`).
    No preconditions on BASIC yet: it runs from `>` and from `]`.
-2. **Feed it text: the loaded program, through the lister.** The lister's raw mode, the `CSW` sink, the gap buffer
-   filled before the editor starts; the `NO PROGRAM` and "from BASIC" checks. Without a loaded program, EDIT keeps
-   opening an empty buffer. Save is not there yet: quitting discards. Test: the gap buffer equals `LIST`'s text (the
-   host lister in `applesoft.utils.ts` / the inspector) for the corpus.
+2. _Done_: **Feed it text: the loaded program, through the lister.** EDIT fills its gap buffer with the raw listing
+   before displaying it. Without a loaded program it opens an empty buffer. Quitting discards edits until phase 3.
 3. **The tokenizer/compiler and save.** The compiler, its errors, the commit to `LOADAT`, Open-Apple `S`. Test: for
    every corpus program, decompile → compile on the machine gives the same bytes as `bas2tok --fast` on the `LIST`
    text of the program (byte-exact, `cmp`). Then RUN after save gives the same screen as before.

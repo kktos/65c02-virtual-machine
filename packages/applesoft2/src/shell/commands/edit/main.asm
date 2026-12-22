@@ -3,13 +3,14 @@
  *   - BIN/EDIT (edit.asm), the shell command in main RAM: it checks the display, loads EDIT.AUX in aux RAM and runs
  *     the editor through the stub's crossing (AUXENTERADDR);
  *   - BIN/EDIT.AUX (aux/editor.asm), the editor, in aux RAM.
- * Phase 1: a text editor on its own, on an empty buffer.
+ * Opens the loaded BASIC program or an empty buffer.
  */
 				.include	"../../../includes/charmap.asm"
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/io.asm"
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
+				.include	"../../../includes/basic.abi.asm"
 				.include	"../../includes/stub.calls.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../includes/kernel.intf.asm"

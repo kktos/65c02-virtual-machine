@@ -92,6 +92,7 @@ const IO_ERROR = 0x27;
 const BAD_REFNUM = 0x43;
 const PREFIX_BUFFER_SIZE = 64;
 const TYPE_BIN = 0x06;
+const TYPE_AS2 = 0xf1;
 const RELOCATABLE = 0x0000; // the aux type of a command that goes where it fits
 const RELOC_VERSION = 1; // as src/includes/abi.asm
 const BLOCK_SIZE = PRODOS_BLOCK_SIZE;
@@ -749,6 +750,108 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(m.bus.ramRdAux && m.bus.ramWrAux && !m.bus.altZp).toBe(true);
 		});
 
+		it("opens the loaded BASIC listing at the first character and discards edits on exit", () => {
+			const files = editFiles();
+			const remark = "A".repeat(90) + "  Keep this spacing";
+			const statements = Array.from({ length: 40 }, () => "RETURN").join(":");
+			const longLine = `40  ${statements.replaceAll(":", " : ")} `;
+			const program = installProgram(
+				files,
+				"DEMO",
+				`10 REM ${remark}\n20 PRINT 1.25,COUNT: REM  Tail\n30 END\n40 ${statements}`,
+			);
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD DEMO");
+			const csw = word(m, CSW);
+
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			const first = `10  REM ${remark}`;
+			expect(rows(m)[0]).toMatch(/LINE 1 {3}COL 1 {3}FREE/);
+			expect(rows(m).slice(1, 4)).toEqual([first.slice(0, 80), "20  PRINT 1.25,CO: REM  Tail", "30  END"]);
+
+			const { GAPHI, BUF_END } = editSymbols.EDITOR!;
+			let listing = "";
+			for (let addr = word(m, GAPHI!); addr < BUF_END!; addr++) listing += String.fromCharCode(m.bus.read(addr));
+			expect(listing).toBe(`${first}\r20  PRINT 1.25,CO: REM  Tail\r30  END \r${longLine}\r`);
+
+			keys(m, files, DOWN, DOWN, DOWN);
+			m.bus.pressKey("Alt", "AltLeft");
+			keys(m, files, 0x15); // Open-Apple Right
+			m.bus.releaseKey("Alt", "AltLeft");
+			expect(rows(m)[0]).toContain(`LINE 4   COL ${longLine.length + 1}`);
+			expect(rows(m)[4]).toBe(longLine.slice(-79).trimEnd());
+
+			m.bus.pressKey("Alt", "AltLeft");
+			keys(m, files, "<");
+			m.bus.releaseKey("Alt", "AltLeft");
+			keys(m, files, "X");
+			typeKeys(m, "\x1bY");
+			go(m, files, () => pc(m) === GETLN);
+			expect(word(m, CSW)).toBe(csw);
+			expect(Uint8Array.from(program, (_, i) => m.bus.read(PROGRAM + i))).toEqual(program);
+			expect(type(m, files, "LIST 30")).toContain("30  END");
+		});
+
+		it("displays the disk demo after LOAD DEMO and SHELL EDIT", () => {
+			const files = editFiles();
+			files.files.set("DEMO", {
+				type: TYPE_AS2,
+				aux: 0x0801,
+				data: readFileSync(new URL("demo.fast%23f10801", examples)),
+			});
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD DEMO");
+			typeKeys(m, "SHELL EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			expect(rows(m)[1]).toBe("5  DEFINT C,E,I - K,N,S,V: REM B HOLDS ADDRESSES ABOVE 32767");
+			expect(rows(m)[2]).toBe("10  REM");
+			expect(rows(m)[3]).toContain("DEMO: AN APPLESOFT2 MENU");
+		});
+
+		it("reports an older BASIC that lacks the EDIT service", () => {
+			const files = editFiles();
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			const { IDS, MAX_SERVICE_COUNT } = stubSymbols();
+			const listingService = dispatcherSymbols().selectors.LISTFOREDIT;
+			const slot = Array.from({ length: MAX_SERVICE_COUNT }, (_, i) => IDS + i).find(
+				(addr) => m.bus.read(addr) === listingService,
+			);
+			expect(slot).toBeDefined();
+			m.bus.write(slot!, 0);
+			expect(type(m, files, "SHELL EDIT")).toContain("UPDATE BASIC AND BASIC.LC, THEN REBOOT");
+		});
+
+		it("reports a listing that exceeds the aux buffer", () => {
+			const files = editFiles();
+			const statements = Array.from({ length: 40 }, () => "RETURN").join(":");
+			installProgram(files, "BIG", Array.from({ length: 115 }, (_, i) => `${i + 1} ${statements}`).join("\n"));
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD BIG");
+			expect(type(m, files, "SHELL EDIT")).toContain("PROGRAM TOO BIG TO EDIT");
+			expect(type(m, files, "LIST 115")).toContain("115  RETURN");
+		});
+
+		it("opens empty from BASIC and rejects EDIT from a running program", () => {
+			const files = editFiles();
+			installProgram(files, "BUSY", '10 SHELL "EDIT"');
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			expect(rows(m)[1]).toBe("");
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+			expect(type(m, files, "RUN BUSY")).toContain("RUN EDIT FROM THE BASIC PROMPT");
+		});
+
 		it("types, splits and joins lines, moves, deletes, then quits on Esc and Y", () => {
 			const files = editFiles();
 			const m = startEdit(files);
@@ -1243,7 +1346,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "PR# 0")).toMatch(/\n\]PR# 0$/);
 		expect(type(m, files, "PR#0")).toMatch(/\n\]PR#0$/);
 		expect(type(m, files, "help")).toMatch(
-			/\nLOAD "PATH"\nRUN \["PATH"\]\nCONT\nLIST \[FIRST-LAST\]\nPR# SLOT\nSHELL COMMAND\nHELP\nEXIT\nQUIT$/,
+			/\nLOAD "PATH"\nRUN \["PATH"\]\nCONT\nLIST \[FIRST-LAST\]\nEDIT\nPR# SLOT\nSHELL COMMAND\nHELP\nEXIT\nQUIT$/,
 		);
 	});
 
@@ -1325,7 +1428,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		{ key: "c", code: "KeyC", ctrl: true, label: "Ctrl-C" },
 	])("runs the fast-form demo from disk, draws its menu, and quits on $label", ({ key, code, ctrl }) => {
 		const demo = 0x0801;
-		const data = readFileSync(new URL("demo.fast%23060801", examples));
+		const data = readFileSync(new URL("demo.fast%23f10801", examples));
 		const files = newFiles();
 		files.files.set("DEMO.FAST", { type: TYPE_BIN, aux: demo, data });
 		files.files.set("MENU.FX", { type: TYPE_BIN, aux: MENU_FX, data: assembleMenuFx() });
@@ -1360,7 +1463,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("/VOL/DEMO", {
 			type: TYPE_BIN,
 			aux: 0x0801,
-			data: readFileSync(new URL("demo.fast%23060801", examples)),
+			data: readFileSync(new URL("demo.fast%23f10801", examples)),
 		});
 		files.files.set("MENU.FX", { type: TYPE_BIN, aux: MENU_FX, data: assembleMenuFx() });
 		const intro = new TextDecoder().decode(readFileSync(new URL("demo-intro.bas", examples)));

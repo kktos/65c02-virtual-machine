@@ -52,6 +52,8 @@ command files below together. `BASIC`, `BASIC.LC`, `BLOAD`, `BRUN`, and `ALIAS` 
 | `build/MD#f00000` | `BIN/MD` | `$F0` | `$0000` |
 | `build/COLS#f00000` | `BIN/COLS` | `$F0` | `$0000` |
 | `build/TYPE#f00000` | `BIN/TYPE` | `$F0` | `$0000` |
+| `build/EDIT#f00000` | `BIN/EDIT` | `$F0` | `$0000` |
+| `build/EDIT.AUX#060800` | `BIN/EDIT.AUX` | `$06` | `$0800` |
 | `build/MON#f00000` | `BIN/MON` | `$F0` | `$0000` |
 | `build/ALIAS#f00000` | `BIN/ALIAS` | `$F0` | `$0000` |
 | `build/BLOAD#f00000` | `BIN/BLOAD` | `$F0` | `$0000` |
@@ -74,6 +76,9 @@ Use `BLOAD -h` and `BRUN -h` for their usage.
 Numeric command arguments accept decimal or `$`-prefixed hexadecimal, for example `COLS $28`,
 `BLOAD CODE,A=$6200`, or `LIST $0A-20`.
 `COLS 40` and `COLS 80` switch the screen between 40 and 80 columns, through the 80-column firmware in slot 3.
+From the BASIC prompt in 80-column mode, `EDIT` or `SHELL EDIT` displays the loaded program.
+Install both EDIT files with `BASIC` and `BASIC.LC` from the same build. Reboot after upgrading so BASIC
+reloads its runtime and lister into the auxiliary language card.
 `TYPE path` displays a text file: space pauses it (any key goes on) and ESC or CTRL-C stops it.
 `MD path` creates one directory under an existing parent. For example, use `MD WORK` under the current prefix or
 `MD /OTHER.VOL/BIN` to prepare a second volume for the shell commands.

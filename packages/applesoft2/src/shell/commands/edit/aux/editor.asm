@@ -88,20 +88,21 @@ EDITOR:
 				cld
 				sta		io::STORE80ON	; PAGE2 picks the text page's half
 				sta		io::ALTCHARON	; inverse upper and lower case
-				lda		#<BUF_START
-				sta		GAPLO
-				lda		#>BUF_START
-				sta		GAPLO+1
 				lda		#<BUF_END
 				sta		GAPHI
 				lda		#>BUF_END
 				sta		GAPHI+1
+:rewind
+				jsr		LEFT1			; move the listing after the gap, leaving the cursor at the start
+				bcc		:rewind
 				stz		CURLINE
 				stz		CURLINE+1
 				stz		TOPLINE
 				stz		TOPLINE+1
 				stz		CURCOL
+				stz		CURCOL+1
 				stz		GOALCOL
+				stz		GOALCOL+1
 				stz		MODIFIED
 				stz		MESSAGE
 				stz		QUIT
@@ -140,8 +141,7 @@ DOKEY:
 				jsr		:run
 				bit		VERTICAL
 				bmi		:done
-				lda		CURCOL
-				sta		GOALCOL
+				copyw	CURCOL, GOALCOL
 :done
 				rts
 :run
@@ -194,12 +194,15 @@ OAHANDLERS:		.dw		LINEHOME, LINEEND, PAGEUP, PAGEDOWN, TOP, TOP, BOTTOM, BOTTOM
 TYPECHAR:
 				pha
 				jsr		LINELEN
+				cpx		#1
+				bcs		:limit
 				cmp		#LINE_MAX
+:limit
 				pla
 				bcs		LONGLINE
 				jsr		INSERT
 				bcs		FULL
-				inc		CURCOL
+				incw	CURCOL
 MODIFY:
 				lda		#FLAG_ON
 				sta		MODIFIED
@@ -218,14 +221,16 @@ NEWLINE:
 				bcs		FULL
 				incw	CURLINE
 				stz		CURCOL
+				stz		CURCOL+1
 				bra		MODIFY
 
 /* Left: at a line's start, to the end of the line before. */
 LEFTKEY:
 				lda		CURCOL
+				ora		CURCOL+1
 				beq		:up
 				jsr		LEFT1
-				dec		CURCOL
+				decw	CURCOL
 				rts
 :up
 				jsr		LEFT1
@@ -233,6 +238,7 @@ LEFTKEY:
 				decw	CURLINE
 				jsr		COLSCAN
 				sta		CURCOL
+				stx		CURCOL+1
 :none
 				rts
 
@@ -242,20 +248,22 @@ RIGHTKEY:
 				bcs		:none
 				cmp		#CR
 				beq		:next
-				inc		CURCOL
+				incw	CURCOL
 				rts
 :next
 				incw	CURLINE
 				stz		CURCOL
+				stz		CURCOL+1
 :none
 				rts
 
 /* Open-Apple Left: the line's start. */
 LINEHOME:
 				lda		CURCOL
+				ora		CURCOL+1
 				beq		:done
 				jsr		LEFT1
-				dec		CURCOL
+				decw	CURCOL
 				bra		LINEHOME
 :done
 				rts
@@ -267,7 +275,7 @@ LINEEND:
 				cmp		#CR
 				beq		:done
 				jsr		RIGHT1
-				inc		CURCOL
+				incw	CURCOL
 				bra		LINEEND
 :done
 				rts
@@ -284,12 +292,15 @@ UPKEY:
 				decw	CURLINE
 				jsr		COLSCAN
 				sta		CURCOL
+				stx		CURCOL+1
 :back
 				lda		GOALCOL
 				cmp		CURCOL
+				lda		GOALCOL+1
+				sbc		CURCOL+1
 				bcs		:done
 				jsr		LEFT1
-				dec		CURCOL
+				decw	CURCOL
 				bra		:back
 :done
 				rts
@@ -304,16 +315,19 @@ DOWNKEY:
 				jsr		RIGHT1			; the CR
 				incw	CURLINE
 				stz		CURCOL
+				stz		CURCOL+1
 :forward
 				lda		CURCOL
 				cmp		GOALCOL
+				lda		CURCOL+1
+				sbc		GOALCOL+1
 				bcs		:done
 				jsr		PEEKRIGHT
 				bcs		:done
 				cmp		#CR
 				beq		:done
 				jsr		RIGHT1
-				inc		CURCOL
+				incw	CURCOL
 				bra		:forward
 :done
 				rts
@@ -344,6 +358,7 @@ TOP:
 				stz		CURLINE
 				stz		CURLINE+1
 				stz		CURCOL
+				stz		CURCOL+1
 				rts
 
 /* Open-Apple >: the text's end. */
@@ -357,14 +372,16 @@ BOTTOM:
 :end
 				jsr		COLSCAN
 				sta		CURCOL
+				stx		CURCOL+1
 				rts
 
 /* Delete: the character on the left; at a line's start, joins the line to the one before. */
 DELLEFTKEY:
 				lda		CURCOL
+				ora		CURCOL+1
 				beq		:join
 				jsr		DELLEFT
-				dec		CURCOL
+				decw	CURCOL
 				jmp		MODIFY
 :join
 				lda		CURLINE
@@ -372,15 +389,13 @@ DELLEFTKEY:
 				beq		:done
 				jsr		PREVLEN
 				sta		COUNT
+				stx		COUNT+1
 				jsr		RESTLEN			; the line's length: the cursor is at its start
-				clc
-				adc		COUNT
-				cmp		#LINE_MAX+1
+				jsr		CHECKJOIN
 				bcs		:long
 				jsr		DELLEFT			; the CR
 				decw	CURLINE
-				lda		COUNT
-				sta		CURCOL
+				copyw	COUNT, CURCOL
 				jmp		MODIFY
 :long
 				jmp		LONGLINE
@@ -395,10 +410,9 @@ DELRIGHTKEY:
 				bne		:delete
 				jsr		LINELEN
 				sta		COUNT
+				stx		COUNT+1
 				jsr		NEXTLEN
-				clc
-				adc		COUNT
-				cmp		#LINE_MAX+1
+				jsr		CHECKJOIN
 				bcs		:long
 :delete
 				jsr		DELRIGHT
@@ -406,6 +420,24 @@ DELRIGHTKEY:
 :long
 				jmp		LONGLINE
 :done
+				rts
+
+/**
+ * Checks whether two lines fit on one line after joining.
+ * @in A,X - One length (low/high), with the other in COUNT.
+ * @out C - Set if the joined line would exceed LINE_MAX.
+ */
+CHECKJOIN:
+				clc
+				adc		COUNT
+				tay
+				txa
+				adc		COUNT+1
+				bne		:long
+				cpy		#LINE_MAX+1
+				rts
+:long
+				sec
 				rts
 
 /* Ctrl-Y: deletes the line; the last one takes the CR before it. */
@@ -429,6 +461,7 @@ DELLINE:
 				decw	CURLINE
 				jsr		COLSCAN
 				sta		CURCOL
+				stx		CURCOL+1
 				jsr		LINEHOME
 :modified
 				jmp		MODIFY
@@ -453,14 +486,14 @@ ESCKEY:
 /* The editor's state */
 CURLINE:		.dw		0				; the cursor's line, from 0
 TOPLINE:		.dw		0				; the line on the first text row
-CURCOL:			.db		0				; the cursor's column in its line, from 0
-GOALCOL:		.db		0				; the column up and down aim at
+CURCOL:			.dw		0				; the cursor's column in its line, from 0
+GOALCOL:		.dw		0				; the column up and down aim at
 MODIFIED:		.db		0				; FLAG_ON once the text has changed
 MESSAGE:		.db		0				; the message row's text: its offset in TEXTS, 0 for none
 QUIT:			.db		0				; FLAG_ON: Esc confirmed
 VERTICAL:		.db		0				; FLAG_ON: the key moved up or down, GOALCOL stays
 OAPPLE:			.db		0				; bit 7: Open-Apple was down with the key
-COUNT:			.db		0
+COUNT:			.dw		0
 
 				.end	namespace
 

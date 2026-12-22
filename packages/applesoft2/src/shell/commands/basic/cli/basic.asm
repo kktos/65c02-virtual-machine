@@ -212,6 +212,12 @@ SHELLCOMMAND:
 				lda		#BasicError::Syntax
 				jmp		errors::REPORT_BASIC
 :command
+				bra		BOUNDED_SHELL
+
+/* EDIT at the BASIC prompt forwards the whole line to the shell. */
+EDITCOMMAND:
+				ldx		#0
+BOUNDED_SHELL:
 				phx
 				jsr		SETLOADBOUNDS
 				lda		#resident::LM_STRICT
