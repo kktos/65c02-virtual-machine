@@ -13,7 +13,7 @@
    shell/includes/stubcalls.asm  stub entry addresses and service selectors
    includes/firmware.asm            the Monitor and Applesoft ROM interface (included by asoft2.asm)
    includes/io.asm                  the Apple II soft switches (included by asoft2.asm)
-   float/defs.asm                   the floating-point format and arithmetic constants
+   lib/float/defs.asm               the floating-point format and arithmetic constants (in src/, shared with EDIT)
    core/defs.asm                    the names: zero page, workspace, tokens
    core/loop.asm                    START, the statement loop
    statements/cstack.asm            the control stack helpers (FOR/GOSUB frames)
@@ -31,7 +31,7 @@
    core/heap.asm                    the string heap and its collector
    core/arrays.asm                  arrays: DIM, the elements, the blocks
    expressions/index.asm            the expression evaluator, operators and functions
-   float/float.asm                  the floats: FAC/ARG moves, + - * /, FLOAT, INT, FCOMP, FIN, FOUT (the ROM's algorithms)
+   float/float.asm                  the floats: lib/float/core.asm (FAC/ARG moves, + - * /, FLOAT, INT, FCOMP), FIN
    float/numout.asm                 integers to text
    float/mathfn.asm                 ^, SQR, RND, LOG, EXP, COS, SIN, TAN, ATN (the ROM's code and constants)
    core/errors.asm                  the error messages
@@ -47,7 +47,7 @@
 				.namespace	runtime
 
 
-				.include	"float/defs.asm"
+				.include	"../../../../lib/float/defs.asm"
 				.include	"core/defs.asm"
 				.include	"core/loop.asm"
 				.include	"statements/end.statement.asm"

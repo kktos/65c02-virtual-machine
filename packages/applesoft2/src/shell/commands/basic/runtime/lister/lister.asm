@@ -12,7 +12,7 @@
  * Raw listing skips screen formatting and sends the bytes directly to the sink at CSW.
  */
 
-				.include	"../float/defs.asm"
+				.include	"../../../../../lib/float/defs.asm"
 				.include	"../core/defs.asm"
 				.include	"../core/workspace.asm"
 				.include	"../../../../../lib/fast-form/tokens.asm"

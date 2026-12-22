@@ -69,7 +69,6 @@ SCANDATA:
  * @in DATAEND - Its end.
  * @out X - DATAEND.
  * @out A,Y - Clobbered.
- * Fails with CompileError::Unsupported at a real (phase 3c).
  */
 RECORDS:
 :field
@@ -149,7 +148,8 @@ QUOTEDFIELD:
 
 /**
  * An unquoted field: Empty (spaces only), Byte (`+`, then digits for 0-255, at most three after the leading zeros),
- * a real (phase 3c: Unsupported), or Text (as typed, when it is not a number). Spaces inside are not counted.
+ * Real (FIN's unrounded value and FACEXT), Overflow (as typed, the real over the range), or Text (as typed, when it
+ * is not a number). Spaces inside are not counted.
  * @in X - The field's first character that is not a space.
  * @out X - The comma, or DATAEND.
  */
@@ -178,15 +178,46 @@ FIELDRECORD:
 				lda		NUMBER
 				jmp		EMITFAST
 :real
-				jsr		ISREAL
-				bcc		:text
-				lda		#CompileError::Unsupported
-				jmp		FAIL
+				lda		#FLAG_ON
+				sta		REALMODE
+				jsr		READREAL
+				bcs		:overflow
+				lda		REALSTOP
+				bne		:text			; not all of it is the number
+				lda		#DataItemKind::Real	; FIN's value, unrounded: READ rounds it with FACEXT
+				jsr		EMITFAST
+				lda		sys::FAC
+				jsr		EMITFAST
+				lda		sys::FAC+1
+				and		#float::MAG_MASK
+				sta		DIGIT
+				lda		sys::FACS
+				and		#float::SIGN_BIT
+				ora		DIGIT
+				jsr		EMITFAST
+				lda		sys::FAC+2
+				jsr		EMITFAST
+				lda		sys::FAC+3
+				jsr		EMITFAST
+				lda		sys::FAC+4
+				jsr		EMITFAST
+				lda		sys::FACEXT
+				jsr		EMITFAST
+				ldx		FIELDEND
+				rts
+:overflow
+				ldx		FIELDEND		; READREAL's error: the field as typed
+				ldy		FIELD
+				stx		TEXTSTOP
+				lda		#DataItemKind::Overflow
+				bra		:emit
 :text
+				ldx		FIELDEND
 				ldy		FIELD
 				lda		FIELDEND
 				sta		TEXTSTOP
 				lda		#DataItemKind::Text
+:emit
 				; fall through
 
 /**
@@ -273,63 +304,6 @@ ISBYTE:
 				lda		NUMBER+1
 				bne		:no
 				sec
-				rts
-
-/**
- * Tells whether the field is a number to READ (the host's readDataFloat): a sign, digits with one `.` at most, then
- * `E`, a sign and digits, each part optional.
- * @out C - Set if it is.
- * @out A,Y - Clobbered.
- */
-ISREAL:
-				ldy		FIELD
-				stz		DOTSEEN
-				jsr		NUMCHAR
-				cmp		#'+'
-				beq		:sign
-				cmp		#'-'
-				bne		:mantissa
-:sign
-				jsr		NUMCHAR
-:mantissa
-				cmp		#'.'
-				bne		:digit
-				bit		DOTSEEN
-				bmi		:no
-				lda		#FLAG_ON
-				sta		DOTSEEN
-				bra		:nextchar
-:digit
-				jsr		ISDIGIT
-				bcc		:exponent
-:nextchar
-				jsr		NUMCHAR
-				bra		:mantissa
-:exponent
-				cmp		#0
-				beq		:yes
-				cmp		#'E'
-				bne		:no
-				jsr		NUMCHAR
-				cmp		#'+'
-				beq		:esign
-				cmp		#'-'
-				bne		:edigit
-:esign
-				jsr		NUMCHAR
-:edigit
-				jsr		ISDIGIT
-				bcc		:eend
-				jsr		NUMCHAR
-				bra		:edigit
-:eend
-				cmp		#0
-				bne		:no
-:yes
-				sec
-				rts
-:no
-				clc
 				rts
 
 				.end	namespace
