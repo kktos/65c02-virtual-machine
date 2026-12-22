@@ -549,6 +549,18 @@ TXTFREE:		.cstr	"   FREE "
 MSGLONG:		.cstr	"LINE TOO LONG"
 MSGFULL:		.cstr	"NO ROOM LEFT"
 MSGDISCARD:		.cstr	"QUIT WITHOUT SAVING? (Y/N)"
+MSGSAVED:		.cstr	"SAVED"
+MSGNOSAVE:		.cstr	"OPEN FROM BASIC TO SAVE"
+MSGSYNTAX:		.cstr	"SYNTAX ERROR"
+MSGLINENUM:		.cstr	"BAD LINE NUMBER"
+MSGTARGET:		.cstr	"HEX LINE NUMBER"
+MSGHEX:			.cstr	"BAD HEX NUMBER"
+MSGDEFINT:		.cstr	"BAD DEFINT"
+MSGNAMES:		.cstr	"TOO MANY VARIABLES"
+MSGLINES:		.cstr	"TOO MANY LINES"
+MSGMEMORY:		.cstr	"OUT OF MEMORY"
+MSGOVERFLOW:	.cstr	"OVERFLOW"
+				.assert	.pc-TEXTS <= PAGE_SIZE, "MESSAGE holds an offset in TEXTS: a byte"
 
 CURROW:			.db		0				; the cursor's screen row
 OLDROW:			.db		0				; the cursor's screen row before SCROLLVIEW

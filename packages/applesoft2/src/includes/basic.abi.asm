@@ -1,15 +1,22 @@
 				.once
 
 /* BASIC-owned services, available while the BASIC command is active. */
-				.enum	Service { Workspace = 1, RomGet, CallMain, ListForEdit }
+				.enum	Service { Workspace = 1, RomGet, CallMain, ListForEdit, ProgramChanged }
 				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank }
 				.enum	EditListing { Ready = 0, NeedPrompt }
+				.enum	ProgramChange { Where = 0, Commit }
 
 /*
  * ListForEdit lists the loaded program from the BASIC prompt. With no program it emits nothing.
  * A/X = the main-RAM output routine (low/high), called with aux zero page and stack and interrupts masked.
  * The routine accepts a high-bit-set character in A, preserves X and Y, and sets carry to stop after the line.
  * On return C is clear and A is EditListing. The dispatcher sets C if BASIC is inactive.
+ *
+ * ProgramChanged lets a command write the program in place of BASIC's (EDIT's save), Y = a ProgramChange:
+ *   - Where: A/X = where the program goes (the loaded one's address, or the default one with none), Y = the page its
+ *     end must stay at or below (the variable banks' default base);
+ *   - Commit: a program was written at A/X: it is the loaded one, its variables to be made again (no CONT).
+ * On return C is clear, or set for another Y. The dispatcher sets C if BASIC is inactive.
  */
 
 /* The installed runtime, lister and system region names in auxiliary language-card RAM. */

@@ -122,7 +122,10 @@ SCANSTRING:
 :done
 				rts
 
-/* REM: its text to the line's end, bit 7 clear. At the line's start, a $00 first: the runtime skips the line. */
+/*
+ * REM: its text to the line's end, bit 7 clear, then its continuation rows from the text (CONTROW), a CR before each.
+ * At the line's start, a $00 first: the runtime skips the line.
+ */
 SCANREM:
 				lda		LINESIZE
 				ora		LINESIZE+1
@@ -135,9 +138,30 @@ SCANREM:
 				jsr		EMITFAST
 				inx
 				lda		LINEBUF,x
-				beq		:done
+				beq		:continued
 				and		#ASCII_MASK
 				bra		:char
+:continued
+				lda		CONTROW+1
+				beq		:done
+				copyw	CONTROW, SRC
+:row
+				lda		#CR
+:text
+				jsr		EMITFAST
+				lda		(SRC)
+				cmp		#CR
+				beq		:next
+				incw	SRC
+				and		#ASCII_MASK
+				bra		:text
+:next
+				jsr		NEXTROW
+				bcs		:done
+				cmp		#RowKind::Continuation
+				bne		:done
+				copyw	ROW, SRC
+				bra		:row
 :done
 				rts
 

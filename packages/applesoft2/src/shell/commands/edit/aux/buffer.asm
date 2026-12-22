@@ -46,6 +46,49 @@ REWINDLISTING:
 				rts
 
 /**
+ * Moves the gap to the text's end: the text after it goes down to GAPLO, the text is then all from BUF_START.
+ * @out GAPLO - The text's end.
+ * @out GAPHI - BUF_END.
+ * @out A,Y - Clobbered.
+ */
+GAPTOEND:
+				lda		GAPHI
+				bne		:move
+				lda		GAPHI+1
+				cmp		#>BUF_END
+				beq		:done
+:move
+				lda		(GAPHI)
+				sta		(GAPLO)
+				incw	GAPLO
+				incw	GAPHI
+				bra		GAPTOEND
+:done
+				rts
+
+/**
+ * Moves the gap back from the text's end to a place in the text: the text after it goes up to the buffer's end.
+ * @in NUM - The place: GAPLO's new value, at or before GAPLO.
+ * @out GAPLO, GAPHI - The gap at NUM.
+ * @out A - Clobbered.
+ */
+GAPTO:
+				lda		GAPLO
+				cmp		NUM
+				bne		:move
+				lda		GAPLO+1
+				cmp		NUM+1
+				beq		:done
+:move
+				decw	GAPLO
+				decw	GAPHI
+				lda		(GAPLO)
+				sta		(GAPHI)
+				bra		GAPTO
+:done
+				rts
+
+/**
  * Moves the cursor one character left: the character before the gap goes after it.
  * @out C - Set at the text's start (nothing moved).
  * @out A - The character moved.

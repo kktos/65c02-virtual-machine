@@ -83,6 +83,17 @@ const STUB_ENTRIES_SIZE = 5 * 3; // StubEntrypoints: five JMPs
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
 const PROMPT = 0x33; // monitor prompt character
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
+const PROGSTART = 0x0801; // BASIC's default program address
+// The example programs (vm6502/examples) EDIT saves as the host compiles them
+const CORPUS = [
+	"demo.bas",
+	"demo.applesoft.bas",
+	"demo-intro.bas",
+	"demo-keys.bas",
+	"soundcard/play.mod.bas",
+	"videocard/colours-40.bas",
+	"videocard/colours-80.bas",
+];
 const CARRY = 0x01;
 const FILE_NOT_FOUND = 0x46;
 const DUPLICATE_NAME = 0x47;
@@ -1083,6 +1094,167 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(rows(m)[0]).toMatch(/POS 1 1 /);
 			openApple(">");
 			expect(rows(m)[0]).toMatch(/POS 11 29 /);
+		});
+
+		const openApple = (m: Machine, files: Files, key: string | number) => {
+			m.bus.pressKey("Alt", "AltLeft");
+			keys(m, files, key);
+			m.bus.releaseKey("Alt", "AltLeft");
+		};
+		/** The text in the editor's buffer, the gap wherever it is. */
+		const bufferText = (m: Machine) => {
+			const { BUF_START, BUF_END, GAPLO, GAPHI } = editSymbols.EDITOR!;
+			const read = (from: number, to: number) =>
+				Array.from({ length: to - from }, (_, i) => String.fromCharCode(m.bus.read(from + i))).join("");
+			return read(BUF_START!, word(m, GAPLO!)) + read(word(m, GAPHI!), BUF_END!);
+		};
+		/** EDIT opened from the BASIC prompt on the program loaded from `name`. */
+		const editLoaded = (files: Files, name: string) => {
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, `LOAD ${name}`);
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			return m;
+		};
+		/** The fast form the host makes of the editor's text, at PROGRAM. */
+		const hostFast = (text: string) =>
+			compileApplesoft(tokenizeApplesoft(text.replaceAll("\r", "\n")).bytes, undefined, PROGRAM).bytes;
+		const memory = (m: Machine, from: number, length: number) =>
+			Uint8Array.from({ length }, (_, i) => m.bus.readPhysical(from + i)); // main RAM, whatever RAMRD says
+
+		it("saves into BASIC's program with Open-Apple S: RUN runs it, CONT is refused", () => {
+			const files = editFiles();
+			const source = `10 FOR I = 1 TO 3: PRINT I * 1.5;: NEXT\n20 GOSUB 100: END\n100 PRINT " SUB": RETURN`;
+			installProgram(files, "PROG", source);
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD PROG");
+			const before = type(m, files, "RUN");
+			expect(before).toContain("1.534.5 SUB");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+
+			openApple(m, files, ">");
+			keys(m, files, '15 PRINT "ADDED"'); // typed last, saved in its place
+			expect(rows(m)[0]).toMatch(/ {3}\*/);
+			openApple(m, files, "S");
+			expect(rows(m)[23]).toBe("SAVED");
+			expect(rows(m)[0]).not.toMatch(/\*/);
+			expect(rows(m)[0]).toMatch(/POS 17 4 /); // the cursor where it was
+			const text = bufferText(m);
+			const fast = hostFast(text);
+			expect(memory(m, PROGRAM, fast.length)).toEqual(fast);
+
+			keys(m, files, "X"); // a change after the save, dropped
+			typeKeys(m, "\x1bY");
+			go(m, files, () => pc(m) === GETLN);
+			expect(memory(m, PROGRAM, fast.length)).toEqual(fast);
+			expect(type(m, files, "CONT")).toContain("?CAN'T CONTINUE ERROR");
+			expect(type(m, files, "RUN")).toContain("1.534.5ADDED\n SUB");
+			expect(type(m, files, "LIST 15")).toContain('15  PRINT "ADDED"');
+		});
+
+		it("runs a program saved unchanged as it ran before", () => {
+			const files = editFiles();
+			const source = [
+				"5 DEFINT I-K",
+				"10 DIM A(5), N$(2): DEF FN SQ(X) = X * X + .5: REM SET UP",
+				"20 FOR I = 1 TO 5: A(I) = FN SQ(I) / 3: NEXT",
+				"30 READ N$(1), N$(2), R: PRINT N$(1); N$(2); R * 1E3",
+				'40 FOR I = 5 TO 1 STEP -2: PRINT A(I);" ";: NEXT: PRINT',
+				"50 GOSUB 100: ON 2 GOTO 60, 70",
+				'60 PRINT "NO"',
+				'70 PRINT "ON"; $FF; 2.5E-3; -1.75: END',
+				"100 J = 7: K = J / 2: PRINT K, J: RETURN",
+				'200 DATA "AB",CD, -1.5E-2',
+			].join("\n");
+			installProgram(files, "PROG", source);
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD PROG");
+			const before = type(m, files, "RUN");
+			expect(before).toContain("ABCD-15");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			openApple(m, files, "S");
+			expect(rows(m)[23]).toBe("SAVED");
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+			const output = (screen: string) => screen.slice(screen.lastIndexOf("RUN\n"));
+			expect(output(type(m, files, "RUN"))).toBe(output(before));
+		});
+
+		it("saves a new program from the BASIC prompt at the default address", () => {
+			const files = editFiles();
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			keys(m, files, '10 PRINT "NEW"');
+			openApple(m, files, "s");
+			expect(rows(m)[23]).toBe("SAVED");
+			const fast = compileApplesoft(tokenizeApplesoft('10 PRINT "NEW"').bytes).bytes;
+			expect(memory(m, PROGSTART, fast.length)).toEqual(fast);
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+			expect(type(m, files, "RUN")).toContain("NEW");
+		});
+
+		it("shows a compile error on row 23 with the cursor on it, the program untouched", () => {
+			const files = editFiles();
+			const program = installProgram(files, "PROG", "10 PRINT 1\n20 END");
+			const m = editLoaded(files, "PROG");
+			openApple(m, files, ">");
+			keys(m, files, "\n30 A=1E99\n40 GOTO $10\n", "PRINT");
+			for (const [message, position] of [
+				["SYNTAX ERROR", "POS 1 6 "],
+				["OVERFLOW", "POS 3 4 "], // after the line's number
+			] as const) {
+				openApple(m, files, "S");
+				expect(rows(m)[23]).toBe(message);
+				expect(rows(m)[0]).toContain(position);
+				expect(rows(m)[0]).toMatch(/\*/);
+				expect(memory(m, PROGRAM, program.length)).toEqual(program);
+				keys(m, files, CTRL_Y);
+			}
+			openApple(m, files, "S");
+			expect(rows(m)[23]).toBe("HEX LINE NUMBER");
+			expect(rows(m)[0]).toContain("POS 3 4 ");
+			typeKeys(m, "\x1bY");
+			go(m, files, () => pc(m) === GETLN);
+			expect(memory(m, PROGRAM, program.length)).toEqual(program);
+			expect(type(m, files, "RUN")).toContain("1");
+		});
+
+		it("does not save without BASIC's program", () => {
+			const files = editFiles();
+			const m = startEdit(files);
+			keys(m, files, "10 PRINT");
+			openApple(m, files, "S");
+			expect(rows(m)[23]).toBe("OPEN FROM BASIC TO SAVE");
+			expect(rows(m)[0]).toMatch(/\*/);
+		});
+
+		it.each(CORPUS)("saves %s as the host compiles its listing", (path) => {
+			const files = editFiles();
+			installProgram(files, "PROG", readFileSync(new URL(path, examples), "latin1"));
+			const m = editLoaded(files, "PROG");
+			const text = bufferText(m);
+			openApple(m, files, "S");
+			expect(rows(m)[23]).toBe("SAVED");
+			const fast = hostFast(text);
+			expect(memory(m, PROGRAM, fast.length)).toEqual(fast);
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+			typeKeys(m, "EDIT\n"); // the saved program lists as the text it was saved from
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			expect(bufferText(m)).toBe(text);
 		});
 
 		it("leaves main memory and its zero page as they were", () => {

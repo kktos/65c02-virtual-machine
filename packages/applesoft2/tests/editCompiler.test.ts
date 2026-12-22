@@ -76,19 +76,22 @@ const putText = (m: Machine, rows: string[]): number => {
 	return start;
 };
 
-type Tokenized = { failed: false; bytes: number[]; end: number } | { failed: true; error: number; at: number };
+type Tokenized =
+	| { failed: false; bytes: number[]; end: number; contRow: number | undefined }
+	| { failed: true; error: number; at: number };
 
 /** TOKENIZE on the first row's text (after its number) and the rows after it. */
 const tokenize = (rows: string[]): Tokenized => {
 	const m = auxMachine();
 	const start = putText(m, rows);
-	const { SRC, TOKENIZE, TOKLEN, LINEBUF, ERRCODE, ERRPTR } = sym();
+	const { SRC, TOKENIZE, TOKLEN, LINEBUF, ERRCODE, ERRPTR, CONTROW } = sym();
 	writeWord(m, SRC!, start);
 	writeWord(m, ERRPTR!, 0);
 	if (call(m, TOKENIZE!)) return { failed: true, error: m.bus.read(ERRCODE!), at: readWord(m, ERRPTR!) - start };
 	const length = m.bus.read(TOKLEN!);
 	const bytes = Array.from({ length }, (_, i) => m.bus.read(LINEBUF! + i));
-	return { failed: false, bytes, end: readWord(m, SRC!) - start };
+	const contRow = hi(readWord(m, CONTROW!)) ? readWord(m, CONTROW!) - start : undefined;
+	return { failed: false, bytes, end: readWord(m, SRC!) - start, contRow };
 };
 
 /** The host's tokens for the same rows, the ROM's tokens made fast ones (SHLOAD is SHELL). */
@@ -121,6 +124,8 @@ const compile = (rows: string[], limit = LIMIT): Compiled => {
 const hostCompile = (rows: string[]): number[] => [
 	...compileApplesoft(tokenizeApplesoft(rows.join("\n")).bytes, undefined, BASE).bytes,
 ];
+
+const LETTER_B = 0x42;
 
 const PROGRAMS: Record<string, string[]> = {
 	"one line": ["10 PRINT 1"],
@@ -159,6 +164,11 @@ const PROGRAMS: Record<string, string[]> = {
 		"10 A=1.5:B=.25:C=65536:D=1E10:E=1.5E-3:F=123456789012:G=1E+5",
 		"20 PRINT 3.14159265358979:H=1E-40:I=.:J=.5.5:K=1E-123:L=0E999:M=1.7E38",
 		`30 N=0.${"0".repeat(40)}1:O=1E-:P=2.E3`,
+	],
+	"a REM longer than a page": [
+		`10 PRINT:REM ${"A".repeat(200)}`,
+		...Array.from({ length: 4 }, (_, i) => `  ${String.fromCharCode(LETTER_B + i).repeat(150)}`),
+		"20 END",
 	],
 	"reals in DATA": [
 		"10 DATA 256,-1.5, +2.5E3 ,1E-3,-,.,+,1.2.3,1E,1E+,1E-",
@@ -234,11 +244,12 @@ describe.skipIf(!hasTsasm)("EDIT's compiler", () => {
 			expect(result.failed || result.bytes).toEqual(oracle([line]));
 		});
 
-		it("continues a REM on the indented rows after it, blank rows skipped", () => {
+		it("continues a REM on the indented rows after it, left in the text, blank rows skipped", () => {
 			const rows = ["REM first", "  second", "", "   ", "\tthird", "20 PRINT"];
 			const result = tokenize(rows);
-			expect(result.failed || result.bytes).toEqual(oracle(rows));
-			expect(result).toMatchObject({ end: rows.slice(0, 5).join(CR).length });
+			expect(result.failed || result.bytes).toEqual(oracle(rows.slice(0, 1)));
+			expect(result).toMatchObject({ end: rows.slice(0, 5).join(CR).length, contRow: rows[0]!.length + 1 });
+			expect(tokenize(["REM alone", "20 END"])).toMatchObject({ contRow: undefined });
 		});
 
 		it("does not continue a REM with a numbered row, indented or not", () => {

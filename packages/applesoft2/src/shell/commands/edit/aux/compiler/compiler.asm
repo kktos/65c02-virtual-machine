@@ -36,7 +36,7 @@ CLASS_MASK		.equ	$7F
 
 /* Aux RAM: the scratch area, from AUX_SCRATCH to the stub's pages. */
 LINEBUF			.equ	AUX_SCRATCH		; a line's tokens, then a 0 (the scanner's sentinel)
-LINEBUF_MAX		.equ	PAGE_SIZE-1		; with a REM's continuation rows; LINE_MAX before them
+LINEBUF_MAX		.equ	PAGE_SIZE-1		; over LINE_MAX: a long row fails at its end, not past LINEBUF
 INDEX			.equ	LINEBUF+PAGE_SIZE	; the lines, sorted by number
 INDEX_MAX		.equ	1024
 INDEX_END		.equ	INDEX+INDEX_MAX*INDEX_ENTRY
@@ -135,6 +135,7 @@ KWLEN:			.db		0				; the keyword's length in the text
 CHAR:			.db		0				; the text's character being matched
 AMPERSAND:		.db		0				; FLAG_ON after `&` in the statement: no hex literal, no REM continuation
 QUOTED:			.db		0				; FLAG_ON inside quotes
+CONTROW:		.dw		0				; the line's REM's first continuation row, in the text (its high byte 0 if none)
 
 MODE:			.db		0				; FLAG_ON: the scanner writes to main RAM; 0: it counts (LINESIZE)
 LINESIZE:		.dw		0				; the line's bytes so far, from its first item

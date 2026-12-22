@@ -1,7 +1,8 @@
 /*
  * BIN/EDIT accepts an optional AS2 pathname. It checks the 80-column display, loads BIN/EDIT.AUX and fills the
- * aux text buffer. It saves the editor's zero page and enters aux through the stub (AUXENTERADDR).
- * Back from it, it restores the zero page and the display switches, and clears the screen.
+ * aux text buffer. It tells the editor where a save goes (SAVETARGET), saves the editor's zero page and enters aux
+ * through the stub (AUXENTERADDR). Back from it, it restores the zero page and the display switches, clears the
+ * screen, and tells BASIC when the editor saved (Service::ProgramChanged).
  * A = argument length, X/Y = its address.
  */
 				.segment	EDIT
@@ -114,6 +115,7 @@ EDIT:
 					addMemRegion	MAP_IMAGE, AUX_START, editor::EDITOREND-AUX_START, VM_AUX_BANK
 					addMemRegion	MAP_BUFFER, editor::BUF_START, editor::BUF_END-editor::BUF_START, VM_AUX_BANK
 				.end
+				jsr		SAVETARGET
 				ldx		#EDIT_ZP_SIZE-1
 :save
 				lda		EDIT_ZP,x
@@ -128,6 +130,7 @@ EDIT:
 				lda		#<editor::EDITOR
 				ldx		#>editor::EDITOR
 				jsr		AUXENTERADDR
+				sta		SAVED
 
 				.if		VM_MEMORY_MAP
 					delRegion	MAP_IMAGE
@@ -140,7 +143,49 @@ EDIT:
 				dex
 				bpl		:restore
 				jsr		RESTOREDISPLAY
+				bit		SAVED
+				bpl		:done
+				lda		TARGET
+				ldx		TARGET+1
+				ldy		#ProgramChange::Commit
+				dispatch	Service::ProgramChanged
+:done
 				lda		#0
+				rts
+
+/**
+ * Tells the editor where its save writes the program: over BASIC's, when EDIT opens it from the BASIC prompt, its
+ * end below the variable banks and below this command (pass 2 must not write over it). Elsewhere (a named file,
+ * the `>` prompt) the save is off.
+ * @out TARGET - The program's address.
+ * @out A,X,Y - Clobbered.
+ */
+SAVETARGET:
+				lda		PROGRAM_PATH
+				bne		:done
+				lda		RUNTIME_READY
+				beq		:done
+				ldy		#ProgramChange::Where
+				dispatch	Service::ProgramChanged
+				bcs		:done
+				sta		TARGET
+				stx		TARGET+1
+				cpy		#>EDIT
+				bcc		:limit
+				ldy		#>EDIT
+:limit
+				php
+				sei
+				sta		io::RAMWRTON
+				sta		compiler::BASE
+				stx		compiler::BASE+1
+				stz		compiler::LIMIT
+				sty		compiler::LIMIT+1
+				lda		#editor::FLAG_ON
+				sta		editor::CANSAVE
+				sta		io::RAMWRTOFF
+				plp
+:done
 				rts
 
 /** Restores the display after the loading view or the editor. */
@@ -404,6 +449,8 @@ STORE80:		.db		0				; the switches as BIN/EDIT found them (bit 7)
 ALTCHAR:		.db		0
 OVERFLOW:		.db		0
 RUNTIME_READY:	.db		0
+SAVED:			.db		0				; bit 7: the editor saved the program
+TARGET:			.dw		0				; where it saved it
 ZPSAVE:			.res	EDIT_ZP_SIZE
 MAIN_STACK:		.db		0
 PATH:			.res	prodos::PATHMAX+1
