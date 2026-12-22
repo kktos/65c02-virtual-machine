@@ -42,9 +42,6 @@ the MCP server. Look there before writing a one-off script; add a tool there whe
 - speed, perf → `docs/PERF.md`, `pnpm bench:cpu`
 - plans, ideas → `docs/TODO.md`
 
-Tests sit next to their code in `tests/` folders (`src/machines/apple2/tests/`, `src/virtualmachine/cpu/tests/`,
-`src/lib/tests/`, `src/composables/tests/`...).
-
 ## tsAsm (assembler and linker)
 
 The Applesoft2 runtime and other projects are built with tsAsm (`tsasm <project>.yaml`). Its docs, for when you write
