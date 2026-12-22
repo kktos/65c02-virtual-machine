@@ -977,6 +977,29 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(rows(m).slice(1, 23)).toEqual(["96 rem test", ...before.slice(0, 21)]);
 		});
 
+		it("moves the cursor within the view without waiting for a full redraw", () => {
+			const files = editFiles();
+			const m = startEdit(files);
+			const upperRow = 0x06d0; // screen row 21
+			const lowerRow = 0x0750; // screen row 22
+			const evenColumn2 = (row: number) => m.bus.readPhysical(row + 1, { ramView: "AUX" });
+			keys(m, files, "10 REM FIRST\n".repeat(20) + "aBc\nxYz", LEFT);
+			expect(evenColumn2(lowerRow)).toBe(0x7a); // inverse z
+
+			const pressedAt = m.bus.totalCycles;
+			m.bus.pressKey("ArrowUp");
+			m.bus.releaseKey("ArrowUp");
+			runUntil(m, () => evenColumn2(upperRow) === 0x63); // inverse c
+			expect(m.bus.totalCycles - pressedAt).toBeLessThan(4_000);
+			expect(evenColumn2(lowerRow)).toBe(0xfa); // z restored
+			go(m, files, () => waiting(m));
+			expect(rows(m)[0]).toMatch(/LINE 21 {3}COL 3 /);
+
+			keys(m, files, LEFT);
+			expect(evenColumn2(upperRow)).toBe(0xe3); // c restored
+			expect(m.bus.readPhysical(upperRow)).toBe(0x02); // inverse B in odd column 1, in main RAM
+		});
+
 		it("scrolls the view with the cursor and moves by Open-Apple keys", () => {
 			const files = editFiles();
 			const m = startEdit(files);

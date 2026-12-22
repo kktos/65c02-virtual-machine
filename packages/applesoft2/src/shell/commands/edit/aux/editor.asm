@@ -259,6 +259,7 @@ TYPECHAR:
 MODIFY:
 				lda		#FLAG_ON
 				sta		MODIFIED
+				sta		DIRTYROW
 				rts
 LONGLINE:
 				say		MSGLONG

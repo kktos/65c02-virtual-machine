@@ -1,8 +1,8 @@
 /*
  * The screen (PLAN.md, Screen): each row is built in LINEBUF, as screen codes, then written to the text page, the
- * even columns in its aux half and the odd ones in its main half (80STORE on: PAGE2 picks the half). While typing
- * on one line, only that row and the bars are redrawn. Moving between lines or changing the line layout redraws
- * the window. A line wider than the screen scrolls on the cursor's row only.
+ * even columns in its aux half and the odd ones in its main half (80STORE on: PAGE2 picks the half). Moving the
+ * cursor without scrolling updates its old and new cells. Typing redraws the active row. A line wider than the
+ * screen scrolls on the cursor's row only.
  */
 				.segment	EDITAUX
 				.namespace	editor
@@ -33,24 +33,40 @@ BLANK			.equ	SPACE|HIGHBIT
  * Redraws the view, moving it first so that the cursor is in it.
  */
 REDRAW:
+				ldx		CURROW
+				stx		OLDROW
+				copyw	HSCROLL, OLDSCROLL
+				jsr		SCROLLVIEW
 				bit		REFLOW
 				bmi		:window
-				lda		CURLINE
-				cmp		DRAWNLINE
-				bne		:window
-				lda		CURLINE+1
-				cmp		DRAWNLINE+1
-				bne		:window
-				jsr		SCROLLVIEW		; the horizontal scroll may have changed
+				lda		CURROW
+				cmp		OLDROW
+				bne		:otherrow
+				bit		DIRTYROW
+				bmi		:active
+				lda		HSCROLL
+				cmp		OLDSCROLL
+				bne		:active
+				lda		HSCROLL+1
+				cmp		OLDSCROLL+1
+				beq		:cursor
+:active
 				copyw	GAPLO, PTR
 				jsr		LINESTART
 				ldx		CURROW
 				jsr		DRAWROW
 				bra		:bars
+:otherrow
+				lda		OLDSCROLL
+				ora		OLDSCROLL+1
+				ora		HSCROLL
+				ora		HSCROLL+1
+				bne		:window			; horizontal scrolling follows the cursor to its new row
+:cursor
+				jsr		MOVECURSOR
+				bra		:bars
 :window
 				stz		REFLOW
-				copyw	CURLINE, DRAWNLINE
-				jsr		SCROLLVIEW
 				jsr		FINDTOP
 				ldx		#FIRST_TEXT_ROW
 :row
@@ -60,6 +76,7 @@ REDRAW:
 				cpx		#LAST_TEXT_ROW+1
 				bcc		:row
 :bars
+				stz		DIRTYROW
 				jsr		POLLKEY
 				jsr		STATUS
 				jmp		MESSAGELINE
@@ -90,6 +107,7 @@ DRAWROW:
 
 /**
  * Moves the view so that the cursor's line is on a text row, and sets CURROW and HSCROLL.
+ * @out REFLOW - Set to FLAG_ON if the top line changed.
  */
 SCROLLVIEW:
 				lda		CURLINE
@@ -98,6 +116,8 @@ SCROLLVIEW:
 				sbc		TOPLINE+1
 				bcs		:below
 				copyw	CURLINE, TOPLINE	; above the view: at its top
+				lda		#FLAG_ON
+				sta		REFLOW
 :below
 				lda		CURLINE
 				sec
@@ -116,6 +136,8 @@ SCROLLVIEW:
 				lda		CURLINE+1
 				sbc		#0
 				sta		TOPLINE+1
+				lda		#FLAG_ON
+				sta		REFLOW
 				ldx		#TEXT_ROWS-1
 :row
 				txa
@@ -201,15 +223,68 @@ PADROW:
 :done
 				rts
 
-/* Shows the cursor: the character under it in inverse. */
+/**
+ * Shows the cursor in LINEBUF, saving the normal screen code for when the cursor moves.
+ */
 PUTCURSOR:
 				lda		CURCOL
 				sec
 				sbc		HSCROLL
 				tax
+				stx		CURSORCOL
 				lda		LINEBUF,x
+				sta		CURSORCHAR
 				jsr		INVERSE
 				sta		LINEBUF,x
+				rts
+
+/**
+ * Restores the old cursor cell and inverts the new one on the text page.
+ */
+MOVECURSOR:
+				ldx		OLDROW
+				lda		CURSORCOL
+				jsr		CURSORCELL
+				lda		CURSORCHAR
+				sta		(SCREEN),y
+				lda		CURCOL
+				sec
+				sbc		HSCROLL
+				sta		CURSORCOL
+				ldx		CURROW
+				jsr		CURSORCELL
+				lda		(SCREEN),y
+				sta		CURSORCHAR
+				jsr		INVERSE
+				sta		(SCREEN),y
+				sta		io::PAGE2OFF
+				rts
+
+/**
+ * Selects the text page half and offset for a single cell.
+ * @in X - The screen row.
+ * @in A - The screen column.
+ * @out SCREEN,Y - The row address and byte offset.
+ */
+CURSORCELL:
+				lsr
+				tay
+				bcs		:main
+				sta		io::PAGE2ON
+				bra		SCREENROW
+:main
+				sta		io::PAGE2OFF
+
+/**
+ * Looks up a row's address in the text page.
+ * @in X - The screen row.
+ * @out SCREEN - The row address.
+ */
+SCREENROW:
+				lda		ROWLO,x
+				sta		SCREEN
+				lda		ROWHI,x
+				sta		SCREEN+1
 				rts
 
 /**
@@ -232,10 +307,7 @@ INVERSE:
  * @in X - The row.
  */
 BLIT:
-				lda		ROWLO,x
-				sta		SCREEN
-				lda		ROWHI,x
-				sta		SCREEN+1
+				jsr		SCREENROW
 				sta		io::PAGE2ON		; the even columns
 				ldx		#0
 				jsr		:half
@@ -404,8 +476,12 @@ MSGFULL:		.cstr	"NO ROOM LEFT"
 MSGDISCARD:		.cstr	"QUIT WITHOUT SAVING? (Y/N)"
 
 CURROW:			.db		0				; the cursor's screen row
-DRAWNLINE:		.dw		0				; the line with the cursor in the last draw
+OLDROW:			.db		0				; the cursor's screen row before SCROLLVIEW
+OLDSCROLL:		.dw		0				; the horizontal scroll before SCROLLVIEW
+CURSORCOL:		.db		0				; the column of the inverse cell on the screen
+CURSORCHAR:		.db		0				; the normal screen code in that cell
 REFLOW:			.db		0				; FLAG_ON when the text rows need a full redraw
+DIRTYROW:		.db		0				; FLAG_ON when the active row's text changed
 HSCROLL:		.dw		0				; the columns of the cursor's line scrolled out on the left
 ROW:			.db		0
 SKIP:			.dw		0

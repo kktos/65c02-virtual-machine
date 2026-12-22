@@ -164,7 +164,8 @@ On entry, the aux editor moves the listing to the end of the gap buffer and puts
 - Drawn by writing the text page directly (even columns aux, odd main, through `PAGE2`), not through `COUT`: a full
   redraw is about 1,900 bytes, fast enough to redraw the window on every scroll. A row-address table (24 entries)
   replaces `BASCALC`.
-- Cursor: the character under it shown inverse (redrawn on move). Mouse text characters are not used.
+- Cursor: the character under it shown inverse. A move without scrolling restores the old cell and inverts the
+  new one directly. Mouse text characters are not used.
 
 ### Text model
 
