@@ -318,9 +318,6 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_HEAP_TOP >> 8);
 	installBasicServices(m);
-	// the images are in the card: BASIC's relocator has nothing to do but what it leaves (it owns the session state)
-	const session = basicSymbols.SESSION!;
-	m.bus.write(session.LCREADY!, 1);
 };
 
 /** The runtime's labels and global symbols from the assembler's symbol file. */
@@ -330,6 +327,7 @@ export const runtimeSymbols = (): Record<string, number> => {
 };
 
 /** The resident shell's labels. */
+export const listerSymbols = (): Record<string, number> => basicSymbols.LISTER!;
 export const residentSymbols = (): Record<string, number> => symbols.RESIDENT!;
 export const stubSymbols = (): Record<string, number> => symbols.STUB!;
 
@@ -337,6 +335,8 @@ export const dispatcherSymbols = () => ({
 	entry: STUB,
 	selectors: basicSymbols.SERVICE!,
 	shellSelectors: symbols.SHELLSERVICE!,
+	kernelSelectors: symbols.KERNELSERVICE!,
+	components: symbols.KERNELCOMPONENT!,
 	registerService: STUB + 6, // third JMP in StubEntrypoints
 	slotCount: symbols.global!.SERVICE_COUNT!,
 	mapRom: symbols.global!.MAP_ROM!,

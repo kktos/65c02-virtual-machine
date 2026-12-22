@@ -117,25 +117,30 @@ when `HGR` clears hi-res page 1.
 | `$D000-$DFFF` | 4,096 | Runtime (`RUNTIME`), language card bank 1                  |
 | `$D000-$D6FF` | 1,792 | `LIST` statement parser and fast-form lister (`LISTER`), language card bank 2 |
 | `$D700-$DAFF` | 1,024 | `ALIASES` file cache, language card bank 2                 |
+| `$DB00-$DBFF` |   256 | Alias input save page, language card bank 2               |
+| `$DC00-$DCFF` |   256 | BASIC runtime API dispatcher, language card bank 2        |
 | `$DD00-$DEFF` |   512 | Alias expansion code (`ALIASOVERLAY`), copied to `$B600` to run, bank 2 |
 | `$DF00-$DFFF` |   256 | VM memory map region names (`MAPNAMES`), bank 2           |
 | `$E000-$F7FF` | 6,144 | Runtime continued, shared language card area               |
 | `$F800-$FFFF` | 2,048 | Monitor copy from ROM, including vectors                   |
 
-The installer copies the monitor, the alias overlay and the region names. BASIC installs its runtime and lister on first use.
+The installer copies the monitor, the alias overlay and the region names. BASIC installs its runtime, lister and API dispatcher on first use.
 The runtime calls the lister through the stub (`callTo` with `MAP_LC2`), which selects bank 2 and restores bank 1 on return. During execution,
 the runtime also uses AUX zero-page workspace and the AUX hardware stack at `$0100-$01FF`. The stub copies the monitor's zero-page state
 at `$0020-$0039` between MAIN and AUX on entry and exit.
 
-The runtime and the lister are not in `ASOFT2.SYSTEM`: they are the `RUNTIME` and `LISTER` segments of the `BASIC` command's
-assembly (`src/shell/commands/basic/main.asm`), written to `BIN/BASIC.LC` (`basic.yaml`: one linker script, two `.OUTPUT`s).
-The first time `BASIC` runs, its language card installer (`src/shell/commands/basic/cli/relocator.asm`) reads `BASIC.LC` a page at a time through the directory buffer, since the MLI cannot read into the aux
-card, and copies the lister to bank 2 and the runtime to bank 1, then seeds the aux zero page. `resident::LCREADY` records that
-it is done. BASIC publishes the memory a disk command may load into as `LOADBASE`/`LOADTOP`, qualified by `resident::LOADMODE`
+The BASIC build writes `RUNTIME`, `LISTER` and `RUNTIMEAPI` to `BIN/BASIC.LC`.
+On first use, BASIC checks the image version, copies the runtime to bank 1 and the lister and API dispatcher to bank 2, then seeds the aux zero page.
+The kernel's `KernelComponent::BasicRuntime` flag records the installed ABI version. BASIC publishes the memory a disk command may load into as `LOADBASE`/`LOADTOP`, qualified by `resident::LOADMODE`
 (`LM_BOUNDED` once they are valid, `LM_STRICT` while BASIC invokes a shell command), so the shell's `LOADCOMMAND` never reads BASIC's state. The VM memory map's region names stay in `ASOFT2.SYSTEM` (the `MAPNAMES` segment, bank 2 at `$DF00`).
 Each BASIC invocation installs an output hook for shell commands issued by a running program. The runtime
 uses an aux zero-page pointer for array scratch space, numeric temporaries, and saved `ONERR`, `RESUME`, and
 `CONT` state. BASIC patches the runtime's high operand bytes for the remaining workspace fields and both stacks.
+
+The public runtime entry at `$F7F3` is visible in both auxiliary language-card banks. Calls use `JSR` followed by a function
+byte and a parameter-block address. Callers select aux zero page, aux stack and LC RAM, and mask interrupts before entering.
+`BasicRuntimeCall::ListText` takes the addresses of a compiled program and a character sink in main RAM.
+The complete calling convention is in `src/includes/basic.abi.asm`.
 The linker appends those patch addresses to
 `BIN/BASIC` after the shell's relocation table.
 

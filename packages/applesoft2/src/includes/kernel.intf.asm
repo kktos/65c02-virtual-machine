@@ -1,7 +1,9 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed }
+				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed, GetComponent, SetComponent }
+				.enum	KernelComponent { BasicRuntime }
+COMPONENT_ABSENT	.equ	0
 				.enum	LoadErrorSource { ProDOS = 0, Kernel }
 				.enum	LoadError { InvalidPath = 0, NotBinary, AddressOutOfRange, TooLarge }
 
@@ -15,4 +17,12 @@
  *
  * MarkCommandFailed records a command failure for the active SHELL statement.
  * It takes no arguments and preserves A, X, Y and carry.
+ *
+ * GetComponent reads the registered version for component X (a KernelComponent ID) and preserves X and Y.
+ * C clear: A is the version, or COMPONENT_ABSENT if the component is absent.
+ * C set: unknown component ID.
+ *
+ * SetComponent stores A as the version for component X, or clears it if A is COMPONENT_ABSENT.
+ * C clear on success, set for an unknown component ID.
+ * Component versions are reset on system startup and persist across command invocations.
  */

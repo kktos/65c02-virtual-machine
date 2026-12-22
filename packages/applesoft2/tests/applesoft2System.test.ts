@@ -36,6 +36,7 @@ import {
 	KEYIN_LOOP,
 	listerBytes,
 	listerSize,
+	listerSymbols,
 	MENU_FX,
 	pc,
 	readFileSync,
@@ -53,7 +54,6 @@ import {
 	shellCols,
 	shellType,
 	shellMon,
-	LISTER,
 	SHELL_ORG,
 	shellEdit,
 	editAux,
@@ -76,6 +76,7 @@ const MLI_WRITE = 0xcb;
 const LC_RAM_ON = 0xc08b;
 const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
+const BASIC_RUNTIME_MLI = 0xf7f3;
 const STUB_PAGE_BITS = 0x0e; // $BC, $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
 const STUB_ENTRIES_SIZE = 5 * 3; // StubEntrypoints: five JMPs
@@ -680,7 +681,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		// what runs on both sides of the crossing: the entries and the trampoline (the dispatcher patches itself in main)
 		const { AUXENTER, AUXEND } = stubSymbols();
 		const copies = (from: number, to: number) =>
-			(["MAIN", "AUX"] as const).map((ramView) => Array.from(m.bus.readPhysicalRange(from, to - from, { ramView })));
+			(["MAIN", "AUX"] as const).map((ramView) =>
+				Array.from(m.bus.readPhysicalRange(from, to - from, { ramView })),
+			);
 		const [entries, auxEntries] = copies(STUB, STUB + STUB_ENTRIES_SIZE);
 		expect(auxEntries).toEqual(entries);
 		const [crossing, auxCrossing] = copies(AUXENTER!, AUXEND!);
@@ -735,7 +738,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			const m = bootSystem(files);
 			expect(type(m, files, "EDIT")).toMatch(/80 COLUMNS ONLY: COLS 80 FIRST$/);
 			type(m, files, "COLS 80");
-			expect(type(m, files, "EDIT X")).toContain("USAGE: EDIT");
+			expect(type(m, files, "EDIT X Y")).toContain("USAGE: EDIT [PATH]");
+			expect(type(m, files, "EDIT X")).toContain("RUN BASIC ONCE BEFORE EDITING A FILE");
 			files.files.set("/VOL/BIN/EDIT.AUX", { type: TYPE_BIN, aux: 0x0800, data: editAux.slice(0, 0x100) });
 			expect(type(m, files, "EDIT")).toContain("EDIT.AUX DOES NOT MATCH EDIT");
 			files.files.delete("/VOL/BIN/EDIT.AUX");
@@ -811,6 +815,42 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(rows(m)[1]).toBe("5  DEFINT C,E,I - K,N,S,V: REM B HOLDS ADDRESSES ABOVE 32767");
 			expect(rows(m)[2]).toBe("10  REM");
 			expect(rows(m)[3]).toContain("DEMO: AN APPLESOFT2 MENU");
+		});
+
+		it("opens a named AS2 file from the shell after BASIC exits", () => {
+			const files = editFiles();
+			const loadAddress = 0x3000;
+			const source = tokenizeApplesoft("10 A=1.25\n20 PRINT A\n30 GOTO 20");
+			const { bytes } = compileApplesoft(source.bytes, source.address, loadAddress);
+			files.files.set("/VOL/DEMO", { type: TYPE_AS2, aux: loadAddress, data: bytes });
+			files.files.set("WRONG", { type: TYPE_BIN, aux: PROGRAM, data: Uint8Array.of(0x60) });
+			const m = startBasic(files);
+			type(m, files, "EXIT");
+			type(m, files, "COLS 80");
+
+			typeKeys(m, 'EDIT "/vol/demo"\n');
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			expect(rows(m).slice(1, 4)).toEqual(["10 A= 1.25", "20  PRINT A", "30  GOTO 20"]);
+
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+			expect(m.bus.altZp || m.bus.ramRdAux || m.bus.ramWrAux).toBe(false);
+			expect(type(m, files, "EDIT MISSING")).toMatch(/\?COMMAND EXIT \$46$/);
+			expect(type(m, files, "EDIT WRONG")).toContain("NOT AN AS2 PROGRAM");
+		});
+
+		it("rejects a named file while BASIC owns the program area", () => {
+			const files = editFiles();
+			const program = installProgram(files, "CURRENT", "10 PRINT 1234");
+			installProgram(files, "OTHER", "20 END");
+			const m = startBasic(files);
+			type(m, files, "LOAD CURRENT");
+			type(m, files, "SHELL COLS 80");
+
+			expect(type(m, files, "SHELL EDIT OTHER")).toContain("EXIT BASIC BEFORE EDITING A FILE");
+			expect(Uint8Array.from(program, (_, i) => m.bus.read(PROGRAM + i))).toEqual(program);
+			expect(type(m, files, "LIST")).toContain("10  PRINT 1234");
 		});
 
 		it("reports an older BASIC that lacks the EDIT service", () => {
@@ -1040,11 +1080,36 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "CONT")).toContain("CAN'T CONTINUE");
 	});
 
-	it("reports BASIC.LC open and read failures once and can retry installation", () => {
+	it("publishes the runtime version only after successful installation and keeps it across BASIC invocations", () => {
 		const files = newFiles();
 		const path = "/VOL/BIN/BASIC.LC";
 		const image = files.files.get(path)!;
+		const { entry, kernelSelectors, components } = dispatcherSymbols();
+		const commandAddress = 0x9000;
+		const versionResult = 0x6100;
+		files.files.set("/VOL/BIN/PROBE", {
+			type: TYPE_BIN,
+			aux: commandAddress,
+			data: assembleListing(
+				commandAddress,
+				[
+					`LDX #${components.BASICRUNTIME}`,
+					`JSR ${entry}`,
+					`.DB ${kernelSelectors.GETCOMPONENT}`,
+					"BCS :DONE",
+					`STA ${versionResult}`,
+					":DONE LDA #0",
+					"RTS",
+				].join("\n"),
+			),
+		});
 		const m = bootSystem(files);
+		const installedVersion = () => {
+			m.bus.write(versionResult, 0xff);
+			type(m, files, "PROBE");
+			return m.bus.read(versionResult);
+		};
+		expect(installedVersion()).toBe(0);
 
 		files.files.delete(path);
 		let lines = type(m, files, "BASIC").split("\n");
@@ -1056,10 +1121,94 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(lines.filter((line) => line === "?ERROR $27")).toHaveLength(1);
 		expect(lines.some((line) => line.includes("COMMAND EXIT"))).toBe(false);
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
+		expect(installedVersion()).toBe(0);
+
+		const previousImage = image.data.slice();
+		previousImage[0] = basicLc[0]! - 1;
+		files.files.set(path, { ...image, data: previousImage });
+		expect(type(m, files, "BASIC")).toContain("?BASIC.LC DOES NOT MATCH BASIC");
+		expect(installedVersion()).toBe(0);
+
+		files.files.set(path, { ...image, readErrorAt: image.data.length - 0x100 });
+		expect(type(m, files, "BASIC")).toContain("?ERROR $27");
+		expect(installedVersion()).toBe(0);
 
 		files.files.set(path, image);
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
+		type(m, files, "EXIT");
+		expect(installedVersion()).toBe(basicLc[0]);
+
+		files.files.delete(path);
+		type(m, files, "BASIC");
+		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
+	});
+
+	it.each([false, true])("calls the runtime from aux RAM and restores LC bank 2 = %s", (bank2) => {
+		const files = newFiles();
+		const m = startBasic(files);
+		type(m, files, "EXIT");
+
+		const source = tokenizeApplesoft("10 PRINT 1.25");
+		const { bytes } = compileApplesoft(source.bytes, source.address, PROGRAM);
+		const sink = 0x6200;
+		const output = 0x6300;
+		const count = 0x6400;
+		const probe = 0x60fc; // The first inline call crosses a page boundary.
+		const params = 0x6500;
+		const invalidParams = params + 5;
+		const load = (address: number, data: Uint8Array) => data.forEach((byte, i) => m.bus.write(address + i, byte));
+		load(PROGRAM, bytes);
+		m.bus.write(count, 0);
+		load(
+			sink,
+			assembleListing(
+				sink,
+				["PHX", `LDX ${count}`, `STA ${output},X`, `INC ${count}`, "PLX", "CLC", "RTS"].join("\n"),
+			),
+		);
+
+		m.bus.ramWrAux = true;
+		load(params, Uint8Array.of(2, PROGRAM & 0xff, PROGRAM >> 8, sink & 0xff, sink >> 8, 0));
+		load(
+			probe,
+			assembleListing(
+				probe,
+				[
+					`JSR ${BASIC_RUNTIME_MLI}`,
+					".DB 0",
+					`.DW ${params}`,
+					`JSR ${BASIC_RUNTIME_MLI}`,
+					".DB $FF",
+					`.DW ${params}`,
+					`JSR ${BASIC_RUNTIME_MLI}`,
+					".DB 0",
+					`.DW ${invalidParams}`,
+				].join("\n"),
+			),
+		);
+		m.bus.ramRdAux = true;
+		m.bus.altZp = true;
+		m.bus.read(bank2 ? 0xc083 : LC_RAM_ON);
+		m.regs.setUint8(REG_SP_OFFSET, 0xff);
+		const status = m.regs.getUint8(REG_STATUS_OFFSET);
+		m.regs.setUint8(REG_STATUS_OFFSET, status | 0x04);
+		m.regs.setUint16(REG_PC_OFFSET, probe, true);
+
+		for (const [index, error] of [0, 1, 2].entries()) {
+			runUntil(m, () => pc(m) === probe + (index + 1) * 6);
+			expect(m.regs.getUint8(REG_A_OFFSET)).toBe(error);
+			expect(Boolean(m.regs.getUint8(REG_STATUS_OFFSET) & CARRY)).toBe(error !== 0);
+			expect(m.regs.getUint8(REG_SP_OFFSET)).toBe(0xff);
+			expect(m.bus.lcBank2).toBe(bank2);
+			expect(m.bus.ramRdAux && m.bus.ramWrAux).toBe(true);
+		}
+
+		m.bus.ramRdAux = false;
+		const listing = String.fromCharCode(
+			...Array.from({ length: m.bus.read(count) }, (_, i) => m.bus.read(output + i) & 0x7f),
+		);
+		expect(listing).toBe("10  PRINT 1.25\r");
 	});
 
 	it("clears only the services owned by the returning command", () => {
@@ -1388,7 +1537,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "LOAD DEMO");
 		typeKeys(m, `${command}\n`);
 		const { COUT } = firmwareSymbols();
-		go(m, files, () => pc(m) === LISTER && m.bus.altZp && m.bus.lcBank2);
+		const { LISTSTART } = listerSymbols();
+		go(m, files, () => pc(m) === LISTSTART && m.bus.altZp && m.bus.lcBank2);
 		go(m, files, () => pc(m) === COUT);
 		m.bus.keyboard?.pressKey("c", "KeyC", true);
 		go(m, files, () => pc(m) === GETLN);

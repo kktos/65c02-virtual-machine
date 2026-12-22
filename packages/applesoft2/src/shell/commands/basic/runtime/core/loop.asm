@@ -30,47 +30,6 @@ START:
 				jmp		LISTBANK		; the prompt returns straight to the stub, even on Ctrl-C
 :run
 				jsr		INITRUN
-				bra		LINE
-
-/* LIST runs in bank 2 with the runtime's zero page and stack. */
-LISTBANK:
-				callTo	lister::LISTSTMT, MAP_LC2
-				rts
-
-INITRUN:
-				stz		CS
-				stz		sys::ONERRF		; (the ROM's RUN clears them too)
-				lda		#0
-				ldy		#RuntimeWorkspace.ERRLP+1
-				sta		(WORKPTR),y
-				ldy		#RuntimeWorkspace.CONTLP+1
-				sta		(WORKPTR),y
-				stz		HIMEMV			; the defaults: HIMEM: and LOMEM: last until the next RUN
-				lda		resident::HIMEMPAGE
-				sta		HIMEMV+1
-				lda		#<BANKS
-				sta		BANKS_VARS_BASE
-				lda		#>BANKS
-				sta		BANKS_VARS_BASE+1
-				ldy		#FastHeader.FirstLine
-				lda		(LP),y
-				tax
-				iny
-				lda		(LP),y
-				sta		LP+1
-				stx		LP
-				jsr		INITVARS
-				jsr		DATARESET		; READ starts at the first DATA
-				lda		sys::RNDSEED	; RND's seed: the ROM's, unless a program already seeded it
-				bne		:done
-				ldx		#.len(sys::RND_FALLBACK_SEED)-1
-:seed
-				lda		SEED0,x
-				sta		sys::RNDSEED,x
-				dex
-				bpl		:seed
-:done
-				rts
 
 LINE:
 				ldy		#2
@@ -157,3 +116,43 @@ S_LIST:
 				jsr		LISTBANK
 				bcs		BREAKKEY
 				jmp		STMT
+
+/* LIST runs in bank 2 with the runtime's zero page and stack. */
+LISTBANK:
+				callTo	lister::LISTSTMT, MAP_LC2
+				rts
+
+INITRUN:
+				stz		CS
+				stz		sys::ONERRF		; (the ROM's RUN clears them too)
+				lda		#0
+				ldy		#RuntimeWorkspace.ERRLP+1
+				sta		(WORKPTR),y
+				ldy		#RuntimeWorkspace.CONTLP+1
+				sta		(WORKPTR),y
+				stz		HIMEMV			; the defaults: HIMEM: and LOMEM: last until the next RUN
+				lda		resident::HIMEMPAGE
+				sta		HIMEMV+1
+				lda		#<BANKS
+				sta		BANKS_VARS_BASE
+				lda		#>BANKS
+				sta		BANKS_VARS_BASE+1
+				ldy		#FastHeader.FirstLine
+				lda		(LP),y
+				tax
+				iny
+				lda		(LP),y
+				sta		LP+1
+				stx		LP
+				jsr		INITVARS
+				jsr		DATARESET		; READ starts at the first DATA
+				lda		sys::RNDSEED	; RND's seed: the ROM's, unless a program already seeded it
+				bne		:done
+				ldx		#.len(sys::RND_FALLBACK_SEED)-1
+:seed
+				lda		SEED0,x
+				sta		sys::RNDSEED,x
+				dex
+				bpl		:seed
+:done
+				rts

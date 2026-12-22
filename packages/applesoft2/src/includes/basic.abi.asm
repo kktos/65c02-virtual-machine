@@ -12,10 +12,43 @@
  * On return C is clear and A is EditListing. The dispatcher sets C if BASIC is inactive.
  */
 
-/* BASIC's runtime entry and the system's region names in auxiliary language-card RAM. */
+/* The installed runtime, lister and system region names in auxiliary language-card RAM. */
 RUNTIME_ORG		.equ	$D000			; bank 1
+LISTER_ORG		.equ	$D000			; bank 2, starting with BASIC_RUNTIME_VERSION
 MAPNAMES_ORG	.equ	$DF00			; bank 2
+BASIC_RUNTIME_VERSION	.equ	3		; installed AUX LC image ABI
+
+/* The public entry is in the shared part of the auxiliary language card. */
+BASIC_RUNTIME_MLI	.equ	$F7F3
+				.enum	BasicRuntimeCall { ListText = 0 }
+				.enum	BasicRuntimeError { BadCall = 1, BadParamCount, OutputFull }
+
+/* ListText lists the whole compiled program at Program to Sink. Both addresses are in main RAM.
+   The sink receives a high-bit-set character in A, preserves X/Y and sets C when full. */
+BASIC_LIST_TEXT_PARAM_COUNT	.equ	2
+				.struct	BasicListTextParams {
+					Count			.byte	BASIC_LIST_TEXT_PARAM_COUNT
+					Program			.word	0
+					Sink			.word	0
+				}
+
+/**
+ * Calls the installed BASIC runtime. The inline operands and parameter block use the caller's RAMRD mapping.
+ * Select aux zero page, stack and LC RAM, and mask interrupts before calling. Call only when the BASIC runtime
+ * is idle, since the functions use its aux zero page as scratch. The runtime restores the RAMRD, RAMWRT and LC
+ * bank selections. The LC write latch is unspecified on return.
+ * @param function - A BasicRuntimeCall selector.
+ * @param params - Address of the parameter block.
+ * @out C - Clear on success or set on error.
+ * @out A - Zero on success or a BasicRuntimeError code.
+ */
+				.macro	basicRuntimeCall function, params
+					jsr		BASIC_RUNTIME_MLI
+					.db		function
+					.dw		params
+				.end
 
 /* Compiled program format version, also shown in the system's startup banner. */
 				.define	fastFormat as JSON from "../shell/commands/basic/runtime/core/fast-format.json"
+MAGIC0			.equ	$A2				; a fast-form program's first byte
 MAGIC1			.equ	fastFormat.version

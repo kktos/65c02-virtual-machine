@@ -92,10 +92,7 @@ INCTP:
 				rts
 
 NEXTTP:									; advance TP and load the next byte into A
-				inc		TP
-				bne		:load
-				inc		TP+1
-:load
+				jsr		INCTP
 				lda		(TP)
 				rts
 
@@ -108,7 +105,27 @@ RESTOREWORKPTR:
 
 WORKPAGE:		.db		0				; current workspace page for the cached runtime image
 
+				.assert	.pc <= BASIC_RUNTIME_MLI, "the runtime overlaps its public entry"
+				.res	BASIC_RUNTIME_MLI-.pc
+/**
+ * Dispatches an inline BASIC runtime call from either auxiliary LC bank.
+ * @out C - Clear on success or set on error.
+ * @out A - Zero on success or a BasicRuntimeError code.
+ */
+MLI:
+				ldy		io::RDLCBANK2
+				bit		io::LC2READ
+				jmp		runtimeapi::DISPATCHAPI
+				.assert	MLI == BASIC_RUNTIME_MLI, "the runtime entry must be at its ABI address"
+
+/** Returns from the API to a caller in LC bank 1, preserving A and C. */
+MLIRETURNBANK1:
+				bit		io::LC1READ
+				rts
+
 				.assert	.pc <= sys::MONITOR, "the runtime does not fit the card ($D000-$F7FF)"
 RUNTIMEEND:
 
 				.end	namespace
+
+				.include	"runtime.mli.asm"

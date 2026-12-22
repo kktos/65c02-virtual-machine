@@ -9,7 +9,7 @@
  * through LISTBANK with the aux zero page in place, so it reads HDR (the program) and LSTART/LEND (the range).
  * Lines start with a space, the number, and a space. Keywords are spaced except at a function's opening parenthesis
  * and to the left of an assignment's '='. A line wraps at column LIST_WRAP, indented by LIST_INDENT.
- * MODE_EDIT skips screen formatting and sends the bytes directly to the sink at CSW.
+ * Raw listing skips screen formatting and sends the bytes directly to the sink at CSW.
  */
 
 				.include	"../float/defs.asm"
@@ -36,7 +36,26 @@ TAB_MASK		.equ	7				; tab stops every eight columns
 LCLASS			.equ	L				; the variable being named: its class, its slot
 LSLOT			.equ	L+1
 TOKNO			.equ	TMP				; the keyword, the length of a text
+EDITMODE		.equ	TMP+1			; bit 7 selects the raw sink
 ASSIGN			.equ	PTR				; 0 statement start, $FF other, 1 + depth in an assignment target
+
+				.db		BASIC_RUNTIME_VERSION	; checked by BASIC's installer before copying this image
+
+/** Lists the full program at HDR to aux CSW. */
+LISTRAW:
+				lda		#MODE_EDIT
+				sta		EDITMODE
+				jsr		LISTALL
+				bra		LISTSTART
+
+/** Sets the listing range to all lines. */
+LISTALL:
+				stz		LSTART
+				stz		LSTART+1
+				lda		#LIST_END_FILL
+				sta		LEND
+				sta		LEND+1
+				rts
 
 LISTSTART:								; C set if interrupted by Ctrl-C
 				ldy		#FastHeader.FirstLine	; the first line
@@ -65,10 +84,10 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 				bcc		:next
 				jsr		LISTLINE
 				bcc		:next
-				bit		session::DIRECT
+				bit		EDITMODE
 				bmi		:stop			; the raw sink is full
 :next
-				bit		session::DIRECT
+				bit		EDITMODE
 				bmi		:link
 				lda		io::KBD
 				cmp		#runtime::CTRL_C_PENDING
@@ -93,7 +112,7 @@ LISTSTART:								; C set if interrupted by Ctrl-C
 
 /* the line at LPT (V0/V1 = its number) */
 LISTLINE:
-				bit		session::DIRECT
+				bit		EDITMODE
 				bmi		:number
 				lda		sys::CH			; from the start of a line
 				beq		:start
@@ -186,7 +205,7 @@ LISTLINE:
 				cmp		#0
 				beq		:end
 				ora		#HIGHBIT
-				bit		session::DIRECT
+				bit		EDITMODE
 				bmi		:remraw
 				cmp		#sys::CR
 				beq		:remcr
@@ -410,7 +429,7 @@ PUTCH:
 				jmp		LISTCOUT
 
 WRAP:
-				bit		session::DIRECT
+				bit		EDITMODE
 				bmi		:ok
 				lda		sys::CH
 				cmp		#LIST_WRAP
@@ -683,7 +702,7 @@ PRTOKEN:
 				lda		TOKNO
 				cmp		#TOK_REM
 				bne		:space
-				bit		session::DIRECT
+				bit		EDITMODE
 				bmi		:done
 :space
 				lda		#SPACE
@@ -710,7 +729,7 @@ ROM_TO_FAST:
 
 /* Output can enter main RAM through CSW. The dispatcher selects bank 2 again on return. */
 LISTCOUT:
-				bit		session::DIRECT
+				bit		EDITMODE
 				bmi		:raw
 				callTo	sys::COUT, MAP_KEEP | RETURN_LC2
 				rts
