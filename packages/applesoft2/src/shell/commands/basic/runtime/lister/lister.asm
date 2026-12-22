@@ -2,7 +2,7 @@
  * Applesoft2's lister: LIST, from the fast form (docs/APPLESOFT2.md). The keywords come from its own table, the
  * variables from the header's declaration table, and the numbers from their binary values. What the fast form dropped
  * stays dropped: a variable's characters past the second, and a number's exact spelling. Hexadecimal literals keep
- * their radix. THEN GOTO n lists as THEN n. A REM's text is ASCII: its bytes print as they are, as any character. A
+ * their radix. THEN GOTO n lists as THEN n. A REM's text is ASCII and can include carriage returns. A
  * line that starts with REM starts with a $00 (the runtime's empty line): skipped.
  *
  * It lives in aux language card bank 2 at LISTER. The prompt's LIST and the runtime's LIST statement call it
@@ -30,6 +30,8 @@ LINE_HEAD		.equ	4				; a line: its next line, its number
 TARGET_ADDR		.equ	2				; a jump's address, before the line number
 REAL_BYTES		.equ	5
 SPACE			.equ	$A0
+REM_TAB			.equ	$09 | HIGHBIT
+TAB_MASK		.equ	7				; tab stops every eight columns
 LCLASS			.equ	L				; the variable being named: its class, its slot
 LSLOT			.equ	L+1
 TOKNO			.equ	TMP				; the keyword, the length of a text
@@ -131,6 +133,8 @@ LISTLINE:
 				bcs		:constant
 				jsr		PRTOKEN
 				lda		TOKNO
+				cmp		#TOK_REM
+				beq		:rem
 				cmp		#TOK_THEN
 				bne		:notthen
 				lda		(DA)			; THEN n is compiled as THEN GOTO n
@@ -164,6 +168,34 @@ LISTLINE:
 				jsr		PUTCH
 				jsr		TARGET
 				bra		:more
+:rem
+				jsr		GETDA
+				cmp		#0
+				beq		:end
+				ora		#HIGHBIT
+				cmp		#sys::CR
+				beq		:remcr
+				cmp		#REM_TAB
+				beq		:remtab
+				jsr		PUTCH
+				bra		:rem
+:remcr
+				jsr		LISTCOUT
+				bra		:rem
+:remtab
+				jsr		WRAP
+				lda		sys::CH
+				and		#TAB_MASK
+				eor		#TAB_MASK
+				tax
+:tabspace
+				lda		#SPACE
+				phx
+				jsr		PUTCH
+				plx
+				dex
+				bpl		:tabspace
+				bra		:rem
 :constant
 				cmp		#FastMarker::Int8
 				bne		:notint8

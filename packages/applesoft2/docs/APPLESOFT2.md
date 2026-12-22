@@ -202,7 +202,9 @@ would also need to preserve statement boundaries and the behavior of `IF ... THE
 The next-line address is **the** way to the next line: no scan for the $00, which can appear inside a number's bytes.
 So the false `IF` is "go to the next line" with no search. A `REM` keeps its token and its text, as typed, wherever it
 is (a statement's start, after `:` or after `THEN`): the text runs to the line's $00, is ASCII (bit 7 clear) and holds
-no $00. The runtime never reads it: `REM` goes to the next line through the link. A line that starts with `REM`
+no $00. In source files, indented, unnumbered rows after a `REM` continue the comment. The tokenizer joins them
+with carriage returns ($0D), and those continuation bytes can extend the line past the 239-byte opening row limit.
+The runtime never reads the comment text because `REM` goes to the next line through the link. A line that starts with `REM`
 starts with a $00 before it: the runtime takes it for an empty line and goes to the next one without a dispatch, and
 `LIST` skips that $00.
 
@@ -234,7 +236,8 @@ or hexadecimal and prints hex in uppercase with no leading zeros. Line numbers a
 The host compiler handles hexadecimal expressions. `DATA` retains its existing syntax.
 
 `LIST` reconstructs keywords from its own table, variables from the declaration table, and numbers from binary
-constants. It prints a `REM`'s text as it is stored. The fast form discards variable name characters past the second
+constants. In a `REM`, it starts a new screen row at each carriage return and expands tabs to eight-column stops.
+The fast form discards variable name characters past the second
 and the original spelling of numbers.
 
 ### `LIST` spacing

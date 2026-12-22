@@ -10,6 +10,9 @@
 //   --fast               also write <name>.fast#f1<addr> (ProDOS type $F1), for ASOFT2.SYSTEM's `RUN "NAME.FAST"`
 //   --fast-address ADDR  load address for the fast form
 //
+// Indented, unnumbered rows after REM continue the comment. The tokenizer stores a CR before each continuation.
+// Use the Applesoft2 fast form for comments that extend a numbered line beyond the ROM line length limit.
+//
 // Into the running emulator (MCP load_binary at the address), then set the pointers it prints: TXTTAB $67,
 // VARTAB $69, ARYTAB $6B, STREND $6D, PRGEND $AF (little-endian words): RUN / LIST / SAVE then work.
 import { readFileSync, writeFileSync } from "node:fs";
