@@ -227,8 +227,8 @@ against `compileApplesoft`.
 2. **Pass 1** (may fail) walks the index in order: tokenize and scan each line, count the names (name table: class,
    two characters, uses, first appearance), the line's size, the DATA items; check the reals for overflow. **Every
    error is raised here**: the message on row 23, the cursor on the line.
-3. **Rank**: slots by decreasing use, ties in order of first appearance, per class. More than 256 names in a class is
-   an error.
+3. **Rank**: slots by decreasing use, ties in order of first appearance, per class. 256 names in a class is an error
+   (the host takes 256, but the header's count of a class is a byte).
 4. **Lay out**: line addresses from `LOADAT`, the DATA table, the header. The program must end below the variable
    banks' base (`$8000`, or what `LOMEM:` allows): else `?OUT OF MEMORY`.
 5. **Pass 2** (cannot fail): the same tokenize and scan code in emit mode, writing **straight to `LOADAT` in main RAM**
@@ -254,9 +254,14 @@ it is loaded above the variables, which start at `$8000` or above.
 
 ### Memory
 
-The scratch area (`AUX_SCRATCH`, `$9000-$BBFF`) holds only the line index (about 6 bytes a line) and the name table
-(about 6 bytes a name); limits as `.equ`s, over them an error. The compiler's code goes with the editor's
-(`$0800-$27FF`): about 5K for 2.7K of editor today. The boundaries move freely (the corpus' largest text is 1.5K).
+The scratch area (`AUX_SCRATCH`, `$9000-$BBFF`) holds the line buffer (a page), the line index (6 bytes a line,
+1024 lines, `$9100-$A8FF`) and the name table (6 bytes a name, up to the stub's pages: 810 names); over them an error.
+The compiler's code goes with the editor's: `EDIT.AUX` is 7.4K with 3b (`$0800-$2584`), the gap buffer from the next
+page. The boundaries move freely (the corpus' largest text is 1.5K).
+
+Speed: the keywords are in buckets by first character (each lookup tries only those), a GOTO's line is a binary search
+of the index; the names are a linear search, and the ranking a selection per slot (quadratic in the names of a class):
+enough for the corpus, a hash if large programs need it.
 
 ## Phases
 
@@ -271,8 +276,11 @@ The scratch area (`AUX_SCRATCH`, `$9000-$BBFF`) holds only the line index (about
 2. _Done_: **Feed it text: the loaded program, through the lister.** EDIT fills its gap buffer with the raw listing
    before displaying it. Without a loaded program it opens an empty buffer. Quitting discards edits until phase 3.
 3. **The tokenizer/compiler and save** (into memory at `LOADAT`; a disk save comes later), in steps of a PR each:
-   1. **3a** the line tokenizer and its keyword table, tested line by line against `tokenizeApplesoft`;
-   2. **3b** index and sort (with `REM` continuation), pass 1, rank, layout, pass 2, all but the reals;
+   1. _Done_: **3a** the line tokenizer and its keyword table, tested line by line against `tokenizeApplesoft`;
+   2. _Done_: **3b** index and sort (with `REM` continuation), pass 1, rank, layout, pass 2, all but the reals (a real
+      is `CompileError::Unsupported` until 3c). `COMPILE` (`aux/compiler/passes.asm`) is tested against
+      `compileApplesoft` (`tests/editCompiler.test.ts`). A continuation row is checked against the line it follows
+      only when that line is kept (the host also rejects it after a line typed again later);
    3. **3c** the shared float core, the reals in the text and in `DATA`;
    4. **3d** Open-Apple `S`, the errors on row 23, `Service::ProgramChanged`. Test: for every corpus program,
       decompile → compile on the machine gives the same bytes as `bas2tok --fast` on the `LIST` text of the program

@@ -701,7 +701,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const CTRL_Y = 0x19;
 		const DEL = 0x7f;
 		const EDIT_ZP = 0xe0;
-		const EDIT_ZP_SIZE = 0x10;
+		const EDIT_ZP_SIZE = 0x20;
 		const editFiles = () => {
 			const files = newFiles();
 			files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });

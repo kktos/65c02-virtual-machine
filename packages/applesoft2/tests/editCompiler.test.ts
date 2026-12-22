@@ -3,7 +3,7 @@
 // give. Needs `tsasm` on the PATH (skipped without it).
 import { beforeAll, describe, expect, it } from "vitest";
 import { REG_PC_OFFSET, REG_STATUS_OFFSET } from "@/virtualmachine/cpu/shared-memory";
-import { FAST_KEYWORDS, TOKEN_BASE } from "../tools/applesoft-compiler";
+import { compileApplesoft, FAST_KEYWORDS, TOKEN_BASE } from "../tools/applesoft-compiler";
 import { TOKENS } from "../tools/applesoft.utils";
 import { tokenizeApplesoft } from "../tools/applesoft-tokenizer";
 import { boot, buildRuntime, editAux, editSymbols, hasTsasm, type Machine, pc, runUntil } from "./applesoft2.helpers";
@@ -18,7 +18,21 @@ const TSX = 0xba;
 const STX = 0x8e;
 const CARRY = 0x01;
 const CR = "\r";
-const COMPILE_ERROR = { Syntax: 1, TooLong: 2 } as const; // compiler.asm's CompileError
+// compiler.asm's CompileError
+const COMPILE_ERROR = {
+	Syntax: 1,
+	TooLong: 2,
+	BadLineNumber: 3,
+	BadTarget: 4,
+	BadHex: 5,
+	BadDefint: 6,
+	TooManyNames: 7,
+	TooManyLines: 8,
+	OutOfMemory: 9,
+	Unsupported: 10,
+} as const;
+const BASE = 0x0801; // LOADAT
+const LIMIT = 0x8000;
 const LINE_NUMBER = 10; // the oracle's: any number
 
 const sym = () => editSymbols.COMPILER!;
@@ -87,6 +101,68 @@ const oracle = (rows: string[]): number[] => {
 		return TOKEN_BASE + FAST_KEYWORDS.indexOf(word === "SHLOAD" ? "SHELL" : word);
 	});
 };
+
+type Compiled = { failed: false; bytes: number[] } | { failed: true; error: number; at: number };
+
+/** COMPILE on the rows, to BASE in main RAM; the bytes from BASE to its end. */
+const compile = (rows: string[], limit = LIMIT): Compiled => {
+	const m = auxMachine();
+	const start = putText(m, rows);
+	const { COMPILE, BASE: base, LIMIT: top, ENDAT, ERRCODE, ERRPTR } = sym();
+	writeWord(m, base!, BASE);
+	writeWord(m, top!, limit);
+	if (call(m, COMPILE!)) return { failed: true, error: m.bus.read(ERRCODE!), at: readWord(m, ERRPTR!) - start };
+	const end = readWord(m, ENDAT!);
+	m.bus.ramRdAux = false;
+	return { failed: false, bytes: Array.from({ length: end - BASE }, (_, i) => m.bus.read(BASE + i)) };
+};
+
+/** The host's fast form of the same rows. */
+const hostCompile = (rows: string[]): number[] => [
+	...compileApplesoft(tokenizeApplesoft(rows.join("\n")).bytes, undefined, BASE).bytes,
+];
+
+const PROGRAMS: Record<string, string[]> = {
+	"one line": ["10 PRINT 1"],
+	"no line": [],
+	"lines out of order": ["30 END", "10 PRINT 1", "20 GOTO 10"],
+	"a line replaced, one deleted": ["10 PRINT 1", "20 PRINT 2", "10 PRINT 3", "20", "30 END"],
+	"blank rows": ["", "10 PRINT 1", "   ", "20 END", ""],
+	targets: [
+		"10 GOTO 30",
+		"20 GOSUB 30:IF A THEN 10",
+		"30 ON X GOTO 10,20,30:ON Y GOSUB 20,40",
+		"40 RUN 10:GOTO 99999:GOTO 50:RUN",
+		"50 IF A THEN PRINT:IF B GOTO 10",
+	],
+	integers: ["10 A=0:B=255:C=256:D=65535:E=007", "20 PRINT 1E:F=2"],
+	names: [
+		'10 A=1:AB=2:ABC=3:A$="x":A%=4:A(1)=5:A$(2)="y":A%(3)=6',
+		"20 B=A+AB+A+A:PRINT B,B,B,B",
+		"30 DEF FN F(X)=X*X:PRINT FN F(2)",
+		"40 X1=1:X2=2:Z9=X1",
+	],
+	defint: ["10 A=1", "20 DEFINT A-C,X", '30 A=1:B$="s":C%=2:D=3:X(1)=4', "40 DEF FN Q(A)=A+B"],
+	strings: ['10 PRINT "HELLO";"";"a:b"', '20 PRINT "unclosed'],
+	rem: ["10 REM hello", "20 PRINT:REM lower : case", "30 REM first", "  second", "\tthird", "40 END"],
+	data: [
+		'10 DATA 1,+2, 007 , abc,"x y", ,  "q" z',
+		"20 DATA 1e5,1..2,0001,,:PRINT",
+		'30 READ A:DATA "a:b",255',
+		"40 DATA",
+	],
+	hex: ["10 A=$FF:B=$C0DE:C=$0100", "20 POKE 768,$EA:PRINT A$$10"],
+	ampersand: ["10 & PRINT A:PRINT B", '20 &"X":GOTO 10'],
+	shell: ["10 SHELL", "20 SHELLX", "30 SHLOAD"],
+	ties: ["10 Z=1:Y=2:Z=3:X=4:Y=5:W=6"],
+};
+
+const MANY_LINES = 300;
+const LINE_STEP = 10;
+const SLOT_LIMIT = 256; // the host's limit; the header's count is a byte, so EDIT stops at 255
+const LETTER_A = 0x41;
+const LETTERS = 26;
+const NAMES_PER_LINE = 40;
 
 const LINES = [
 	"PRINT 1",
@@ -179,6 +255,63 @@ describe.skipIf(!hasTsasm)("EDIT's compiler", () => {
 			expect(tokenize(["A".repeat(239)])).toMatchObject({ failed: false });
 			expect(tokenize(["A".repeat(240)])).toMatchObject({ failed: true, error: COMPILE_ERROR.TooLong });
 			expect(() => oracle(["A".repeat(240)])).toThrow(/too long/);
+		});
+	});
+
+	describe("COMPILE", () => {
+		it.each(Object.entries(PROGRAMS))("compiles %s as the host does", (_, rows) => {
+			const result = compile(rows);
+			expect(result).toMatchObject({ failed: false });
+			expect(result.failed || result.bytes).toEqual(hostCompile(rows));
+		});
+
+		it.each([
+			["no line number", ["10 PRINT", "PRINT"], COMPILE_ERROR.Syntax, 9],
+			["an indented row first", ["  PRINT", "10 END"], COMPILE_ERROR.Syntax, 0],
+			["a stray continuation", ["10 PRINT", "  more"], COMPILE_ERROR.Syntax, 9],
+			["a line over 63999", ["64000 PRINT"], COMPILE_ERROR.BadLineNumber, 0],
+			["a hex target", ["10 GOTO $10"], COMPILE_ERROR.BadTarget, 2],
+			["a lone $", ["10 PRINT $"], COMPILE_ERROR.BadHex, 2],
+			["a hex over $FFFF", ["10 A=$10000"], COMPILE_ERROR.BadHex, 2],
+			["a hex then a letter", ["10 A=$1G"], COMPILE_ERROR.BadHex, 2],
+			["DEFINT on a digit", ["10 DEFINT 1"], COMPILE_ERROR.BadDefint, 2],
+			["DEFINT backwards", ["10 DEFINT C-A"], COMPILE_ERROR.BadDefint, 2],
+			["a real", ["10 PRINT 1.5"], COMPILE_ERROR.Unsupported, 2],
+			["a real in DATA", ["10 DATA 256"], COMPILE_ERROR.Unsupported, 2],
+		] as const)("fails on %s", (_, rows, error, at) => {
+			expect(compile([...rows])).toEqual({ failed: true, error, at });
+		});
+
+		it("sorts and links many lines typed backwards", () => {
+			const rows = Array.from({ length: MANY_LINES }, (_, i) => {
+				const n = (MANY_LINES - i) * LINE_STEP;
+				return `${n} GOTO ${n + LINE_STEP}:GOSUB ${n - LINE_STEP}`;
+			});
+			expect(compile(rows)).toEqual({ failed: false, bytes: hostCompile(rows) });
+		});
+
+		it("takes 255 names of a class, not 256", () => {
+			const names = Array.from(
+				{ length: SLOT_LIMIT },
+				(_, i) => `${String.fromCharCode(LETTER_A + (i % LETTERS))}${Math.floor(i / LETTERS)}`,
+			);
+			const rows = (count: number) => {
+				const statements = names.slice(0, count).map((name) => `${name}=1`);
+				return Array.from(
+					{ length: Math.ceil(count / NAMES_PER_LINE) },
+					(_, line) =>
+						`${line + 1} ${statements.slice(line * NAMES_PER_LINE, (line + 1) * NAMES_PER_LINE).join(":")}`,
+				);
+			};
+			expect(compile(rows(SLOT_LIMIT - 1))).toEqual({ failed: false, bytes: hostCompile(rows(SLOT_LIMIT - 1)) });
+			expect(compile(rows(SLOT_LIMIT))).toMatchObject({ failed: true, error: COMPILE_ERROR.TooManyNames });
+		});
+
+		it("fails when the fast form ends past LIMIT", () => {
+			const rows = ["10 PRINT 1"];
+			const size = hostCompile(rows).length;
+			expect(compile(rows, BASE + size)).toMatchObject({ failed: false });
+			expect(compile(rows, BASE + size - 1)).toMatchObject({ failed: true, error: COMPILE_ERROR.OutOfMemory });
 		});
 	});
 });
