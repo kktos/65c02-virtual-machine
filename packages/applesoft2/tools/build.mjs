@@ -64,6 +64,7 @@ try {
 		tsasm("src/shell/commands/md/md.yaml") &&
 		tsasm("src/shell/commands/cols/cols.yaml") &&
 		tsasm("src/shell/commands/type/type.yaml") &&
+		tsasm("src/shell/commands/mon/mon.yaml") &&
 		tsasm("src/shell/commands/edit/edit.yaml") &&
 		link("imports", "build/asoft2.sym", "build/alias.imports.asm", "src/shell/commands/alias/alias.asm") &&
 		tsasm("src/shell/commands/alias/alias.yaml");

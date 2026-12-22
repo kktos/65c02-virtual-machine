@@ -52,6 +52,7 @@ command files below together. `BASIC`, `BASIC.LC`, `BLOAD`, `BRUN`, and `ALIAS` 
 | `build/MD#f00000` | `BIN/MD` | `$F0` | `$0000` |
 | `build/COLS#f00000` | `BIN/COLS` | `$F0` | `$0000` |
 | `build/TYPE#f00000` | `BIN/TYPE` | `$F0` | `$0000` |
+| `build/MON#f00000` | `BIN/MON` | `$F0` | `$0000` |
 | `build/ALIAS#f00000` | `BIN/ALIAS` | `$F0` | `$0000` |
 | `build/BLOAD#f00000` | `BIN/BLOAD` | `$F0` | `$0000` |
 | `build/BRUN#f00000` | `BIN/BRUN` | `$F0` | `$0000` |

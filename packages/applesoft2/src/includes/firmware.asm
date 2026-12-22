@@ -14,7 +14,9 @@ ZP_LEN			.equ	$1A				; $20-$39
 CH				.equ	$24				; cursor column
 PROMPT			.equ	$33				; character GETLN prints before reading a line
 CSW				.equ	$36				; character output vector used by COUT
+KSW				.equ	$38				; character input vector used by RDKEY
 IBUF			.equ	$0200			; keyboard input buffer
+USRADR			.equ	$03F8			; the monitor's Ctrl-Y command jumps here
 
 /* Monitor ROM and machine identification */
 IDMODEL			.equ	$FBB3			; the ROM's identity: $06 on a //e and a //c
@@ -41,6 +43,8 @@ GETLN1			.equ	$FD6F			; GETLN without a prompt
 CROUT			.equ	$FD8E
 PRBYTE			.equ	$FDDA
 COUT			.equ	$FDED			; character output through CSW
+MON				.equ	$FF65			; the monitor: a bell, then its '*' prompt
+MONZ			.equ	$FF69			; the monitor's '*' prompt, no bell
 INPORT			.equ	$FE8B			; IN#: A = the slot
 OUTPORT			.equ	$FE95			; PR#: A = the slot
 

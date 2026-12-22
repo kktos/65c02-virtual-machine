@@ -474,6 +474,15 @@ and are limited to one ProDOS filename component.
 - `ECHO text` prints its arguments.
 - `EDIT` opens a full-screen editor in 80 columns (`COLS 80` first). Its code, `BIN/EDIT.AUX`, runs in aux RAM. Phase 1
   edits an empty buffer only; see [the plan](../src/shell/commands/edit/PLAN.md).
+- `MON` enters the ROM monitor at `$FF65`, as `CALL -151` does. A line at its `*` prompt that starts with `!` goes to
+  the shell instead (`*!CATALOG`), then the `*` prompt returns. `Q` alone or Ctrl-Y returns to the shell. `MON` hooks
+  the input vector (KSW) to read each Return before `GETLN`, and the Ctrl-Y vector at `$3F8`, and restores both on exit.
+  Only a line read at the `*` prompt is checked, so a program started with `G` reads its lines as usual. Its limits:
+  - The `!` replaces the enhanced monitor's mini-assembler at that prompt.
+  - A monitor command that changes the input vector (`IN#`, Ctrl-K) removes the hook: `!` and `Q` stop working, Ctrl-Y
+    still returns to the shell.
+  - Leaving the monitor any other way (Ctrl-C or Ctrl-B to the ROM's BASIC, `3D0G`, a program that never returns)
+    leaves the hook and `$3F8` in place, pointing into the command's memory, which the next command may overwrite.
 - Numeric arguments (`BLOAD`/`BRUN` addresses, `COLS`, `PR#`, BASIC's `LIST` range) accept decimal or `$`-prefixed hexadecimal.
 - `ALIAS [NAME[=COMMAND] | -D NAME]` lists, looks up, sets, or deletes aliases in
   the startup volume's root `ALIASES` text file. The shell loads the file on the first
@@ -484,7 +493,7 @@ and are limited to one ProDOS filename component.
 
 A command file is a ProDOS `CMD` (`$F0`) with auxiliary type `$0000`: every command is relocatable (below), and the
 shell chooses its load address in the memory below HIMEM. The commands are `BASIC`, `ALIAS`, `ECHO`, `CATALOG`,
-`COLS`, `EDIT`, `MD`, `TYPE`, `BLOAD`, and `BRUN`. A command finds the files next to it (`EDIT.AUX`) through the
+`COLS`, `EDIT`, `MD`, `MON`, `TYPE`, `BLOAD`, and `BRUN`. A command finds the files next to it (`EDIT.AUX`) through the
 `binDir` macro (`ShellService::BinDir`, `src/includes/shell.intf.asm`), which gives the shell's `BIN` path.
 
 The shell calls the entry point after closing the file. On entry, `A` holds the length of the argument tail and
