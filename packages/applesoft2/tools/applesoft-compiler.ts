@@ -4,7 +4,7 @@
 //
 // It reads the token stream the ROM's tokenizer made (tools/applesoft-tokenizer.ts, or a program DOS loaded), never
 // source text. What is not in the spec's text and is decided here:
-//   - REM: alone in its statement, it and its text go (with the ':' before it); after THEN, a bare REM token stays.
+//   - REM: its token, then its text as typed up to the line's end, bit 7 clear (the runtime never reads it).
 //   - DATA: typed items in the line, indexed by the DATA table.
 //   - THEN n: THEN, GOTO, the target (the runtime cannot tell an address from a statement)
 //   - DEFINT: the standard DEF and INT tokens become a single fast-form token. A name without a suffix whose first
@@ -55,6 +55,7 @@ const CHAR_A = 0x41;
 const CHAR_F = 0x46;
 const CHAR_Z = 0x5a;
 const TABLE_END = 0xff;
+const ASCII_MASK = 0x7f; // a REM's text is kept with bit 7 clear
 const MAX_BYTE = 0xff;
 const MAX_WORD = 0xffff;
 
@@ -149,7 +150,6 @@ function scanLine(
 	let i = 0;
 	let realName = ""; // the parameter of the DEF FN being scanned: real, whatever DEFINT says
 	let onList = false;
-	let statementStart = true;
 	const target = (): boolean => {
 		if (body[i] === DOLLAR) throw new CompileError("line targets must be decimal", number);
 		if (!isDigit(body[i])) return false;
@@ -169,8 +169,6 @@ function scanLine(
 	};
 	scan: while (i < body.length) {
 		const b = body[i] as number;
-		const wasStart = statementStart;
-		statementStart = b === COLON;
 		switch (b) {
 			case COLON:
 				onList = false;
@@ -186,9 +184,7 @@ function scanLine(
 				break;
 			}
 			case REM:
-				if (wasStart) {
-					if (items[items.length - 1] === COLON) items.pop();
-				} else items.push(fastToken("REM"));
+				items.push(fastToken("REM"), ...body.slice(i + 1).map((c) => c & ASCII_MASK));
 				break scan;
 			case DATA: {
 				const end = statementEnd(i + 1);

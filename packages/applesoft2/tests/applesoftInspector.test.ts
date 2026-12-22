@@ -14,7 +14,7 @@ describe("Applesoft2 Markdown inspector", () => {
 		const markdown = inspectApplesoft2(bytes);
 
 		expect(markdown).toContain("Load address ` $4000 `");
-		expect(markdown).toContain("| ` $0000 ` | ` $4000 ` | ` A2 07 ` | Magic / version");
+		expect(markdown).toContain("| ` $0000 ` | ` $4000 ` | ` A2 08 ` | Magic / version");
 		expect(markdown).toContain("` 01 41 00 00 ` | INT | ` A% `, slot 0");
 		expect(markdown).toContain("` EE 00 01 ` | 16-bit integer | 256");
 		expect(markdown).toContain('String literal | 4 bytes, `` "a\\|`b" ``');
@@ -49,15 +49,22 @@ describe("Applesoft2 Markdown inspector", () => {
 		expect(markdown).toContain("INT slot 0 (` A% `)");
 	});
 
+	it("shows a REM's text as one comment, not as tokens", () => {
+		const markdown = inspectApplesoft2(fastForm('10 A=1: REM X: PRINT "Y"'));
+		expect(markdown).toContain("| Keyword | ` REM ` |");
+		expect(markdown).toContain('| Comment text | ` " X: PRINT \\"Y\\"" ` |');
+		expect(markdown).not.toContain("PRINT ` |");
+	});
+
 	it("handles an empty program and rejects malformed files", () => {
 		const bytes = fastForm("");
 		expect(inspectApplesoft2(bytes)).toContain("No program lines.");
 		expect(() => inspectApplesoft2(bytes, 0x5000)).toThrow("program end does not match");
 		expect(() => inspectApplesoft2(bytes.subarray(0, -1))).toThrow("invalid section addresses");
 		const old = fastForm("10 END");
-		for (const version of [5, 6]) {
+		for (const version of [5, 6, 7]) {
 			old[1] = version;
-			expect(() => inspectApplesoft2(old)).toThrow("expected Applesoft2 fast-form magic/version A2 07");
+			expect(() => inspectApplesoft2(old)).toThrow("expected Applesoft2 fast-form magic/version A2 08");
 		}
 		const broken = fastForm("10 END");
 		broken[broken.length - 1] = 1;

@@ -14,6 +14,7 @@ const GOSUB = fastToken("GOSUB");
 const ON = fastToken("ON");
 const RUN = fastToken("RUN");
 const AMPERSAND = fastToken("&");
+const REM = fastToken("REM");
 const COLON = 0x3a;
 const COMMA = 0x2c;
 const QUOTE = 0x22;
@@ -253,6 +254,11 @@ export function inspectApplesoft2(bytes: Uint8Array, loadAddress?: number): stri
 					// RUN has no operand marker. A resolved address or a zero word distinguishes its target from a colon.
 					const destination = word(bytes, cursor);
 					if (bytes[cursor] !== COLON || lineNumbers.get(destination) === word(bytes, cursor + 2)) readTarget();
+				} else if (marker === REM) {
+					const text = cursor;
+					cursor = limit;
+					if (cursor > text)
+						rows.push(row(text, cursor - text, "Comment text", code(literal(bytes.subarray(text, cursor)))));
 				} else if (marker === AMPERSAND) {
 					const payload = cursor;
 					let quoted = false;
