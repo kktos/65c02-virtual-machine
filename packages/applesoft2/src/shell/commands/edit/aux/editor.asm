@@ -31,6 +31,9 @@ SPACE			.equ	' '
 ASCII_MASK		.equ	$7F
 CASE_MASK		.equ	$DF				; lower case to upper
 LINE_MAX		.equ	239				; the longest line Applesoft takes
+KEY_SLOTS		.equ	32				; power of two, one slot kept empty
+KEY_MASK		.equ	KEY_SLOTS-1
+KEY_POLL_STEP	.equ	32				; poll every 32 bytes while walking through text
 
 /* A state flag: 0 off, FLAG_ON on (tested by BIT/N) */
 FLAG_ON			.equ	$80
@@ -83,18 +86,25 @@ FLAG_ON			.equ	$80
 					sta		MESSAGE
 				.end
 
+/**
+ * Polls the keyboard when the low byte of a text pointer reaches a multiple of KEY_POLL_STEP.
+ * @param pointer - The text pointer.
+ * @out A,X - Clobbered.
+ */
+				.macro	pollAtBoundary pointer
+					lda		pointer
+					and		#KEY_POLL_STEP-1
+					bne		:+
+					jsr		POLLKEY
+:
+				.end
+
 /* The entry, from the crossing. */
 EDITOR:
 				cld
 				sta		io::STORE80ON	; PAGE2 picks the text page's half
 				sta		io::ALTCHARON	; inverse upper and lower case
-				lda		#<BUF_END
-				sta		GAPHI
-				lda		#>BUF_END
-				sta		GAPHI+1
-:rewind
-				jsr		LEFT1			; move the listing after the gap, leaving the cursor at the start
-				bcc		:rewind
+				jsr		REWINDLISTING
 				stz		CURLINE
 				stz		CURLINE+1
 				stz		TOPLINE
@@ -106,10 +116,14 @@ EDITOR:
 				stz		MODIFIED
 				stz		MESSAGE
 				stz		QUIT
+				stz		KEYHEAD
+				stz		KEYTAIL
+				lda		#FLAG_ON
+				sta		REFLOW			; redraw the first view
 				bit		io::KBDSTRB		; a key typed before the command is not the editor's
 :loop
 				jsr		REDRAW
-				jsr		GETKEY
+				jsr		NEXTKEY
 				stz		MESSAGE			; seen: gone with the key
 				jsr		DOKEY
 				bit		QUIT
@@ -118,17 +132,56 @@ EDITOR:
 				jmp		AUXLEAVEADDR
 
 /**
- * Waits for a key.
+ * Takes the oldest buffered key, waiting if needed.
  * @out A - The key, without bit 7.
  * @out OAPPLE - Bit 7 set when Open-Apple was down.
  */
+NEXTKEY:
+				ldx		KEYHEAD
+				cpx		KEYTAIL
+				bne		TAKEKEY
 GETKEY:
-				lda		io::KBD
-				bpl		GETKEY
-				bit		io::KBDSTRB
+				jsr		POLLKEY
+				ldx		KEYHEAD
+				cpx		KEYTAIL
+				beq		GETKEY
+TAKEKEY:
+				lda		KEYBUF,x
+				sta		OAPPLE
+				inx
+				txa
+				and		#KEY_MASK
+				sta		KEYHEAD
+				lda		OAPPLE
 				and		#ASCII_MASK
-				ldx		io::BUTN0
-				stx		OAPPLE
+				rts
+
+/**
+ * Buffers a waiting key during screen or cursor work. Leave the strobe alone when the queue is full.
+ * @out A,X - Clobbered.
+ */
+POLLKEY:
+				lda		KEYTAIL
+				inc
+				and		#KEY_MASK
+				cmp		KEYHEAD
+				beq		:done
+				pha
+				lda		io::KBD
+				bpl		:empty
+				bit		io::BUTN0
+				bmi		:store			; bit 7 records Open-Apple
+				and		#ASCII_MASK
+:store
+				bit		io::KBDSTRB
+				ldx		KEYTAIL
+				sta		KEYBUF,x
+				pla
+				sta		KEYTAIL
+:done
+				rts
+:empty
+				pla
 				rts
 
 /**
@@ -206,6 +259,7 @@ TYPECHAR:
 MODIFY:
 				lda		#FLAG_ON
 				sta		MODIFIED
+				sta		DIRTYROW
 				rts
 LONGLINE:
 				say		MSGLONG
@@ -222,7 +276,15 @@ NEWLINE:
 				incw	CURLINE
 				stz		CURCOL
 				stz		CURCOL+1
-				bra		MODIFY
+				bra		MODIFYLINES
+
+/**
+ * Marks the document modified and the whole view due for a redraw after a split, join or line deletion.
+ */
+MODIFYLINES:
+				lda		#FLAG_ON
+				sta		REFLOW
+				jmp		MODIFY
 
 /* Left: at a line's start, to the end of the line before. */
 LEFTKEY:
@@ -337,6 +399,7 @@ PAGEUP:
 				lda		#TEXT_ROWS
 				sta		COUNT
 :line
+				jsr		POLLKEY
 				jsr		UPKEY
 				dec		COUNT
 				bne		:line
@@ -346,6 +409,7 @@ PAGEDOWN:
 				lda		#TEXT_ROWS
 				sta		COUNT
 :line
+				jsr		POLLKEY
 				jsr		DOWNKEY
 				dec		COUNT
 				bne		:line
@@ -353,6 +417,7 @@ PAGEDOWN:
 
 /* Open-Apple <: the text's start. */
 TOP:
+				pollAtBoundary	GAPLO
 				jsr		LEFT1
 				bcc		TOP
 				stz		CURLINE
@@ -363,6 +428,7 @@ TOP:
 
 /* Open-Apple >: the text's end. */
 BOTTOM:
+				pollAtBoundary	GAPLO
 				jsr		RIGHT1
 				bcs		:end
 				cmp		#CR
@@ -396,7 +462,7 @@ DELLEFTKEY:
 				jsr		DELLEFT			; the CR
 				decw	CURLINE
 				copyw	COUNT, CURCOL
-				jmp		MODIFY
+				jmp		MODIFYLINES
 :long
 				jmp		LONGLINE
 :done
@@ -414,6 +480,8 @@ DELRIGHTKEY:
 				jsr		NEXTLEN
 				jsr		CHECKJOIN
 				bcs		:long
+				jsr		DELRIGHT
+				jmp		MODIFYLINES
 :delete
 				jsr		DELRIGHT
 				jmp		MODIFY
@@ -452,7 +520,7 @@ DELLINE:
 				bra		:char
 :cr
 				jsr		DELRIGHT
-				jmp		MODIFY
+				jmp		MODIFYLINES
 :last
 				lda		CURLINE
 				ora		CURLINE+1
@@ -464,7 +532,7 @@ DELLINE:
 				stx		CURCOL+1
 				jsr		LINEHOME
 :modified
-				jmp		MODIFY
+				jmp		MODIFYLINES
 
 /* Esc: quits; when the text has changed, Y confirms (phase 1: there is no save yet). */
 ESCKEY:
@@ -472,7 +540,7 @@ ESCKEY:
 				beq		:quit
 				say		MSGDISCARD
 				jsr		REDRAW
-				jsr		GETKEY
+				jsr		NEXTKEY
 				stz		MESSAGE
 				and		#CASE_MASK
 				cmp		#'Y'
@@ -494,6 +562,9 @@ QUIT:			.db		0				; FLAG_ON: Esc confirmed
 VERTICAL:		.db		0				; FLAG_ON: the key moved up or down, GOALCOL stays
 OAPPLE:			.db		0				; bit 7: Open-Apple was down with the key
 COUNT:			.dw		0
+KEYHEAD:		.db		0				; next key to take
+KEYTAIL:		.db		0				; next slot to fill
+KEYBUF:			.res	KEY_SLOTS		; ASCII plus Open-Apple in bit 7
 
 				.end	namespace
 

@@ -1,7 +1,7 @@
 /* The shared entry has already selected bank 2. */
 				.segment	RUNTIMEAPI
 				.namespace	runtimeapi
-				.assert	.pc >= aliasfile::INPUT_SAVE+PAGE_SIZE, "the API overlaps the alias input save page"
+				.assert	RUNTIME_API_ORG >= aliasfile::INPUT_SAVE+PAGE_SIZE, "the API overlaps the alias input save page"
 
 /** Dispatches the call with the original LC bank indicated by Y's high bit. */
 				.proc	DISPATCHAPI

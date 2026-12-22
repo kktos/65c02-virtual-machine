@@ -88,24 +88,38 @@ EDIT:
 				bcc		:loaded
 				rts
 :loaded
+				lda		io::RD80STORE
+				sta		STORE80
+				lda		io::RDALTCHAR
+				sta		ALTCHAR
+				lda		#PREVIEW_PENDING
+				sta		PREVIEWROW
 				jsr		FILLBUFFER
 				bcc		:savezp
+				bit		PREVIEWROW
+				bmi		:diagnostic
+				pha
+				phy
+				jsr		RESTOREDISPLAY
+				ply
+				pla
+:diagnostic
 				cmp		#0
 				beq		:fail
 				rts						; return a ProDOS error to the shell
 :fail
 				jmp		FAIL
 :savezp
+				.if		VM_MEMORY_MAP
+					addMemRegion	MAP_IMAGE, AUX_START, editor::EDITOREND-AUX_START, VM_AUX_BANK
+					addMemRegion	MAP_BUFFER, editor::BUF_START, editor::BUF_END-editor::BUF_START, VM_AUX_BANK
+				.end
 				ldx		#EDIT_ZP_SIZE-1
 :save
 				lda		EDIT_ZP,x
 				sta		ZPSAVE,x
 				dex
 				bpl		:save
-				lda		io::RD80STORE
-				sta		STORE80
-				lda		io::RDALTCHAR
-				sta		ALTCHAR
 
 				lda		SINKSTORE+1
 				sta		EDIT_ZP			; the editor takes the listing end as its initial GAPLO
@@ -115,12 +129,23 @@ EDIT:
 				ldx		#>editor::EDITOR
 				jsr		AUXENTERADDR
 
+				.if		VM_MEMORY_MAP
+					delRegion	MAP_IMAGE
+					delRegion	MAP_BUFFER
+				.end
 				ldx		#EDIT_ZP_SIZE-1
 :restore
 				lda		ZPSAVE,x
 				sta		EDIT_ZP,x
 				dex
 				bpl		:restore
+				jsr		RESTOREDISPLAY
+				lda		#0
+				rts
+
+/** Restores the display after the loading view or the editor. */
+RESTOREDISPLAY:
+				sta		io::PAGE2OFF
 				sta		io::STORE80ON
 				bit		STORE80
 				bmi		:altchar
@@ -131,9 +156,7 @@ EDIT:
 				bmi		:home
 				sta		io::ALTCHAROFF
 :home
-				jsr		sys::HOME
-				lda		#0
-				rts
+				jmp		sys::HOME
 
 /**
  * Lists the named or currently loaded program into the aux buffer.
@@ -148,6 +171,7 @@ FILLBUFFER:
 				beq		:current
 				jsr		LOADNAMED
 				bcs		:done
+				jsr		SHOWLOADING
 				jsr		LISTNAMED
 				beq		:ready
 				cmp		#BasicRuntimeError::OutputFull
@@ -268,6 +292,10 @@ SINKSTORE:
 				bne		:done
 				inc		SINKSTORE+2
 :done
+				bit		PREVIEWROW
+				bvs		:stored
+				jsr		PREVIEWCHAR
+:stored
 				clc
 				rts
 SINKFULL:
@@ -364,6 +392,10 @@ PRINT:
 :end
 				jmp		sys::CROUT
 
+				.end	namespace
+				.include	"preview.asm"
+				.namespace	edit
+
 OPENPARMS:		.res	prodos::OpenParams { path: PATH, buffer: IOBUF }
 READPARMS:		.res	prodos::ReadParams { request: PAGE_SIZE }
 CLOSEPARMS:		.res	prodos::CloseParams
@@ -388,5 +420,9 @@ MSGEXIT:		.cstr	"EXIT BASIC BEFORE EDITING A FILE"
 MSGINVALID:		.cstr	"NOT AN AS2 PROGRAM"
 MSGUSAGE:		.cstr	"EDIT [PATH]"
 IMAGENAME:		.text	IMAGE_NAME
+				.if		VM_MEMORY_MAP
+MAP_IMAGE:			.cstr	"Asoft2 EDIT.AUX"
+MAP_BUFFER:			.cstr	"Asoft2 EDIT Buffer"
+				.end
 
 				.end	namespace

@@ -7,6 +7,45 @@
 				.namespace	editor
 
 /**
+ * Moves the initial listing to the end of the buffer, copying backward so it can overlap.
+ * @in GAPLO - The first byte after the listing at BUF_START.
+ * @out GAPLO/GAPHI - The gap at the start of the listing.
+ */
+REWINDLISTING:
+				ldy		GAPLO
+				lda		#<BUF_END
+				sec
+				sbc		GAPLO
+				sta		PTR
+				sta		GAPHI
+				stz		GAPLO
+				lda		#>BUF_END
+				sbc		#0
+				sta		PTR+1			; destination corresponding to offset 0 of the last source page
+				sec
+				sbc		GAPLO+1
+				clc
+				adc		#>BUF_START
+				sta		GAPHI+1
+				tya
+				beq		:page
+:copy
+				dey
+				lda		(GAPLO),y
+				sta		(PTR),y
+				cpy		#0
+				bne		:copy
+:page
+				lda		GAPLO+1
+				cmp		#>BUF_START
+				beq		:done
+				dec		GAPLO+1
+				dec		PTR+1
+				bra		:copy			; Y wraps to the last byte of a full page
+:done
+				rts
+
+/**
  * Moves the cursor one character left: the character before the gap goes after it.
  * @out C - Set at the text's start (nothing moved).
  * @out A - The character moved.
