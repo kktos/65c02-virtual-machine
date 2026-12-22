@@ -157,13 +157,13 @@ On entry, the aux editor moves the listing to the end of the gap buffer and puts
 
 ### Screen
 
-- Row 0: status bar, inverse: `EDIT`, line:column, `*` when modified, free bytes in the buffer.
+- Row 0 shows `EDIT`, `POS <col> <line>`, `*` when modified, and free bytes in the buffer, all in inverse.
 - Rows 1-22: the text. A line longer than 80 columns scrolls horizontally on the cursor's row only (an Applesoft line
   takes up to 239 tokenized bytes and its listing can be longer).
 - Row 23: messages (errors, prompts). Cleared on the next key.
-- Drawn by writing the text page directly (even columns aux, odd main, through `PAGE2`), not through `COUT`: a full
-  redraw is about 1,900 bytes, fast enough to redraw the window on every scroll. A row-address table (24 entries)
-  replaces `BASCALC`.
+- The editor writes the text page directly (even columns aux, odd main, through `PAGE2`). For a one-line scroll,
+  it shifts the existing screen rows and draws the newly visible row. Larger jumps, structural edits, and scrolling
+  away from a horizontally shifted row rebuild the window.
 - Cursor: the character under it shown inverse. A move without scrolling restores the old cell and inverts the
   new one directly. Mouse text characters are not used.
 

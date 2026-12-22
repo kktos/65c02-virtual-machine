@@ -11,6 +11,7 @@
 				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/abi.asm"
 				.include	"../../../includes/basic.abi.asm"
+				.include	"../../../includes/hypercalls.macro.asm"
 				.include	"../../includes/stub.calls.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../includes/kernel.intf.asm"

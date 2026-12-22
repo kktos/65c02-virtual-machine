@@ -1,8 +1,8 @@
 /*
  * The screen (PLAN.md, Screen): each row is built in LINEBUF, as screen codes, then written to the text page, the
  * even columns in its aux half and the odd ones in its main half (80STORE on: PAGE2 picks the half). Moving the
- * cursor without scrolling updates its old and new cells. Typing redraws the active row. A line wider than the
- * screen scrolls on the cursor's row only.
+ * cursor without scrolling updates its old and new cells. A one-line scroll can shift existing screen rows and
+ * draw the newly visible row. Typing redraws the active row. Only the cursor's row scrolls horizontally.
  */
 				.segment	EDITAUX
 				.namespace	editor
@@ -36,9 +36,37 @@ REDRAW:
 				ldx		CURROW
 				stx		OLDROW
 				copyw	HSCROLL, OLDSCROLL
+				copyw	TOPLINE, OLDTOP
 				jsr		SCROLLVIEW
 				bit		REFLOW
 				bmi		:window
+				lda		TOPLINE
+				sec
+				sbc		OLDTOP
+				tax
+				lda		TOPLINE+1
+				sbc		OLDTOP+1
+				bne		:back
+				txa
+				beq		:sameview
+				cpx		#1
+				bne		:window
+				jsr		CANSHIFT
+				bne		:window
+				jsr		RESTORECURSOR
+				jsr		SHIFTUP
+				bra		:active
+:back
+				cmp		#$FF
+				bne		:window
+				cpx		#$FF
+				bne		:window
+				jsr		CANSHIFT
+				bne		:window
+				jsr		RESTORECURSOR
+				jsr		SHIFTDOWN
+				bra		:active
+:sameview
 				lda		CURROW
 				cmp		OLDROW
 				bne		:otherrow
@@ -107,7 +135,6 @@ DRAWROW:
 
 /**
  * Moves the view so that the cursor's line is on a text row, and sets CURROW and HSCROLL.
- * @out REFLOW - Set to FLAG_ON if the top line changed.
  */
 SCROLLVIEW:
 				lda		CURLINE
@@ -116,8 +143,6 @@ SCROLLVIEW:
 				sbc		TOPLINE+1
 				bcs		:below
 				copyw	CURLINE, TOPLINE	; above the view: at its top
-				lda		#FLAG_ON
-				sta		REFLOW
 :below
 				lda		CURLINE
 				sec
@@ -136,8 +161,6 @@ SCROLLVIEW:
 				lda		CURLINE+1
 				sbc		#0
 				sta		TOPLINE+1
-				lda		#FLAG_ON
-				sta		REFLOW
 				ldx		#TEXT_ROWS-1
 :row
 				txa
@@ -242,11 +265,7 @@ PUTCURSOR:
  * Restores the old cursor cell and inverts the new one on the text page.
  */
 MOVECURSOR:
-				ldx		OLDROW
-				lda		CURSORCOL
-				jsr		CURSORCELL
-				lda		CURSORCHAR
-				sta		(SCREEN),y
+				jsr		RESTORECURSOR
 				lda		CURCOL
 				sec
 				sbc		HSCROLL
@@ -259,6 +278,62 @@ MOVECURSOR:
 				sta		(SCREEN),y
 				sta		io::PAGE2OFF
 				rts
+
+/**
+ * Restores the old cursor cell before moving it or shifting the screen rows.
+ */
+RESTORECURSOR:
+				ldx		OLDROW
+				lda		CURSORCOL
+				jsr		CURSORCELL
+				lda		CURSORCHAR
+				sta		(SCREEN),y
+				rts
+
+/**
+ * Checks whether the old cursor row is already drawn at its unscrolled width.
+ * @out Z - Set if its screen cells can be reused.
+ */
+CANSHIFT:
+				lda		OLDSCROLL
+				ora		OLDSCROLL+1
+				rts
+
+/**
+ * Shifts the overlapping text rows in both halves of the text page, one byte column at a time.
+ * @param first - The first destination row to copy.
+ * @param step - The signed distance from a destination row to its source row. Copy in this order to avoid overlap.
+ */
+				.macro	shiftRows first, step
+					sta		io::PAGE2ON
+					jsr		:half
+					sta		io::PAGE2OFF
+:half
+					ldy		#HALF_COLS-1
+:column
+					jsr		POLLKEY
+					.repeat	TEXT_ROWS-1 AS i FROM 0
+						lda		rowAddress(first+(i+1)*step),y
+						sta		rowAddress(first+i*step),y
+					.end
+					dey
+					bmi		:done
+					jmp		:column
+:done
+					rts
+				.end
+
+/**
+ * Shifts text rows toward the top, leaving the bottom row for the new cursor line.
+ */
+SHIFTUP:
+				shiftRows	FIRST_TEXT_ROW, 1
+
+/**
+ * Shifts text rows toward the bottom, leaving the top row for the new cursor line.
+ */
+SHIFTDOWN:
+				shiftRows	LAST_TEXT_ROW, -1
 
 /**
  * Selects the text page half and offset for a single cell.
@@ -325,26 +400,27 @@ BLIT:
 				bcc		:column
 				rts
 
-/* The status bar, in inverse: the line and the column (from 1), * once the text has changed, the free bytes. */
+/* The status bar, in inverse: POS followed by column and line (from 1), * once modified, and free bytes. */
 STATUS:
 				ldy		#0
-				ldx		#TXTLINE-TEXTS
-				jsr		PUTTEXT
-				lda		CURLINE
-				clc
-				adc		#1
-				sta		NUM
-				lda		CURLINE+1
-				adc		#0
-				sta		NUM+1
-				jsr		PUTNUM
-				ldx		#TXTCOL-TEXTS
+				ldx		#TXTPOS-TEXTS
 				jsr		PUTTEXT
 				lda		CURCOL
 				clc
 				adc		#1
 				sta		NUM
 				lda		CURCOL+1
+				adc		#0
+				sta		NUM+1
+				jsr		PUTNUM
+				lda		#BLANK
+				sta		LINEBUF,y
+				iny
+				lda		CURLINE
+				clc
+				adc		#1
+				sta		NUM
+				lda		CURLINE+1
 				adc		#0
 				sta		NUM+1
 				jsr		PUTNUM
@@ -467,8 +543,7 @@ ROWHI:
 
 /* The texts of the status bar and the messages: MESSAGE holds an offset, so none is at 0. */
 TEXTS:			.db		0
-TXTLINE:		.cstr	"EDIT   LINE "
-TXTCOL:			.cstr	"   COL "
+TXTPOS:			.cstr	"EDIT   POS "
 TXTMODIFIED:	.cstr	"   *"
 TXTFREE:		.cstr	"   FREE "
 MSGLONG:		.cstr	"LINE TOO LONG"
@@ -477,6 +552,7 @@ MSGDISCARD:		.cstr	"QUIT WITHOUT SAVING? (Y/N)"
 
 CURROW:			.db		0				; the cursor's screen row
 OLDROW:			.db		0				; the cursor's screen row before SCROLLVIEW
+OLDTOP:			.dw		0				; the first line before SCROLLVIEW
 OLDSCROLL:		.dw		0				; the horizontal scroll before SCROLLVIEW
 CURSORCOL:		.db		0				; the column of the inverse cell on the screen
 CURSORCHAR:		.db		0				; the normal screen code in that cell

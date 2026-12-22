@@ -495,7 +495,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "TYPE /VOL/WORK")).toMatch(/NOT A FILE\n\?COMMAND EXIT \$4B$/);
 	});
 
-	it("runs the monitor with MON, its \"!\" lines through the shell, the rest filtered, until Q", () => {
+	it('runs the monitor with MON, its "!" lines through the shell, the rest filtered, until Q', () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/MON", { type: TYPE_BIN, aux: RELOCATABLE, data: shellMon });
 		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
@@ -713,7 +713,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const getKey = () => editSymbols.EDITOR!.GETKEY!;
 		/** The editor waiting for a key, none left to read. */
 		const waiting = (m: Machine) =>
-			pc(m) === getKey() && m.bus.ramRdAux && !m.bus.keyboard!.getKeyboardState().queued && !(m.bus.read(0xc000) & 0x80);
+			pc(m) === getKey() &&
+			m.bus.ramRdAux &&
+			!m.bus.keyboard!.getKeyboardState().queued &&
+			!(m.bus.read(0xc000) & 0x80);
 		/** Keys (text, or key codes) given to the editor, run until it waits for the next one. */
 		const keys = (m: Machine, files: Files, ...input: (string | number)[]) => {
 			for (const key of input) {
@@ -747,11 +750,25 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		});
 
 		it("opens an empty buffer in aux RAM and draws its status bar", () => {
-			const m = startEdit(editFiles());
+			const files = editFiles();
+			const m = startEdit(files);
 			const screen = rows(m);
-			expect(screen[0]).toMatch(/^EDIT {3}LINE 1 {3}COL 1 {3}FREE \d+$/);
+			expect(screen[0]).toMatch(/^EDIT {3}POS 1 1 {3}FREE \d+$/);
 			expect(screen.slice(1)).toEqual(Array(23).fill(""));
 			expect(m.bus.ramRdAux && m.bus.ramWrAux && !m.bus.altZp).toBe(true);
+
+			const { BUF_START, BUF_END, EDITOR } = editSymbols.EDITOR!;
+			const regions = [
+				{ name: "Asoft2 EDIT.AUX", start: EDITOR, size: editAux.length, bank: 1 },
+				{ name: "Asoft2 EDIT Buffer", start: BUF_START, size: BUF_END! - BUF_START!, bank: 1 },
+			];
+			expect(m.hypercalls.slice(-2)).toMatchObject(regions.map((region) => ({ cmd: HC_ADD_REGION, region })));
+			const beforeExit = m.hypercalls.length;
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+			expect(m.hypercalls.slice(beforeExit, beforeExit + 2)).toMatchObject(
+				regions.map(({ name }) => ({ cmd: HC_REMOVE_REGION, name })),
+			);
 		});
 
 		it("opens the loaded BASIC listing at the first character and discards edits on exit", () => {
@@ -773,7 +790,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			runUntil(m, () => pc(m) !== GETLN);
 			go(m, files, () => waiting(m));
 			const first = `10  REM ${remark}`;
-			expect(rows(m)[0]).toMatch(/LINE 1 {3}COL 1 {3}FREE/);
+			expect(rows(m)[0]).toMatch(/POS 1 1 {3}FREE/);
 			expect(rows(m).slice(1, 4)).toEqual([first.slice(0, 80), "20  PRINT 1.25,CO: REM  Tail", "30  END"]);
 
 			const { GAPHI, BUF_END } = editSymbols.EDITOR!;
@@ -785,7 +802,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			m.bus.pressKey("Alt", "AltLeft");
 			keys(m, files, 0x15); // Open-Apple Right
 			m.bus.releaseKey("Alt", "AltLeft");
-			expect(rows(m)[0]).toContain(`LINE 4   COL ${longLine.length + 1}`);
+			expect(rows(m)[0]).toContain(`POS ${longLine.length + 1} 4 `);
 			expect(rows(m)[4]).toBe(longLine.slice(-79).trimEnd());
 
 			m.bus.pressKey("Alt", "AltLeft");
@@ -842,7 +859,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				return waiting(m);
 			});
 			expect(sawFirstLine).toBe(true);
-			expect(rows(m)[0]).toMatch(/^EDIT {3}LINE 1 /);
+			expect(rows(m)[0]).toMatch(/^EDIT {3}POS 1 1 /);
 			expect(rows(m)[1]).toBe(firstLine);
 			expect(rows(m)[2]).toBe("10  REM");
 			expect(rows(m)[3]).toContain("DEMO: AN APPLESOFT2 MENU");
@@ -930,7 +947,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			const m = startEdit(files);
 			keys(m, files, "10 PRINT", "\n", "20 GOTO 10");
 			expect(rows(m).slice(1, 3)).toEqual(["10 PRINT", "20 GOTO 10"]);
-			expect(rows(m)[0]).toMatch(/LINE 2 {3}COL 11 {3}\*/);
+			expect(rows(m)[0]).toMatch(/POS 11 2 {3}\*/);
 			keys(m, files, UP, "X");
 			expect(rows(m).slice(1, 3)).toEqual(["10 PRINTX", "20 GOTO 10"]);
 			keys(m, files, DOWN, LEFT, LEFT, LEFT, "5");
@@ -993,11 +1010,47 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(m.bus.totalCycles - pressedAt).toBeLessThan(4_000);
 			expect(evenColumn2(lowerRow)).toBe(0xfa); // z restored
 			go(m, files, () => waiting(m));
-			expect(rows(m)[0]).toMatch(/LINE 21 {3}COL 3 /);
+			expect(rows(m)[0]).toMatch(/POS 3 21 /);
 
 			keys(m, files, LEFT);
 			expect(evenColumn2(upperRow)).toBe(0xe3); // c restored
 			expect(m.bus.readPhysical(upperRow)).toBe(0x02); // inverse B in odd column 1, in main RAM
+		});
+
+		it("scrolls one line in either direction without rebuilding the viewport", () => {
+			const files = editFiles();
+			const m = startEdit(files);
+			const lines = Array.from(
+				{ length: 23 },
+				(_, i) => `${100 + i * 10} REM ${String.fromCharCode(65 + i).repeat(65)}`,
+			);
+			keys(m, files, lines.join("\n"));
+			m.bus.pressKey("Alt", "AltLeft");
+			keys(m, files, "<");
+			m.bus.releaseKey("Alt", "AltLeft");
+			keys(m, files, ...Array(21).fill(DOWN));
+
+			const scroll = (arrow: string) => {
+				const start = m.bus.totalCycles;
+				m.bus.pressKey(arrow);
+				m.bus.releaseKey(arrow);
+				go(m, files, () => waiting(m));
+				return m.bus.totalCycles - start;
+			};
+			const firstColumn = (address: number) => m.bus.readPhysical(address, { ramView: "AUX" });
+			const downCycles = scroll("ArrowDown");
+			expect(rows(m).slice(1, 23)).toEqual(lines.slice(1));
+			expect(rows(m)[0]).toMatch(/POS 1 23 /);
+			expect(firstColumn(0x06d0)).toBe(0xb3); // row 21: old cursor's '3' restored
+			expect(firstColumn(0x0750)).toBe(0x33); // row 22: new cursor's inverse '3'
+
+			keys(m, files, ...Array(21).fill(UP));
+			const upCycles = scroll("ArrowUp");
+			expect(rows(m).slice(1, 23)).toEqual(lines.slice(0, 22));
+			expect(rows(m)[0]).toMatch(/POS 1 1 /);
+			expect(firstColumn(0x0500)).toBe(0xb1); // row 2: old cursor's '1' restored
+			expect(firstColumn(0x0480)).toBe(0x31); // row 1: new cursor's inverse '1'
+			expect(Math.max(downCycles, upCycles), `Down: ${downCycles}, Up: ${upCycles}`).toBeLessThan(55_000);
 		});
 
 		it("scrolls the view with the cursor and moves by Open-Apple keys", () => {
@@ -1012,24 +1065,24 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			};
 			const lines = Array.from({ length: 30 }, (_, i) => `${(i + 1) * 10} REM ${i + 1}`);
 			keys(m, files, lines.join("\n"));
-			expect(rows(m)[0]).toMatch(/LINE 30 {3}COL 11 /);
+			expect(rows(m)[0]).toMatch(/POS 11 30 /);
 			expect(rows(m).slice(1, 23)).toEqual(lines.slice(8));
 			openApple("<");
-			expect(rows(m)[0]).toMatch(/LINE 1 {3}COL 1 /);
+			expect(rows(m)[0]).toMatch(/POS 1 1 /);
 			expect(rows(m).slice(1, 23)).toEqual(lines.slice(0, 22));
 			openApple(DOWN);
-			expect(rows(m)[0]).toMatch(/LINE 23 /);
+			expect(rows(m)[0]).toMatch(/POS 1 23 /);
 			expect(rows(m)[22]).toBe(lines[22]);
 			openApple(UP);
-			expect(rows(m)[0]).toMatch(/LINE 1 /);
+			expect(rows(m)[0]).toMatch(/POS 1 1 /);
 			openApple(RIGHT);
-			expect(rows(m)[0]).toMatch(/COL 9 /);
+			expect(rows(m)[0]).toMatch(/POS 9 1 /);
 			keys(m, files, CTRL_D);
 			expect(rows(m)[1]).toBe("10 REM 120 REM 2");
 			openApple(LEFT);
-			expect(rows(m)[0]).toMatch(/COL 1 /);
+			expect(rows(m)[0]).toMatch(/POS 1 1 /);
 			openApple(">");
-			expect(rows(m)[0]).toMatch(/LINE 29 {3}COL 11 /);
+			expect(rows(m)[0]).toMatch(/POS 11 29 /);
 		});
 
 		it("leaves main memory and its zero page as they were", () => {
@@ -1038,7 +1091,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			type(m, files, "COLS 80");
 			const zp = Array.from({ length: EDIT_ZP_SIZE }, (_, i) => (i * 37 + 5) & 0xff);
 			zp.forEach((byte, i) => m.bus.write(EDIT_ZP + i, byte));
-			const program = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => m.bus.read(from + i));
+			const program = (from: number, to: number) =>
+				Array.from({ length: to - from }, (_, i) => m.bus.read(from + i));
 			const before = program(0x0800, 0x9000);
 			typeKeys(m, "EDIT\n");
 			runUntil(m, () => pc(m) !== GETLN);
@@ -1426,9 +1480,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			data: assembleListing(commandAddress, call(shellSelectors.CALL!).join("\n")),
 		});
 		const m = bootSystem(files);
-		assembleListing(handler, [`STA ${seen}`, `STX ${seen + 1}`, `STY ${seen + 2}`, "LDA #$99", "RTS"].join("\n")).forEach(
-			(byte, i) => m.bus.write(handler + i, byte),
-		);
+		assembleListing(
+			handler,
+			[`STA ${seen}`, `STX ${seen + 1}`, `STY ${seen + 2}`, "LDA #$99", "RTS"].join("\n"),
+		).forEach((byte, i) => m.bus.write(handler + i, byte));
 
 		type(m, files, "PROBECALL");
 		expect([m.bus.read(seen), m.bus.read(seen + 1), m.bus.read(seen + 2)]).toEqual([0x11, 0x22, 0x33]);
@@ -1840,10 +1895,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("protects the loaded BASIC program, arrays and strings when SHELL runs at the prompt", () => {
 		const files = newFiles();
 		const heapTop = BASIC_HEAP_TOP;
-		const program = installProgram(files, "PROG", [
-			`10 HIMEM: ${heapTop}`, "20 LOMEM: $3000", '30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"',
-			'40 STOP: PRINT A%(0);":";S$', "50 HIMEM: $4200: STOP",
-		].join("\n"));
+		const program = installProgram(
+			files,
+			"PROG",
+			[
+				`10 HIMEM: ${heapTop}`,
+				"20 LOMEM: $3000",
+				'30 DIM A%(100): A%(0)=1234: S$="KEEP"+" ME"',
+				'40 STOP: PRINT A%(0);":";S$',
+				"50 HIMEM: $4200: STOP",
+			].join("\n"),
+		);
 		const command = Uint8Array.of(0x60); // RTS with the argument length (zero) still in A.
 		const crossingHeap = new Uint8Array(BLOCK_SIZE);
 		crossingHeap.set(command);

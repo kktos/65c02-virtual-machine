@@ -3,6 +3,8 @@
 input:
     cpu: 65C02
     source: main.asm
+    symbols:
+        VM_MEMORY_MAP: 1
 
 output:
     linker:

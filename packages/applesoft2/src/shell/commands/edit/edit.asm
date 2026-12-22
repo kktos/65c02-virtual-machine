@@ -110,6 +110,10 @@ EDIT:
 :fail
 				jmp		FAIL
 :savezp
+				.if		VM_MEMORY_MAP
+					addMemRegion	MAP_IMAGE, AUX_START, editor::EDITOREND-AUX_START, VM_AUX_BANK
+					addMemRegion	MAP_BUFFER, editor::BUF_START, editor::BUF_END-editor::BUF_START, VM_AUX_BANK
+				.end
 				ldx		#EDIT_ZP_SIZE-1
 :save
 				lda		EDIT_ZP,x
@@ -125,6 +129,10 @@ EDIT:
 				ldx		#>editor::EDITOR
 				jsr		AUXENTERADDR
 
+				.if		VM_MEMORY_MAP
+					delRegion	MAP_IMAGE
+					delRegion	MAP_BUFFER
+				.end
 				ldx		#EDIT_ZP_SIZE-1
 :restore
 				lda		ZPSAVE,x
@@ -412,5 +420,9 @@ MSGEXIT:		.cstr	"EXIT BASIC BEFORE EDITING A FILE"
 MSGINVALID:		.cstr	"NOT AN AS2 PROGRAM"
 MSGUSAGE:		.cstr	"EDIT [PATH]"
 IMAGENAME:		.text	IMAGE_NAME
+				.if		VM_MEMORY_MAP
+MAP_IMAGE:			.cstr	"Asoft2 EDIT.AUX"
+MAP_BUFFER:			.cstr	"Asoft2 EDIT Buffer"
+				.end
 
 				.end	namespace
