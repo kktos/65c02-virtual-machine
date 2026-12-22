@@ -179,6 +179,9 @@ export let shellCols: Uint8Array;
 export let shellAlias: Uint8Array;
 export let shellBload: Uint8Array;
 export let shellBrun: Uint8Array;
+export let shellEdit: Uint8Array;
+export let editAux: Uint8Array;
+export let editSymbols: Record<string, Record<string, number>>;
 export const buildRuntime = (): Uint8Array => {
 	// Each suite builds from its own project directory so parallel runs have independent output files.
 	const scratch = mkdtempSync(join(tmpdir(), "applesoft2-"));
@@ -199,6 +202,9 @@ export const buildRuntime = (): Uint8Array => {
 		shellAlias = new Uint8Array(readFileSync(join(scratch, "build", "ALIAS#f00000")));
 		shellBload = new Uint8Array(readFileSync(join(scratch, "build", "BLOAD#f00000")));
 		shellBrun = new Uint8Array(readFileSync(join(scratch, "build", "BRUN#f00000")));
+		shellEdit = new Uint8Array(readFileSync(join(scratch, "build", "EDIT#f00000")));
+		editAux = new Uint8Array(readFileSync(join(scratch, "build", "EDIT.AUX#060800")));
+		editSymbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "edit.sym"))));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 		basicSymbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "basic.sym"))));
 	} finally {
@@ -323,6 +329,7 @@ export const runtimeSymbols = (): Record<string, number> => {
 
 /** The resident shell's labels. */
 export const residentSymbols = (): Record<string, number> => symbols.RESIDENT!;
+export const stubSymbols = (): Record<string, number> => symbols.STUB!;
 
 export const dispatcherSymbols = () => ({
 	entry: STUB,

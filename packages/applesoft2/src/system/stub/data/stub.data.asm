@@ -4,6 +4,7 @@ ARGA:			.ds		1				; the program's address, kept while the stacks change
 ARGX:			.ds		1
 MAINS:			.ds		1				; the caller's stack pointer
 AUXS:			.ds		1				; the runtime's stack pointer while CALLMAIN runs
+AUXVEC:			.dw		0				; the aux code's address, written and read in the aux copy
 ZBUF:			.ds		sys::ZP_LEN		; the zero page's copy, in transit
 
 				.include	"dispatch-table.asm"

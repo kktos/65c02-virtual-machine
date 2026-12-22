@@ -11,7 +11,8 @@
 					ReadWord,
 					Execute,
 					PrintNumber,
-					Call
+					Call,
+					BinDir
 				}
 
 PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer

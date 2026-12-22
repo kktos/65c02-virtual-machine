@@ -28,6 +28,7 @@ import {
 	saplingBlocks,
 	basicLc,
 	residentSymbols,
+	stubSymbols,
 	examples,
 	firmwareSymbols,
 	systemFile,
@@ -53,6 +54,9 @@ import {
 	shellType,
 	LISTER,
 	SHELL_ORG,
+	shellEdit,
+	editAux,
+	editSymbols,
 	STUB,
 	STUB_BASE,
 	STUB_RUN,
@@ -73,6 +77,7 @@ const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
 const STUB_PAGE_BITS = 0x0e; // $BC, $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
+const STUB_ENTRIES_SIZE = 5 * 3; // StubEntrypoints: five JMPs
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
 const PROMPT = 0x33; // monitor prompt character
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
@@ -263,11 +268,12 @@ const directory = (names: string[]): Uint8Array => {
 };
 
 /** The machine with the system program started as ProDOS would, up to the first prompt (or the QUIT). */
-const bootSystem = (files: Files, bitmapByte = 0) => {
+const bootSystem = (files: Files, bitmapByte = 0, setup?: (m: Machine) => void) => {
 	const m = boot(true);
 	runUntil(m, () => pc(m) === KEYIN_LOOP);
 	system.forEach((byte, i) => m.bus.write(SYSTEM + i, byte));
 	m.bus.write(STUB_MAP_BYTE, bitmapByte);
+	setup?.(m);
 	m.regs.setUint16(REG_PC_OFFSET, SYSTEM, true);
 	go(m, files, () => pc(m) === GETLN);
 	return m;
@@ -606,6 +612,178 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
 		]);
+	});
+
+	it("disconnects /RAM and copies the stub to aux RAM", () => {
+		const NODEV = 0xbf10;
+		const DEVADR32 = 0xbf26;
+		const DEVCNT = 0xbf31;
+		const DEVLST = 0xbf32;
+		const RAM_DRIVER = 0xff00; // any address but NODEV's
+		const NO_DEVICE = 0xbe00;
+		const units = [0x60, 0xbf, 0x70]; // S6D1, /RAM (S3D2), S7D1
+		const m = bootSystem(newFiles(), 0, (m) => {
+			m.bus.write(NODEV, NO_DEVICE & 0xff);
+			m.bus.write(NODEV + 1, NO_DEVICE >> 8);
+			m.bus.write(DEVADR32, RAM_DRIVER & 0xff);
+			m.bus.write(DEVADR32 + 1, RAM_DRIVER >> 8);
+			m.bus.write(DEVCNT, units.length - 1);
+			units.forEach((unit, i) => m.bus.write(DEVLST + i, unit));
+		});
+		// what runs on both sides of the crossing: the entries and the trampoline (the dispatcher patches itself in main)
+		const { AUXENTER, AUXEND } = stubSymbols();
+		const copies = (from: number, to: number) =>
+			(["MAIN", "AUX"] as const).map((ramView) => Array.from(m.bus.readPhysicalRange(from, to - from, { ramView })));
+		const [entries, auxEntries] = copies(STUB, STUB + STUB_ENTRIES_SIZE);
+		expect(auxEntries).toEqual(entries);
+		const [crossing, auxCrossing] = copies(AUXENTER!, AUXEND!);
+		expect(auxCrossing).toEqual(crossing);
+		expect(word(m, DEVADR32)).toBe(NO_DEVICE);
+		expect(m.bus.read(DEVCNT)).toBe(units.length - 2);
+		expect([0, 1].map((i) => m.bus.read(DEVLST + i))).toEqual([0x60, 0x70]);
+	});
+
+	describe("EDIT", () => {
+		const ESC = 0x1b;
+		const LEFT = 0x08;
+		const UP = 0x0b;
+		const DOWN = 0x0a;
+		const CTRL_Y = 0x19;
+		const DEL = 0x7f;
+		const EDIT_ZP = 0xe0;
+		const EDIT_ZP_SIZE = 0x10;
+		const editFiles = () => {
+			const files = newFiles();
+			files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
+			files.files.set("/VOL/BIN/EDIT", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEdit });
+			files.files.set("/VOL/BIN/EDIT.AUX", { type: TYPE_BIN, aux: 0x0800, data: editAux });
+			files.files.set("/VOL/BIN/COLS", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCols });
+			return files;
+		};
+		const getKey = () => editSymbols.EDITOR!.GETKEY!;
+		/** The editor waiting for a key, none left to read. */
+		const waiting = (m: Machine) =>
+			pc(m) === getKey() && m.bus.ramRdAux && !m.bus.keyboard!.getKeyboardState().queued && !(m.bus.read(0xc000) & 0x80);
+		/** Keys (text, or key codes) given to the editor, run until it waits for the next one. */
+		const keys = (m: Machine, files: Files, ...input: (string | number)[]) => {
+			for (const key of input) {
+				if (typeof key === "number") m.bus.keyboard!.type([key]);
+				else typeKeys(m, key);
+				runUntil(m, () => pc(m) !== getKey());
+				go(m, files, () => waiting(m));
+			}
+		};
+		const rows = (m: Machine) => m.bus.getTextScreen().map((line) => line.trimEnd());
+		const startEdit = (files: Files) => {
+			const m = bootSystem(files);
+			type(m, files, "COLS 80");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			return m;
+		};
+
+		it("needs the 80 columns and its aux image", () => {
+			const files = editFiles();
+			const m = bootSystem(files);
+			expect(type(m, files, "EDIT")).toMatch(/80 COLUMNS ONLY: COLS 80 FIRST$/);
+			type(m, files, "COLS 80");
+			expect(type(m, files, "EDIT X")).toContain("USAGE: EDIT");
+			files.files.set("/VOL/BIN/EDIT.AUX", { type: TYPE_BIN, aux: 0x0800, data: editAux.slice(0, 0x100) });
+			expect(type(m, files, "EDIT")).toContain("EDIT.AUX DOES NOT MATCH EDIT");
+			files.files.delete("/VOL/BIN/EDIT.AUX");
+			expect(type(m, files, "EDIT")).toMatch(/\?COMMAND EXIT \$46$/);
+		});
+
+		it("opens an empty buffer in aux RAM and draws its status bar", () => {
+			const m = startEdit(editFiles());
+			const screen = rows(m);
+			expect(screen[0]).toMatch(/^EDIT {3}LINE 1 {3}COL 1 {3}FREE \d+$/);
+			expect(screen.slice(1)).toEqual(Array(23).fill(""));
+			expect(m.bus.ramRdAux && m.bus.ramWrAux && !m.bus.altZp).toBe(true);
+		});
+
+		it("types, splits and joins lines, moves, deletes, then quits on Esc and Y", () => {
+			const files = editFiles();
+			const m = startEdit(files);
+			keys(m, files, "10 PRINT", "\n", "20 GOTO 10");
+			expect(rows(m).slice(1, 3)).toEqual(["10 PRINT", "20 GOTO 10"]);
+			expect(rows(m)[0]).toMatch(/LINE 2 {3}COL 11 {3}\*/);
+			keys(m, files, UP, "X");
+			expect(rows(m).slice(1, 3)).toEqual(["10 PRINTX", "20 GOTO 10"]);
+			keys(m, files, DOWN, LEFT, LEFT, LEFT, "5");
+			expect(rows(m)[2]).toBe("20 GOT5O 10");
+			keys(m, files, ...Array(7).fill(LEFT), DEL);
+			expect(rows(m).slice(1, 3)).toEqual(["10 PRINTX20 GOT5O 10", ""]);
+			keys(m, files, CTRL_Y);
+			expect(rows(m).slice(1, 3)).toEqual(["", ""]);
+			keys(m, files, "A".repeat(239), "B");
+			expect(rows(m)[23]).toBe("LINE TOO LONG");
+			expect(rows(m)[1]).toBe("A".repeat(79)); // scrolled: the cursor, past the line's end, on the last column
+			keys(m, files, ESC);
+			expect(rows(m)[23]).toBe("QUIT WITHOUT SAVING? (Y/N)");
+			keys(m, files, "N");
+			expect(rows(m)[23]).toBe("");
+			typeKeys(m, "\x1bY");
+			go(m, files, () => pc(m) === GETLN);
+			expect(m.bus.ramRdAux || m.bus.ramWrAux || m.bus.altZp).toBe(false);
+		});
+
+		it("scrolls the view with the cursor and moves by Open-Apple keys", () => {
+			const files = editFiles();
+			const m = startEdit(files);
+			const RIGHT = 0x15;
+			const CTRL_D = 0x04;
+			const openApple = (key: string | number) => {
+				m.bus.pressKey("Alt", "AltLeft");
+				keys(m, files, key);
+				m.bus.releaseKey("Alt", "AltLeft");
+			};
+			const lines = Array.from({ length: 30 }, (_, i) => `${(i + 1) * 10} REM ${i + 1}`);
+			keys(m, files, lines.join("\n"));
+			expect(rows(m)[0]).toMatch(/LINE 30 {3}COL 11 /);
+			expect(rows(m).slice(1, 23)).toEqual(lines.slice(8));
+			openApple("<");
+			expect(rows(m)[0]).toMatch(/LINE 1 {3}COL 1 /);
+			expect(rows(m).slice(1, 23)).toEqual(lines.slice(0, 22));
+			openApple(DOWN);
+			expect(rows(m)[0]).toMatch(/LINE 23 /);
+			expect(rows(m)[22]).toBe(lines[22]);
+			openApple(UP);
+			expect(rows(m)[0]).toMatch(/LINE 1 /);
+			openApple(RIGHT);
+			expect(rows(m)[0]).toMatch(/COL 9 /);
+			keys(m, files, CTRL_D);
+			expect(rows(m)[1]).toBe("10 REM 120 REM 2");
+			openApple(LEFT);
+			expect(rows(m)[0]).toMatch(/COL 1 /);
+			openApple(">");
+			expect(rows(m)[0]).toMatch(/LINE 29 {3}COL 11 /);
+		});
+
+		it("leaves main memory and its zero page as they were", () => {
+			const files = editFiles();
+			const m = bootSystem(files);
+			type(m, files, "COLS 80");
+			const zp = Array.from({ length: EDIT_ZP_SIZE }, (_, i) => (i * 37 + 5) & 0xff);
+			zp.forEach((byte, i) => m.bus.write(EDIT_ZP + i, byte));
+			const program = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => m.bus.read(from + i));
+			const before = program(0x0800, 0x9000);
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			keys(m, files, "HELLO", "\n", "WORLD");
+			typeKeys(m, "\x1bY");
+			go(m, files, () => pc(m) === GETLN);
+			expect(Array.from({ length: EDIT_ZP_SIZE }, (_, i) => m.bus.read(EDIT_ZP + i))).toEqual(zp);
+			expect(program(0x0800, 0x9000)).toEqual(before);
+			typeKeys(m, "EDIT\n"); // again: Esc on an unchanged text quits at once
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			expect(rows(m)[1]).toBe("");
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+		});
 	});
 
 	it("marks HIMEM on the memory map, and moves it while a command is loaded", () => {

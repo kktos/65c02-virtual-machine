@@ -1,4 +1,5 @@
 STUB			.equ	$BD00
+STUB_FIRST_PAGE	.equ	$BC00			; the stub's pages, $BC00-$BEFF, in main RAM and aux RAM
 
 OPCODE_JMP		.equ	$4C				; JMP abs
 
@@ -13,4 +14,6 @@ OPCODE_JMP		.equ	$4C				; JMP abs
 					Dispatch		.res	JmpVector	; JSR followed by a one-byte selector
 					LCEnter			.res	JmpVector	; JSR with A/X holding the fast program address
 					RegisterService	.res	JmpVector	; JSR with the descriptor pointer in A/X
+					AuxEnter		.res	JmpVector	; JSR with A/X holding aux RAM code's address
+					AuxLeave		.res	JmpVector	; JMP from the aux code: returns from AuxEnter's JSR
 				}

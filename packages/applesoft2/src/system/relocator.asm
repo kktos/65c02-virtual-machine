@@ -4,7 +4,8 @@
  *
  *   - the machine: an enhanced //e or a //c, with the aux 64K
  *   - the stub (the STUB segment) goes to STUB, just under ProDOS' global page: the pages are checked free in the
- *     BITMAP, then marked taken
+ *     BITMAP, then marked taken. The same pages are copied to aux RAM, where the stub owns them too
+ *   - /RAM is disconnected: its volume is the aux 64K, where BASIC and EDIT keep their code and data
  *   - the aux language card gets the monitor's ROM copied in it ($F800-$FFFF; ProDOS keeps its kernel, interrupt
  *     handlers and drivers in the whole main card) and, for the VM's memory map, the names of the regions (the MAPNAMES
  *     segment, bank 2). The runtime and the lister are the BASIC command's: its own relocator installs them.
@@ -49,6 +50,7 @@ STUBBYTE		.equ	prodos::BITMAP+(.segment("STUBHELPERS").start>>11)	; the BITMAP b
 STUBBIT			.equ	(.segment("STUBHELPERS").start>>8)&7	; and the first page's bit in it (from the high end)
 STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's pages
 
+				.assert	.segment("STUBHELPERS").start == STUB_FIRST_PAGE, "STUB_FIRST_PAGE is the stub's first page"
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
 
 				.assert	stub::STUBEND-.segment("STUB").start <= $100, "the stub's code is one page"
@@ -80,7 +82,23 @@ SYSTEM:
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
+				jsr		DISCONNECTRAM
 				copypages	t_stub+1, .segment("STUBHELPERS").start, STUBPAGES
+
+    /* the stub's pages in aux RAM too: the crossing between main and aux runs from both copies (stub.asm, AUXENTER) */
+				php
+				sei
+				sta		io::RAMWRTON	; read main, write aux
+				ldy		#0
+:aux
+				.repeat	STUBPAGES AS page FROM 0
+					lda		.segment("STUBHELPERS").start+page*PAGE_SIZE,y
+					sta		.segment("STUBHELPERS").start+page*PAGE_SIZE,y
+				.end
+				iny
+				bne		:aux
+				sta		io::RAMWRTOFF
+				plp
 
     /* the monitor, in the aux card */
 				php						; save status on the main stack before switching stacks
@@ -192,6 +210,47 @@ ok
 MSG:				cline	"NEEDS AN ENHANCED //E OR //C, 128K"
 				}
 
+
+/**
+ * Disconnects /RAM, as ProDOS 8 Technical Note #10 does: its volume is the aux 64K, which Applesoft2 uses. The slot 3,
+ * drive 2 unit leaves the device list and its driver address becomes NODEV's. Nothing to do when it is not connected.
+ * @out A,X - Clobbered.
+ */
+				.proc	DISCONNECTRAM {
+					lda		prodos::DEVADR32
+					cmp		prodos::NODEV
+					bne		connected
+					lda		prodos::DEVADR32+1
+					cmp		prodos::NODEV+1
+					beq		done
+connected
+					ldx		prodos::DEVCNT
+find
+					lda		prodos::DEVLST,x
+					and		#prodos::UNIT_MASK
+					cmp		#prodos::UNIT_S3D2
+					beq		shift
+					dex
+					bpl		find
+					bra		unplug		; not in the list: the driver address alone
+shift
+					cpx		prodos::DEVCNT
+					beq		last
+					lda		prodos::DEVLST+1,x
+					sta		prodos::DEVLST,x
+					inx
+					bra		shift
+last
+					stz		prodos::DEVLST,x
+					dec		prodos::DEVCNT
+unplug
+					lda		prodos::NODEV
+					sta		prodos::DEVADR32
+					lda		prodos::NODEV+1
+					sta		prodos::DEVADR32+1
+done
+					rts
+				}
 
 /* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
 COPY:
