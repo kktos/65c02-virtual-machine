@@ -1,0 +1,7 @@
+input:
+    cpu: 65C02
+    source: mon.asm
+
+output:
+    linker:
+        script: mon.linker.asm

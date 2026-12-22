@@ -474,6 +474,24 @@ and are limited to one ProDOS filename component.
 - `ECHO text` prints its arguments.
 - `EDIT` opens a full-screen editor in 80 columns (`COLS 80` first). Its code, `BIN/EDIT.AUX`, runs in aux RAM. Phase 1
   edits an empty buffer only; see [the plan](../src/shell/commands/edit/PLAN.md).
+- `MON` runs the ROM monitor behind a `*` prompt of its own. It reads each line itself, then:
+  - a line that starts with `!` goes to the shell (`*!CATALOG`);
+  - `Q` alone returns to the shell;
+  - a line with a character the monitor should not see gets a beep and is dropped: Ctrl-B and Ctrl-C (the ROM's
+    BASIC), `!` (the enhanced //e's mini-assembler), `W` and `R` (the cassette), and any character that is not one
+    of the monitor's commands;
+  - any other line, upper-cased, goes to the monitor's line parser (`$FF70`) with a Ctrl-Y in place of its Return.
+    The monitor's USR command (Ctrl-Y, `JMP $3F8`) comes back to `MON`, which does what the Return does (`BL1`,
+    `$FE00`: show `300.301`) and gives its prompt again. Ctrl-Y alone acts as an empty line.
+
+  `MON` hooks no input or output vector, so Ctrl-K (`IN#`) and Ctrl-P (`PR#`) work as in the ROM monitor. It sets
+  `$3F8` for its USR command and restores it on exit. Its limits:
+  - The mini-assembler is not available.
+  - A program run with `G` that never returns keeps the machine. One that ends in a `BRK` lands at the ROM monitor's
+    own prompt: Ctrl-Y there comes back to `MON`, as `$3F8` still points to it.
+  - The allowed characters are the enhanced //e's monitor commands. A ROM that lacks one of them takes it as an error
+    and goes to its own prompt: Ctrl-Y comes back.
+  - A line of 255 characters is dropped: no room is left for the Ctrl-Y.
 - Numeric arguments (`BLOAD`/`BRUN` addresses, `COLS`, `PR#`, BASIC's `LIST` range) accept decimal or `$`-prefixed hexadecimal.
 - `ALIAS [NAME[=COMMAND] | -D NAME]` lists, looks up, sets, or deletes aliases in
   the startup volume's root `ALIASES` text file. The shell loads the file on the first
@@ -484,7 +502,7 @@ and are limited to one ProDOS filename component.
 
 A command file is a ProDOS `CMD` (`$F0`) with auxiliary type `$0000`: every command is relocatable (below), and the
 shell chooses its load address in the memory below HIMEM. The commands are `BASIC`, `ALIAS`, `ECHO`, `CATALOG`,
-`COLS`, `EDIT`, `MD`, `TYPE`, `BLOAD`, and `BRUN`. A command finds the files next to it (`EDIT.AUX`) through the
+`COLS`, `EDIT`, `MD`, `MON`, `TYPE`, `BLOAD`, and `BRUN`. A command finds the files next to it (`EDIT.AUX`) through the
 `binDir` macro (`ShellService::BinDir`, `src/includes/shell.intf.asm`), which gives the shell's `BIN` path.
 
 The shell calls the entry point after closing the file. On entry, `A` holds the length of the argument tail and

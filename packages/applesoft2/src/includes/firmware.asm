@@ -15,6 +15,7 @@ CH				.equ	$24				; cursor column
 PROMPT			.equ	$33				; character GETLN prints before reading a line
 CSW				.equ	$36				; character output vector used by COUT
 IBUF			.equ	$0200			; keyboard input buffer
+USRADR			.equ	$03F8			; the monitor's Ctrl-Y command jumps here
 
 /* Monitor ROM and machine identification */
 IDMODEL			.equ	$FBB3			; the ROM's identity: $06 on a //e and a //c
@@ -36,13 +37,17 @@ SETGR			.equ	$FB40			; lo-res graphics, cleared
 VTABZ			.equ	$FB5B			; the cursor's line, A = 0-23
 HOME			.equ	$FC58			; clears the window, the cursor at its top left
 RDKEY			.equ	$FD0C			; waits for a key with the cursor
+GETLNZ			.equ	$FD67			; GETLN after a CR
 GETLN			.equ	$FD6A			; a line in IBUF with the prompt character first; X = length
 GETLN1			.equ	$FD6F			; GETLN without a prompt
 CROUT			.equ	$FD8E
 PRBYTE			.equ	$FDDA
 COUT			.equ	$FDED			; character output through CSW
+BL1				.equ	$FE00			; the monitor's Return: shows what the line asked; A = MODE, X and YSAV as GETNUM left them
 INPORT			.equ	$FE8B			; IN#: A = the slot
 OUTPORT			.equ	$FE95			; PR#: A = the slot
+BELL			.equ	$FF3A			; a beep through COUT
+MONLINE			.equ	$FF70			; the monitor runs the line in IBUF, from its start (after its prompt's GETLNZ)
 
 /* Applesoft ROM entry points */
 LOG				.equ	$E941
