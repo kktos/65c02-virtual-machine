@@ -91,7 +91,7 @@ LETTERS			.equ	26
 					TooManyNames		; 256 names in a class, or the name table full
 					TooManyLines		; over INDEX_MAX lines
 					OutOfMemory			; the fast form ends past LIMIT
-					Unsupported			; a real number (phase 3c)
+					Overflow			; a real over the float's range
 				.end
 
 /* incw, copyw: the editor's macros (macros are global). */
@@ -114,6 +114,7 @@ FAIL:
 				.include	"index.asm"
 				.include	"scan.asm"
 				.include	"data.asm"
+				.include	"real.asm"
 				.include	"names.asm"
 				.include	"passes.asm"
 
@@ -173,7 +174,18 @@ OPENQUOTE:		.db		0				; a quoted field's opening quote
 TEXTSTART:		.db		0				; EMITTEXT's bounds
 TEXTSTOP:		.db		0
 SIGNIFICANT:	.db		0				; a byte field's digits, leading zeros not counted
-DOTSEEN:		.db		0
+DOTSEEN:		.db		0				; FLAG_ON after a real's `.`
+REALMODE:		.db		0				; FLAG_ON: DATA's rules (READREAL)
+REALSP:			.db		0				; the stack pointer float::FLOAT_OVERFLOW returns with
+REALPOS:		.db		0				; READREAL's next character in LINEBUF
+REALSTOP:		.db		0				; the character READREAL stopped at, 0 at the field's end
+DECIMALS:		.db		0				; the digits after the `.`
+EXPONENT:		.db		0				; the `E`'s value, 100 at most
+EXPNEG:			.db		0				; FLAG_ON: the `E` is negative
+NEGATIVE:		.db		0				; FLAG_ON: DATA's `-`
+DIGIT:			.db		0
+SCALE:			.dw		0				; the powers of ten to apply: MUL10 above 0, DIV10 below
+REALBUF:		.ds		float::REAL_SIZE	; MOVMF's packed real
 RECLEN:			.dw		0				; a DATA item's records' length
 
 TABLEAT:		.dw		0				; the layout

@@ -246,17 +246,21 @@ it is loaded above the variables, which start at `$8000` or above.
 - Reals in the text: as `packApplesoftFloat` (`MUL10` and `ADDACC` per digit, `MUL10`/`DIV10` for the exponent,
   `MOVMF`). In `DATA`: as `readDataFloat` (the 8-bit signed scale, the unrounded value and `FACEXT`). Neither is
   `FIN`, so no copy of `FIN`.
-- **The float core is shared by source, not by calls**: the moves, normalize, round, `FADD`, `FDIV`, `MUL10`, `DIV10`,
-  `ADDACC` and `MOVMF` move from `float.asm` to `src/lib/float/`, above both users, an include both builds assemble; BASIC's runtime and `EDIT.AUX`
-  each get their copy (about 1K). The overflow goes through a hook: the runtime's raises `E_OVER`, EDIT's restores the
-  stack and returns with C set. (Calling the runtime is not possible: it runs with `ALTZP` on in aux LC bank 1, its
+- **The float core is shared by source, not by calls**: `src/lib/float/` holds `defs.asm`, `core.asm` (the moves through
+  `ADDACC`: normalize, round, `FADD`, `FMULT`, `FDIV`, `MUL10`, `DIV10`, `FLOAT`, `FCOMP`, `INT`...) and `constants.asm`
+  (`HALF`, `ONE`, `TEN`), above both users. BASIC's runtime includes them around `FIN` (byte-exact with before);
+  `EDIT.AUX` in its namespace `float` (`aux/compiler/real.asm`, about 1.5K with `READREAL`). The errors go through two
+  hooks, `FLOAT_OVERFLOW` and `FLOAT_DIVZERO`: the runtime's are `E_OVER` and `E_DIV`; EDIT's restores the stack
+  `READREAL` saved and returns with C set (a text's real: `CompileError::Overflow`; DATA's: an `Overflow` record).
+  Both use the ROM's zero page (`FAC`, `ARG`, `INDEX`...): the runtime's with `ALTZP` on, EDIT's in main's, which
+  nobody else uses while EDIT runs. (Calling the runtime is not possible: it runs with `ALTZP` on in aux LC bank 1, its
   addresses are not an interface, and it may not be installed.)
 
 ### Memory
 
 The scratch area (`AUX_SCRATCH`, `$9000-$BBFF`) holds the line buffer (a page), the line index (6 bytes a line,
 1024 lines, `$9100-$A8FF`) and the name table (6 bytes a name, up to the stub's pages: 810 names); over them an error.
-The compiler's code goes with the editor's: `EDIT.AUX` is 7.4K with 3b (`$0800-$2584`), the gap buffer from the next
+The compiler's code goes with the editor's: `EDIT.AUX` is 8.9K with 3c (`$0800-$2B95`), the gap buffer from the next
 page. The boundaries move freely (the corpus' largest text is 1.5K).
 
 Speed: the keywords are in buckets by first character (each lookup tries only those), a GOTO's line is a binary search
@@ -277,11 +281,13 @@ enough for the corpus, a hash if large programs need it.
    before displaying it. Without a loaded program it opens an empty buffer. Quitting discards edits until phase 3.
 3. **The tokenizer/compiler and save** (into memory at `LOADAT`; a disk save comes later), in steps of a PR each:
    1. _Done_: **3a** the line tokenizer and its keyword table, tested line by line against `tokenizeApplesoft`;
-   2. _Done_: **3b** index and sort (with `REM` continuation), pass 1, rank, layout, pass 2, all but the reals (a real
-      is `CompileError::Unsupported` until 3c). `COMPILE` (`aux/compiler/passes.asm`) is tested against
+   2. _Done_: **3b** index and sort (with `REM` continuation), pass 1, rank, layout, pass 2, all but the reals. `COMPILE` (`aux/compiler/passes.asm`) is tested against
       `compileApplesoft` (`tests/editCompiler.test.ts`). A continuation row is checked against the line it follows
       only when that line is kept (the host also rejects it after a line typed again later);
-   3. **3c** the shared float core, the reals in the text and in `DATA`;
+   3. _Done_: **3c** the shared float core (`src/lib/float/`), the reals in the text and in `DATA`, tested against
+      `compileApplesoft` (with the overflows, the 8-bit scale of `DATA` and a zero's sign). Six of the seven example
+      programs (`vm6502/examples`) compile as the host does; `demo.bas` stops at a `REM` of 479 characters with its
+      continuation rows: `LINEBUF` is a page, so a line's tokens are 255 bytes at most (to lift in 3d);
    4. **3d** Open-Apple `S`, the errors on row 23, `Service::ProgramChanged`. Test: for every corpus program,
       decompile → compile on the machine gives the same bytes as `bas2tok --fast` on the `LIST` text of the program
       (byte-exact). Then RUN after save gives the same screen as before.

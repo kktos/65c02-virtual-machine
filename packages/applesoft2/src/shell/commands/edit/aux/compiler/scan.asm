@@ -468,11 +468,15 @@ TARGET:
 				lda		#CompileError::BadTarget
 				jmp		FAIL
 
-/* A number: Int8 or Int16; a real (a `.`, an exponent, over $FFFF) waits for phase 3c. */
+/*
+ * A number, as the host's scanNumber: Int8 or Int16 for digits up to 65535; a real (a `.`, an exponent, or over
+ * 65535) packed by MOVMF, or CompileError::Overflow. An `E` is the exponent's only with a digit after it (and its sign).
+ */
 SCANNUMBER:
+				stx		FIELD
 				stz		NUMBER
 				stz		NUMBER+1
-				stz		OVER
+				stz		OVER			; FLAG_ON: a real
 :digit
 				lda		LINEBUF,x
 				jsr		ISDIGIT
@@ -483,7 +487,15 @@ SCANNUMBER:
 				bra		:digit
 :dot
 				cmp		#'.'
-				beq		:real
+				bne		:e
+				lda		#FLAG_ON
+				sta		OVER
+:fraction
+				inx
+				lda		LINEBUF,x
+				jsr		ISDIGIT
+				bcs		:fraction
+:e
 				cmp		#'E'
 				bne		:integer
 				txa						; E, a sign, a digit: an exponent
@@ -499,7 +511,16 @@ SCANNUMBER:
 				lda		LINEBUF,y
 :exponent
 				jsr		ISDIGIT
-				bcs		:real
+				bcc		:integer
+:edigits
+				iny
+				lda		LINEBUF,y
+				jsr		ISDIGIT
+				bcs		:edigits
+				tya
+				tax
+				lda		#FLAG_ON
+				sta		OVER
 :integer
 				bit		OVER
 				bmi		:real
@@ -513,8 +534,27 @@ SCANNUMBER:
 				lda		#FastMarker::Int16
 				jmp		EMITWORD
 :real
-				lda		#CompileError::Unsupported
+				stx		FIELDEND
+				stz		REALMODE
+				jsr		READREAL
+				bcc		:pack
+				lda		#CompileError::Overflow
 				jmp		FAIL
+:pack
+				ldx		#<REALBUF
+				ldy		#>REALBUF
+				jsr		float::MOVMF
+				lda		#FastMarker::RealLiteral
+				jsr		EMITFAST
+				ldy		#0
+:byte
+				lda		REALBUF,y
+				jsr		EMITFAST
+				iny
+				cpy		#float::REAL_SIZE
+				bne		:byte
+				ldx		FIELDEND
+				rts
 
 /* A name: SHELL, or a variable, an array or an FN name, its slot's marker then its slot. */
 SCANNAME:

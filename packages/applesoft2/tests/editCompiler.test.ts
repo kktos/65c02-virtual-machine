@@ -29,7 +29,7 @@ const COMPILE_ERROR = {
 	TooManyNames: 7,
 	TooManyLines: 8,
 	OutOfMemory: 9,
-	Unsupported: 10,
+	Overflow: 10,
 } as const;
 const BASE = 0x0801; // LOADAT
 const LIMIT = 0x8000;
@@ -155,6 +155,16 @@ const PROGRAMS: Record<string, string[]> = {
 	ampersand: ["10 & PRINT A:PRINT B", '20 &"X":GOTO 10'],
 	shell: ["10 SHELL", "20 SHELLX", "30 SHLOAD"],
 	ties: ["10 Z=1:Y=2:Z=3:X=4:Y=5:W=6"],
+	reals: [
+		"10 A=1.5:B=.25:C=65536:D=1E10:E=1.5E-3:F=123456789012:G=1E+5",
+		"20 PRINT 3.14159265358979:H=1E-40:I=.:J=.5.5:K=1E-123:L=0E999:M=1.7E38",
+		`30 N=0.${"0".repeat(40)}1:O=1E-:P=2.E3`,
+	],
+	"reals in DATA": [
+		"10 DATA 256,-1.5, +2.5E3 ,1E-3,-,.,+,1.2.3,1E,1E+,1E-",
+		"20 DATA 1E99,1E100,-1E100,1E-100,1E-200,0E999,1E39,-0,3.4E38,1 2 3.5",
+		`30 DATA 0.${"0".repeat(130)}1,1E99X,1E9X,- 1 . 5 E - 2,65536,1E-45`,
+	],
 };
 
 const MANY_LINES = 300;
@@ -276,8 +286,10 @@ describe.skipIf(!hasTsasm)("EDIT's compiler", () => {
 			["a hex then a letter", ["10 A=$1G"], COMPILE_ERROR.BadHex, 2],
 			["DEFINT on a digit", ["10 DEFINT 1"], COMPILE_ERROR.BadDefint, 2],
 			["DEFINT backwards", ["10 DEFINT C-A"], COMPILE_ERROR.BadDefint, 2],
-			["a real", ["10 PRINT 1.5"], COMPILE_ERROR.Unsupported, 2],
-			["a real in DATA", ["10 DATA 256"], COMPILE_ERROR.Unsupported, 2],
+			["a real over the range", ["10 PRINT 1.5:A=1E39"], COMPILE_ERROR.Overflow, 2],
+			["a real's exponent over the range", ["10 A=1E99"], COMPILE_ERROR.Overflow, 2],
+			["a real just over the range", ["10 Q=3.4028236E38"], COMPILE_ERROR.Overflow, 2],
+			["a real's digits over the range", [`10 A=${"9".repeat(40)}`], COMPILE_ERROR.Overflow, 2],
 		] as const)("fails on %s", (_, rows, error, at) => {
 			expect(compile([...rows])).toEqual({ failed: true, error, at });
 		});
