@@ -474,15 +474,24 @@ and are limited to one ProDOS filename component.
 - `ECHO text` prints its arguments.
 - `EDIT` opens a full-screen editor in 80 columns (`COLS 80` first). Its code, `BIN/EDIT.AUX`, runs in aux RAM. Phase 1
   edits an empty buffer only; see [the plan](../src/shell/commands/edit/PLAN.md).
-- `MON` enters the ROM monitor at `$FF65`, as `CALL -151` does. A line at its `*` prompt that starts with `!` goes to
-  the shell instead (`*!CATALOG`), then the `*` prompt returns. `Q` alone or Ctrl-Y returns to the shell. `MON` hooks
-  the input vector (KSW) to read each Return before `GETLN`, and the Ctrl-Y vector at `$3F8`, and restores both on exit.
-  Only a line read at the `*` prompt is checked, so a program started with `G` reads its lines as usual. Its limits:
-  - The `!` replaces the enhanced monitor's mini-assembler at that prompt.
-  - A monitor command that changes the input vector (`IN#`, Ctrl-K) removes the hook: `!` and `Q` stop working, Ctrl-Y
-    still returns to the shell.
-  - Leaving the monitor any other way (Ctrl-C or Ctrl-B to the ROM's BASIC, `3D0G`, a program that never returns)
-    leaves the hook and `$3F8` in place, pointing into the command's memory, which the next command may overwrite.
+- `MON` runs the ROM monitor behind a `*` prompt of its own. It reads each line itself, then:
+  - a line that starts with `!` goes to the shell (`*!CATALOG`);
+  - `Q` alone returns to the shell;
+  - a line with a character the monitor should not see gets a beep and is dropped: Ctrl-B and Ctrl-C (the ROM's
+    BASIC), `!` (the enhanced //e's mini-assembler), `W` and `R` (the cassette), and any character that is not one
+    of the monitor's commands;
+  - any other line, upper-cased, goes to the monitor's line parser (`$FF70`) with a Ctrl-Y in place of its Return.
+    The monitor's USR command (Ctrl-Y, `JMP $3F8`) comes back to `MON`, which does what the Return does (`BL1`,
+    `$FE00`: show `300.301`) and gives its prompt again. Ctrl-Y alone acts as an empty line.
+
+  `MON` hooks no input or output vector, so Ctrl-K (`IN#`) and Ctrl-P (`PR#`) work as in the ROM monitor. It sets
+  `$3F8` for its USR command and restores it on exit. Its limits:
+  - The mini-assembler is not available.
+  - A program run with `G` that never returns keeps the machine. One that ends in a `BRK` lands at the ROM monitor's
+    own prompt: Ctrl-Y there comes back to `MON`, as `$3F8` still points to it.
+  - The allowed characters are the enhanced //e's monitor commands. A ROM that lacks one of them takes it as an error
+    and goes to its own prompt: Ctrl-Y comes back.
+  - A line of 255 characters is dropped: no room is left for the Ctrl-Y.
 - Numeric arguments (`BLOAD`/`BRUN` addresses, `COLS`, `PR#`, BASIC's `LIST` range) accept decimal or `$`-prefixed hexadecimal.
 - `ALIAS [NAME[=COMMAND] | -D NAME]` lists, looks up, sets, or deletes aliases in
   the startup volume's root `ALIASES` text file. The shell loads the file on the first

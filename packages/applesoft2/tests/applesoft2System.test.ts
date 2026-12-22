@@ -493,36 +493,48 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "TYPE /VOL/WORK")).toMatch(/NOT A FILE\n\?COMMAND EXIT \$4B$/);
 	});
 
-	it("runs the monitor with MON, its \"!\" lines through the shell, until Q or Ctrl-Y", () => {
+	it("runs the monitor with MON, its \"!\" lines through the shell, the rest filtered, until Q", () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/MON", { type: TYPE_BIN, aux: RELOCATABLE, data: shellMon });
 		files.files.set("/VOL/BIN/ECHO", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho });
 		files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
 		const m = bootSystem(files);
-		const answer = (line: string) => type(m, files, line).split(line).pop();
 
-		expect(answer("MON X")).toContain("USAGE: MON");
-		for (const line of ["MON", "300:C1 C2", "300.301", "!ECHO FROM THE SHELL", "300", "Q", "ECHO BACK"]) {
+		expect(type(m, files, "MON X")).toContain("USAGE: MON");
+		for (const line of [
+			"MON",
+			"300:C1 C2",
+			"300.301",
+			"!ECHO FROM THE SHELL",
+			"300",
+			"\x03", // Ctrl-C, the ROM's BASIC: rejected
+			"300R", // the cassette: rejected
+			"0\x0b", // Ctrl-K: IN#0, harmless now
+			"301:c3", // lower case, upper-cased for the monitor
+			"300.301",
+			"\x19", // Ctrl-Y: a new prompt
+			"q",
+			"ECHO BACK",
+		]) {
 			type(m, files, line);
 		}
-		// Ctrl-Y: the monitor's USR command
-		for (const line of ["MON", "\x19", "ECHO AGAIN"]) type(m, files, line);
-		expect(screenOutput(m).slice(-15)).toEqual([
-			">MON",
-			"*300:C1 C2",
-			"*300.301",
+		expect(screenOutput(m).slice(-16)).toEqual([
 			"0300- C1 C2",
 			"*!ECHO FROM THE SHELL",
 			"FROM THE SHELL",
 			"*300",
 			"0300- C1",
-			"*Q",
+			"*",
+			"*300R",
+			"*0",
+			"*301:c3",
+			"*300.301",
+			"0300- C1 C3",
+			"*",
+			" 00 00 00 00 00 00",
+			"*q",
 			">ECHO BACK",
 			"BACK",
-			">MON",
-			"*",
-			">ECHO AGAIN",
-			"AGAIN",
 		]);
 	});
 

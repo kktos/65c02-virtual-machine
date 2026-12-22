@@ -1,9 +1,11 @@
 /*
- * MON: the monitor, entered at $FF65 as from BASIC's CALL -151, with a line of its '*' prompt that starts with "!"
- * run by the shell ("!CATALOG"). Q alone, or Ctrl-Y, returns to the shell. A = argument length, X/Y = its address.
- *
- * The monitor never returns, so the command hooks it twice: the input vector (KSW), whose Return it reads before
- * GETLN takes it, and the Ctrl-Y vector (USRADR). Both leave through the stack pointer saved on entry.
+ * MON: the ROM monitor at a '*' prompt of its own. MON reads each line, then:
+ * - "!" first: the rest goes to the shell ("!CATALOG");
+ * - Q alone: back to the shell;
+ * - a character the monitor should not see (Ctrl-B, Ctrl-C, "!", W, R, any unknown): a beep, the line dropped;
+ * - otherwise: the monitor runs the line, its Return replaced by a Ctrl-Y, whose USR command ($3F8) leads back to
+ *   MON: RESUME does the Return's work, then gives MON's prompt again.
+ * A = argument length, X/Y = its address.
  */
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/abi.asm"
@@ -15,6 +17,10 @@
 JMP_SIZE		.equ	3				; a JMP abs: the opcode and the address
 LOWER_CASE_BIT	.equ	$20				; set, a letter is lower case
 QUIT_LENGTH		.equ	1				; "Q" alone
+CTRL_E			.equ	$05				; the registers
+CTRL_K			.equ	$0B				; IN#
+CTRL_P			.equ	$10				; PR#
+CTRL_Y			.equ	$19				; USR: JMP $3F8
 
 				.segment	MON { reloc: true }
 				.segment	MON
@@ -32,109 +38,108 @@ MONCMD:
 				bpl		:saveusr
 				lda		#OPCODE_JMP
 				sta		sys::USRADR
-				lda		#<LEAVE
+				lda		#<RESUME
 				sta		sys::USRADR+1
-				lda		#>LEAVE
+				lda		#>RESUME
 				sta		sys::USRADR+2
 
 				tsx
 				stx		SAVESP
-				jsr		HOOK
-				jmp		sys::MON
+				jsr		sys::BELL		; as the monitor's entry does
+				bra		PROMPT
 
 /**
- * Puts KEYHOOK in front of the input vector, unless it is there already: a shell command may have changed the vector
- * (COLS 80), so the one found is the one chained to.
+ * The monitor's USR command, at the Ctrl-Y that ends the line. It is entered as the Return's handler would be, so BL1
+ * does the Return's work (shows "300.301"), without the Return's jump to the ROM's own prompt.
+ * @in A - The monitor's MODE, as TOSUB gives it.
+ * @in X - As GETNUM left it.
  */
-HOOK:
-				lda		sys::KSW+1
-				cmp		#>KEYHOOK
-				bne		:hook
-				lda		sys::KSW
-				cmp		#<KEYHOOK
-				beq		DONE
-:hook
-				lda		sys::KSW
-				sta		CHAIN
-				lda		sys::KSW+1
-				sta		CHAIN+1
-				lda		#<KEYHOOK
-				sta		sys::KSW
-				lda		#>KEYHOOK
-				sta		sys::KSW+1
-DONE:
-				rts
+RESUME:
+				jsr		sys::BL1
 
-/** Gives the input vector back to the routine KEYHOOK chains to. */
-UNHOOK:
-				lda		CHAIN
-				sta		sys::KSW
-				lda		CHAIN+1
-				sta		sys::KSW+1
-				rts
-
-/**
- * The input vector while the monitor runs: reads the key through the chained routine. A Return ending a line of the
- * monitor's prompt that starts with "!" runs the line through the shell, and Q alone leaves; neither returns to GETLN.
- * @in X - GETLN's offset in IBUF: the line's length.
- * @out A - The key.
- */
-KEYHOOK:
-				jsr		:chain
-				cmp		#sys::CR
-				bne		DONE
-				pha
-				lda		sys::PROMPT
-				cmp		#'*'			; the monitor's GETLN, not a program's
-				bne		:key
+/* The prompt: back here after each line, with the stack of MON's entry. */
+PROMPT:
+				ldx		SAVESP
+				txs
+				cld
+				lda		#'*'
+				sta		sys::PROMPT
+				jsr		sys::GETLNZ		; X = the line's length
 				lda		sys::IBUF
 				cmp		#'!'
-				beq		SHELL
-				cpx		#QUIT_LENGTH
-				bne		:key
+				beq		:shell
 				ora		#LOWER_CASE_BIT
 				cmp		#'q'
-				beq		QUIT
-:key
-				pla
-				rts
-:chain
-				jmp		(CHAIN)
-
-/* Runs the line after the "!" through the shell, then gives a new prompt of the monitor. */
-SHELL:
+				bne		:monitor
+				cpx		#QUIT_LENGTH
+				beq		LEAVE
+:monitor
+				jsr		FILTER
+				bcs		:reject
+				lda		#CTRL_Y|HIGHBIT	; over the Return: the monitor comes back to RESUME once the line is done
+				sta		sys::IBUF,y
+				iny
+				beq		:reject			; a full line: no room left for the Return
 				lda		#sys::CR
-				sta		sys::IBUF,x		; GETLN has not stored the Return yet, nor printed it
-				jsr		sys::CROUT
-				ldx		SAVESP			; the monitor's stack is dropped, as its own prompt does
-				txs
-				jsr		UNHOOK			; the shell's commands read keys as usual
+				sta		sys::IBUF,y
+				jmp		sys::MONLINE
+:reject
+				jsr		sys::BELL
+				bra		PROMPT
+:shell
 				lda		#<(sys::IBUF+1)
 				ldx		#>(sys::IBUF+1)
 				dispatch	ShellService::Execute
-				jsr		HOOK
-				jmp		sys::MONZ
+				bra		PROMPT
 
-/* Q: the Return GETLN has not printed, then back to the shell. */
-QUIT:
-				jsr		sys::CROUT
-
-/* Back to the shell: the vectors as they were (the input one as a shell command may have left it). */
+/* Back to the shell: USRADR as it was. */
 LEAVE:
-				ldx		SAVESP
-				txs
-				jsr		UNHOOK
 				ldx		#JMP_SIZE-1
 :restoreusr
 				lda		OLDUSR,x
 				sta		sys::USRADR,x
 				dex
 				bpl		:restoreusr
-				cld
 				lda		#0
 				rts
 
+/**
+ * Upper-cases the line in IBUF and checks each character is one the monitor may run (ALLOWED).
+ * @out C - Clear if the whole line is allowed; set at the first character that is not.
+ * @out Y - With C clear, the offset of the line's Return.
+ */
+FILTER:
+				ldy		#$FF
+:next
+				iny
+				lda		sys::IBUF,y
+				cmp		#sys::CR
+				beq		:ok
+				cmp		#'a'
+				bcc		:check
+				cmp		#'z'+1
+				bcs		:check
+				eor		#LOWER_CASE_BIT
+				sta		sys::IBUF,y
+:check
+				ldx		#ALLOWED_END-ALLOWED-1
+:scan
+				cmp		ALLOWED,x
+				beq		:next
+				dex
+				bpl		:scan
+				sec
+				rts
+:ok
+				clc
+				rts
+
+/* What the monitor may run: its numbers and the commands that return to it. Left out: Ctrl-B and Ctrl-C (the ROM's
+   BASIC), "!" (the mini-assembler), W and R (the cassette). */
+ALLOWED:		.db		CTRL_E|HIGHBIT, CTRL_K|HIGHBIT, CTRL_P|HIGHBIT, CTRL_Y|HIGHBIT
+				.db		"0123456789ABCDEF .:+-<GILMNSV"
+ALLOWED_END:
+
 MSGUSAGE:		.cstr	"MON"
 SAVESP:			.db		0				; the shell's stack, with its return address
-CHAIN:			.dw		0				; the input routine KEYHOOK reads through
 OLDUSR:			.res	JMP_SIZE		; USRADR before MON
