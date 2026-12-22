@@ -10,7 +10,8 @@
  *   - a string to its closing quote or the row's end; DATA's text to the next `:` outside quotes; REM's to the row's
  *     end, as typed;
  *   - REM continuation: after a REM (not after `&`), each following row that starts with a space or a tab and whose
- *     first other character is not a digit is more of the REM's text, a CR before it. Blank rows are skipped.
+ *     first other character is not a digit is more of the REM's text, a CR before it. Blank rows are skipped. Those
+ *     rows stay in the text (CONTROW): the scanner reads them there, so a REM is not bound by LINEBUF's page.
  * The text ends with a CR at TEXTEND (a sentinel): a row's reader never checks the end.
  */
 				.segment	EDITAUX
@@ -22,12 +23,14 @@
  * @out TOKLEN - The tokens' length.
  * @out SRC - The CR that ends the line's last row (its REM continuation included).
  * @out A,X,Y - Clobbered.
- * Fails (FAIL) with CompileError::TooLong over LINE_MAX bytes (LINEBUF_MAX with a REM's continuation), and
+ * @out CONTROW - The REM's first continuation row; its high byte 0 if none.
+ * Fails (FAIL) with CompileError::TooLong over LINE_MAX bytes (its first row's), and
  * CompileError::Syntax, ERRPTR at the row, when a continuation row follows a line that does not end in a REM.
  */
 TOKENIZE:
 				stz		TOKLEN
 				stz		AMPERSAND
+				stz		CONTROW+1
 :next
 				lda		(SRC)
 				cmp		#CR
@@ -166,25 +169,28 @@ NOCONTINUATION:
 				rts
 
 /**
- * A REM: its text as typed to the row's end, then its continuation rows (not after `&`).
+ * A REM: its text as typed to the row's end, then its continuation rows (not after `&`), left in the text.
  * @in SRC - The first character after REM.
  * @out SRC - The CR that ends the REM's last row.
+ * @out CONTROW - The first continuation row; its high byte 0 if none.
  */
 REM:
 				jsr		COPYROW
 				jsr		CHECKLEN
 				bit		AMPERSAND
 				bmi		NOCONTINUATION
-:row
 				jsr		NEXTROW
 				bcs		:done
 				cmp		#RowKind::Continuation
 				bne		:done
+				copyw	ROW, CONTROW
+:row
 				copyw	ROW, SRC
-				lda		#CR
-				jsr		EMIT
-				jsr		COPYROW
-				bra		:row
+				jsr		ENDROW
+				jsr		NEXTROW
+				bcs		:done
+				cmp		#RowKind::Continuation
+				beq		:row
 :done
 				rts
 
@@ -196,11 +202,24 @@ REM:
 COPYROW:
 				lda		(SRC)
 				cmp		#CR
-				beq		:done
+				beq		ROWDONE
 				jsr		EMIT
 				incw	SRC
 				bra		COPYROW
-:done
+
+/**
+ * Moves SRC to its row's CR.
+ * @in SRC - In a row.
+ * @out SRC - The row's CR.
+ * @out A - Clobbered.
+ */
+ENDROW:
+				lda		(SRC)
+				cmp		#CR
+				beq		ROWDONE
+				incw	SRC
+				bra		ENDROW
+ROWDONE:
 				rts
 
 /**

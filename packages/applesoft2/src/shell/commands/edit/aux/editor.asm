@@ -4,7 +4,7 @@
  *   - the text: a gap buffer (buffer.asm) from BUF_START to BUF_END, lines ended by CR, characters without bit 7;
  *   - the screen (screen.asm): drawn on the text page directly, the status bar on row 0, the text on rows 1-22,
  *     messages on row 23;
- *   - the keys: below.
+ *   - the keys: below; Open-Apple S saves (save.asm).
  */
 				.segment	EDITAUX
 				.namespace	editor
@@ -116,6 +116,7 @@ EDITOR:
 				stz		MODIFIED
 				stz		MESSAGE
 				stz		QUIT
+				stz		SAVED
 				stz		KEYHEAD
 				stz		KEYTAIL
 				lda		#FLAG_ON
@@ -129,6 +130,7 @@ EDITOR:
 				bit		QUIT
 				bpl		:loop
 				sta		io::PAGE2OFF
+				lda		SAVED			; for BIN/EDIT
 				jmp		AUXLEAVEADDR
 
 /**
@@ -234,10 +236,10 @@ KEYS_COUNT		.equ	.pc-KEYS
 KEYHANDLERS:	.dw		LEFTKEY, RIGHTKEY, UPKEY, DOWNKEY, NEWLINE, DELLEFTKEY, DELRIGHTKEY, DELLINE, ESCKEY
 				.assert	.pc-KEYHANDLERS == 2*KEYS_COUNT
 
-/* With Open-Apple: < and > also unshifted, as , and . */
-OAKEYS:			.db		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, '<', ',', '>', '.'
+/* With Open-Apple: < and > also unshifted, as , and . ; S in either case */
+OAKEYS:			.db		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, '<', ',', '>', '.', 'S', 's'
 OAKEYS_COUNT	.equ	.pc-OAKEYS
-OAHANDLERS:		.dw		LINEHOME, LINEEND, PAGEUP, PAGEDOWN, TOP, TOP, BOTTOM, BOTTOM
+OAHANDLERS:		.dw		LINEHOME, LINEEND, PAGEUP, PAGEDOWN, TOP, TOP, BOTTOM, BOTTOM, SAVEKEY, SAVEKEY
 				.assert	.pc-OAHANDLERS == 2*OAKEYS_COUNT
 
 /**
@@ -534,7 +536,7 @@ DELLINE:
 :modified
 				jmp		MODIFYLINES
 
-/* Esc: quits; when the text has changed, Y confirms (phase 1: there is no save yet). */
+/* Esc: quits; when the text has changed since it was opened or saved, Y confirms. */
 ESCKEY:
 				lda		MODIFIED
 				beq		:quit
@@ -571,6 +573,7 @@ KEYBUF:			.res	KEY_SLOTS		; ASCII plus Open-Apple in bit 7
 				.include	"buffer.asm"
 				.include	"screen.asm"
 				.include	"compiler/compiler.asm"
+				.include	"save.asm"
 
 				.segment	EDITAUX
 				.namespace	editor

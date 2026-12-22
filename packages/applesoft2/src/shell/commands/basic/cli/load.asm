@@ -85,3 +85,37 @@ LOADNAMED:								; BASIC's workspace contains the pathname
 				stz		session::READY
 :out
 				rts
+
+/**
+ * Service::ProgramChanged: where a command writes the program, then the program it wrote.
+ * @in Y - A ProgramChange.
+ * @in A,X - Commit: the program's address, low/high.
+ * @out A,X - Where: the program's address, low/high.
+ * @out Y - Where: the page the program's end stays at or below.
+ * @out C - Set for another Y.
+ */
+PROGRAMCHANGED:
+				cpy		#ProgramChange::Commit
+				beq		:commit
+				bcs		:done
+				ldy		#>resident::LIMIT
+				lda		session::LOADED
+				beq		:default
+				lda		session::LOADAT
+				ldx		session::LOADAT+1
+				clc
+				rts
+:default
+				lda		#<sys::PROGSTART
+				ldx		#>sys::PROGSTART
+				clc
+				rts
+:commit
+				sta		session::LOADAT
+				stx		session::LOADAT+1
+				stz		session::READY
+				lda		#1
+				sta		session::LOADED
+				clc
+:done
+				rts

@@ -189,7 +189,7 @@ On entry, the aux editor moves the listing to the end of the gap buffer and puts
 | Ctrl-D                  | Delete right                               |
 | Ctrl-Y                  | Delete the line                            |
 | Open-Apple `S`          | Save: compile into memory                  |
-| Esc                     | Quit (asks `SAVE? Y/N/ESC` when modified)  |
+| Esc                     | Quit (asks `QUIT WITHOUT SAVING? (Y/N)` when modified since the last save) |
 
 Open-Apple is `$C061` bit 7. Insert mode only. Find, cut/paste and undo are later work.
 
@@ -218,7 +218,8 @@ against `compileApplesoft`.
 
 ### Two passes over the text, no item stream
 
-0. **Prepare**: the gap moved to the text's end (the cursor to the end), so the text is contiguous; put back after.
+0. **Prepare**: the gap moved to the text's end, so the text is contiguous from `BUF_START`, with a CR written in the
+   gap after a last row that has none (`TEXTEND`); put back after, where it was, or at the error.
 1. **Index**: one entry per line (number, offset), sorted by number (an insertion sort: the text is mostly in order).
    The last line of a duplicate number wins; a number alone deletes the line (the ROM's line entry). A line that does
    not start with a number 0-63999 is `?SYNTAX ERROR`; empty lines are skipped. **`REM` continuation**: a row after a
@@ -226,7 +227,9 @@ against `compileApplesoft`.
    host tokenizer's rule): a `REM` may hold CRs. The text stays as typed; only the compiled program is in order.
 2. **Pass 1** (may fail) walks the index in order: tokenize and scan each line, count the names (name table: class,
    two characters, uses, first appearance), the line's size, the DATA items; check the reals for overflow. **Every
-   error is raised here**: the message on row 23, the cursor on the line.
+   error is raised here**: the message on row 23, the cursor where the compiler stopped (the row, or the line's text
+   after its number). A `REM`'s continuation rows are not copied to the line buffer: the scanner reads them in the
+   text, so a `REM` is as long as its rows make it.
 3. **Rank**: slots by decreasing use, ties in order of first appearance, per class. 256 names in a class is an error
    (the host takes 256, but the header's count of a class is a byte).
 4. **Lay out**: line addresses from `LOADAT`, the DATA table, the header. The program must end below the variable
@@ -236,6 +239,13 @@ against `compileApplesoft`.
    their slots and resolved targets (an unknown line gives `$0000`, as the host does). No copy of the fast form in aux.
 6. **Commit**: `BIN/EDIT` tells BASIC through `Service::ProgramChanged` (`session::READY` to 0: variables reset,
    `CONT` refused). The program is `LOADED`.
+
+**Where a save goes**: before entering the editor, `BIN/EDIT` asks BASIC (`Service::ProgramChanged`, `Where`): the
+loaded program's address, or `$0801` with none, and the banks' default base (`$8000`). The limit is that base, or
+`BIN/EDIT`'s own page when the shell put it lower (after variables moved down by `LOMEM:`). It writes them in the
+compiler's `BASE` and `LIMIT` in aux RAM, and turns the save on (`CANSAVE`). Without BASIC at its prompt (the `>`
+prompt, a named file) the save says `OPEN FROM BASIC TO SAVE`. The editor returns whether it saved; after any save,
+even one followed by discarded edits, `BIN/EDIT` commits (`Commit`, the address).
 
 Since only pass 1 can fail, an error leaves the loaded program untouched. `BIN/EDIT` is safe from pass 2: from BASIC
 it is loaded above the variables, which start at `$8000` or above.
@@ -260,7 +270,7 @@ it is loaded above the variables, which start at `$8000` or above.
 
 The scratch area (`AUX_SCRATCH`, `$9000-$BBFF`) holds the line buffer (a page), the line index (6 bytes a line,
 1024 lines, `$9100-$A8FF`) and the name table (6 bytes a name, up to the stub's pages: 810 names); over them an error.
-The compiler's code goes with the editor's: `EDIT.AUX` is 8.9K with 3c (`$0800-$2B95`), the gap buffer from the next
+The compiler's code goes with the editor's: `EDIT.AUX` is 9.4K with 3d (`$0800-$2DBC`), the gap buffer from the next
 page. The boundaries move freely (the corpus' largest text is 1.5K).
 
 Speed: the keywords are in buckets by first character (each lookup tries only those), a GOTO's line is a binary search
@@ -286,11 +296,12 @@ enough for the corpus, a hash if large programs need it.
       only when that line is kept (the host also rejects it after a line typed again later);
    3. _Done_: **3c** the shared float core (`src/lib/float/`), the reals in the text and in `DATA`, tested against
       `compileApplesoft` (with the overflows, the 8-bit scale of `DATA` and a zero's sign). Six of the seven example
-      programs (`vm6502/examples`) compile as the host does; `demo.bas` stops at a `REM` of 479 characters with its
-      continuation rows: `LINEBUF` is a page, so a line's tokens are 255 bytes at most (to lift in 3d);
-   4. **3d** Open-Apple `S`, the errors on row 23, `Service::ProgramChanged`. Test: for every corpus program,
-      decompile → compile on the machine gives the same bytes as `bas2tok --fast` on the `LIST` text of the program
-      (byte-exact). Then RUN after save gives the same screen as before.
+      programs (`vm6502/examples`) compile as the host does; `demo.bas` stopped at a `REM` of 479 characters with its
+      continuation rows, lifted in 3d;
+   4. _Done_: **3d** Open-Apple `S` (`aux/save.asm`), the errors on row 23, `Service::ProgramChanged`, a `REM`'s
+      continuation rows read in the text. Tests (`tests/applesoft2System.test.ts`, EDIT): for each of the seven example
+      programs, the editor's text (the `LIST` form) saved gives the bytes the host compiles from it, and opens again as
+      the same text; a program saved unchanged runs as before; the errors, the cursor and the program left untouched.
 4. **Later**: a disk `SAVE` (BASIC has none yet), editing a source file (text, or the standard `BAS` `$FC` form) for a
    lossless round trip, long variable names, a renumber command, find, cut/paste, loading a program from `>` (the
    lister callable without BASIC's workspace, or EDIT loading the file itself).
@@ -308,7 +319,8 @@ enough for the corpus, a hash if large programs need it.
 - Reals: the float core shared by source with the runtime (an include both builds assemble), not a copy of `FIN`.
 - The compiler: a module of `EDIT.AUX`; per line, tokenize then scan (the host's two stages); pass 1 raises every
   error, pass 2 writes straight to `LOADAT`.
-- Commit: a new BASIC service, `Service::ProgramChanged`. Save writes main RAM only for now.
+- Commit: a new BASIC service, `Service::ProgramChanged`, with `Y` = `Where` (where a save goes, before the editor) or
+  `Commit` (after it). Save writes main RAM only for now, from the BASIC prompt only.
 - A `REM` keeps CRs: an indented row with no number after a `REM` line continues it.
 - `REM` and its text are kept in the fast form (phase 0); long variable names come later; no warning on entry.
 - Loading a program from the `>` prompt: later.
