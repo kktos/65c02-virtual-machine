@@ -3,6 +3,12 @@
 /* MLI entry and system page */
 MLI				.equ	$BF00
 BITMAP			.equ	$BF58			; one bit per page, page 0 in the high bit of the first byte
+NODEV			.equ	$BF10			; the driver address of a slot and drive with no device
+DEVADR32		.equ	$BF26			; the driver address of slot 3, drive 2: /RAM's
+DEVCNT			.equ	$BF31			; the number of devices, less one
+DEVLST			.equ	$BF32			; their unit numbers (DSSS IIII), the last one first
+UNIT_MASK		.equ	$F0				; a unit number's drive and slot
+UNIT_S3D2		.equ	$B0				; slot 3, drive 2
 
 /* MLI calls */
 				.enum	CMD {

@@ -1,0 +1,15 @@
+# EDIT: one assembly, two files (edit.linker.asm): BIN/EDIT, the relocatable shell command, and BIN/EDIT.AUX, the editor
+# it loads in aux RAM.
+input:
+    cpu: 65C02
+    source: main.asm
+
+output:
+    linker:
+        script: edit.linker.asm
+    listing:
+        pass2: true
+        path: ../../../../build/edit.lst
+    symbols:
+        enabled: true
+        path: ../../../../build/edit.sym

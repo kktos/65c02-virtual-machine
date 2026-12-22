@@ -53,6 +53,11 @@ import {
 	shellType,
 	LISTER,
 	SHELL_ORG,
+	MEM_TOP,
+	CROSSING_PAGE,
+	shellEdit,
+	editAux,
+	editSymbols,
 	STUB,
 	STUB_BASE,
 	STUB_RUN,
@@ -89,7 +94,7 @@ const TYPE_BIN = 0x06;
 const RELOCATABLE = 0x0000; // the aux type of a command that goes where it fits
 const RELOC_VERSION = 1; // as src/includes/abi.asm
 const BLOCK_SIZE = PRODOS_BLOCK_SIZE;
-const ECHO_AT = SHELL_ORG - BLOCK_SIZE;
+const ECHO_AT = MEM_TOP - BLOCK_SIZE;
 const HIMEM_MARKER = "HIMEM";
 const isHimemMarker = (call: { cmd: number; region?: { name: string } }) =>
 	call.cmd === HC_ADD_REGION && call.region?.name === HIMEM_MARKER;
@@ -263,11 +268,12 @@ const directory = (names: string[]): Uint8Array => {
 };
 
 /** The machine with the system program started as ProDOS would, up to the first prompt (or the QUIT). */
-const bootSystem = (files: Files, bitmapByte = 0) => {
+const bootSystem = (files: Files, bitmapByte = 0, setup?: (m: Machine) => void) => {
 	const m = boot(true);
 	runUntil(m, () => pc(m) === KEYIN_LOOP);
 	system.forEach((byte, i) => m.bus.write(SYSTEM + i, byte));
 	m.bus.write(STUB_MAP_BYTE, bitmapByte);
+	setup?.(m);
 	m.regs.setUint16(REG_PC_OFFSET, SYSTEM, true);
 	go(m, files, () => pc(m) === GETLN);
 	return m;
@@ -608,6 +614,178 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		]);
 	});
 
+	it("reserves the crossing page under the shell and disconnects /RAM", () => {
+		const NODEV = 0xbf10;
+		const DEVADR32 = 0xbf26;
+		const DEVCNT = 0xbf31;
+		const DEVLST = 0xbf32;
+		const RAM_DRIVER = 0xff00; // any address but NODEV's
+		const NO_DEVICE = 0xbe00;
+		const units = [0x60, 0xbf, 0x70]; // S6D1, /RAM (S3D2), S7D1
+		const crossingByte = BITMAP + (CROSSING_PAGE >> 11);
+		const crossingBit = 0x80 >> ((CROSSING_PAGE >> 8) & 7);
+		const m = bootSystem(newFiles(), 0, (m) => {
+			m.bus.write(NODEV, NO_DEVICE & 0xff);
+			m.bus.write(NODEV + 1, NO_DEVICE >> 8);
+			m.bus.write(DEVADR32, RAM_DRIVER & 0xff);
+			m.bus.write(DEVADR32 + 1, RAM_DRIVER >> 8);
+			m.bus.write(DEVCNT, units.length - 1);
+			units.forEach((unit, i) => m.bus.write(DEVLST + i, unit));
+		});
+		expect(m.bus.read(crossingByte) & crossingBit).toBe(crossingBit);
+		expect(word(m, DEVADR32)).toBe(NO_DEVICE);
+		expect(m.bus.read(DEVCNT)).toBe(units.length - 2);
+		expect([0, 1].map((i) => m.bus.read(DEVLST + i))).toEqual([0x60, 0x70]);
+	});
+
+	it("refuses when the crossing page is taken", () => {
+		const m = bootSystem(newFiles(), 0, (m) => m.bus.write(BITMAP + (CROSSING_PAGE >> 11), 0x80 >> ((CROSSING_PAGE >> 8) & 7)));
+		expect(screenOutput(m).join("\n")).toContain("NO ROOM UNDER PRODOS");
+	});
+
+	describe("EDIT", () => {
+		const ESC = 0x1b;
+		const LEFT = 0x08;
+		const UP = 0x0b;
+		const DOWN = 0x0a;
+		const CTRL_Y = 0x19;
+		const DEL = 0x7f;
+		const EDIT_ZP = 0xe0;
+		const EDIT_ZP_SIZE = 0x10;
+		const editFiles = () => {
+			const files = newFiles();
+			files.files.set("/VOL", { type: TYPE_DIR, aux: 0, storage: STORAGE_VOLUME, data: directory([]) });
+			files.files.set("/VOL/BIN/EDIT", { type: TYPE_BIN, aux: RELOCATABLE, data: shellEdit });
+			files.files.set("/VOL/BIN/EDIT.AUX", { type: TYPE_BIN, aux: 0x0800, data: editAux });
+			files.files.set("/VOL/BIN/COLS", { type: TYPE_BIN, aux: RELOCATABLE, data: shellCols });
+			return files;
+		};
+		const getKey = () => editSymbols.EDITOR!.GETKEY!;
+		/** The editor waiting for a key, none left to read. */
+		const waiting = (m: Machine) =>
+			pc(m) === getKey() && m.bus.ramRdAux && !m.bus.keyboard!.getKeyboardState().queued && !(m.bus.read(0xc000) & 0x80);
+		/** Keys (text, or key codes) given to the editor, run until it waits for the next one. */
+		const keys = (m: Machine, files: Files, ...input: (string | number)[]) => {
+			for (const key of input) {
+				if (typeof key === "number") m.bus.keyboard!.type([key]);
+				else typeKeys(m, key);
+				runUntil(m, () => pc(m) !== getKey());
+				go(m, files, () => waiting(m));
+			}
+		};
+		const rows = (m: Machine) => m.bus.getTextScreen().map((line) => line.trimEnd());
+		const startEdit = (files: Files) => {
+			const m = bootSystem(files);
+			type(m, files, "COLS 80");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			return m;
+		};
+
+		it("needs the 80 columns and its aux image", () => {
+			const files = editFiles();
+			const m = bootSystem(files);
+			expect(type(m, files, "EDIT")).toMatch(/80 COLUMNS ONLY: COLS 80 FIRST$/);
+			type(m, files, "COLS 80");
+			expect(type(m, files, "EDIT X")).toContain("USAGE: EDIT");
+			files.files.set("/VOL/BIN/EDIT.AUX", { type: TYPE_BIN, aux: 0x0800, data: editAux.slice(0, 0x100) });
+			expect(type(m, files, "EDIT")).toContain("EDIT.AUX DOES NOT MATCH EDIT");
+			files.files.delete("/VOL/BIN/EDIT.AUX");
+			expect(type(m, files, "EDIT")).toMatch(/\?COMMAND EXIT \$46$/);
+		});
+
+		it("opens an empty buffer in aux RAM and draws its status bar", () => {
+			const m = startEdit(editFiles());
+			const screen = rows(m);
+			expect(screen[0]).toMatch(/^EDIT {3}LINE 1 {3}COL 1 {3}FREE \d+$/);
+			expect(screen.slice(1)).toEqual(Array(23).fill(""));
+			expect(m.bus.ramRdAux && m.bus.ramWrAux && !m.bus.altZp).toBe(true);
+		});
+
+		it("types, splits and joins lines, moves, deletes, then quits on Esc and Y", () => {
+			const files = editFiles();
+			const m = startEdit(files);
+			keys(m, files, "10 PRINT", "\n", "20 GOTO 10");
+			expect(rows(m).slice(1, 3)).toEqual(["10 PRINT", "20 GOTO 10"]);
+			expect(rows(m)[0]).toMatch(/LINE 2 {3}COL 11 {3}\*/);
+			keys(m, files, UP, "X");
+			expect(rows(m).slice(1, 3)).toEqual(["10 PRINTX", "20 GOTO 10"]);
+			keys(m, files, DOWN, LEFT, LEFT, LEFT, "5");
+			expect(rows(m)[2]).toBe("20 GOT5O 10");
+			keys(m, files, ...Array(7).fill(LEFT), DEL);
+			expect(rows(m).slice(1, 3)).toEqual(["10 PRINTX20 GOT5O 10", ""]);
+			keys(m, files, CTRL_Y);
+			expect(rows(m).slice(1, 3)).toEqual(["", ""]);
+			keys(m, files, "A".repeat(239), "B");
+			expect(rows(m)[23]).toBe("LINE TOO LONG");
+			expect(rows(m)[1]).toBe("A".repeat(79)); // scrolled: the cursor, past the line's end, on the last column
+			keys(m, files, ESC);
+			expect(rows(m)[23]).toBe("QUIT WITHOUT SAVING? (Y/N)");
+			keys(m, files, "N");
+			expect(rows(m)[23]).toBe("");
+			typeKeys(m, "\x1bY");
+			go(m, files, () => pc(m) === GETLN);
+			expect(m.bus.ramRdAux || m.bus.ramWrAux || m.bus.altZp).toBe(false);
+		});
+
+		it("scrolls the view with the cursor and moves by Open-Apple keys", () => {
+			const files = editFiles();
+			const m = startEdit(files);
+			const RIGHT = 0x15;
+			const CTRL_D = 0x04;
+			const openApple = (key: string | number) => {
+				m.bus.pressKey("Alt", "AltLeft");
+				keys(m, files, key);
+				m.bus.releaseKey("Alt", "AltLeft");
+			};
+			const lines = Array.from({ length: 30 }, (_, i) => `${(i + 1) * 10} REM ${i + 1}`);
+			keys(m, files, lines.join("\n"));
+			expect(rows(m)[0]).toMatch(/LINE 30 {3}COL 11 /);
+			expect(rows(m).slice(1, 23)).toEqual(lines.slice(8));
+			openApple("<");
+			expect(rows(m)[0]).toMatch(/LINE 1 {3}COL 1 /);
+			expect(rows(m).slice(1, 23)).toEqual(lines.slice(0, 22));
+			openApple(DOWN);
+			expect(rows(m)[0]).toMatch(/LINE 23 /);
+			expect(rows(m)[22]).toBe(lines[22]);
+			openApple(UP);
+			expect(rows(m)[0]).toMatch(/LINE 1 /);
+			openApple(RIGHT);
+			expect(rows(m)[0]).toMatch(/COL 9 /);
+			keys(m, files, CTRL_D);
+			expect(rows(m)[1]).toBe("10 REM 120 REM 2");
+			openApple(LEFT);
+			expect(rows(m)[0]).toMatch(/COL 1 /);
+			openApple(">");
+			expect(rows(m)[0]).toMatch(/LINE 29 {3}COL 11 /);
+		});
+
+		it("leaves main memory and its zero page as they were", () => {
+			const files = editFiles();
+			const m = bootSystem(files);
+			type(m, files, "COLS 80");
+			const zp = Array.from({ length: EDIT_ZP_SIZE }, (_, i) => (i * 37 + 5) & 0xff);
+			zp.forEach((byte, i) => m.bus.write(EDIT_ZP + i, byte));
+			const program = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => m.bus.read(from + i));
+			const before = program(0x0800, 0x9000);
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			keys(m, files, "HELLO", "\n", "WORLD");
+			typeKeys(m, "\x1bY");
+			go(m, files, () => pc(m) === GETLN);
+			expect(Array.from({ length: EDIT_ZP_SIZE }, (_, i) => m.bus.read(EDIT_ZP + i))).toEqual(zp);
+			expect(program(0x0800, 0x9000)).toEqual(before);
+			typeKeys(m, "EDIT\n"); // again: the crossing is reinstalled, and Esc on an unchanged text quits at once
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			expect(rows(m)[1]).toBe("");
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+		});
+	});
+
 	it("marks HIMEM on the memory map, and moves it while a command is loaded", () => {
 		const files = newFiles();
 		const m = bootSystem(files);
@@ -615,12 +793,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			m.hypercalls
 				.filter((call) => isHimemMarker(call))
 				.map((call) => (call as { region: { start: number } }).region.start);
-		expect(marks()).toEqual([SHELL_ORG]);
+		expect(marks()).toEqual([MEM_TOP]);
 		type(m, files, "BASIC");
 		expect(marks()).toContain(BASIC_ORG);
 		expect(marks()).toContain(BASIC_HEAP_TOP);
 		type(m, files, "EXIT");
-		expect(marks().at(-1)).toBe(SHELL_ORG);
+		expect(marks().at(-1)).toBe(MEM_TOP);
 	});
 
 	it("refuses when the stub's pages are taken", () => {
@@ -918,7 +1096,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "EXIT");
 
 		const himem = residentSymbols().HIMEMPAGE!;
-		const lowerLimit = SHELL_ORG - BLOCK_SIZE;
+		const lowerLimit = MEM_TOP - BLOCK_SIZE;
 		m.bus.write(himem, lowerLimit >> 8);
 		expect(type(m, files, "BASIC HELP")).toContain("SHELL COMMAND");
 		expect(m.bus.read(himem) << 8).toBe(BASIC_HEAP_TOP - BLOCK_SIZE);
@@ -1494,10 +1672,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, `BLOAD CODE,A=${0x10000 + OTHER}`)).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
-		const lastPage = SHELL_ORG - 0x100;
+		const lastPage = MEM_TOP - 0x100;
 		type(m, files, `BLOAD CODE,A=${lastPage}`);
 		expect(loaded(lastPage)).toBe(true);
-		const commandAt = SHELL_ORG - BLOCK_SIZE; // Both command files occupy one ProDOS block.
+		const commandAt = MEM_TOP - BLOCK_SIZE; // Both command files occupy one ProDOS block.
 		type(m, files, `BLOAD CODE,A=${commandAt}`);
 		expect(loaded(commandAt)).toBe(true);
 		expect(type(m, files, `BLOAD CODE,A$${BASIC_ORG.toString(16)}`)).toContain("LOADS OUTSIDE");
@@ -1531,13 +1709,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("CODE", { type: TYPE_BIN, aux: BASIC_ORG, data: code });
 		const m = bootSystem(files);
 		const limit = () => m.bus.read(residentSymbols().HIMEMPAGE!);
-		expect(limit()).toBe(SHELL_ORG >> 8);
+		expect(limit()).toBe(MEM_TOP >> 8);
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
 		type(m, files, "BASIC");
 		expect(limit()).toBe(BASIC_HEAP_TOP >> 8);
 		type(m, files, "EXIT");
-		expect(limit()).toBe(SHELL_ORG >> 8);
+		expect(limit()).toBe(MEM_TOP >> 8);
 	});
 
 	it("reinitializes BASIC after a shell binary load overwrites its workspace", () => {
@@ -1686,7 +1864,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, 'CATALOG -l   "/VOL/Mixed   " ignored')).toContain("MIXED");
 		expect(files.fileInfoPaths).toContain("/VOL/Mixed");
 		expect(m.bus.read(himem)).toBe(BASIC_HEAP_TOP >> 8);
-		m.bus.write(himem, SHELL_ORG >> 8);
+		m.bus.write(himem, MEM_TOP >> 8);
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");
 		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");
 		expect(type(m, files, "PREFIX")).toContain("/OTHER/");

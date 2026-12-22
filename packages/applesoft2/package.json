@@ -18,8 +18,8 @@
 	},
 	"scripts": {
 		"build": "node tools/build.mjs",
-		"lint:ci": "tsasm fmt --check src/system/asoft2.yaml && tsasm fmt --check src/shell/commands/echo/echo.yaml && tsasm fmt --check src/shell/commands/catalog/catalog.yaml",
-		"lint": "tsasm fmt src/system/asoft2.yaml && tsasm fmt src/shell/commands/echo/echo.yaml && tsasm fmt src/shell/commands/catalog/catalog.yaml",
+		"lint:ci": "tsasm fmt --check src/system/asoft2.yaml && tsasm fmt --check src/shell/commands/echo/echo.yaml && tsasm fmt --check src/shell/commands/catalog/catalog.yaml && tsasm fmt --check src/shell/commands/edit/edit.yaml",
+		"lint": "tsasm fmt src/system/asoft2.yaml && tsasm fmt src/shell/commands/echo/echo.yaml && tsasm fmt src/shell/commands/catalog/catalog.yaml && tsasm fmt src/shell/commands/edit/edit.yaml",
 		"bas2md": "node tools/bas2md.mjs",
 		"bas2tok": "node tools/bas2tok.mjs",
 		"tok2md": "node tools/tok2md.mjs",

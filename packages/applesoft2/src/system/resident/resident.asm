@@ -483,7 +483,7 @@ LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: B
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 ADDRSET:		.db		0
 LOWPAGE:		.db		0				; the first page a file may take
-HIMEMPAGE:		.db		>.segment("SHELL").start	; the first page BLOAD and the heap may not take
+HIMEMPAGE:		.db		>CROSSING_PAGE	; the first page BLOAD and the heap may not take
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0

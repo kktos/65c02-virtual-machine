@@ -132,6 +132,8 @@ export let BASIC_HEAP_TOP: number;
 export const PRODOS_BLOCK_SIZE = 0x200;
 export const saplingBlocks = (size: number) => 1 + Math.ceil(size / PRODOS_BLOCK_SIZE);
 export const SHELL_ORG = 0xa900;
+export const CROSSING_PAGE = 0xa800; // reserved under the shell for EDIT's crossing: the top of the free memory
+export const MEM_TOP = CROSSING_PAGE;
 export let BASIC_ESTK: number;
 export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
@@ -179,6 +181,9 @@ export let shellCols: Uint8Array;
 export let shellAlias: Uint8Array;
 export let shellBload: Uint8Array;
 export let shellBrun: Uint8Array;
+export let shellEdit: Uint8Array;
+export let editAux: Uint8Array;
+export let editSymbols: Record<string, Record<string, number>>;
 export const buildRuntime = (): Uint8Array => {
 	// Each suite builds from its own project directory so parallel runs have independent output files.
 	const scratch = mkdtempSync(join(tmpdir(), "applesoft2-"));
@@ -199,13 +204,16 @@ export const buildRuntime = (): Uint8Array => {
 		shellAlias = new Uint8Array(readFileSync(join(scratch, "build", "ALIAS#f00000")));
 		shellBload = new Uint8Array(readFileSync(join(scratch, "build", "BLOAD#f00000")));
 		shellBrun = new Uint8Array(readFileSync(join(scratch, "build", "BRUN#f00000")));
+		shellEdit = new Uint8Array(readFileSync(join(scratch, "build", "EDIT#f00000")));
+		editAux = new Uint8Array(readFileSync(join(scratch, "build", "EDIT.AUX#060800")));
+		editSymbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "edit.sym"))));
 		symbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "asoft2.sym"))));
 		basicSymbols = symbolSections(new TextDecoder().decode(readFileSync(join(scratch, "build", "basic.sym"))));
 	} finally {
 		rmSync(scratch, { recursive: true });
 	}
 	const { RUNTIME, LISTER: lister } = basicSymbols;
-	BASIC_ORG = SHELL_ORG - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
+	BASIC_ORG = MEM_TOP - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
 	BASIC_HEAP_TOP = BASIC_ORG - basicSymbols.global!.WORKSPACE_PAGES! * PAGE;
 	BASIC_ESTK = BASIC_HEAP_TOP + PAGE;
 	BASIC_WORKSPACE_SIZE = basicSymbols.global!.WORKSPACE_SIZE!;

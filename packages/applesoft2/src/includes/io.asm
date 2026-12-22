@@ -2,6 +2,22 @@
 
 KBD				.equ	$C000			; bit 7 is set while the key is pending
 KBDSTRB			.equ	$C010			; clears the keyboard strobe
+BUTN0			.equ	$C061			; bit 7 is set while Open-Apple is down
+
+/* The //e's memory and display switches: a write sets them, the RD* reads give their state in bit 7. */
+STORE80OFF		.equ	$C000			; PAGE2 flips the display page
+STORE80ON		.equ	$C001			; PAGE2 selects main or aux text page memory instead, whatever RAMRD/RAMWRT say
+RAMRDOFF		.equ	$C002			; read main RAM ($0200-$BFFF)
+RAMRDON			.equ	$C003			; read aux RAM
+RAMWRTOFF		.equ	$C004			; write main RAM
+RAMWRTON		.equ	$C005			; write aux RAM
+ALTCHAROFF		.equ	$C00E			; primary character set (flashing)
+ALTCHARON		.equ	$C00F			; alternate character set (inverse lower case, MouseText)
+RD80STORE		.equ	$C018
+RDALTCHAR		.equ	$C01E
+RD80VID			.equ	$C01F			; the 80-column display
+PAGE2OFF		.equ	$C054			; with 80STORE: the main text page
+PAGE2ON			.equ	$C055			; with 80STORE: the aux text page
 
 MIXSW			.equ	$C053			; mixed graphics and text
 PAGE1SW			.equ	$C054			; display page 1

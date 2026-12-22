@@ -225,6 +225,22 @@ AT_END:
 				cmp		#ARG_CR
 				rts
 
+/* BinDir: see shell.intf.asm. */
+BIN_DIR:
+				ldy		BINPATH
+				beq		:none
+:copy
+				lda		BINPATH,y
+				sta		(PATH_DEST),y
+				dey
+				bpl		:copy
+				ldx		BINPATH
+				clc
+				rts
+:none
+				sec
+				rts
+
 /* Usage: see shell.intf.asm. PATH_DEST is the scratch pointer to the text. */
 USAGE:
 				sta		PATH_DEST

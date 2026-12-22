@@ -78,9 +78,9 @@ The boundaries are `.equ`s in one place (`edit.segments.asm`), and the gap buffe
 The new fast form is built in aux first and copied to `LOADAT` only when the compile succeeds: an error leaves the
 loaded program untouched.
 
-**Prerequisite: `/RAM`.** ProDOS's `/RAM` driver keeps its volume in aux `$0800-$BFFF` (and the aux card, which the
-runtime already uses). `ASOFT2.SYSTEM` must disconnect `/RAM` at startup (ProDOS 8 Technical Note #10) so nothing
-else writes there. To verify first: whether the relocator does it today (nothing in `src/system` mentions it).
+**Prerequisite: `/RAM` (done).** ProDOS's `/RAM` driver keeps its volume in aux `$0800-$BFFF` (and the aux card, which
+the runtime already uses). `ASOFT2.SYSTEM` disconnects `/RAM` at startup (ProDOS 8 Technical Note #10,
+`DISCONNECTRAM` in `src/system/relocator.asm`) so nothing else writes there.
 
 ### Main RAM
 
@@ -108,7 +108,9 @@ LEAVE+3:  sta RAMWRTOFF        ◀─────
 
 `BIN/EDIT` does `jsr ENTER`; the editor ends with `jmp LEAVE`, and the `rts` returns into `BIN/EDIT`. About 15 bytes
 on each side. Where in main: **a page of its own** (decided), reserved by the relocator in the ProDOS bitmap as it does
-for the stub's pages, with the same page kept free in `EDIT.AUX`'s aux layout. The rest of the page is room for the
+for the stub's pages, with the same page kept free in `EDIT.AUX`'s aux layout: `CROSSING_PAGE` = `$A800`
+(`src/includes/abi.asm`), right under the shell; HIMEM starts below it. In aux it falls in the compiler's scratch area,
+which must skip it (phase 3). The rest of the page is room for the
 other crossings and for the editor's main-side helpers. The address is a
 literal in the segments file, shared by both builds. Calls from aux to main (the lister's sink is the other way, and
 later the MLI for load and save) use the same pair with other entry points.
@@ -236,7 +238,7 @@ memory changes.
 ## Phases
 
 0. _Done_: **`REM` kept in the fast form** (above): host compiler, lister, format version 8, docs. Independent of EDIT.
-1. **A text editor that works on its own.** No program involved: EDIT opens an empty buffer.
+1. _Done_: **A text editor that works on its own.** No program involved: EDIT opens an empty buffer.
    1. Infrastructure: `/RAM` disconnect (if missing), `BIN/EDIT` + `EDIT.AUX` build (`edit.yaml`, two outputs as
       `basic.yaml` does), the aux loader, the trampoline, the 80-column check. EDIT enters aux, clears the screen,
       waits for Esc, returns. Test: the headless //e, memory and banks unchanged after a round trip.
@@ -255,6 +257,11 @@ memory changes.
    lister callable without BASIC's workspace, or EDIT loading the file itself).
 
 ## Decisions
+
+- `BIN/EDIT` finds `EDIT.AUX` through a new shell service, `ShellService::BinDir` (the `binDir` macro): commands reach
+  the shell only through its interface (`src/shell/commands/CLAUDE.md`).
+- `EDIT.AUX` is checked by its size against the image `BIN/EDIT` was built with: `EDIT.AUX DOES NOT MATCH EDIT`.
+- Phase 1: Esc on a changed text asks `QUIT WITHOUT SAVING? (Y/N)`; Open-Apple `S` comes with the compiler (phase 3).
 
 - The trampoline: a range at the same address on both sides (not `XFER`), in a page of its own.
 - Save sorts the lines by number; the last of a duplicate number wins; the text stays as typed.

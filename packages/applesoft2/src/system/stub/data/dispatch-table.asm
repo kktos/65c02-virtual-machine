@@ -32,6 +32,7 @@ DISPATCHTABLE:
 				service	ShellService::ReadWord, shell::READ_WORD, MAP_KEEP
 				service	ShellService::Execute, shell::EXECUTE_LINE, MAP_KEEP
 				service	ShellService::PrintNumber, shell::PRINT_NUMBER, MAP_KEEP
+				service	ShellService::BinDir, shell::BIN_DIR, MAP_KEEP
 				service	KernelService::LoadProgram, resident::LOADPROGRAM, MAP_KEEP
 				service	KernelService::MarkCommandFailed, resident::MARK_COMMAND_FAILED, MAP_KEEP
 

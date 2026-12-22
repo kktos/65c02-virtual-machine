@@ -109,6 +109,21 @@ CMD_HIMEM		.equ	$05
 				.end
 
 /**
+ * Copies the path of the shell's BIN directory, where the disk commands are, as a length-prefixed string ending in "/".
+ * @param destination - Buffer address (PATHMAX+1 bytes, via PATH_DEST).
+ * @out C - Clear on success; set if the shell has no BIN directory (no prefix at startup).
+ * @out X - Path length.
+ * @out Y - Clobbered.
+ */
+				.macro	binDir destination
+					ldx		#<destination
+					stx		PATH_DEST
+					ldx		#>destination
+					stx		PATH_DEST+1
+					dispatch	ShellService::BinDir
+				.end
+
+/**
  * Calls a routine by its address, with no slot in the dispatch table. The four bytes after the call are the selector,
  * the address and the bank flags, so the registers reach the routine as the caller set them.
  * @param address - The routine.

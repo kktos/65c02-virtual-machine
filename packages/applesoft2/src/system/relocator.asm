@@ -4,7 +4,8 @@
  *
  *   - the machine: an enhanced //e or a //c, with the aux 64K
  *   - the stub (the STUB segment) goes to STUB, just under ProDOS' global page: the pages are checked free in the
- *     BITMAP, then marked taken
+ *     BITMAP, then marked taken; so is the crossing page (CROSSING_PAGE), right under the shell
+ *   - /RAM is disconnected: its volume is the aux 64K, where BASIC and EDIT keep their code and data
  *   - the aux language card gets the monitor's ROM copied in it ($F800-$FFFF; ProDOS keeps its kernel, interrupt
  *     handlers and drivers in the whole main card) and, for the VM's memory map, the names of the regions (the MAPNAMES
  *     segment, bank 2). The runtime and the lister are the BASIC command's: its own relocator installs them.
@@ -51,6 +52,12 @@ STUBMASK		.equ	((($FF00>>STUBPAGES)&$FF)>>STUBBIT)	; the bits of the stub's page
 
 				.assert	STUBBIT+STUBPAGES <= 8, "the stub's pages cross a BITMAP byte"
 
+CROSSBYTE		.equ	prodos::BITMAP+(CROSSING_PAGE>>11)	; the BITMAP byte of the crossing page
+CROSSMASK		.equ	HIGHBIT>>((CROSSING_PAGE>>8)&7)	; and its bit
+
+				.assert	.lobyte(CROSSING_PAGE) == 0, "the crossing page is a whole page"
+				.assert	CROSSING_PAGE+PAGE_SIZE == .segment("SHELL").start, "the crossing page is right under the shell"
+
 				.assert	stub::STUBEND-.segment("STUB").start <= $100, "the stub's code is one page"
 
 MONITOR_LAST	.equ	$FFFF			; the last byte of the ROM, in the monitor image
@@ -74,12 +81,20 @@ SYSTEM:
 :stub
 				lda		STUBBYTE
 				and		#STUBMASK
+				bne		:busy
+				lda		CROSSBYTE
+				and		#CROSSMASK
 				beq		:free
+:busy
 				printAndQuit	MSGBUSY
 :free
 				lda		STUBBYTE
 				ora		#STUBMASK
 				sta		STUBBYTE
+				lda		CROSSBYTE
+				ora		#CROSSMASK
+				sta		CROSSBYTE
+				jsr		DISCONNECTRAM
 				copypages	t_stub+1, .segment("STUBHELPERS").start, STUBPAGES
 
     /* the monitor, in the aux card */
@@ -192,6 +207,47 @@ ok
 MSG:				cline	"NEEDS AN ENHANCED //E OR //C, 128K"
 				}
 
+
+/**
+ * Disconnects /RAM, as ProDOS 8 Technical Note #10 does: its volume is the aux 64K, which Applesoft2 uses. The slot 3,
+ * drive 2 unit leaves the device list and its driver address becomes NODEV's. Nothing to do when it is not connected.
+ * @out A,X - Clobbered.
+ */
+				.proc	DISCONNECTRAM {
+					lda		prodos::DEVADR32
+					cmp		prodos::NODEV
+					bne		connected
+					lda		prodos::DEVADR32+1
+					cmp		prodos::NODEV+1
+					beq		done
+connected
+					ldx		prodos::DEVCNT
+find
+					lda		prodos::DEVLST,x
+					and		#prodos::UNIT_MASK
+					cmp		#prodos::UNIT_S3D2
+					beq		shift
+					dex
+					bpl		find
+					bra		unplug		; not in the list: the driver address alone
+shift
+					cpx		prodos::DEVCNT
+					beq		last
+					lda		prodos::DEVLST+1,x
+					sta		prodos::DEVLST,x
+					inx
+					bra		shift
+last
+					stz		prodos::DEVLST,x
+					dec		prodos::DEVCNT
+unplug
+					lda		prodos::NODEV
+					sta		prodos::DEVADR32
+					lda		prodos::NODEV+1
+					sta		prodos::DEVADR32+1
+done
+					rts
+				}
 
 /* Copy X pages from page A (main RAM or ROM) to page Y (the aux card for card addresses when ALTZP is on). */
 COPY:

@@ -1,0 +1,372 @@
+/*
+ * The screen (PLAN.md, Screen): each row is built in LINEBUF, as screen codes, then written to the text page, the
+ * even columns in its aux half and the odd ones in its main half (80STORE on: PAGE2 picks the half). The whole screen
+ * is redrawn after each key: the status bar, the text rows from TOPLINE, the message row. A line wider than the
+ * screen scrolls on the cursor's row only.
+ */
+				.segment	EDITAUX
+				.namespace	editor
+
+TEXT_PAGE		.equ	$0400
+SCREEN_ROWS		.equ	24
+SCREEN_COLS		.equ	80
+HALF_COLS		.equ	SCREEN_COLS/2	; the columns of each half of the text page
+ROW_GROUP		.equ	8				; rows 0-7, 8-15, 16-23 interleave
+ROW_STRIDE		.equ	$80				; from a row to the next in a group
+GROUP_STRIDE	.equ	HALF_COLS		; from a group to the next
+STATUS_ROW		.equ	0
+FIRST_TEXT_ROW	.equ	1
+LAST_TEXT_ROW	.equ	22
+MESSAGE_ROW		.equ	23
+TEXT_ROWS		.equ	LAST_TEXT_ROW-FIRST_TEXT_ROW+1
+
+/* Screen codes of the alternate set: bit 7 normal; inverse below $40, and for $40-$5F (upper case) at $00-$1F. */
+UPPER_FIRST		.equ	$40
+LOWER_FIRST		.equ	$60
+INVERSE_UPPER	.equ	$3F				; the mask from an upper case character to its inverse code
+BLANK			.equ	SPACE|HIGHBIT
+
+				.function	rowAddress(row) = TEXT_PAGE + (row & (ROW_GROUP-1))*ROW_STRIDE + .floor(row/ROW_GROUP)*GROUP_STRIDE
+				.const	POWERS_OF_TEN = [10000, 1000, 100, 10, 1]
+
+/**
+ * Redraws the whole screen, the view moved first so that the cursor is in it.
+ */
+REDRAW:
+				jsr		SCROLLVIEW
+				jsr		FINDTOP
+				ldx		#FIRST_TEXT_ROW
+:row
+				stx		ROW
+				ldy		#0
+				cpx		CURROW
+				bne		:fill
+				ldy		HSCROLL
+:fill
+				jsr		FILLROW
+				ldx		ROW
+				cpx		CURROW
+				bne		:blit
+				jsr		PUTCURSOR
+:blit
+				ldx		ROW
+				jsr		BLIT
+				ldx		ROW
+				inx
+				cpx		#LAST_TEXT_ROW+1
+				bcc		:row
+				jsr		STATUS
+				jmp		MESSAGELINE
+
+/**
+ * Moves the view so that the cursor's line is on a text row, and sets CURROW and HSCROLL.
+ */
+SCROLLVIEW:
+				lda		CURLINE
+				cmp		TOPLINE
+				lda		CURLINE+1
+				sbc		TOPLINE+1
+				bcs		:below
+				copyw	CURLINE, TOPLINE	; above the view: at its top
+:below
+				lda		CURLINE
+				sec
+				sbc		TOPLINE
+				tax
+				lda		CURLINE+1
+				sbc		TOPLINE+1
+				bne		:follow
+				cpx		#TEXT_ROWS
+				bcc		:row
+:follow
+				lda		CURLINE			; below the view: at its bottom
+				sec
+				sbc		#TEXT_ROWS-1
+				sta		TOPLINE
+				lda		CURLINE+1
+				sbc		#0
+				sta		TOPLINE+1
+				ldx		#TEXT_ROWS-1
+:row
+				txa
+				clc
+				adc		#FIRST_TEXT_ROW
+				sta		CURROW
+				lda		CURCOL
+				sec
+				sbc		#SCREEN_COLS-1
+				bcs		:scroll
+				lda		#0
+:scroll
+				sta		HSCROLL
+				rts
+
+/**
+ * Points PTR at the start of the view's first line: back from the cursor, as many lines as the cursor's row is below
+ * the first text row. Those lines are all before the gap.
+ */
+FINDTOP:
+				copyw	GAPLO, PTR
+				lda		CURROW
+				sec
+				sbc		#FIRST_TEXT_ROW
+				tax
+:line
+				jsr		LINESTART
+				dex
+				bmi		:done
+				decw	PTR				; the CR of the line before
+				bra		:line
+:done
+				rts
+
+/**
+ * Fills LINEBUF with the line at PTR, and moves PTR to the next line. Past the text's end, the row is blank.
+ * @in Y - How many of the line's characters to skip (the horizontal scroll).
+ */
+FILLROW:
+				sty		SKIP
+				ldy		#0
+:next
+				jsr		NEXTCHAR
+				bcs		PADROW
+				cmp		#CR
+				beq		PADROW
+				ldx		SKIP
+				beq		:put
+				dec		SKIP
+				bra		:next
+:put
+				cpy		#SCREEN_COLS
+				bcs		:next			; past the screen's edge
+				ora		#HIGHBIT
+				sta		LINEBUF,y
+				iny
+				bra		:next
+
+/**
+ * Fills the rest of LINEBUF with spaces.
+ * @in Y - The first column to fill.
+ */
+PADROW:
+				lda		#BLANK
+:fill
+				cpy		#SCREEN_COLS
+				bcs		:done
+				sta		LINEBUF,y
+				iny
+				bra		:fill
+:done
+				rts
+
+/* Shows the cursor: the character under it in inverse. */
+PUTCURSOR:
+				lda		CURCOL
+				sec
+				sbc		HSCROLL
+				tax
+				lda		LINEBUF,x
+				jsr		INVERSE
+				sta		LINEBUF,x
+				rts
+
+/**
+ * The inverse screen code of a normal one.
+ * @in A - The normal code (bit 7 set).
+ * @out A - The inverse code.
+ */
+INVERSE:
+				and		#ASCII_MASK
+				cmp		#UPPER_FIRST
+				bcc		:done
+				cmp		#LOWER_FIRST
+				bcs		:done
+				and		#INVERSE_UPPER
+:done
+				rts
+
+/**
+ * Writes LINEBUF to a row of the screen.
+ * @in X - The row.
+ */
+BLIT:
+				lda		ROWLO,x
+				sta		SCREEN
+				lda		ROWHI,x
+				sta		SCREEN+1
+				sta		io::PAGE2ON		; the even columns
+				ldx		#0
+				jsr		:half
+				sta		io::PAGE2OFF	; the odd ones
+				ldx		#1
+:half
+				ldy		#0
+:column
+				lda		LINEBUF,x
+				sta		(SCREEN),y
+				inx
+				inx
+				iny
+				cpy		#HALF_COLS
+				bcc		:column
+				rts
+
+/* The status bar, in inverse: the line and the column (from 1), * once the text has changed, the free bytes. */
+STATUS:
+				ldy		#0
+				ldx		#TXTLINE-TEXTS
+				jsr		PUTTEXT
+				lda		CURLINE
+				clc
+				adc		#1
+				sta		NUM
+				lda		CURLINE+1
+				adc		#0
+				sta		NUM+1
+				jsr		PUTNUM
+				ldx		#TXTCOL-TEXTS
+				jsr		PUTTEXT
+				lda		CURCOL
+				clc
+				adc		#1
+				sta		NUM
+				lda		#0
+				adc		#0
+				sta		NUM+1
+				jsr		PUTNUM
+				lda		MODIFIED
+				beq		:free
+				ldx		#TXTMODIFIED-TEXTS
+				jsr		PUTTEXT
+:free
+				ldx		#TXTFREE-TEXTS
+				jsr		PUTTEXT
+				lda		GAPHI
+				sec
+				sbc		GAPLO
+				sta		NUM
+				lda		GAPHI+1
+				sbc		GAPLO+1
+				sta		NUM+1
+				jsr		PUTNUM
+				jsr		PADROW
+				ldx		#SCREEN_COLS-1
+:inverse
+				lda		LINEBUF,x
+				jsr		INVERSE
+				sta		LINEBUF,x
+				dex
+				bpl		:inverse
+				ldx		#STATUS_ROW
+				jmp		BLIT
+
+/* The message row: MESSAGE's text, or blank. */
+MESSAGELINE:
+				ldy		#0
+				ldx		MESSAGE
+				beq		:pad
+				jsr		PUTTEXT
+:pad
+				jsr		PADROW
+				ldx		#MESSAGE_ROW
+				jmp		BLIT
+
+/**
+ * Copies a text of TEXTS to LINEBUF.
+ * @in X - Its offset in TEXTS.
+ * @in Y - The column.
+ * @out Y - The column after it.
+ */
+PUTTEXT:
+				lda		TEXTS,x
+				beq		:done
+				ora		#HIGHBIT
+				sta		LINEBUF,y
+				inx
+				iny
+				bra		PUTTEXT
+:done
+				rts
+
+/**
+ * Writes NUM in decimal to LINEBUF, with no leading zero.
+ * @in Y - The column.
+ * @out Y - The column after it.
+ */
+PUTNUM:
+				ldx		#0
+				stz		LEAD
+:power
+				lda		#'0'
+				sta		DIGIT
+:subtract
+				lda		NUM
+				sec
+				sbc		POWERSLO,x
+				pha
+				lda		NUM+1
+				sbc		POWERSHI,x
+				bcc		:digit
+				sta		NUM+1
+				pla
+				sta		NUM
+				inc		DIGIT
+				bra		:subtract
+:digit
+				pla
+				lda		DIGIT
+				cpx		#.len(POWERS_OF_TEN)-1
+				beq		:put			; the units, even 0
+				cmp		#'0'
+				bne		:put
+				bit		LEAD
+				bpl		:skip
+:put
+				ora		#HIGHBIT
+				sta		LINEBUF,y
+				iny
+				lda		#FLAG_ON
+				sta		LEAD
+:skip
+				inx
+				cpx		#.len(POWERS_OF_TEN)
+				bcc		:power
+				rts
+
+POWERSLO:
+				.for	power of POWERS_OF_TEN
+					.db		.lobyte(power)
+				.end
+POWERSHI:
+				.for	power of POWERS_OF_TEN
+					.db		.hibyte(power)
+				.end
+
+ROWLO:
+				.repeat	SCREEN_ROWS AS row FROM 0
+					.db		.lobyte(rowAddress(row))
+				.end
+ROWHI:
+				.repeat	SCREEN_ROWS AS row FROM 0
+					.db		.hibyte(rowAddress(row))
+				.end
+
+/* The texts of the status bar and the messages: MESSAGE holds an offset, so none is at 0. */
+TEXTS:			.db		0
+TXTLINE:		.cstr	"EDIT   LINE "
+TXTCOL:			.cstr	"   COL "
+TXTMODIFIED:	.cstr	"   *"
+TXTFREE:		.cstr	"   FREE "
+MSGLONG:		.cstr	"LINE TOO LONG"
+MSGFULL:		.cstr	"NO ROOM LEFT"
+MSGDISCARD:		.cstr	"QUIT WITHOUT SAVING? (Y/N)"
+
+CURROW:			.db		0				; the cursor's screen row
+HSCROLL:		.db		0				; the columns of the cursor's line scrolled out on the left
+ROW:			.db		0
+SKIP:			.db		0
+LEAD:			.db		0				; FLAG_ON once a digit is written
+DIGIT:			.db		0
+LINEBUF:		.res	SCREEN_COLS
+
+				.end	namespace
