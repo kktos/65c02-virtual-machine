@@ -176,6 +176,15 @@ describe("Applesoft2 compiler", () => {
 		expect(lines[3]?.body).toEqual([0, fastToken("REM")]);
 	});
 
+	it("compiles REM continuations with carriage returns, including comments longer than 239 bytes", () => {
+		const comment = "text".repeat(80);
+		const { lines } = compile(`10 REM\r\n\t${comment}\r\n  more\rtext\r\n  20 PRINT 1\r\n`);
+		expect(lines).toHaveLength(2);
+		expect(lines[0]?.body).toEqual([0, fastToken("REM"), ...Buffer.from(`\r\t${comment}\r  more\rtext`)]);
+		expect(() => compile('10 PRINT "REM"\n  stray')).toThrow("line 2: no line number");
+		expect(() => compile("10 DATA REM\rstray")).toThrow("carriage return outside REM");
+	});
+
 	it("stores DATA values once, inline in their binary or string form", () => {
 		const { lines, b, w } = compile('10 DATA 0012, "A:B" :PRINT\n20 DATA x,1E999');
 		const dataAt = w(4) - 0x1000;

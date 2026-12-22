@@ -14,6 +14,9 @@ const PRINT = 0xba;
 const AT = 0xc5;
 const ATN = 0xe1;
 const AMPERSAND = 0xaf;
+const CR = 0x0d;
+const MAX_LINE_BYTES = 239;
+const MAX_ADDRESS = 0xffff;
 
 /** Keywords by name, tried in token order: as the ROM does, the first one that matches wins */
 const KEYWORDS = TOKENS.map((word, i) => ({ word, token: FIRST_TOKEN + i }));
@@ -61,7 +64,7 @@ function matchKeyword(rest: string): { token: number; length: number } | undefin
 }
 
 /** The bytes of a line's text (after its number): keywords tokenized */
-function tokenizeText(text: string): number[] {
+function tokenizeText(text: string): { bytes: number[]; rem: boolean } {
 	const out: number[] = [];
 	let i = 0;
 	let ampersand = false;
@@ -118,6 +121,7 @@ function tokenizeText(text: string): number[] {
 		if (token === AMPERSAND) ampersand = true;
 		if (token === REM) {
 			for (; i < text.length; i++) out.push(text.charCodeAt(i));
+			return { bytes: out, rem: !ampersand };
 		} else if (token === DATA) {
 			// To the next ':' outside a string, spaces and case kept
 			let quoted = false;
@@ -129,25 +133,46 @@ function tokenizeText(text: string): number[] {
 			}
 		}
 	}
-	return out;
+	return { bytes: out, rem: false };
+}
+
+/** Add a carriage return and the continuation row's text to an open REM. */
+function appendRem(body: number[], text: string) {
+	body.push(CR);
+	for (let i = 0; i < text.length; i++) body.push(text.charCodeAt(i));
 }
 
 /**
  * A listing to its tokenized program. Lines: `<number> <statements>`, numbers 0-63999; a number again replaces the
  * line, as typing it would (a number alone deletes it); the lines go in order of number. Blank lines and lines
- * starting with `//` or `#!` (comments of the host file) are skipped.
+ * starting with `//` or `#!` (comments of the host file) are skipped. Indented, unnumbered rows after a REM
+ * continue its text with a carriage return. A literal CR in a REM is also kept.
  */
 export function tokenizeApplesoft(source: string, address = TXTTAB): TokenizedProgram {
 	const byNumber = new Map<number, number[]>();
+	let openRem: number[] | undefined;
 	source.split(/\r?\n/).forEach((raw, index) => {
 		const line = raw.trimStart();
 		if (line === "" || line.startsWith("//") || line.startsWith("#!")) return;
-		const match = /^(\d+)\s?(.*)$/.exec(line);
+		if (openRem && /^[ \t]/.test(raw) && !/^\d/.test(line)) {
+			appendRem(openRem, raw);
+			return;
+		}
+		const cr = line.indexOf("\r");
+		const first = cr < 0 ? line : line.slice(0, cr);
+		const match = /^(\d+)\s?(.*)$/.exec(first);
 		if (!match) throw new ApplesoftSyntaxError("no line number", index + 1);
 		const number = Number(match[1]);
 		if (number > 63999) throw new ApplesoftSyntaxError(`line number ${number} over 63999`, index + 1);
-		const body = tokenizeText(match[2] as string);
-		if (body.length > 239) throw new ApplesoftSyntaxError("line too long (over 239 bytes)", index + 1);
+		const { bytes: body, rem } = tokenizeText(match[2] as string);
+		if (body.length > MAX_LINE_BYTES) {
+			throw new ApplesoftSyntaxError(`line too long (over ${MAX_LINE_BYTES} bytes)`, index + 1);
+		}
+		if (cr >= 0) {
+			if (!rem) throw new ApplesoftSyntaxError("carriage return outside REM", index + 1);
+			appendRem(body, line.slice(cr + 1));
+		}
+		openRem = rem ? body : undefined;
 		if (body.length === 0) byNumber.delete(number);
 		else byNumber.set(number, body);
 	});
@@ -155,6 +180,7 @@ export function tokenizeApplesoft(source: string, address = TXTTAB): TokenizedPr
 	for (const number of [...byNumber.keys()].sort((a, b) => a - b)) {
 		const body = byNumber.get(number) as number[];
 		const next = address + out.length + 4 + body.length + 1;
+		if (next + 2 > MAX_ADDRESS) throw new ApplesoftSyntaxError("program exceeds the 16-bit address space", number);
 		out.push(next & 0xff, next >> 8, number & 0xff, number >> 8, ...body, 0);
 	}
 	out.push(0, 0);

@@ -484,6 +484,16 @@ describe.skipIf(!hasTsasm)("Applesoft2 runtime", () => {
 		);
 	});
 
+	it("runs past multiline REMs and lists a carriage return at the wrap column once", () => {
+		const atWrap = "X".repeat(23);
+		const output = run(
+			`10 REM ${atWrap}\r\n\tFIRST\rSECOND\r\n20 PRINT "BEFORE": REM TEXT\r\n  PRINT "SKIPPED" ${"X".repeat(300)}\r\n30 PRINT "AFTER": LIST 10`,
+		);
+		expect(output).toContain("BEFORE\nAFTER");
+		expect(output).toContain(`${atWrap}\n        FIRST\nSECOND`);
+		expect(output).not.toContain("SKIPPED");
+	});
+
 	// (the fast form keeps no spelling: a long name's end and how a number was typed are not in the program to list)
 	it("LIST: the ranges, the keywords' spaces, the wrap", () => {
 		const prog =
