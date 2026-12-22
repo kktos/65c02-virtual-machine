@@ -951,6 +951,32 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(m.bus.ramRdAux || m.bus.ramWrAux || m.bus.altZp).toBe(false);
 		});
 
+		it("keeps physical keystrokes typed during a full redraw after inserting a line", () => {
+			const files = editFiles();
+			const lines = Array.from({ length: 22 }, (_, i) => `${100 + i * 10} REM ${"X".repeat(65)}`);
+			installProgram(files, "LINES", lines.join("\n"));
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD LINES");
+			typeKeys(m, "SHELL EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			const before = rows(m).slice(1, 23);
+			expect(before[21]).toContain("310");
+
+			// Return splits at the start of the first row. Up and the new text arrive while the screen shifts down.
+			m.bus.pressKey("Enter");
+			m.bus.releaseKey("Enter");
+			for (const key of ["ArrowUp", ..."96 rem test"]) {
+				const next = m.bus.totalCycles + 8_000;
+				runUntil(m, () => m.bus.totalCycles >= next);
+				m.bus.pressKey(key);
+				m.bus.releaseKey(key);
+			}
+			go(m, files, () => waiting(m));
+			expect(rows(m).slice(1, 23)).toEqual(["96 rem test", ...before.slice(0, 21)]);
+		});
+
 		it("scrolls the view with the cursor and moves by Open-Apple keys", () => {
 			const files = editFiles();
 			const m = startEdit(files);

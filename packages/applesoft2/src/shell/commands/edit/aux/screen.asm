@@ -1,8 +1,8 @@
 /*
  * The screen (PLAN.md, Screen): each row is built in LINEBUF, as screen codes, then written to the text page, the
- * even columns in its aux half and the odd ones in its main half (80STORE on: PAGE2 picks the half). The whole screen
- * is redrawn after each key: the status bar, the text rows from TOPLINE, the message row. A line wider than the
- * screen scrolls on the cursor's row only.
+ * even columns in its aux half and the odd ones in its main half (80STORE on: PAGE2 picks the half). While typing
+ * on one line, only that row and the bars are redrawn. Moving between lines or changing the line layout redraws
+ * the window. A line wider than the screen scrolls on the cursor's row only.
  */
 				.segment	EDITAUX
 				.namespace	editor
@@ -30,14 +30,49 @@ BLANK			.equ	SPACE|HIGHBIT
 				.const	POWERS_OF_TEN = [10000, 1000, 100, 10, 1]
 
 /**
- * Redraws the whole screen, the view moved first so that the cursor is in it.
+ * Redraws the view, moving it first so that the cursor is in it.
  */
 REDRAW:
+				bit		REFLOW
+				bmi		:window
+				lda		CURLINE
+				cmp		DRAWNLINE
+				bne		:window
+				lda		CURLINE+1
+				cmp		DRAWNLINE+1
+				bne		:window
+				jsr		SCROLLVIEW		; the horizontal scroll may have changed
+				copyw	GAPLO, PTR
+				jsr		LINESTART
+				ldx		CURROW
+				jsr		DRAWROW
+				bra		:bars
+:window
+				stz		REFLOW
+				copyw	CURLINE, DRAWNLINE
 				jsr		SCROLLVIEW
 				jsr		FINDTOP
 				ldx		#FIRST_TEXT_ROW
 :row
+				jsr		DRAWROW
+				ldx		ROW
+				inx
+				cpx		#LAST_TEXT_ROW+1
+				bcc		:row
+:bars
+				jsr		POLLKEY
+				jsr		STATUS
+				jmp		MESSAGELINE
+
+/**
+ * Draws a text row, polling the keyboard between rows.
+ * @in X - The screen row.
+ * @in PTR - The start of its text, advanced to the next line.
+ */
+DRAWROW:
 				stx		ROW
+				jsr		POLLKEY
+				ldx		ROW
 				stz		SKIP
 				stz		SKIP+1
 				cpx		CURROW
@@ -51,13 +86,7 @@ REDRAW:
 				jsr		PUTCURSOR
 :blit
 				ldx		ROW
-				jsr		BLIT
-				ldx		ROW
-				inx
-				cpx		#LAST_TEXT_ROW+1
-				bcc		:row
-				jsr		STATUS
-				jmp		MESSAGELINE
+				jmp		BLIT
 
 /**
  * Moves the view so that the cursor's line is on a text row, and sets CURROW and HSCROLL.
@@ -118,6 +147,9 @@ FINDTOP:
 				sbc		#FIRST_TEXT_ROW
 				tax
 :line
+				phx
+				jsr		POLLKEY
+				plx
 				jsr		LINESTART
 				dex
 				bmi		:done
@@ -133,6 +165,7 @@ FINDTOP:
 FILLROW:
 				ldy		#0
 :next
+				pollAtBoundary	PTR
 				jsr		NEXTCHAR
 				bcs		PADROW
 				cmp		#CR
@@ -371,6 +404,8 @@ MSGFULL:		.cstr	"NO ROOM LEFT"
 MSGDISCARD:		.cstr	"QUIT WITHOUT SAVING? (Y/N)"
 
 CURROW:			.db		0				; the cursor's screen row
+DRAWNLINE:		.dw		0				; the line with the cursor in the last draw
+REFLOW:			.db		0				; FLAG_ON when the text rows need a full redraw
 HSCROLL:		.dw		0				; the columns of the cursor's line scrolled out on the left
 ROW:			.db		0
 SKIP:			.dw		0
