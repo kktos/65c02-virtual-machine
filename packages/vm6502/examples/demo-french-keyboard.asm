@@ -6,8 +6,12 @@ asm $4000
 ; The //e latch supplies character codes, so the active host keyboard layout
 ; determines which characters reach the program. The French ROM's ASCII
 ; equivalents and vm6502's digit fallbacks for accented keys are accepted.
-; Shift, Control, Caps Lock and Reset are drawn for reference. They have no
-; individual latch code. The Apple keys are read at $C061 and $C062.
+; A key with two legends shows the one typed in yellow: + or = on the +=
+; key. A control code lights Control, its letter and its own key, if any:
+; Return is Control-M and RETURN. A shifted character (Q, %, 1...) lights
+; both Shift keys: the code doesn't say which one is down. Caps Lock and
+; Reset are drawn for reference: they have no latch code. The Apple keys are read at $C061 and
+; $C062.
 ;
 :MODE     EQU $C080
 :PAL_IX   EQU $C088
@@ -32,7 +36,18 @@ asm $4000
 :SHADOW   EQU 130
 :INK      EQU 131
 :ACCENT   EQU 132
-:PALBYTES EQU (:ACCENT+1-:KEYBASE)*3
+:ACTIVE   EQU 133
+:TOPROW   EQU 4
+:BOTTOMROW EQU 5
+:CTRLKEY  EQU 29
+:LETTERS  EQU $40
+:LITKEYS  EQU 3
+:SPACE    EQU $20
+:LSHIFT   EQU 42
+:RSHIFT   EQU 54
+:BITINDEX EQU 7
+:PALBYTES EQU (:ACTIVE+1-:KEYBASE)*3
+:THEMEBYTES EQU (:ACTIVE+1-:BG)*3
 
 :MAIN   PHP
         CLD
@@ -66,7 +81,7 @@ asm $4000
 :THEME  LDA :PALETTE,Y
         STA :PAL_DAT,X
         INY
-        CPY #15
+        CPY #:THEMEBYTES
         BCC :THEME
         LDA #1
         STA :MODE,X
@@ -86,6 +101,9 @@ asm $4000
 
         LDA #:NONE
         STA :LIT
+        STA :LIT+1
+        STA :LIT+2
+        STA :MARK
         STZ :ARMED
         STZ :ESCHELD
         STZ :APPLESTATE
@@ -113,8 +131,23 @@ asm $4000
 :OTHER  STZ :ARMED
         STZ :ESCHELD
 :LOOKUP TAX
+        CMP #:SPACE
+        BCS :PRINTABLE
+        ; A control code: Control, the letter it's typed with, its own key.
+        LDA #:CTRLKEY
+        STA :NEWLIT
+        LDA :KEYMAP+:LETTERS,X
+        STA :NEWLIT+1
         LDA :KEYMAP,X
-        JSR :LIGHT
+        STA :NEWLIT+2
+        LDA #:NONE
+        STA :NEWMARK
+        BRA :SHOW
+:PRINTABLE
+        LDA :KEYMAP,X
+        JSR :ONEKEY
+        JSR :SHIFTS
+:SHOW   JSR :LIGHT
         LDA #8
         STA :FLASH
         BRA :POLL
@@ -140,6 +173,7 @@ asm $4000
         LDA :FLASH
         BNE :VBLANK
         LDA #:NONE
+        JSR :ONEKEY
         JSR :LIGHT
 :VBLANK LDA :VBL
         AND #$80
@@ -191,20 +225,69 @@ asm $4000
         PLP
         RTS
 
-; Change the highlighted latch key, leaving the Apple buttons independent.
-:LIGHT  CMP :LIT
-        BEQ :UNCHANGED
-        PHA
-        LDA :LIT
-        BMI :NEWLIT
+; Ask for key A alone (NONE: no key) as the next keys to light, its
+; bottom legend the one typed.
+:ONEKEY STA :NEWLIT
+        STA :NEWMARK
+        LDY #:BOTTOMROW
+        STY :NEWHALF
+        LDA #:NONE
+        STA :NEWLIT+1
+        STA :NEWLIT+2
+        RTS
+
+; Add the Shift keys to NEWLIT if code X is typed with Shift.
+:SHIFTS TXA
+        AND #:BITINDEX
+        TAY
+        LDA :BITS,Y
+        STA :MASK
+        TXA
+        LSR
+        LSR
+        LSR
+        TAY
+        LDA :SHIFTED,Y
+        AND :MASK
+        BEQ :UNSHIFTED
+        LDA #:TOPROW
+        STA :NEWHALF
+        LDA #:LSHIFT
+        STA :NEWLIT+1
+        LDA #:RSHIFT
+        STA :NEWLIT+2
+:UNSHIFTED
+        RTS
+
+; Light the NEWLIT keys in place of the LIT ones, Apple buttons apart.
+:LIGHT  JSR :REMARK
+        LDX #:LITKEYS-1
+:SAME   LDA :NEWLIT,X
+        CMP :LIT,X
+        BNE :CHANGE
+        DEX
+        BPL :SAME
+        RTS
+:CHANGE LDX #:LITKEYS-1
+:OFF    LDA :LIT,X
+        BMI :OFFNEXT
+        PHX
         LDY #0
         JSR :KEYCOLOR
-:NEWLIT PLA
-        STA :LIT
-        BMI :UNCHANGED
+        PLX
+:OFFNEXT
+        DEX
+        BPL :OFF
+        LDX #:LITKEYS-1
+:ON     LDA :NEWLIT,X
+        STA :LIT,X
+        BMI :ONNEXT
+        PHX
         LDY #3
-        JMP :KEYCOLOR
-:UNCHANGED
+        JSR :KEYCOLOR
+        PLX
+:ONNEXT DEX
+        BPL :ON
         RTS
 
 ; Give key A its normal (Y=0) or pressed (Y=3) RGB triplet.
@@ -221,9 +304,68 @@ asm $4000
         STA :PAL_DAT,X
         RTS
 
-; Build two FILLs from the record: the dark base and the palette-indexed face.
+; Redraw the typed legend: NEWMARK's NEWHALF row in place of MARK's.
+:REMARK LDA :NEWMARK
+        CMP :MARK
+        BNE :MOVEMARK
+        LDA :NEWHALF
+        CMP :MARKHALF
+        BEQ :MARKED
+:MOVEMARK
+        LDA :MARK
+        BMI :NEWMARKED
+        LDY :MARKHALF
+        LDX #:INK
+        JSR :LEGEND
+:NEWMARKED
+        LDY :NEWHALF
+        STY :MARKHALF
+        LDA :NEWMARK
+        STA :MARK
+        BMI :MARKED
+        LDX #:ACTIVE
+        JMP :LEGEND
+:MARKED RTS
+
+; Draw row Y (TOPROW, BOTTOMROW) of key A's stacked legend in colour X.
+; A key with a single legend is left alone.
+:LEGEND STA :INDEX
+        STY :HALF
+        STX :TEXT+10
+        STX :EXPAND+13
+        JSR :LOCATE
+        LDY #6
+        LDA (:RECORD),Y
+        CMP #$FF
+        BNE :PLAIN
+        LDA #1
+        JSR :CENTERX
+        LDA :FACE+3
+        INC
+        LDY :HALF
+        CPY #:TOPROW
+        BEQ :ROWY
+        CLC
+        ADC #8
+:ROWY   STA :GY
+        LDA (:RECORD),Y
+        JSR :DRAWCHAR
+:PLAIN  LDA #:INK
+        STA :TEXT+10
+        STA :EXPAND+13
+        RTS
+
+; Draw key INDEX: its base, its face, its legend.
 :DRAWKEY
-        LDA :INDEX
+        JSR :LOCATE
+        LDA #<:BASE
+        LDY #>:BASE
+        JSR :RUN
+        JMP :DRAWLABEL
+
+; Point RECORD at key INDEX's record and fill BASE and FACE from it: two
+; FILLs, the dark base and the palette-indexed face.
+:LOCATE LDA :INDEX
         STZ :RECORD+1
         ASL
         ASL
@@ -271,10 +413,9 @@ asm $4000
         CLC
         ADC #:KEYBASE
         STA :FACE+9
-        LDA #<:BASE
-        LDY #>:BASE
-        JSR :RUN
+        RTS
 
+:DRAWLABEL
         LDY #6
         LDA (:RECORD),Y
         CMP #$FF
@@ -472,18 +613,26 @@ asm $4000
         .DB 16, 25, 39
         .DB 245, 248, 255
         .DB 122, 224, 214
+        .DB 255, 214, 80
 :KEYRGB .DB 64, 82, 110, 0, 130, 123
 
 :SLOT16     .DB 0
 :CHECKID    .DB 0
 :INDEX      .DB 0
-:LIT        .DB 0
+:LIT        .DB 0, 0, 0
+:NEWLIT     .DB 0, 0, 0
 :ARMED      .DB 0
 :ESCHELD    .DB 0
 :APPLESTATE .DB 0, 0
 :FLASH      .DB 0
 :LASTVBL    .DB 0
 :SAMPLE     .DB 0
+:MASK       .DB 0
+:MARK       .DB 0
+:MARKHALF   .DB 0
+:NEWMARK    .DB 0
+:NEWHALF    .DB 0
+:HALF       .DB 0
 :LABELEND   .DB 0
 :GX         .DW 0
 :GY         .DB 0
@@ -557,9 +706,9 @@ asm $4000
 ; Row 5
         .DB 4, 131, 5, :KEYROWS, "Caps"             ; 55  Caps
         .DB 9, 131, 2, :KEYROWS, 145, 0, 0, 0       ; 56  •
-        .DB 11, 131, 2, :KEYROWS, 143, 0, 0, 0       ; 57  ♧
+        .DB 11, 131, 2, :KEYROWS, 143, 0, 0, 0       ; 57  open apple
         .DB 13, 131, 12, :KEYROWS, 0, 0, 0, 0         ; 58  Space
-        .DB 25, 131, 2, :KEYROWS, 144, 0, 0, 0       ; 59  ♣
+        .DB 25, 131, 2, :KEYROWS, 144, 0, 0, 0       ; 59  solid apple
         .DB 27, 131, 2, :KEYROWS, 138, 0, 0, 0       ; 60  ←
         .DB 29, 131, 2, :KEYROWS, 139, 0, 0, 0       ; 61  →
         .DB 31, 131, 2, :KEYROWS, 140, 0, 0, 0       ; 62  ↓
@@ -567,8 +716,9 @@ asm $4000
 
 ; $C000 bits 0-6 to key indices above. $FF is an unassigned code.
 ; The French video ROM equivalents include { (é), } (è), \ (ç), @ (à),
-; | (ù), ] (§), [ (°), and # (£). vm6502 also reports digit codes
-; for accented host number keys. ASCII punctuation follows the drawn legends.
+; | (ù), ] (§), [ (°), # (£), ` (µ) and ~ (¨). vm6502 gives these codes
+; for the host's ù, £, °, ^, ¨ and ` keys, and digit codes for accented host
+; number keys. ASCII punctuation follows the drawn legends.
 :KEYMAP
         .DB 255, 255, 255, 255, 255, 255, 255, 255, 60, 15, 62, 63, 255, 28, 255, 255 ; $00-$0F
         .DB 255, 255, 255, 255, 255, 61, 255, 255, 255, 255, 255, 0, 255, 255, 255, 255 ; $10-$1F
@@ -576,8 +726,15 @@ asm $4000
         .DB 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 52, 51, 43, 53, 43, 50 ; $30-$3F
         .DB 10, 16, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 39, 49, 24 ; $40-$4F
         .DB 25, 30, 19, 31, 20, 22, 47, 44, 45, 21, 17, 11, 9, 6, 26, 12 ; $50-$5F
-        .DB 26, 16, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 39, 49, 24 ; $60-$6F
-        .DB 25, 30, 19, 31, 20, 22, 47, 44, 45, 21, 17, 2, 40, 7, 3, 13 ; $70-$7F
+        .DB 41, 16, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 39, 49, 24 ; $60-$6F
+        .DB 25, 30, 19, 31, 20, 22, 47, 44, 45, 21, 17, 2, 40, 7, 26, 13 ; $70-$7F
+
+; The codes typed with Shift, one bit each (bit n of byte c/8 for code c):
+; the stacked legends' tops (£ % * + . / the digits > ? ° _ ¨), the capitals.
+:SHIFTED
+        .DB $00, $00, $00, $00, $28, $CC, $FF, $C3 ; $00-$3F
+        .DB $FE, $FF, $FF, $8F, $00, $00, $00, $40 ; $40-$7F
+:BITS   .DB $01, $02, $04, $08, $10, $20, $40, $80
 
 ; EXPAND glyphs $80 and up. Bit 7 is the leftmost pixel.
 :GLYPHS
@@ -596,8 +753,8 @@ asm $4000
         .DB $00, $10, $10, $10, $10, $54, $38, $10 ; ↓
         .DB $10, $38, $54, $10, $10, $10, $10, $00 ; ↑
         .DB $00, $04, $04, $14, $24, $7C, $20, $10 ; ↵
-        .DB $08, $10, $6C, $54, $44, $44, $28, $10 ; ♧
-        .DB $08, $10, $6C, $7C, $7C, $7C, $38, $10 ; ♣
+        .DB $08, $10, $6C, $82, $84, $84, $52, $6C ; open apple (MouseText $41)
+        .DB $08, $10, $6C, $FE, $FC, $FC, $7E, $6C ; solid apple (MouseText $40)
         .DB $00, $00, $00, $10, $38, $10, $00, $00 ; •
 
 ; The next PALBYTES bytes after the listing are scratch for the palette backup.

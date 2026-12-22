@@ -272,7 +272,29 @@ describe("the keyboard device on the //e", () => {
 		expect(latched("é", "KeyE")).toBe(0x65); // the key after the dead key
 		expect(latched("Å", "KeyA", true)).toBe(0x41); // Option-Shift-A: A
 		expect(latched("¡", "Digit1")).toBe(0x31);
-		expect(latched("Dead", "BracketLeft")).toBe(0x31); // no letter or digit there: nothing latched
+		bus.pressKey("Alt", "AltLeft");
+		expect(latched("Dead", "BracketLeft")).toBe(0x31); // Option, no letter or digit there: nothing latched
+		bus.releaseKey("Alt", "AltLeft");
+	});
+
+	it("an AZERTY's keys: Tab, and the French //e's codes for ù, £, µ, ° and the dead ^ ¨ `", () => {
+		const bus = busWith();
+		const latched = (key: string, code: string, shift = false, ctrl = false) => {
+			bus.pressKey(key, code, ctrl, shift);
+			const value = bus.read(0xc010);
+			bus.releaseKey(key, code);
+			return value & 0x7f;
+		};
+		expect(latched("Tab", "Tab")).toBe(0x09);
+		expect(latched("ù", "Quote")).toBe(0x7c);
+		expect(latched("%", "Quote", true)).toBe(0x25);
+		expect(latched("£", "Backslash", true)).toBe(0x23);
+		expect(latched("Dead", "Backslash")).toBe(0x60); // `
+		expect(latched("Dead", "BracketLeft")).toBe(0x5e); // ^
+		expect(latched("Dead", "BracketLeft", true)).toBe(0x7e); // ¨
+		expect(latched("°", "Minus", true)).toBe(0x5b);
+		expect(latched("é", "Digit2")).toBe(0x32); // an accented digit stays its digit
+		expect(latched("ù", "Quote", false, true)).toBe(0x1c); // Ctrl-|
 	});
 
 	it("reads the latch at any of $C000-$C00F, whose writes stay the memory switches", () => {
