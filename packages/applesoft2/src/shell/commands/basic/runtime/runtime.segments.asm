@@ -2,6 +2,8 @@
 				.segment	RUNTIME { start: RUNTIME_ORG, size: 0 }
 				.segment	RUNTIMEAPI { start: $DC00, size: 0 }
 
+RUNTIME_API_ORG	.equ	.segment("RUNTIMEAPI").start
+
 WORKPTR			.equ	$DC				; aux zero-page pointer to BASIC's workspace in main RAM
 
 				.segment	WORKSPACE { reloc: true }

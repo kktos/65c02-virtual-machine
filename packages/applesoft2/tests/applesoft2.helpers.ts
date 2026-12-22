@@ -124,6 +124,7 @@ export const runUntil = (m: Machine, until: () => boolean, maxSteps = 5_000_000)
 let stubBytes: Uint8Array;
 export let residentBytes: Uint8Array;
 export let listerBytes: Uint8Array;
+let runtimeApiBytes: Uint8Array;
 let symbols: Record<string, Record<string, number>>;
 let basicSymbols: Record<string, Record<string, number>>; // the BASIC command's assembly: it holds the runtime and the lister
 export const LISTER = 0xd000; // aux language card bank 2
@@ -168,7 +169,7 @@ const pagesOf = (from: number, end: number) => Math.ceil((end - from) / PAGE);
  */
 export let systemFile: Uint8Array;
 export let shellBasic: Uint8Array;
-export let basicLc: Uint8Array; // BASIC.LC: the lister's pages, then the runtime's, installed in the aux card by BASIC's relocator
+export let basicLc: Uint8Array; // BASIC.LC: the lister, runtime, and runtime API pages
 export let listerSize: number; // unpadded length used by the memory map
 export let runtimeSize: number;
 export let shellEcho: Uint8Array;
@@ -225,7 +226,9 @@ export const buildRuntime = (): Uint8Array => {
 	stubBytes = image(systemFile, "t_stub", symbols.SYSTEM!.STUBPAGES!);
 	residentBytes = image(systemFile, "t_resident", pagesOf(SHELL_ORG, symbols.RESIDENT!.RESIDENTEND!));
 	listerBytes = basicLc.slice(0, listerPages * PAGE);
-	return basicLc.slice(listerPages * PAGE, (listerPages + pagesOf(RUNTIME_ORG, runtimeEnd)) * PAGE);
+	const runtimeEndInFile = (listerPages + pagesOf(RUNTIME_ORG, runtimeEnd)) * PAGE;
+	runtimeApiBytes = basicLc.slice(runtimeEndInFile);
+	return basicLc.slice(listerPages * PAGE, runtimeEndInFile);
 };
 
 /** Bind the language-card image for tests that install the runtime directly. */
@@ -311,6 +314,8 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 		m.bus.read(LC_BANK2_ON);
 		m.bus.read(LC_BANK2_ON);
 		listerBytes.forEach((byte, i) => m.bus.write(LISTER + i, byte));
+		const apiStart = basicSymbols.global!.RUNTIME_API_ORG!;
+		runtimeApiBytes.forEach((byte, i) => m.bus.write(apiStart + i, byte));
 	}
 	romOn(m);
 	m.bus.altZp = false;

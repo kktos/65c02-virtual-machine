@@ -172,7 +172,7 @@ INSTALL:
 				jsr		COPYIMAGE
 				bcs		:closed
 				lda		#BANK_LC2
-				ldx		#>.segment("RUNTIMEAPI").start
+				ldx		#>RUNTIME_API_ORG
 				ldy		#>(.sizeof(RUNTIMEAPI)+PAGE_SIZE-1)
 				jsr		COPYIMAGE
 :closed

@@ -17,5 +17,5 @@
 
 				.include	"edit.segments.asm"
 				.include	"edit.defs.asm"
-				.include	"edit.asm"
 				.include	"aux/editor.asm"
+				.include	"edit.asm"

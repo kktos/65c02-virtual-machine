@@ -663,21 +663,18 @@ PRROMTOKEN:
 /* A = a keyword token: print its name, keeping a function's opening parenthesis attached */
 PRTOKEN:
 				sta		TOKNO
-				sec
-				sbc		#HIGHBIT
-				tax
-				lda		#<KEYWORD_TEXT
+				and		#TOKEN_BASE-KEYWORD_INDEX_STRIDE
+				tax						; byte offset of the pair's address in the index
+				lda		KEYWORD_INDEX,x
 				sta		OD
-				lda		#>KEYWORD_TEXT
+				lda		KEYWORD_INDEX+1,x
 				sta		OD+1
-:find
-				cpx		#0
-				beq		:found
+				lda		TOKNO
+				lsr						; odd token: skip the first keyword of the pair
+				bcc		:found
 :skip
 				jsr		:next
-				bpl		:skip			; the last character has its high bit
-				dex
-				bra		:find
+				bpl		:skip
 :found
 				lda		#SPACE
 				jsr		LISTCOUT
@@ -741,4 +738,18 @@ LISTFOUT:
 				rts
 
 LISTEREND:
+				.end	namespace
+
+/* The lister fills its pages up to the alias cache. Keep the index with the runtime's bank 2 API. */
+				.segment	RUNTIMEAPI
+				.namespace	lister
+KEYWORD_INDEX_STRIDE	.equ	2
+KEYWORD_INDEX:
+				.let	keywordOffset = 0
+				.repeat	TOKEN_COUNT AS tokenIndex FROM 0
+					.if		(tokenIndex & (KEYWORD_INDEX_STRIDE-1)) == 0
+						.dw		KEYWORD_TEXT+keywordOffset
+					.end
+					.let	keywordOffset = keywordOffset+.len(keywords[tokenIndex])
+				.end
 				.end	namespace

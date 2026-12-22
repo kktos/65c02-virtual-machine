@@ -799,7 +799,27 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(type(m, files, "LIST 30")).toContain("30  END");
 		});
 
-		it("displays the disk demo after LOAD DEMO and SHELL EDIT", () => {
+		it("opens a listing that ends exactly on a buffer page boundary", () => {
+			const files = editFiles();
+			const listing = [`10  REM ${"A".repeat(120)}`, `20  REM ${"B".repeat(118)}`].join("\r") + "\r";
+			expect(listing.length).toBe(256);
+			installProgram(files, "ONEPAGE", listing.replaceAll("\r", "\n").trimEnd());
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD ONEPAGE");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+
+			const { BUF_START, BUF_END, GAPLO, GAPHI } = editSymbols.EDITOR!;
+			expect(word(m, GAPLO!)).toBe(BUF_START);
+			const start = word(m, GAPHI!);
+			expect(BUF_END! - start).toBe(listing.length);
+			const text = Array.from(listing, (_, i) => String.fromCharCode(m.bus.read(start + i))).join("");
+			expect(text).toBe(listing);
+		});
+
+		it("previews the disk demo while SHELL EDIT lists it", () => {
 			const files = editFiles();
 			files.files.set("DEMO", {
 				type: TYPE_AS2,
@@ -811,8 +831,19 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			type(m, files, "LOAD DEMO");
 			typeKeys(m, "SHELL EDIT\n");
 			runUntil(m, () => pc(m) !== GETLN);
-			go(m, files, () => waiting(m));
-			expect(rows(m)[1]).toBe("5  DEFINT C,E,I - K,N,S,V: REM B HOLDS ADDRESSES ABOVE 32767");
+			const firstLine = "5  DEFINT C,E,I - K,N,S,V: REM B HOLDS ADDRESSES ABOVE 32767";
+			let steps = 0;
+			let sawFirstLine = false;
+			go(m, files, () => {
+				if (!sawFirstLine && ++steps % 256 === 0) {
+					const [bar, first, , third] = rows(m);
+					sawFirstLine = bar === "EDIT   LOADING..." && first === firstLine && third === "";
+				}
+				return waiting(m);
+			});
+			expect(sawFirstLine).toBe(true);
+			expect(rows(m)[0]).toMatch(/^EDIT {3}LINE 1 /);
+			expect(rows(m)[1]).toBe(firstLine);
 			expect(rows(m)[2]).toBe("10  REM");
 			expect(rows(m)[3]).toContain("DEMO: AN APPLESOFT2 MENU");
 		});
@@ -830,6 +861,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 			typeKeys(m, 'EDIT "/vol/demo"\n');
 			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => pc(m) === BASIC_RUNTIME_MLI && m.bus.altZp);
+			expect(rows(m).slice(0, 4)).toEqual(["EDIT   LOADING...", "", "", ""]);
 			go(m, files, () => waiting(m));
 			expect(rows(m).slice(1, 4)).toEqual(["10 A= 1.25", "20  PRINT A", "30  GOTO 20"]);
 

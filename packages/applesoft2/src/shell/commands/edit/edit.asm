@@ -88,8 +88,22 @@ EDIT:
 				bcc		:loaded
 				rts
 :loaded
+				lda		io::RD80STORE
+				sta		STORE80
+				lda		io::RDALTCHAR
+				sta		ALTCHAR
+				lda		#PREVIEW_PENDING
+				sta		PREVIEWROW
 				jsr		FILLBUFFER
 				bcc		:savezp
+				bit		PREVIEWROW
+				bmi		:diagnostic
+				pha
+				phy
+				jsr		RESTOREDISPLAY
+				ply
+				pla
+:diagnostic
 				cmp		#0
 				beq		:fail
 				rts						; return a ProDOS error to the shell
@@ -102,10 +116,6 @@ EDIT:
 				sta		ZPSAVE,x
 				dex
 				bpl		:save
-				lda		io::RD80STORE
-				sta		STORE80
-				lda		io::RDALTCHAR
-				sta		ALTCHAR
 
 				lda		SINKSTORE+1
 				sta		EDIT_ZP			; the editor takes the listing end as its initial GAPLO
@@ -121,6 +131,13 @@ EDIT:
 				sta		EDIT_ZP,x
 				dex
 				bpl		:restore
+				jsr		RESTOREDISPLAY
+				lda		#0
+				rts
+
+/** Restores the display after the loading view or the editor. */
+RESTOREDISPLAY:
+				sta		io::PAGE2OFF
 				sta		io::STORE80ON
 				bit		STORE80
 				bmi		:altchar
@@ -131,9 +148,7 @@ EDIT:
 				bmi		:home
 				sta		io::ALTCHAROFF
 :home
-				jsr		sys::HOME
-				lda		#0
-				rts
+				jmp		sys::HOME
 
 /**
  * Lists the named or currently loaded program into the aux buffer.
@@ -148,6 +163,7 @@ FILLBUFFER:
 				beq		:current
 				jsr		LOADNAMED
 				bcs		:done
+				jsr		SHOWLOADING
 				jsr		LISTNAMED
 				beq		:ready
 				cmp		#BasicRuntimeError::OutputFull
@@ -268,6 +284,10 @@ SINKSTORE:
 				bne		:done
 				inc		SINKSTORE+2
 :done
+				bit		PREVIEWROW
+				bvs		:stored
+				jsr		PREVIEWCHAR
+:stored
 				clc
 				rts
 SINKFULL:
@@ -363,6 +383,10 @@ PRINT:
 				bra		PRINT
 :end
 				jmp		sys::CROUT
+
+				.end	namespace
+				.include	"preview.asm"
+				.namespace	edit
 
 OPENPARMS:		.res	prodos::OpenParams { path: PATH, buffer: IOBUF }
 READPARMS:		.res	prodos::ReadParams { request: PAGE_SIZE }

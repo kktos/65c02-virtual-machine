@@ -88,13 +88,7 @@ EDITOR:
 				cld
 				sta		io::STORE80ON	; PAGE2 picks the text page's half
 				sta		io::ALTCHARON	; inverse upper and lower case
-				lda		#<BUF_END
-				sta		GAPHI
-				lda		#>BUF_END
-				sta		GAPHI+1
-:rewind
-				jsr		LEFT1			; move the listing after the gap, leaving the cursor at the start
-				bcc		:rewind
+				jsr		REWINDLISTING
 				stz		CURLINE
 				stz		CURLINE+1
 				stz		TOPLINE
