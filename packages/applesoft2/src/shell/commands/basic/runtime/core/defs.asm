@@ -103,40 +103,13 @@ PROMPT_Q		.equ	$BF				; '?'
 					End				.word	sys::PROGSTART
 				}
 
-; Fast-form DATA record tags shared by READ and LIST.
-				.enum	DataItemKind
-					Empty = 1
-					Overflow = 3
-					Invalid
-					Byte = $EB
-					Real = $ED
-					String = $F5
-				.end
+				.include	"../../../../../lib/fast-form/fast-markers.asm"
 
 ; Tags at the end of each control-stack frame (see statements/cstack.asm).
 				.enum	FrameTag
 					ForInt = $81
 					ForReal
 					Gosub = $B0
-				.end
-
-; Fast-form operands. The direct ATOM range ends at StringVar.
-; Keep the slot markers from RealVar through FnName in declaration class order.
-				.enum	FastMarker
-					Int8 = $EC
-					Hex8
-					Int16
-					Hex16
-					RealLiteral
-					StringLiteral
-					RealVar
-					IntVar
-					StringVar
-					RealArray
-					IntArray
-					StringArray
-					FnName
-					ExtendedVar
 				.end
 
 ; Value tags stored in TYPE and on the expression stack.

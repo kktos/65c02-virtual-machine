@@ -1,12 +1,12 @@
 # Expression dispatch
 
 - [x] Benchmark a jump table for `ATOM` in [expr.asm](expr.asm) against the original cascade.
-- [x] Renumber [`FastMarker`](../core/defs.asm) to give direct `ATOM` operands and arrays consecutive ranges.
+- [x] Renumber [`FastMarker`](../../../../../lib/fast-form/fast-markers.asm) to give direct `ATOM` operands and arrays consecutive ranges.
 
 ## Why the markers have these values
 
 - The first fast compiler (`7f16598a`) kept the ROM's keyword numbers. Their range ended at `$EA` (`MID$`), so the operand markers started at `$EB` with `Int8` and ran through `$F6` with `FnName`.
-- The version 5 [keyword remap](../core/fast-keywords.json) (`3f1ae643`) put `NEW` at `$EB`. `Int8` moved to `$F7`, which was freed when `DEFINT` joined the keyword table. The other markers stayed at `$EC`–`$F6`, immediately after the 108 keywords at `$80`–`$EB`. The [assembler checks for overlap](../core/tokens.asm#L16).
+- The version 5 [keyword remap](../../../../../lib/fast-form/fast-keywords.json) (`3f1ae643`) put `NEW` at `$EB`. `Int8` moved to `$F7`, which was freed when `DEFINT` joined the keyword table. The other markers stayed at `$EC`–`$F6`, immediately after the 108 keywords at `$80`–`$EB`. The [assembler checks for overlap](../../../../../lib/fast-form/tokens.asm#L16).
 - Version 6 (`f554cd1e`) appended `Hex16` and `Hex8` at `$F8` and `$F9`. [`LIST`](../lister/lister.asm#L156) uses the separate markers to preserve radix, while [`ATOM`](expr.asm#L258) shares handlers by payload width. Versions 5 and 6 used the same values for their shared markers.
 - The six scalar and array markers follow declaration class order (real, integer, string, then arrays in the same order). [Statement dispatch](../core/loop.asm#L101) recognizes implicit `LET` with one range check, and [assignment](../statements/let.statement.asm#L6) maps an array marker back to its scalar marker by subtracting three. [Array code](../core/arrays.asm#L209) also indexes element sizes by marker.
 - Version 7 packs the nine direct operands into `$EC`–`$F4`, with decimal and hex markers adjacent by width. The arrays follow at `$F5`–`$F7`. `FnName` at `$F8` completes the slot-class sequence, and `ExtendedVar` at `$F9` is reserved for extended slots. Typed `DATA` keeps its own tag values. The [loader](../cli/cli.asm#L362) requires version 7, so earlier fast files need recompilation.

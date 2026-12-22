@@ -224,7 +224,7 @@ starts with a $00 before it: the runtime takes it for an empty line and goes to 
 
 ### Tokens
 
-The compiler translates ROM tokens to the fast keyword numbers in [fast-keywords.json](../src/shell/commands/basic/runtime/core/fast-keywords.json).
+The compiler translates ROM tokens to the fast keyword numbers in [fast-keywords.json](../src/lib/fast-form/fast-keywords.json).
 Statements and functions each occupy a contiguous range in their dispatch tables. The arguments to `&` keep their
 ROM tokens for the machine-code handler. Version 7 changes the operand markers, version 8 keeps a `REM`'s text.
 Recompile older files from BASIC source.

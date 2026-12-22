@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import fastFormat from "../src/shell/commands/basic/runtime/core/fast-format.json" with { type: "json" };
+import fastFormat from "../src/lib/fast-form/fast-format.json" with { type: "json" };
 
 const { values } = parseArgs({ options: { hardware: { type: "boolean", default: false } } });
 const { version } = fastFormat;
