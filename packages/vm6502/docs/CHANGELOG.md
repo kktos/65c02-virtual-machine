@@ -2,6 +2,13 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-22
+
+- **FIXED** //e keyboard: Tab reaches the machine ($09; the browser no longer moves the focus). An AZERTY's ù, £, µ,
+  °, ¨ and its dead ^ and `keys give the French //e's codes (ISO 646-FR: ù |, £ #, ° [, ¨ ~, µ and` `), instead of nothing.
+- **CHANGED** `examples/demo-french-keyboard.asm`: a control code lights Control, its letter and its own key
+  (Return: Ctrl, M and RETURN), a shifted character both Shift keys with its own (Q: Shift and Q), and a key with two legends shows the typed one in yellow (+ or =). The Apple keys drawn with the MouseText apples.
+
 ### 2026-12-21
 
 - **ADDED** Memory map: a click on a region sets the memory view to its address, Ctrl/Cmd + click the disassembly view; a double

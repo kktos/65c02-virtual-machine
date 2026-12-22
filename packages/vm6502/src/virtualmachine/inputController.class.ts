@@ -106,7 +106,9 @@ export class InputController {
 		if (!event.altKey || event.key === "Alt") {
 			if (
 				event.key.length === 1 ||
-				["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Backspace", "Enter"].includes(event.key)
+				["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Backspace", "Enter", "Tab", "Dead"].includes(
+					event.key,
+				)
 			) {
 				event.preventDefault();
 			}

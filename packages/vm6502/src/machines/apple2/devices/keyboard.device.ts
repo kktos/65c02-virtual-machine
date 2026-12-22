@@ -18,7 +18,25 @@ const SPECIAL_KEYS = new Map([
 	["ArrowUp", 0x0b],
 	["ArrowDown", 0x0a],
 	["Escape", 0x1b],
+	["Tab", 0x09],
 	["Delete", 0x04], // Ctrl-D: forward delete (the video card's line input); the //e has no such key
+]);
+/**
+ * The host's characters a French //e has (ISO 646-FR, its video ROM shows them in place of these ASCII codes), for
+ * the AZERTY keys that aren't a letter or a digit: ù, £, µ, °, §, ¨.
+ */
+const FRENCH_CHARS = new Map([
+	["£", 0x23],
+	["°", 0x5b],
+	["§", 0x5d],
+	["µ", 0x60],
+	["ù", 0x7c],
+	["¨", 0x7e],
+]);
+/** A Mac AZERTY's dead keys (KeyboardEvent `code`), without Option: their character, unshifted and shifted. */
+const DEAD_KEYS = new Map([
+	["Backslash", ["`", "`"]],
+	["BracketLeft", ["^", "~"]], // shifted, ¨: the French //e's ~
 ]);
 /** The host's keys for the Apple keys. */
 const OPEN_APPLE_KEY = "AltLeft";
@@ -123,6 +141,7 @@ export class AppleKeyboard implements AppleKeyboardDevice {
 	 * A key pressed on the host (KeyboardEvent `key` and `code`): an Apple key, or a key latched. A letter or a digit
 	 * the host turned into another character (a Mac's Option, the Apple keys: Option-E a dead key, Option-A "å"; the
 	 * key after a dead key, "é"): the key's place (`code`) gives it, as the //e's Apple keys leave the character alone.
+	 * The other AZERTY keys (ù, £, °, the dead ^ and `) give the French //e's codes (`FRENCH_CHARS`, `DEAD_KEYS`).
 	 */
 	pressKey(key: string, code?: string, ctrl?: boolean, shift?: boolean) {
 		if (code === OPEN_APPLE_KEY) {
@@ -134,13 +153,19 @@ export class AppleKeyboard implements AppleKeyboardDevice {
 			return;
 		}
 		if (!SPECIAL_KEYS.has(key) && (key.length !== 1 || key.charCodeAt(0) >= 0x80))
-			key = codeChar(code, shift) ?? key;
+			key = codeChar(code, shift) ?? this.deadKeyChar(key, code, shift) ?? key;
 		let ascii = SPECIAL_KEYS.get(key) ?? 0;
 		if (key.length === 1) {
-			ascii = key.charCodeAt(0);
+			ascii = FRENCH_CHARS.get(key) ?? key.charCodeAt(0);
 			if (ctrl) ascii &= 0x1f;
 		}
 		if (ascii > 0 && ascii < 0x80) this.press(ascii, code ?? key);
+	}
+
+	/** A dead key of the AZERTY layout, alone: its character. With an Apple key (Option), it's the Mac's: nothing. */
+	private deadKeyChar(key: string, code?: string, shift?: boolean) {
+		if (key !== "Dead" || this.openApple || this.solidApple || !code) return undefined;
+		return DEAD_KEYS.get(code)?.[shift ? 1 : 0];
 	}
 
 	/** A key released on the host. With no key, all the keys are up (the page lost the focus). */
