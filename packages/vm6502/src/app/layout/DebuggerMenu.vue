@@ -58,9 +58,10 @@
 			</button>
 			<div class="border-t border-gray-600"></div>
 			<button
-				class="flex h-6 w-full items-center gap-2 px-2 text-left text-gray-300 hover:bg-gray-700 hover:text-cyan-300"
+				class="flex h-6 w-full items-center gap-2 px-2 text-left text-gray-300 enabled:hover:bg-gray-700 enabled:hover:text-cyan-300 disabled:opacity-50"
 				:title="`${breakpointsOpen ? 'Close' : 'Open'} the breakpoints window`"
 				:aria-pressed="breakpointsOpen"
+				:disabled="!breakpointsAvailable"
 				@click="toggleWindow(BREAKPOINTS_WINDOW_ID)"
 			>
 				<span
@@ -101,11 +102,12 @@ const ITEMS: { id: PanelId; label: string; title: string }[] = [
 ];
 
 const { menu, opacity, isPanelOpen, togglePanel, save } = useAppLayout();
-const { overlayZIndex, isOpen: isWindowOpen, toggle: toggleWindow } = useFloatingWindows();
+const { overlayZIndex, availableWindows, isOpen: isWindowOpen, toggle: toggleWindow } = useFloatingWindows();
 const { traceEnabled } = useMachine();
 const { breakpoints } = useBreakpoints();
 
 const breakpointsOpen = computed(() => isWindowOpen(BREAKPOINTS_WINDOW_ID));
+const breakpointsAvailable = computed(() => availableWindows.value.some(({ id }) => id === BREAKPOINTS_WINDOW_ID));
 const enabledCount = computed(() => breakpoints.value.filter((bp) => bp.enabled).length);
 
 const el = ref<HTMLElement | null>(null);

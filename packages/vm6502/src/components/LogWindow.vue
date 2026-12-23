@@ -49,5 +49,6 @@ watch(
 
 onMounted(() => {
 	if (props.windowState.isVisible) windowRef.value?.open();
+	else if (windowRef.value?.isOpen) windowRef.value.close();
 });
 </script>

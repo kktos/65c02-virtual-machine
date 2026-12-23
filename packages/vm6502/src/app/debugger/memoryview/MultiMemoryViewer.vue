@@ -22,14 +22,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from "vue";
 import ResizableHandle from "@/components/ui/resizable/ResizableHandle.vue";
 import ResizablePanel from "@/components/ui/resizable/ResizablePanel.vue";
 import ResizablePanelGroup from "@/components/ui/resizable/ResizablePanelGroup.vue";
 import MemoryViewer from "./MemoryViewer.vue";
 import { memViewerHistoryName, useMemView } from "@/composables/useMemView";
 
-const { activeViewerId, viewers, loadLayout, addViewer, removeViewer, updateViewerAddress } = useMemView();
-
-onMounted(() => loadLayout());
+const { activeViewerId, viewers, addViewer, removeViewer, updateViewerAddress } = useMemView();
 </script>

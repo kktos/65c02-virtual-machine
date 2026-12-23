@@ -1,114 +1,88 @@
 <template>
-	<FloatingWindow
-		id="symbol_manager"
-		title="Symbol Manager"
-		:options="{
-			defaultWidth: 960,
-			defaultHeight: 700,
-			minWidth: 480,
-			minHeight: 400,
-			contentScrollable: false,
-		}"
-		@resize="onResize"
-		@open="onOpen"
-	>
-		<template #icon>
-			<Tags class="h-4 w-4 text-gray-300" />
-		</template>
+	<div v-if="open" class="p-4 flex flex-col h-full text-gray-200">
+		<p class="text-xs text-gray-400 -mt-2 mb-4">
+			Browse, search, and manage symbols across all namespaces. Click a symbol to navigate.
+		</p>
 
-		<div class="p-4 flex flex-col h-full text-gray-200">
-			<p class="text-xs text-gray-400 -mt-2 mb-4">
-				Browse, search, and manage symbols across all namespaces. Click a symbol to navigate.
-			</p>
-
-			<div class="flex justify-between items-center mb-4 gap-4">
-				<Input
-					ref="searchInput"
-					v-model="searchTerm"
-					placeholder="Search by label or address..."
-					class="flex-1 bg-gray-700 border-gray-600 text-gray-200 placeholder:text-gray-400"
-				/>
-				<select
-					v-model="selectedNamespace"
-					class="h-10 w-[200px] rounded-md border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-200 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-				>
-					<option value="">All Namespaces</option>
-					<option v-for="ns in uniqueNamespaces" :key="ns" :value="ns">
-						{{ ns }}
-					</option>
-				</select>
-				<input type="file" ref="importFileInput" class="hidden" accept=".sym,.txt" @change="handleImportFile" />
-				<ButtonGroup>
-					<Button
-						variant="outline"
-						size="icon"
-						@click="triggerImport"
-						class="h-10 bg-gray-600 hover:bg-gray-500 text-white shrink-0"
-						title="Import from file"
-					>
-						<Upload class="h-4 w-4" />
-					</Button>
-					<Button
-						variant="outline"
-						size="icon"
-						@click="handleExport"
-						class="h-10 bg-gray-600 hover:bg-gray-500 text-white shrink-0"
-						title="Export to file"
-					>
-						<Download class="h-4 w-4" />
-					</Button>
-				</ButtonGroup>
-				<Button
-					:disabled="!selectedCount"
-					@click="handleBulkDelete"
-					variant="destructive"
-					size="icon"
-					class="h-10 text-white shrink-0 bg-red-600 hover:bg-red-500"
-					title="Delete Selected"
-				>
-					<Trash2 class="h-4 w-4" />
-				</Button>
-				<Button
-					@click="beginAddSymbol"
-					size="icon"
-					class="h-10 bg-blue-600 hover:bg-blue-500 text-white shrink-0"
-				>
-					<PlusCircle class="h-4 w-4" />
-				</Button>
-			</div>
-
-			<SymbolTable
-				ref="symbolTableRef"
-				class="flex-1 min-h-0"
-				:search-term="searchTerm"
-				:selected-namespace="selectedNamespace"
-				:should-display-disk="shouldDisplayDisk"
-				:items-per-page="itemsPerPage"
-				@goto-address="gotoSymbol"
+		<div class="flex justify-between items-center mb-4 gap-4">
+			<Input
+				ref="searchInput"
+				v-model="searchTerm"
+				placeholder="Search by label or address..."
+				class="flex-1 bg-gray-700 border-gray-600 text-gray-200 placeholder:text-gray-400"
 			/>
+			<select
+				v-model="selectedNamespace"
+				class="h-10 w-[200px] rounded-md border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-200 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+			>
+				<option value="">All Namespaces</option>
+				<option v-for="ns in uniqueNamespaces" :key="ns" :value="ns">
+					{{ ns }}
+				</option>
+			</select>
+			<input type="file" ref="importFileInput" class="hidden" accept=".sym,.txt" @change="handleImportFile" />
+			<ButtonGroup>
+				<Button
+					variant="outline"
+					size="icon"
+					@click="triggerImport"
+					class="h-10 bg-gray-600 hover:bg-gray-500 text-white shrink-0"
+					title="Import from file"
+				>
+					<Upload class="h-4 w-4" />
+				</Button>
+				<Button
+					variant="outline"
+					size="icon"
+					@click="handleExport"
+					class="h-10 bg-gray-600 hover:bg-gray-500 text-white shrink-0"
+					title="Export to file"
+				>
+					<Download class="h-4 w-4" />
+				</Button>
+			</ButtonGroup>
+			<Button
+				:disabled="!selectedCount"
+				@click="handleBulkDelete"
+				variant="destructive"
+				size="icon"
+				class="h-10 text-white shrink-0 bg-red-600 hover:bg-red-500"
+				title="Delete Selected"
+			>
+				<Trash2 class="h-4 w-4" />
+			</Button>
+			<Button @click="beginAddSymbol" size="icon" class="h-10 bg-blue-600 hover:bg-blue-500 text-white shrink-0">
+				<PlusCircle class="h-4 w-4" />
+			</Button>
 		</div>
-	</FloatingWindow>
+
+		<SymbolTable
+			ref="symbolTableRef"
+			class="flex-1 min-h-0"
+			:search-term="searchTerm"
+			:selected-namespace="selectedNamespace"
+			:should-display-disk="shouldDisplayDisk"
+			:items-per-page="itemsPerPage"
+			@goto-address="gotoSymbol"
+		/>
+	</div>
 </template>
 
 <script setup lang="ts">
-import { Download, PlusCircle, Tags, Trash2, Upload } from "lucide-vue-next";
+import { Download, PlusCircle, Trash2, Upload } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
-import FloatingWindow from "@/components/FloatingWindow.vue";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
 import { useSymbols } from "@/composables/useSymbols";
 import { useFileDownload } from "@/composables/useFileDownload";
 import { useDiskStorage } from "@/composables/useDiskStorage";
-import { useKeyModifier } from "@vueuse/core";
 import SymbolTable from "./SymbolTable.vue";
 
+const props = defineProps<{ open: boolean; height: number; openCount: number; shouldDisplayDisk: boolean }>();
 const emit = defineEmits<{
 	(e: "gotoAddress", address: number): void;
 }>();
-
-const isCtrlPressed = useKeyModifier("Control");
-const shouldDisplayDisk = ref(false);
 
 const { removeManySymbols, getNamespaceList, addSymbolsFromText, generateLabelsCommand, symbolDiskKey } = useSymbols();
 const { downloadFile } = useFileDownload();
@@ -121,11 +95,7 @@ const searchInput = ref<any>(null);
 
 const ROW_HEIGHT = 41; // Height of a table row in pixels.
 
-const itemsPerPage = ref(0);
-const onResize = ({ height }: { width: number; height: number }) => {
-	// Estimate available height for rows, accounting for controls and headers.
-	itemsPerPage.value = Math.max(1, Math.floor((height - 4 * ROW_HEIGHT) / ROW_HEIGHT));
-};
+const itemsPerPage = computed(() => Math.max(1, Math.floor((props.height - 4 * ROW_HEIGHT) / ROW_HEIGHT)));
 
 watch([searchTerm, selectedNamespace], () => {
 	// Reset selection when filters change
@@ -180,11 +150,14 @@ const handleBulkDelete = async () => {
 	}
 };
 
-const onOpen = () => {
-	shouldDisplayDisk.value = !!isCtrlPressed.value;
-	nextTick(() => {
+watch(
+	() => props.openCount,
+	async () => {
+		await nextTick();
+		if (!props.open) return;
 		const el = searchInput.value?.$el ?? searchInput.value;
 		el?.focus?.();
-	});
-};
+	},
+	{ immediate: true },
+);
 </script>

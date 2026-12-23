@@ -27,18 +27,16 @@ const saveLayout = () => {
 };
 
 const loadLayout = () => {
-	const stored = localStorage.getItem(STORAGE_KEY);
-	if (stored) {
-		try {
-			const loaded: Viewer[] = JSON.parse(stored);
-			if (Array.isArray(loaded) && loaded.length > 0) viewers.value = loaded;
-			const maxId = loaded.reduce((max, v) => Math.max(max, v.id), 0);
-			nextId.value = maxId + 1;
-			if (!viewers.value.some((v) => v.id === activeViewerId.value))
-				activeViewerId.value = viewers.value[0]?.id ?? 0;
-		} catch (e) {
-			console.error("Failed to load memory viewers layout", e);
-		}
+	try {
+		const stored = localStorage.getItem(STORAGE_KEY);
+		if (!stored) return;
+		const loaded: Viewer[] = JSON.parse(stored);
+		if (!Array.isArray(loaded) || loaded.length === 0) return;
+		viewers.value = loaded;
+		nextId.value = loaded.reduce((max, v) => Math.max(max, v.id), 0) + 1;
+		if (!loaded.some((v) => v.id === activeViewerId.value)) activeViewerId.value = loaded[0]?.id ?? 0;
+	} catch (e) {
+		console.error("Failed to load memory viewers layout", e);
 	}
 };
 

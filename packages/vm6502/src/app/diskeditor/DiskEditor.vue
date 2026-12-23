@@ -1,159 +1,129 @@
 <template>
-	<FloatingWindow
-		ref="windowRef"
-		:id="DISK_EDITOR_ID"
-		title="Disk Editor"
-		:options="{
-			defaultWidth: 900,
-			defaultHeight: 600,
-			minWidth: 560,
-			minHeight: 320,
-			contentScrollable: false,
-		}"
-		@open="onOpen"
-		@wheel.stop
-	>
-		<template #icon>
-			<Disc3 class="h-4 w-4 text-gray-300" />
-		</template>
-
-		<div class="disk-editor relative flex flex-col h-full min-h-0 text-gray-200">
-			<!-- The disk looked at, what it is -->
-			<div class="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-gray-700 bg-gray-900/60 text-xs">
+	<div v-if="open" class="disk-editor relative flex flex-col h-full min-h-0 text-gray-200">
+		<!-- The disk looked at, what it is -->
+		<div class="flex flex-wrap items-center gap-2 px-2 py-1.5 border-b border-gray-700 bg-gray-900/60 text-xs">
+			<select v-model="selectedKey" class="field max-w-60" title="A disk of the library" @focus="refreshLibrary">
+				<option :value="null" disabled>Pick a disk…</option>
+				<option v-for="disk in library" :key="String(disk.key)" :value="String(disk.key)">
+					{{ disk.name }}{{ isInserted(disk.key) ? " (in the drive)" : "" }}
+				</option>
+			</select>
+			<Loader2 v-if="loading" class="h-4 w-4 animate-spin text-cyan-400" />
+			<template v-if="analysis">
+				<span class="badge" :class="BADGE_TONES[analysis.badge.tone]">{{ analysis.badge.label }}</span>
 				<select
-					v-model="selectedKey"
-					class="field max-w-60"
-					title="A disk of the library"
-					@focus="refreshLibrary"
+					v-if="analysis.reading"
+					:value="reading ?? 'auto'"
+					class="field"
+					:title="analysis.reading.title"
+					@change="onReadingChange(($event.target as HTMLSelectElement).value)"
 				>
-					<option :value="null" disabled>Pick a disk…</option>
-					<option v-for="disk in library" :key="String(disk.key)" :value="String(disk.key)">
-						{{ disk.name }}{{ isInserted(disk.key) ? " (in the drive)" : "" }}
+					<option value="auto">{{ analysis.reading.autoLabel }}</option>
+					<option v-for="c in analysis.reading.choices" :key="c.value" :value="c.value">
+						{{ c.label }}
 					</option>
 				</select>
-				<Loader2 v-if="loading" class="h-4 w-4 animate-spin text-cyan-400" />
-				<template v-if="analysis">
-					<span class="badge" :class="BADGE_TONES[analysis.badge.tone]">{{ analysis.badge.label }}</span>
-					<select
-						v-if="analysis.reading"
-						:value="reading ?? 'auto'"
-						class="field"
-						:title="analysis.reading.title"
-						@change="onReadingChange(($event.target as HTMLSelectElement).value)"
-					>
-						<option value="auto">{{ analysis.reading.autoLabel }}</option>
-						<option v-for="c in analysis.reading.choices" :key="c.value" :value="c.value">
-							{{ c.label }}
-						</option>
-					</select>
-					<span class="text-gray-500">{{ analysis.size }}</span>
-					<span v-for="w in analysis.warnings" :key="w" class="text-amber-400">{{ w }}</span>
-				</template>
-				<button
-					v-if="canCreate"
-					class="new-btn ml-auto"
-					title="A blank disk, in the library"
-					@click="panel = { kind: 'new' }"
-				>
-					<FilePlus2 class="h-3.5 w-3.5" /> New disk
-				</button>
-			</div>
-
-			<div v-if="error || formatError" class="flex items-center gap-1.5 px-3 py-2 text-xs text-red-400">
-				<CircleAlert class="h-4 w-4" /> {{ error ?? formatError }}
-			</div>
-			<div v-else-if="!analysis" class="flex-1 flex items-center justify-center text-xs text-gray-500">
-				{{ loading ? "Loading…" : "Pick a disk of the library to look inside it." }}
-			</div>
-
-			<ResizablePanelGroup
-				v-else
-				direction="horizontal"
-				auto-save-id="diskEditorPanelLayout"
-				class="flex-1 min-h-0"
+				<span class="text-gray-500">{{ analysis.size }}</span>
+				<span v-for="w in analysis.warnings" :key="w" class="text-amber-400">{{ w }}</span>
+			</template>
+			<button
+				v-if="canCreate"
+				class="new-btn ml-auto"
+				title="A blank disk, in the library"
+				@click="panel = { kind: 'new' }"
 			>
-				<!-- What is on the disk -->
-				<ResizablePanel :default-size="26" :min-size="15" class="flex flex-col min-h-0">
-					<nav class="flex-1 min-h-0 overflow-auto py-1 text-xs">
-						<template v-if="analysis.root">
-							<button
-								v-if="analysis.volume"
-								class="tree-item w-full"
-								:class="{ 'tree-on': view.kind === 'volume' }"
-								@click="go({ kind: 'volume' })"
-							>
-								<MapIcon class="h-3.5 w-3.5 shrink-0 text-gray-400" /> {{ analysis.volume.label }}
-							</button>
-							<button
-								class="tree-item w-full"
-								:class="{
-									'tree-on': view.kind === 'dir' && view.id === analysis.root.id,
-									'move-on': dropTarget === analysis.root.id,
-								}"
-								@click="go({ kind: 'dir', id: analysis.root.id })"
-								@dragover="onDragOver($event, analysis.root.id)"
-								@dragleave="onDragLeave($event, analysis.root.id)"
-								@drop="onDrop($event, analysis.root.id)"
-							>
-								<FolderOpen class="h-3.5 w-3.5 shrink-0 text-amber-300" />
-								<span class="truncate">{{ analysis.root.label }}</span>
-							</button>
-							<DiskTree :disk="analysis" :dir-id="analysis.root.id" :depth="0" />
-						</template>
-
-						<p v-else class="px-3 py-2 text-gray-500">
-							No file system found (a custom DOS?): its sectors and blocks are all there is.
-						</p>
-
-						<div class="mt-2 pt-1 border-t border-gray-800">
-							<button
-								v-if="analysis.layout.tracks"
-								class="tree-item w-full"
-								:class="{ 'tree-on': view.kind === 'sector' }"
-								@click="go(lastSector)"
-							>
-								<Grid3x3 class="h-3.5 w-3.5 shrink-0 text-gray-400" /> Tracks / sectors
-							</button>
-							<button
-								v-if="analysis.layout.blocks"
-								class="tree-item w-full"
-								:class="{ 'tree-on': view.kind === 'block' }"
-								@click="go(lastBlock)"
-							>
-								<Boxes class="h-3.5 w-3.5 shrink-0 text-gray-400" /> Blocks
-							</button>
-						</div>
-					</nav>
-				</ResizablePanel>
-				<ResizableHandle />
-				<ResizablePanel :default-size="74" class="min-h-0 min-w-0">
-					<DiskRawView v-if="view.kind === 'sector' || view.kind === 'block'" :disk="analysis" />
-					<DiskVolumeView v-else-if="view.kind === 'volume'" :disk="analysis" />
-					<DiskDirectoryView v-else-if="view.kind === 'dir'" :disk="analysis" />
-					<DiskFileView v-else :disk="analysis" />
-				</ResizablePanel>
-			</ResizablePanelGroup>
-
-			<!-- Making a disk, copying files, adding the computer's: over the editor, inside its window -->
-			<div
-				v-if="panel"
-				class="absolute inset-0 z-30 flex items-start justify-center bg-black/60 pt-12 px-4"
-				@click.self="panel = null"
-			>
-				<DiskNewPanel v-if="panel.kind === 'new'" />
-				<DiskImportPanel v-else-if="panel.kind === 'import' && analysis" />
-				<DiskCopyPanel v-else-if="analysis" />
-			</div>
+				<FilePlus2 class="h-3.5 w-3.5" /> New disk
+			</button>
 		</div>
-	</FloatingWindow>
+
+		<div v-if="error || formatError" class="flex items-center gap-1.5 px-3 py-2 text-xs text-red-400">
+			<CircleAlert class="h-4 w-4" /> {{ error ?? formatError }}
+		</div>
+		<div v-else-if="!analysis" class="flex-1 flex items-center justify-center text-xs text-gray-500">
+			{{ loading ? "Loading…" : "Pick a disk of the library to look inside it." }}
+		</div>
+
+		<ResizablePanelGroup v-else direction="horizontal" auto-save-id="diskEditorPanelLayout" class="flex-1 min-h-0">
+			<!-- What is on the disk -->
+			<ResizablePanel :default-size="26" :min-size="15" class="flex flex-col min-h-0">
+				<nav class="flex-1 min-h-0 overflow-auto py-1 text-xs">
+					<template v-if="analysis.root">
+						<button
+							v-if="analysis.volume"
+							class="tree-item w-full"
+							:class="{ 'tree-on': view.kind === 'volume' }"
+							@click="go({ kind: 'volume' })"
+						>
+							<MapIcon class="h-3.5 w-3.5 shrink-0 text-gray-400" /> {{ analysis.volume.label }}
+						</button>
+						<button
+							class="tree-item w-full"
+							:class="{
+								'tree-on': view.kind === 'dir' && view.id === analysis.root.id,
+								'move-on': dropTarget === analysis.root.id,
+							}"
+							@click="go({ kind: 'dir', id: analysis.root.id })"
+							@dragover="onDragOver($event, analysis.root.id)"
+							@dragleave="onDragLeave($event, analysis.root.id)"
+							@drop="onDrop($event, analysis.root.id)"
+						>
+							<FolderOpen class="h-3.5 w-3.5 shrink-0 text-amber-300" />
+							<span class="truncate">{{ analysis.root.label }}</span>
+						</button>
+						<DiskTree :disk="analysis" :dir-id="analysis.root.id" :depth="0" />
+					</template>
+
+					<p v-else class="px-3 py-2 text-gray-500">
+						No file system found (a custom DOS?): its sectors and blocks are all there is.
+					</p>
+
+					<div class="mt-2 pt-1 border-t border-gray-800">
+						<button
+							v-if="analysis.layout.tracks"
+							class="tree-item w-full"
+							:class="{ 'tree-on': view.kind === 'sector' }"
+							@click="go(lastSector)"
+						>
+							<Grid3x3 class="h-3.5 w-3.5 shrink-0 text-gray-400" /> Tracks / sectors
+						</button>
+						<button
+							v-if="analysis.layout.blocks"
+							class="tree-item w-full"
+							:class="{ 'tree-on': view.kind === 'block' }"
+							@click="go(lastBlock)"
+						>
+							<Boxes class="h-3.5 w-3.5 shrink-0 text-gray-400" /> Blocks
+						</button>
+					</div>
+				</nav>
+			</ResizablePanel>
+			<ResizableHandle />
+			<ResizablePanel :default-size="74" class="min-h-0 min-w-0">
+				<DiskRawView v-if="view.kind === 'sector' || view.kind === 'block'" :disk="analysis" />
+				<DiskVolumeView v-else-if="view.kind === 'volume'" :disk="analysis" />
+				<DiskDirectoryView v-else-if="view.kind === 'dir'" :disk="analysis" />
+				<DiskFileView v-else :disk="analysis" />
+			</ResizablePanel>
+		</ResizablePanelGroup>
+
+		<!-- Making a disk, copying files, adding the computer's: over the editor, inside its window -->
+		<div
+			v-if="panel"
+			class="absolute inset-0 z-30 flex items-start justify-center bg-black/60 pt-12 px-4"
+			@click.self="panel = null"
+		>
+			<DiskNewPanel v-if="panel.kind === 'new'" />
+			<DiskImportPanel v-else-if="panel.kind === 'import' && analysis" />
+			<DiskCopyPanel v-else-if="analysis" />
+		</div>
+	</div>
 </template>
 
 <script lang="ts" setup>
-import { Boxes, CircleAlert, Disc3, FilePlus2, FolderOpen, Grid3x3, Loader2, Map as MapIcon } from "lucide-vue-next";
+import { Boxes, CircleAlert, FilePlus2, FolderOpen, Grid3x3, Loader2, Map as MapIcon } from "lucide-vue-next";
 import { computed, ref, shallowRef, watch } from "vue";
-import FloatingWindow from "@/components/FloatingWindow.vue";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { DISK_EDITOR_ID, type DiskEditorView, useDiskEditor } from "@/composables/useDiskEditor";
+import { type DiskEditorView, useDiskEditor } from "@/composables/useDiskEditor";
 import { useDiskDrive } from "@/composables/useDiskDrive";
 import { useDiskMoveDrop } from "@/composables/useDiskMoveDrop";
 import type { StoredDisk } from "@/composables/useDiskStorage";
@@ -168,6 +138,8 @@ import DiskRawView from "./DiskRawView.vue";
 import DiskTree from "./DiskTree.vue";
 import DiskVolumeView from "./DiskVolumeView.vue";
 
+const props = defineProps<{ open: boolean; openCount: number }>();
+
 const { source, analysis, formatError, view, loading, error, reading, panel, openDisk, setReading, machineFormats } =
 	useDiskEditor();
 const { inserted, listDisks } = useDiskDrive();
@@ -175,7 +147,6 @@ const { inserted, listDisks } = useDiskDrive();
 const { onDragOver, onDragLeave, onDrop, dropTarget } = useDiskMoveDrop();
 const { vm } = useMachine();
 
-const windowRef = ref<InstanceType<typeof FloatingWindow> | null>(null);
 const library = shallowRef<StoredDisk[]>([]);
 
 /** The machine's disk formats make blank disks */
@@ -242,12 +213,20 @@ watch(source, refreshLibrary);
 /** Opened with no disk (SHOW, or open at startup): the disk in the drive */
 const onOpen = async () => {
 	await refreshLibrary();
-	if (!source.value && !loading.value && inserted.value) await openDisk(inserted.value.key, false);
+	if (props.open && !source.value && !loading.value && inserted.value) await openDisk(inserted.value.key, false);
 };
+
+watch(
+	() => props.openCount,
+	() => {
+		if (props.open) void onOpen();
+	},
+	{ immediate: true },
+);
 
 // The drive's disk restored after the window opened (restored open at startup, the window sends "open" too)
 watch(inserted, (disk) => {
-	if (disk && windowRef.value?.isOpen) onOpen();
+	if (disk && props.open) void onOpen();
 });
 </script>
 

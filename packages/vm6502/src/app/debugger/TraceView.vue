@@ -248,14 +248,11 @@ const ROWS_MAX = 5000;
 const RUNNING_REFRESH_MS = 1000;
 
 const vm = inject<Ref<VirtualMachine>>("vm");
-const { isRunning, traceEnabled, setTraceEnabled, traceOverflow } = useMachine();
+const { isRunning, traceEnabled, setTraceEnabled, traceOverflow, traceSize, instructionsKept } = useMachine();
 const toggleTrace = () => setTraceEnabled(!traceEnabled.value);
 const { requestJump } = useDisassembly();
 const mode = useLocalStorage<Mode>("trace-mode", "jumps");
 const traceHistory = ref<{ type: string; source: number; target: number }[]>([]);
-const traceSize = ref(200);
-
-const instructionsKept = useLocalStorage("trace-instructions-kept", 4096);
 const rowsShown = useLocalStorage("trace-rows-shown", 500);
 const instructions = ref<DescribedTraceEntry[]>([]);
 const recorded = ref(0);
@@ -313,18 +310,6 @@ watch(mode, (m) => {
 });
 watch(rowsShown, () => refreshInstructions(true));
 
-watch(
-	instructionsKept,
-	(size) => {
-		const machine = vm?.value;
-		if (!machine) return;
-		machine.instructionTraceSize = size;
-		// The size only takes effect when the trace (re)starts: restart it if it runs
-		if (machine.isTraceEnabled) machine.setTrace(true);
-	},
-	{ flush: "post" },
-);
-
 // ─── Jumps ──────────────────────────────────────────────────────────────────
 
 watch(
@@ -334,8 +319,6 @@ watch(
 			newVm.onTraceReceived = (history) => {
 				traceHistory.value = [...history].reverse();
 			};
-			newVm.setTraceSize(traceSize.value);
-			newVm.instructionTraceSize = instructionsKept.value;
 			newVm.getTrace();
 			lastTotal = -1;
 			refreshInstructions(true);
@@ -343,10 +326,6 @@ watch(
 	},
 	{ immediate: true },
 );
-
-watch(traceSize, (newSize) => {
-	vm?.value?.setTraceSize(newSize);
-});
 
 onUnmounted(() => {
 	clearInterval(pollInterval);
