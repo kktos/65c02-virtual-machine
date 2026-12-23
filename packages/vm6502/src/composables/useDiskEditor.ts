@@ -18,6 +18,7 @@ import type {
 	OpenedDisk,
 } from "@/lib/disk/diskFormat.type";
 import { sameRawView } from "@/lib/disk/diskLayout.utils";
+import { fileViewers as viewersOfType } from "@/lib/disk/diskViewers.utils";
 import { DISK_FORMATS } from "@/lib/disk/formats";
 import type { HgrMode } from "@/lib/disk/hgrImage.utils";
 import type { MachineConfig } from "@/types/machine.interface";
@@ -71,7 +72,7 @@ const dropTarget = ref<string | null>(null);
 /** What a move couldn't move, and why */
 const moveErrors = ref<string[]>([]);
 
-/** The machine's viewers (ids), as its config lists them */
+/** The machine's viewers, as its config lists them (the editor's own by id, its own as objects) */
 const viewers = computed(() => machine.value?.disk?.viewers ?? []);
 
 /** The machine's formats, as its config names them */
@@ -111,8 +112,9 @@ const opened = computed((): { disk: OpenedDisk | null; error: string | null } =>
 const analysis = computed(() => opened.value.disk);
 
 /**
- * The viewers the file shown fits, best first (its format says, by its type): the file's view, or one of its
- * blocks / sectors stepped through from it. null: no file, or one whose type says nothing: any of the machine's.
+ * The viewers the file shown fits, best first (its type, by the machine's `disk.fileViewers`): the file's view, or
+ * one of its blocks / sectors stepped through from it. null: no file, or one whose type says nothing: any of the
+ * machine's.
  */
 const fileViewers = computed((): string[] | null => {
 	const disk = analysis.value;
@@ -120,7 +122,8 @@ const fileViewers = computed((): string[] | null => {
 	const trail = fileTrail.value;
 	if (!disk) return null;
 	const id = v.kind === "file" ? v.id : trail?.items.some((item) => sameRawView(item.view, v)) ? trail.fileId : null;
-	return (id !== null && disk.readFile(id)?.viewers) || null;
+	if (id === null) return null;
+	return viewersOfType(machine.value?.disk?.fileViewers ?? [], disk.readFile(id)?.type);
 });
 const formatError = computed(() => opened.value.error);
 

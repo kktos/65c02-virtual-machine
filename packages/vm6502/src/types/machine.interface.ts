@@ -96,11 +96,48 @@ export interface DiskConfig {
 	 */
 	formats?: string[];
 	/**
-	 * The disk editor: the viewers of a file / sector's bytes, in the order of their buttons (ids of
-	 * `app/diskeditor/viewers/index.ts`: "hex", "applesoft", "hgr", "disasm"). A file shows those its type fits
-	 * (its disk format says: `DiskFile.viewers`). The hex dump is always there.
+	 * The disk editor: the viewers of a file / sector's bytes, in the order of their buttons. A string is one of
+	 * the editor's own ("hex", "text", "disasm"); an object, a viewer of the machine's (a component of its own, loaded
+	 * when shown). A file shows those its type fits (its disk format says: `DiskFile.viewers`, by id). The hex
+	 * dump is always there.
 	 */
-	viewers?: string[];
+	viewers?: (string | MachineDiskViewer)[];
+	/**
+	 * Which of the viewers a file fits, by its type (`DiskFile.type`, its format says): the first rule that
+	 * matches. No rule matches, or a file with no type: all of them.
+	 */
+	fileViewers?: MachineFileViewers[];
+}
+
+/** A rule of `disk.fileViewers`: the files it matches, and the viewers they fit */
+export interface MachineFileViewers {
+	/** Their type codes (the disk format's: ProDOS types on the Apple II, CBM's 0-4); none: any type */
+	types?: number[];
+	/** Their load addresses; none: any */
+	addresses?: number[];
+	/** Their length, bounds included; none: any */
+	length?: { min?: number; max?: number };
+	/** The viewers they fit (ids), best first; []: the hex dump only */
+	viewers: string[];
+}
+
+/**
+ * A disk editor viewer of a machine's own. Its component takes { bytes, base, skip, raw } (see
+ * `app/diskeditor/viewers/index.ts`).
+ */
+export interface MachineDiskViewer {
+	/** What the disk formats name it by (`DiskFile.viewers`) */
+	id: string;
+	/** Its button */
+	label: string;
+	/** Its button's tooltip */
+	title: string;
+	/** Its component: relative to `src/machines`, without `.vue`; it must be a `*.viewer.vue` */
+	path: string;
+	/** The bytes it wants from the raw sectors / blocks, from the one shown (a picture's 8K); without, that one */
+	span?: number;
+	/** A file's bytes only, not raw sectors / blocks (a listing) */
+	fileOnly?: boolean;
 }
 
 export interface MachineInputControl {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { currentViewer, shownViewers } from "@/lib/disk/diskViewers.utils";
-import { appleFileViewers } from "@/lib/disk/formats/apple2/fileViewers";
+import { currentViewer, fileViewers, shownViewers } from "@/lib/disk/diskViewers.utils";
+import { cbmTypeCode } from "@/lib/disk/formats/cbm/d64";
+import { diskConfig } from "@/machines/apple2/conf/disk.conf";
+import { pet3032 } from "@/machines/pet/pet.machine";
 
 const machine = [{ id: "hex" }, { id: "applesoft", fileOnly: true }, { id: "hgr" }, { id: "disasm" }];
 const ids = (list: { id: string }[]) => list.map((v) => v.id);
@@ -43,7 +45,11 @@ describe("currentViewer", () => {
 	});
 });
 
-describe("appleFileViewers", () => {
+describe("fileViewers: the //e's rules", () => {
+	const rules = diskConfig.fileViewers ?? [];
+	const appleFileViewers = (code: number, address: number, length: number) =>
+		fileViewers(rules, { code, address, length });
+
 	it("a BASIC program: its listing only", () => {
 		expect(appleFileViewers(0xfc, 0x0801, 300)).toEqual(["applesoft"]);
 	});
@@ -54,9 +60,21 @@ describe("appleFileViewers", () => {
 		expect(appleFileViewers(0x06, 0x0300, 0x100)).toEqual(["disasm", "hgr"]);
 	});
 
-	it("text: the hex dump only; an unknown type: all", () => {
-		expect(appleFileViewers(0x04, 0, 10)).toEqual([]);
-		expect(appleFileViewers(0x00, 0, 10)).toBeUndefined();
+	it("text: as text; Integer BASIC: the hex dump only; an unknown type, or none: all", () => {
+		expect(appleFileViewers(0x04, 0, 10)).toEqual(["text"]);
+		expect(appleFileViewers(0xfa, 0, 10)).toEqual([]);
+		expect(appleFileViewers(0x00, 0, 10)).toBeNull();
+		expect(fileViewers(rules, undefined)).toBeNull();
+	});
+});
+
+describe("fileViewers: the PET's rules", () => {
+	const rules = pet3032.disk?.fileViewers ?? [];
+
+	it("a PRG: its code; a SEQ: text; any other type: the hex dump only", () => {
+		expect(fileViewers(rules, { code: cbmTypeCode("PRG"), address: 0x0401, length: 100 })).toEqual(["disasm"]);
+		expect(fileViewers(rules, { code: cbmTypeCode("SEQ"), address: 0, length: 100 })).toEqual(["text"]);
+		expect(fileViewers(rules, { code: cbmTypeCode("USR"), address: 0, length: 100 })).toEqual([]);
 	});
 });
 
@@ -72,8 +90,12 @@ describe("the viewers a ProDOS file fits", () => {
 		apple2Format.open(disk, "work.po", null)?.target?.addFiles("/WORK", files);
 		const opened = apple2Format.open(disk, "work.po", null);
 		const hello = opened?.readFile("/WORK/HELLO");
-		expect(hello?.viewers).toEqual(["applesoft"]);
+		expect(hello?.type).toEqual({ code: 0xfc, address: 0x0801, length: 2 });
+		expect(fileViewers(diskConfig.fileViewers ?? [], hello?.type)).toEqual(["applesoft"]);
 		expect(hello?.loaded?.address).toBe(0x0801);
-		expect(opened?.readFile("/WORK/PIC")?.viewers).toEqual(["hgr", "disasm"]);
+		expect(fileViewers(diskConfig.fileViewers ?? [], opened?.readFile("/WORK/PIC")?.type)).toEqual([
+			"hgr",
+			"disasm",
+		]);
 	});
 });

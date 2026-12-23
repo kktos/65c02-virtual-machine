@@ -1,3 +1,4 @@
+import { cbmTypeCode } from "@/lib/disk/formats/cbm/d64";
 import type { MachineConfig } from "@/types/machine.interface";
 import { CHARGEN, PET_MEMORY_SIZE } from "./pet.constants";
 
@@ -24,7 +25,13 @@ export const pet3032: MachineConfig = {
 		blockSize: 256,
 		bootKeys: 'LOAD"*",8\nRUN\n',
 		formats: ["cbm"],
-		viewers: ["hex", "disasm"],
+		viewers: ["hex", "text", "disasm"],
+		// A program: its code (a BASIC one's SYS stub too); SEQ: text; USR, REL: data, the hex dump only
+		fileViewers: [
+			{ types: [cbmTypeCode("PRG")], viewers: ["disasm"] },
+			{ types: [cbmTypeCode("SEQ")], viewers: ["text"] },
+			{ viewers: [] },
+		],
 	},
 	// A listing typed at the READY. prompt
 	files: [{ extensions: ["bas"], label: "BASIC program", action: { kind: "type", before: "NEW\n", after: "RUN\n" } }],

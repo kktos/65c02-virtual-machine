@@ -45,6 +45,29 @@ export const FILE_TYPES: Record<number, string> = {
 	0xff: "SYS",
 };
 
+/** The ProDOS file types the machines' configs name (`disk.fileViewers`) */
+export const PRODOS_FILE_TYPE = {
+	UNK: 0x00,
+	PTX: 0x03,
+	TXT: 0x04,
+	BIN: 0x06,
+	FOT: 0x08,
+	INT: 0xfa,
+	BAS: 0xfc,
+	VAR: 0xfd,
+	REL: 0xfe,
+	SYS: 0xff,
+} as const;
+
+/** A DOS 3.3 type as ProDOS has it */
+export const DOS33_TO_PRODOS: Record<string, number> = {
+	B: PRODOS_FILE_TYPE.BIN,
+	A: PRODOS_FILE_TYPE.BAS,
+	I: PRODOS_FILE_TYPE.INT,
+	T: PRODOS_FILE_TYPE.TXT,
+	R: PRODOS_FILE_TYPE.REL,
+};
+
 export const fileTypeName = (type: number) =>
 	FILE_TYPES[type] ?? `$${type.toString(16).toUpperCase().padStart(2, "0")}`;
 

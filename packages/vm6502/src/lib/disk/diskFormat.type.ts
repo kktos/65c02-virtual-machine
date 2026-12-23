@@ -77,11 +77,14 @@ export type DiskFile = {
 	/** Its sectors / blocks: the index ones (T/S lists, index blocks) and the data ones */
 	groups: { label: string; kind: "index" | "data"; items: DiskLink[] }[];
 	/**
-	 * The viewers that fit it, by its type (ids of the disk editor's viewers: "applesoft", "hgr"...), best first:
-	 * the machine's that are in it are shown, the hex dump always. None: all the machine's.
+	 * Its type, for the machine to say which viewers it fits (`disk.fileViewers`): code, the format's (ProDOS
+	 * types on the Apple II, DOS 3.3 and Pascal ones mapped to them; CBM's 0-4); address, where it loads (0: none);
+	 * length, in bytes. None: a type that says nothing, all the machine's viewers.
 	 */
-	viewers?: string[];
+	type?: DiskFileType;
 };
+
+export type DiskFileType = { code: number; address: number; length: number };
 
 /** The map of the volume: what is free, a cell a sector (tracks across, sectors down) or a block */
 export type DiskMap =

@@ -20,6 +20,9 @@ const LAYOUTS = [
 export const CBM_FILE_TYPES = ["DEL", "SEQ", "PRG", "USR", "REL"] as const;
 export type CbmFileType = (typeof CBM_FILE_TYPES)[number];
 
+/** A CBM type's code, its index in `CBM_FILE_TYPES` (DEL 0... REL 4): what the machine's `disk.fileViewers` name */
+export const cbmTypeCode = (type: string) => (CBM_FILE_TYPES as readonly string[]).indexOf(type);
+
 export type D64Entry = {
 	/** The name, PETSCII, without its padding. */
 	name: Uint8Array;

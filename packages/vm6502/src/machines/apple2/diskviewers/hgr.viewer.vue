@@ -138,7 +138,7 @@ import {
 import { toHex } from "@/lib/hex.utils";
 
 /**
- * A viewer (`viewers.ts`). raw: the bytes are raw sectors / blocks stepped through, the unpack settings stay when
+ * A disk editor viewer (`disk.viewers` in apple.machine.ts). raw: the bytes are raw sectors / blocks stepped through, the unpack settings stay when
  * they change; else (another file) back to detected. The base / skip viewers get are nothing to a picture (and
  * `skip` here is the sprite's): not props, and not passed on to the DOM.
  */
