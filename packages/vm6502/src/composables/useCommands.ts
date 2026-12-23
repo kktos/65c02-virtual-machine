@@ -144,12 +144,18 @@ async function handleJsrOutput(output: any, vm: VirtualMachine, result: CommandR
 	vm.play();
 }
 
+/** A line that opens a nested block: its first word is one of the request's `nests` */
+const opensNestedBlock = (request: Pick<MultiLineRequest, "nests">, line: string) =>
+	!!request.nests?.includes(line.trim().split(/\s+/)[0]?.toUpperCase() ?? "");
+
 async function processMultilineSession(input: string) {
 	const result: CommandRunResult = { success: [], shouldClose: false };
 	const session = multiLineSession.value!;
 
 	const trimmedInput = input.trim().toUpperCase();
-	if (trimmedInput === session.terminator) {
+	const isTerminator = trimmedInput === session.terminator;
+	const closesNested = isTerminator && (session.depth ?? 0) > 0;
+	if (isTerminator && !closesNested) {
 		multiLineSession.value = null;
 		try {
 			const res = await session.onComplete();
@@ -159,6 +165,9 @@ async function processMultilineSession(input: string) {
 			result.error = e.message || "Execution failed";
 		}
 	} else {
+		// a nested block's own terminator, or its opener: the lines of the outer block
+		if (closesNested) session.depth = (session.depth ?? 0) - 1;
+		else if (opensNestedBlock(session, input)) session.depth = (session.depth ?? 0) + 1;
 		session.lines?.push(input);
 		const res = await session.onLine(input, session.lines ? session.lines.length - 1 : 0);
 		if (res) {
@@ -312,14 +321,18 @@ export async function executeSubQueue(
 					if (isInsideRoutine) {
 						let foundTerminator = false;
 						let lineIndex = 0;
+						let depth = 0;
 						while (subQueue.length > 0) {
 							const nextItem = subQueue.shift();
 							if (!nextItem || nextItem.type !== "line") continue;
 
 							if (nextItem.source.trim().toUpperCase() === request.terminator) {
-								foundTerminator = true;
-								break;
-							}
+								if (depth === 0) {
+									foundTerminator = true;
+									break;
+								}
+								depth--;
+							} else if (opensNestedBlock(request, nextItem.source)) depth++;
 							const res = await request.onLine(nextItem.source, lineIndex);
 							if (res) {
 								if (res.error) throw new Error(res.error);
@@ -348,6 +361,8 @@ export async function executeSubQueue(
 						__isMultiLineRequest: true,
 						prompt: request.prompt,
 						terminator: request.terminator,
+						nests: request.nests,
+						depth: 0,
 						onComplete: request.onComplete,
 						onLine: request.onLine,
 						lines: [],

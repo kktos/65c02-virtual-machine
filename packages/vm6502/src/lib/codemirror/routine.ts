@@ -1,7 +1,17 @@
 import { StreamLanguage, type StreamParser } from "@codemirror/language";
+import { COMMANDDEF_LIST } from "@/commands";
 
-const commands =
-	/^(if|do|&|set|gl|vr|run|pause|step|s|reset|reboot|speed|asm|search|d|code|db|dw|da|str|def|undef|ren|find|hook|labels|scopepath|m|m1|m2|m3|bp|bpa|bpw|bpr|bc|bca|bcw|bcr|explain|log|routine|font|help|err|list|print|printmd|cls|write|buf|tr|sed|hd|show|hide)$/i;
+/* Words that are part of the scripting syntax but not commands of their own */
+const SYNTAX_KEYWORDS = ["THEN"];
+
+/* Plain-word command names (skips monitor forms like "`addr`:" or "A=") */
+const COMMAND_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const commandNames = new Set(
+	[...Object.keys(COMMANDDEF_LIST), ...SYNTAX_KEYWORDS]
+		.filter((name) => COMMAND_NAME.test(name))
+		.map((name) => name.toLowerCase()),
+);
 const registers = /^(a|x|y|pc|sp|p)$/i;
 
 const routineParser: StreamParser<unknown> = {
@@ -48,7 +58,7 @@ const routineParser: StreamParser<unknown> = {
 		// Words
 		if (stream.match(/^[a-zA-Z_.&][a-zA-Z0-9_.]*/)) {
 			const word = stream.current();
-			if (commands.test(word)) return "keyword";
+			if (word === "&" || commandNames.has(word.toLowerCase())) return "keyword";
 			if (registers.test(word)) return "variableName";
 			return "variable";
 		}

@@ -68,7 +68,7 @@ describe("HOOK()", () => {
 		const { addBreakpoint, setBreakpointEnabled } = useBreakpoints();
 		expect(evaluate('hook("pc", $FE93)')).toBe(0);
 
-		addBreakpoint({ type: "pc", address: 0xfe93, command: "&vc_setvid;run" });
+		addBreakpoint({ type: "pc", address: 0xfe93, command: "&init::vc_setvid;run" });
 		expect(evaluate('hook("PC", $FE93)')).toBe(1);
 		expect(evaluate('hook("read", $FE93)')).toBe(0);
 

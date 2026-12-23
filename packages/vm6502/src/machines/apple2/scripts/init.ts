@@ -5,6 +5,7 @@ import { labels_system } from "./labels.system";
 export const initRoutine = `
 ;
 ; Apple 2e init script
+; its routines are in the init namespace (init::name)
 ; run once on machine load; useless afterwards
 ; visible here for reference
 ;
@@ -13,13 +14,13 @@ export const initRoutine = `
 	cls
 
 	; load Apple 2e system symbols
-	routine define_labels
+	routine init::define_labels
 		${labels_system}
 		${labels_graphics}
 		${labels_applesoft}
 	end
 
-	&define_labels
+	&init::define_labels
 
 	; routine whileBody
 	; 	print "$"+hex($2000 + int(a/64)*$28 + int(a%8)*$400 + ((a/8)&7)*$80), "line"+a  |> buf push temp
@@ -50,18 +51,18 @@ export const initRoutine = `
 
 	;printmd "![alt text](https://github.com/adam-p/markdown-here/raw/master/src/common/images/icon48.png 'Logo Title Text 1')"
 
-	routine hd @from @to
+	routine init::hd @from @to
 	  ; routine to dump hex bytes without addresses
 	  hd @from @to |> tr text |> sed //.+?:\\s*((?:[0-9A-F]{2} )+)\\s+.+// "$1"
 	end
 
 	; routine uses by xref, for instance, to goto to addr on click on the link
-	routine disasm_at @addr @wantMem
+	routine init::disasm_at @addr @wantMem
 		IF @wantMem==0 dv @addr |> nop
 		IF @wantMem m1 @addr |> nop
 	end
 
-routine drawChar @char @xPos @yPos
+routine init::drawChar @char @xPos @yPos
 	if @char==32 then return
 	pc= $b49d + (@char - 65) * 8
 	mem[$2000 + val("line"+(@yPos+6)) + @xPos]= mem[pc+0]
@@ -74,14 +75,14 @@ routine drawChar @char @xPos @yPos
 	refresh
 end
 
-routine drawString @text @xPos @yPos
+routine init::drawString @text @xPos @yPos
 	regs save
 	a=$ff
-	while inc(a)<len(@text) do &drawChar asc(substr(@text,a)) @xPos+a @yPos |> nop
+	while inc(a)<len(@text) do &init::drawChar asc(substr(@text,a)) @xPos+a @yPos |> nop
 	reg restore
 end
 
-routine test
+routine init::test
 	asm $300 show
 	:id 	.equ 64+1
 
@@ -103,31 +104,40 @@ if slot("videocard")==0 then bc $FE93 |> nop
 if slot("videocard")==0 then bcr $BE10 |> nop
 if slot("videocard")==0 then return
 
-routine vc_setvid @slot
-	; SETVID ($FE93, the reset's, DOS 3.3's at its boot): its LDA #$00 made LDA #slot, a PR#n
-	A=@slot
-	PC=$FE95
+routine vc::init
+
+	routine vc::setvid @slot
+		; SETVID ($FE93, the reset's, DOS 3.3's at its boot): its LDA #$00 made LDA #slot, a PR#n
+		A=@slot
+		PC=$FE95
+	end
+	routine vc::basic_sys @slot
+		; BASIC.SYSTEM's PR#0 vector (its global page, $BE10) at the card, while it holds COUT1 ($FDF0)
+		if mem[$BE10]==$F0 && mem[$BE11]==$FD then &vc::pr0 @slot
+	end
+	routine vc::pr0 @slot
+		mem[$BE10]=0
+		mem[$BE11]=$C0+@slot
+	end
+	; each hook set with the slot, then off again if it was (@state: HOOK's)
+	routine vc::hook_setvid @slot @state
+		on pc $FE93 do &vc::setvid @slot |> nop
+		if @state==2 then off pc $FE93 |> nop
+	end
+	routine vc::hook_basic_sys @slot @state
+		on read $BE10 do &vc::basic_sys @slot |> nop
+		if @state==2 then off read $BE10 |> nop
+	end
+
+	&vc::hook_setvid slot("videocard") hook("pc",$FE93)
+	&vc::hook_basic_sys slot("videocard") hook("read",$BE10)
+
+	; the console's state: SETVID's hook (OFF pc $FE93 / ON pc $FE93)
+	if hook("pc",$FE93)==1 then print "Video card console ON, slot " + slot("videocard")
+	if hook("pc",$FE93)==2 then print "Video card console OFF, slot " + slot("videocard")
+
 end
-routine vc_basic_sys @slot
-	; BASIC.SYSTEM's PR#0 vector (its global page, $BE10) at the card, while it holds COUT1 ($FDF0)
-	if mem[$BE10]==$F0 && mem[$BE11]==$FD then &vc_pr0 @slot
-end
-routine vc_pr0 @slot
-	mem[$BE10]=0
-	mem[$BE11]=$C0+@slot
-end
-; each hook set with the slot, then off again if it was (@state: HOOK's)
-routine vc_hook_setvid @slot @state
-	on pc $FE93 do &vc_setvid @slot |> nop
-	if @state==2 then off pc $FE93 |> nop
-end
-routine vc_hook_basic_sys @slot @state
-	on read $BE10 do &vc_basic_sys @slot |> nop
-	if @state==2 then off read $BE10 |> nop
-end
-&vc_hook_setvid slot("videocard") hook("pc",$FE93)
-&vc_hook_basic_sys slot("videocard") hook("read",$BE10)
-; the console's state: SETVID's hook (OFF pc $FE93 / ON pc $FE93)
-if hook("pc",$FE93)==1 then print "Video card console ON, slot " + slot("videocard")
-if hook("pc",$FE93)==2 then print "Video card console OFF, slot " + slot("videocard")
+
+&vc::init
+
 `;

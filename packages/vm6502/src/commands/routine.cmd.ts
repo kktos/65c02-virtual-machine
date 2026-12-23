@@ -19,6 +19,7 @@ export const routineCmd = defineCommand({
 			__isMultiLineRequest: true,
 			prompt: `${routineName.text}.00|`,
 			terminator: "END",
+			nests: ["ROUTINE"],
 			onLine: (line: string) => {
 				lines.push(line);
 				return { prompt: `${routineName.text}.${lines.length.toString(16).padStart(2, "0")}|` };

@@ -1,6 +1,7 @@
 import { useBreakpoints } from "@/composables/useBreakpoints";
 import { formatAddress } from "@/lib/hex.utils";
 import { useRoutines } from "@/composables/useRoutines";
+import { useSymbols } from "@/composables/useSymbols";
 import type { CommandContext, ParamListItemIdentifier, ParamListItemRange } from "@/types/command";
 import type { Breakpoint } from "@/types/breakpoint.interface";
 import { defineCommand, isParamListItemIdentifier, isParamListItemRange, useCommands } from "@/composables/useCommands";
@@ -64,17 +65,19 @@ function listBreakpoints(filter?: number | ParamListItemIdentifier | ParamListIt
 }
 
 function listRoutines(name?: ParamListItemIdentifier) {
-	const { getRoutineNames, getRoutine } = useRoutines();
-	const routineNames = getRoutineNames();
+	const { getRoutineNames, getRoutine, resolveRoutineName } = useRoutines();
+	const { scopeSearchPath } = useSymbols();
+	const routineNames = getRoutineNames().sort();
 	if (routineNames.length === 0) return "No routines defined.";
 	if (name) {
-		if (!routineNames.includes(name.text)) throw new Error(`Routine '${name.text}' not found.`);
-		const r = getRoutine(name.text);
+		const fullName = resolveRoutineName(name.text, scopeSearchPath.value);
+		if (!fullName) throw new Error(`Routine '${name.text}' not found.`);
+		const r = getRoutine(fullName);
 		const args = r?.args.length ? ` ${r.args.map((arg) => `@${arg}`).join(" ")}` : "";
 		// One paragraph, a hard break ("  \n") per line: no blank line between them.
 		// The leading nbsp keep markdown from reading a line as a heading, a list item...
 		const body = r?.lines.map((line) => `\u00A0\u00A0${line}`) ?? [];
-		return [`routine ${name.text}${args}`, ...body, "end"].join("  \n");
+		return [`routine ${fullName}${args}`, ...body, "end"].join("  \n");
 	}
 	return routineNames
 		.map((name) => {

@@ -29,6 +29,10 @@ export type MultiLineRequest = {
 	prompt: string;
 	lines?: (CommandSegment | string)[];
 	terminator: string;
+	/** Commands that open a nested block closed by the same terminator (a `routine` inside a `routine`) */
+	nests?: string[];
+	/** Blocks opened and not closed yet (the console session's count) */
+	depth?: number;
 	onComplete: () => string | ErrorOutput | Promise<string | ErrorOutput>;
 	onLine: (line: string, index: number) => ResultOnLineFn;
 };

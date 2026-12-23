@@ -14,38 +14,57 @@
 							@keydown.enter="finishCreation"
 							@keydown.esc="cancelCreation"
 							class="w-full bg-gray-800 text-white px-1 border border-cyan-500 outline-none rounded h-6"
-							placeholder="ROUTINE NAME"
+							placeholder="NAME or NAMESPACE::NAME"
 						/>
 					</li>
-					<li
-						v-for="name in routineNames"
-						:key="name"
-						@click="selectRoutine(name)"
-						@dblclick="startRenaming(name)"
-						class="px-3 py-2 text-xs cursor-pointer hover:bg-gray-700 flex items-center h-8"
-						:class="{ 'bg-indigo-800/50': name === selectedRoutineName }"
-					>
-						<input
-							v-if="renamingRoutineName === name"
-							ref="renameInputRef"
-							v-model="renamingInput"
-							@blur="finishRenaming"
-							@keydown.enter="finishRenaming"
-							@keydown.esc="cancelRenaming"
-							@click.stop
-							class="w-full bg-gray-800 text-white px-1 border border-cyan-500 outline-none rounded h-6"
-						/>
-						<template v-else>
-							<span class="truncate w-full">{{ name }}</span>
-							<span
-								v-if="isRoutineReadonly(name)"
-								class="shrink-0 text-amber-400"
-								title="Read-only: part of the machine sources"
-							>
-								<Lock class="w-3 h-3" />
-							</span>
-						</template>
-					</li>
+					<template v-for="row in listRows" :key="row.key">
+						<li
+							v-if="row.type === 'namespace'"
+							@click="toggleNamespace(row.namespace)"
+							class="px-2 h-7 text-xs font-semibold text-gray-300 cursor-pointer hover:bg-gray-700 flex items-center gap-1 select-none"
+							:title="`Namespace '${row.namespace}'`"
+						>
+							<ChevronRight v-if="row.collapsed" class="w-3 h-3 shrink-0" />
+							<ChevronDown v-else class="w-3 h-3 shrink-0" />
+							<Folder v-if="row.collapsed" class="w-3.5 h-3.5 shrink-0 text-amber-400/80" />
+							<FolderOpen v-else class="w-3.5 h-3.5 shrink-0 text-amber-400/80" />
+							<span class="truncate">{{ row.namespace }}</span>
+							<span class="ml-auto shrink-0 font-normal text-gray-500">{{ row.count }}</span>
+						</li>
+						<li
+							v-else
+							@click="selectRoutine(row.name)"
+							@dblclick="startRenaming(row.name)"
+							class="py-2 text-xs cursor-pointer hover:bg-gray-700 flex items-center h-8"
+							:class="[
+								row.indented ? 'ml-4 pl-3 pr-3 border-l border-gray-700' : 'px-3',
+								{ 'bg-indigo-800/50': row.name === selectedRoutineName },
+							]"
+							:title="row.name"
+						>
+							<input
+								v-if="renamingRoutineName === row.name"
+								ref="renameInputRef"
+								v-model="renamingInput"
+								@blur="finishRenaming"
+								@keydown.enter="finishRenaming"
+								@keydown.esc="cancelRenaming"
+								@click.stop
+								class="w-full bg-gray-800 text-white px-1 border border-cyan-500 outline-none rounded h-6"
+							/>
+							<template v-else>
+								<FileCode2 v-if="row.indented" class="w-3 h-3 mr-1.5 shrink-0 text-gray-500" />
+								<span class="truncate w-full">{{ row.label }}</span>
+								<span
+									v-if="isRoutineReadonly(row.name)"
+									class="shrink-0 text-amber-400"
+									title="Read-only: part of the machine sources"
+								>
+									<Lock class="w-3 h-3" />
+								</span>
+							</template>
+						</li>
+					</template>
 				</ul>
 				<div v-else class="px-3 py-2 text-xs text-gray-500 italic">No routines defined.</div>
 			</div>
@@ -107,7 +126,7 @@
 						:disabled="selectedIsReadonly"
 						:indent-with-tab="true"
 						:tab-size="2"
-						class="h-full text-xs"
+						class="h-full"
 						style="font-family: monospace"
 					/>
 				</div>
@@ -123,8 +142,9 @@
 import { ref, watch, computed, nextTick } from "vue";
 import { Codemirror } from "vue-codemirror";
 import { vsCodeDark } from "@fsegurai/codemirror-theme-vscode-dark";
-import { useRoutines } from "@/composables/useRoutines";
-import { Copy, Lock, Plus, Trash2 } from "lucide-vue-next";
+import { useRoutines, splitRoutineName } from "@/composables/useRoutines";
+import { useRoutineEditorSettings } from "@/composables/useRoutineEditorSettings";
+import { ChevronDown, ChevronRight, Copy, FileCode2, Folder, FolderOpen, Lock, Plus, Trash2 } from "lucide-vue-next";
 import { shellRoutine } from "@/lib/codemirror/routine";
 import ResizableHandle from "../../components/ui/resizable/ResizableHandle.vue";
 import ResizablePanel from "../../components/ui/resizable/ResizablePanel.vue";
@@ -132,10 +152,53 @@ import ResizablePanelGroup from "../../components/ui/resizable/ResizablePanelGro
 
 defineProps<{ open: boolean }>();
 
+const { fontSize } = useRoutineEditorSettings();
+
 const { getRoutineNames, getRoutine, setRoutine, deleteRoutine, routineExists, isRoutineReadonly, uniqueRoutineName } =
 	useRoutines();
 
 const routineNames = computed(() => getRoutineNames().sort());
+
+type ListRow =
+	| { type: "namespace"; key: string; namespace: string; collapsed: boolean; count: number }
+	| { type: "routine"; key: string; name: string; label: string; indented: boolean };
+
+/** Namespaces folded in the tree */
+const collapsedNamespaces = ref(new Set<string>());
+const toggleNamespace = (namespace: string) => {
+	const set = new Set(collapsedNamespaces.value);
+	if (!set.delete(namespace)) set.add(namespace);
+	collapsedNamespaces.value = set;
+};
+
+/** The global routines first, then each namespace as a folder holding its routines */
+const listRows = computed(() => {
+	const byNamespace = new Map<string, string[]>();
+	for (const name of routineNames.value) {
+		const { namespace } = splitRoutineName(name);
+		byNamespace.set(namespace, [...(byNamespace.get(namespace) ?? []), name]);
+	}
+	const namespaces = [...byNamespace.keys()].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)));
+
+	const rows: ListRow[] = [];
+	for (const namespace of namespaces) {
+		const names = byNamespace.get(namespace) ?? [];
+		const collapsed = collapsedNamespaces.value.has(namespace);
+		if (namespace !== "")
+			rows.push({ type: "namespace", key: `ns:${namespace}`, namespace, collapsed, count: names.length });
+		if (collapsed) continue;
+		for (const name of names)
+			rows.push({
+				type: "routine",
+				key: name,
+				name,
+				label: splitRoutineName(name).name,
+				indented: namespace !== "",
+			});
+	}
+	return rows;
+});
+
 const selectedRoutineName = ref<string | null>(null);
 const editableContent = ref("");
 const editableArgs = ref("");
@@ -237,6 +300,9 @@ const cancelRenaming = () => {
 
 const selectRoutine = (name: string) => {
 	selectedRoutineName.value = name;
+	// a routine selected (created, renamed) in a folded namespace shows
+	const { namespace } = splitRoutineName(name);
+	if (collapsedNamespaces.value.has(namespace)) toggleNamespace(namespace);
 	const content = getRoutine(name);
 	editableContent.value = content ? content.lines.join("\n") : "";
 	editableArgs.value = content ? content.args.join(" ") : "";
@@ -269,5 +335,7 @@ watch(routineNames, (newNames) => {
 <style scoped>
 :deep(.cm-editor) {
 	height: 100%;
+	/* the theme sets its own size: the zoom buttons' one must win */
+	font-size: v-bind("`${fontSize}px`") !important;
 }
 </style>

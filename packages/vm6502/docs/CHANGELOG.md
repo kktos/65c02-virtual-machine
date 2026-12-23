@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-23
 
+- **ADDED** Routine editor: zoom out / zoom in buttons in the title bar change the editor's font size (8-24 px),
+  remembered.
+- **ADDED** Routine namespaces: `routine gfx::clear`, run with `do gfx::clear` (or `&gfx::clear`), like the labels'
+  `ns::name`. A routine without one is global. A bare `name` is the global one, else the first namespace of
+  `SCOPEPATH` that has it. `list routines` shows the full names; the editor groups them under collapsible
+  namespace headers.
+- **FIXED** Routine editor highlighting: `then`, `while`, `break`, `return`, `xref`, `region`... are keywords; the
+  list now comes from the console's command table.
 - **ADDED** Floating windows: a minimize button, left of the close button, shrinks the window to its title bar at its
   narrowest (its own header buttons hidden); the button again, or a double-click on the bar, restores it. Remembered
   with the window's state; a window docked to the right / bottom edge stays docked. Minimized over another window,
