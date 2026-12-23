@@ -20,7 +20,6 @@ import type {
 } from "../../diskFormat.type";
 import { tsLink } from "../../diskLayout.utils";
 import { analyzeDisk, type DiskAnalysis, openDisk } from "./analyzeDisk";
-import { appleFileViewers, DOS33_TO_PRODOS } from "./fileViewers";
 import { BLOCK_SIZE, type DiskImage, type SectorOrder, SECTORS_PER_TRACK, TRACKS } from "./diskImage";
 import {
 	DOS33_TYPE_NAMES,
@@ -55,8 +54,10 @@ import {
 import {
 	blockOwners,
 	FILE_TYPES,
+	DOS33_TO_PRODOS,
 	fileTypeName,
 	isDirectory,
+	PRODOS_FILE_TYPE,
 	type ProdosDirectory,
 	type ProdosEntry,
 	readBitmap,
@@ -183,10 +184,10 @@ function dos33(image: DiskImage, catalog: Dos33Catalog, layout: DiskLayout) {
 				{ label: "T/S list", kind: "index", items: c.tsListSectors.map((ts) => tsLink(layout, ts)) },
 				{ label: "Data", kind: "data", items: c.dataSectors.map((ts) => tsLink(layout, ts)) },
 			],
-			viewers:
+			type:
 				prodosType === undefined
 					? undefined
-					: appleFileViewers(prodosType, c.address ?? 0, c.length ?? c.data.length),
+					: { code: prodosType, address: c.address ?? 0, length: c.length ?? c.data.length },
 		};
 	};
 
@@ -388,7 +389,7 @@ function prodos(image: DiskImage, volume: ProdosDirectory) {
 			data: c.data,
 			loaded: loadAddress !== null ? { address: loadAddress, bytes: c.data } : null,
 			groups: groups.filter((g) => g.items.length),
-			viewers: appleFileViewers(e.fileType, e.auxType, e.eof),
+			type: { code: e.fileType, address: e.auxType, length: e.eof },
 		};
 	};
 
@@ -662,7 +663,7 @@ function pascal(image: DiskImage, volume: PascalVolume) {
 			data,
 			loaded: null,
 			groups: [{ label: "Blocks", kind: "data", items: fileBlocks(e).map(blockLink) }],
-			viewers: appleFileViewers(PASCAL_TO_PRODOS[e.kind] ?? 0x00, 0, data.length),
+			type: { code: PASCAL_TO_PRODOS[e.kind] ?? PRODOS_FILE_TYPE.UNK, address: 0, length: data.length },
 		};
 	};
 

@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/complexity/useSimpleNumberKeys: Firmware addr in hex */
 import type { MachineConfig } from "@/types/machine.interface";
 import { devicesConfig } from "./conf/devices.conf";
+import { diskConfig } from "./conf/disk.conf";
 import { debugOptionsConfig } from "./conf/debug.options.conf";
 import { debugVideoTestsConf } from "./conf/debug.options/debug.video.tests.conf";
 import { memoryConfig } from "./conf/memory.conf";
@@ -42,12 +43,7 @@ export const apple2e: MachineConfig = {
 		path: "apple2/video/apple.video",
 		tests: [debugVideoTestsConf],
 	},
-	disk: {
-		enabled: true,
-		name: "SPDisk",
-		formats: ["apple2"],
-		viewers: ["hex", "applesoft", "hgr", "disasm"],
-	},
+	disk: diskConfig,
 	// A listing typed at the ] prompt (the enhanced //e's Applesoft takes its keywords in lower case too)
 	files: [
 		{

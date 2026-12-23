@@ -4,6 +4,17 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-23
 
+- **ADDED** Disk editor: a Text viewer, one of the editor's own (`"text"`, `DiskTextView.vue`, `lib/disk/text.utils.ts`):
+  the bytes as numbered lines (CR, LF or CR LF), in the disk's charset (Apple ASCII, high bit or not; PETSCII),
+  nulls left out, tabs expanded, other controls a dim dot. A ProDOS TXT (and a DOS 3.3 T) file opens in it on the
+  //e, a SEQ file on the PET.
+- **CHANGED** Disk editor viewers: a machine's own live with it. The //e's BASIC listing and HGR picture moved to
+  `src/machines/apple2/diskviewers/*.viewer.vue`, declared in its config (`disk.viewers`: `{ id, label, title, path,
+  span?, fileOnly? }`) and loaded when first shown; the editor keeps its own, named by id (`"hex"`, `"disasm"`).
+- **CHANGED** Which viewers a file opens with is the machine's call, no longer its disk format's: a format gives the
+  file's type (`DiskFile.type`: code, load address, length) and the config's `disk.fileViewers` rules (`types`,
+  `addresses`, `length`, then `viewers`, best first; the first that matches) pick them. The //e's in
+  `machines/apple2/conf/disk.conf.ts` (ProDOS types, `PRODOS_FILE_TYPE`), the PET's in its config (CBM's, `cbmTypeCode`).
 - **ADDED** Routine editor: zoom out / zoom in buttons in the title bar change the editor's font size (8-24 px),
   remembered.
 - **ADDED** Routine namespaces: `routine gfx::clear`, run with `do gfx::clear` (or `&gfx::clear`), like the labels'

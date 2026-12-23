@@ -35,7 +35,7 @@
 import { computed, nextTick, ref } from "vue";
 import { type ApplesoftPart, listApplesoft } from "@/lib/disk/applesoft.utils";
 
-/** A viewer (`viewers/index.ts`) of a file's bytes as loaded ($0801): an Applesoft program's listing */
+/** A disk editor viewer (`disk.viewers` in apple.machine.ts) of a file's bytes as loaded ($0801): an Applesoft program's listing */
 const props = defineProps<{ bytes: Uint8Array; base?: number }>();
 
 const CLASSES: Record<ApplesoftPart["kind"], string> = {

@@ -10,9 +10,6 @@ export const initRoutine = `
 ; visible here for reference
 ;
 
-	; clear console
-	cls
-
 	; load Apple 2e system symbols
 	routine init::define_labels
 		${labels_system}
@@ -49,7 +46,7 @@ export const initRoutine = `
 
 	printmd "|  **Apple //e**  |<br>|:-----------:|"
 
-	;printmd "![alt text](https://github.com/adam-p/markdown-here/raw/master/src/common/images/icon48.png 'Logo Title Text 1')"
+	;printmd "![alt text](/Apple_Computer_Logo_rainbow.svg 'Logo Title Text 1')"
 
 	routine init::hd @from @to
 	  ; routine to dump hex bytes without addresses

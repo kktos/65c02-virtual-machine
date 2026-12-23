@@ -2,7 +2,7 @@
 // the BAM and a flat directory on track 18, files as chains of sectors. No blocks but the sectors ("blocks" in
 // CBM speak). A PRG's first 2 bytes are its load address.
 
-import { D64_SECTOR_SIZE, D64Image, DIRECTORY_TRACK, petsciiText, sectorsPerTrack } from "./d64";
+import { cbmTypeCode, D64_SECTOR_SIZE, D64Image, DIRECTORY_TRACK, petsciiText, sectorsPerTrack } from "./d64";
 import type { DiskDirectory, DiskFile, DiskFormat, DiskLayout, DiskVolume, OpenedDisk } from "../../diskFormat.type";
 import { tsLabel, tsLink } from "../../diskLayout.utils";
 
@@ -112,8 +112,8 @@ export const cbmFormat: DiskFormat = {
 				data: chain.data,
 				loaded: isPrg ? { address, bytes: chain.data.subarray(2) } : null,
 				groups: [{ label: "Sectors", kind: "data", items: sectors.map((ts) => tsLink(layout, ts)) }],
-				// A program: its code (a BASIC one's SYS stub too); SEQ, USR, REL: data
-				viewers: isPrg ? ["disasm"] : [],
+				// CBM's type code (0-4), -1 an unknown one: no rule matches it
+				type: { code: cbmTypeCode(entry.type), address, length: chain.data.length },
 			};
 		};
 
