@@ -8,6 +8,16 @@ export interface Routine {
 	readonly?: boolean;
 }
 
+/** Separates a routine's namespace from its name: `ns::name` (a routine without one is global) */
+export const ROUTINE_NAMESPACE_SEPARATOR = "::";
+
+/** Namespace ("" when global) and short name of a routine's full name */
+export const splitRoutineName = (fullName: string) => {
+	const idx = fullName.indexOf(ROUTINE_NAMESPACE_SEPARATOR);
+	if (idx === -1) return { namespace: "", name: fullName };
+	return { namespace: fullName.slice(0, idx), name: fullName.slice(idx + ROUTINE_NAMESPACE_SEPARATOR.length) };
+};
+
 /** What is persisted for a user routine */
 export type StoredRoutine = { name: string; lines: string[]; args: string[] };
 
@@ -154,6 +164,16 @@ export function useRoutines() {
 		return Object.prototype.hasOwnProperty.call(routines.value, name);
 	};
 
+	/**
+	 * Full name of the routine a name designates: the name itself when it exists (`ns::name`, or global),
+	 * else the first namespace of the search path that has it. Undefined if none.
+	 */
+	const resolveRoutineName = (name: string, searchPath: readonly string[] = []) => {
+		if (routineExists(name)) return name;
+		if (name.includes(ROUTINE_NAMESPACE_SEPARATOR)) return undefined;
+		return searchPath.map((ns) => `${ns}${ROUTINE_NAMESPACE_SEPARATOR}${name}`).find(routineExists);
+	};
+
 	const isRoutineReadonly = (name: string) => !!routines.value[name]?.readonly;
 
 	return {
@@ -164,6 +184,7 @@ export function useRoutines() {
 		getRoutineNames,
 		deleteRoutine,
 		routineExists,
+		resolveRoutineName,
 		isRoutineReadonly,
 		uniqueRoutineName,
 	};

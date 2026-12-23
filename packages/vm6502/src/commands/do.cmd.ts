@@ -1,4 +1,5 @@
-import { useRoutines, type Routine } from "@/composables/useRoutines";
+import { useRoutines, ROUTINE_NAMESPACE_SEPARATOR, type Routine } from "@/composables/useRoutines";
+import { useSymbols } from "@/composables/useSymbols";
 import { TokenType, ExpressionParser } from "@/lib/expressionParser/expressionParser";
 import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
 import type { QueueItem, QueueItemLine, Sink } from "@/types/queueitem";
@@ -6,7 +7,8 @@ import { executeSubQueue } from "@/composables/useCommands";
 
 export const END_ROUTINE_MARKER = "--END-ROUTINE--";
 
-const { getRoutine } = useRoutines();
+const { getRoutine, resolveRoutineName } = useRoutines();
+const { scopeSearchPath } = useSymbols();
 
 export async function handleDoCommand(
 	cmdParser: ExpressionParser,
@@ -20,9 +22,17 @@ export async function handleDoCommand(
 	const token = cmdParser.peek();
 	if (!cmdParser.matchIdentifier()) throw new Error("DO needs a routine name !!!.");
 
-	const routineName = token.text;
+	// `name`, or `namespace::name`
+	let typedName = token.text;
+	if (cmdParser.match(TokenType.DOUBLE_COLON)) {
+		const nameTok = cmdParser.peek();
+		if (!cmdParser.matchIdentifier()) throw new Error("Routine name expected after '::'.");
+		typedName += `${ROUTINE_NAMESPACE_SEPARATOR}${nameTok.text}`;
+	}
+
+	const routineName = resolveRoutineName(typedName, scopeSearchPath.value) ?? typedName;
 	const routine = getRoutine(routineName);
-	if (!routine) throw new Error(`Routine '${routineName}' not found.`);
+	if (!routine) throw new Error(`Routine '${typedName}' not found.`);
 
 	const args = parseRoutineArgs(cmdParser, pipeValue);
 	if (args.length !== routine.args.length)

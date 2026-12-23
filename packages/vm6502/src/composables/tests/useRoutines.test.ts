@@ -134,3 +134,25 @@ describe("user routines persistence", () => {
 		expect(stored?.map((r) => r.name)).toEqual(["hd_user"]);
 	});
 });
+
+describe("routine namespaces", () => {
+	it("splits a full name into its namespace and name", async () => {
+		const { splitRoutineName } = await import("@/composables/useRoutines");
+		expect(splitRoutineName("test")).toEqual({ namespace: "", name: "test" });
+		expect(splitRoutineName("gfx::clear")).toEqual({ namespace: "gfx", name: "clear" });
+	});
+
+	it("resolves a name: exact first, then the search path; never a global name through a namespace", async () => {
+		const { routines } = await loadApp();
+		await routines.initRoutines(MACHINE);
+		routines.setRoutine("clear", "cls");
+		routines.setRoutine("gfx::clear", "cls");
+		routines.setRoutine("gfx::plot", "print 1");
+
+		expect(routines.resolveRoutineName("clear", ["gfx"])).toBe("clear");
+		expect(routines.resolveRoutineName("gfx::clear")).toBe("gfx::clear");
+		expect(routines.resolveRoutineName("plot")).toBeUndefined();
+		expect(routines.resolveRoutineName("plot", ["other", "gfx"])).toBe("gfx::plot");
+		expect(routines.resolveRoutineName("sound::plot", ["gfx"])).toBeUndefined();
+	});
+});
