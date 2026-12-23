@@ -97,31 +97,28 @@
 
 <script lang="ts" setup>
 import { PanelTopClose, Settings2 } from "lucide-vue-next";
-import { computed, inject, type Ref, ref, useSlots, watch } from "vue";
+import { computed, ref, useSlots, watch } from "vue";
 import DebugOptionList from "@/components/DebugOptionList.vue";
 import FloatingWindow from "@/components/FloatingWindow.vue";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useDebugOptions } from "@/composables/useDebugOptions";
-import type { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
+import type { DebugGroup } from "@/types/machine.interface";
 
 const props = withDefaults(
 	defineProps<{
 		category: string;
-		updateVmGlobally?: boolean;
+		debugOptions: DebugGroup[];
 		align?: "start" | "center" | "end";
 		contentClass?: string;
 	}>(),
 	{
-		updateVmGlobally: false,
 		align: "end",
 		contentClass: "w-80 p-4 bg-gray-800 border-gray-700 text-gray-100",
 	},
 );
 
 const slots = useSlots();
-const vm = inject<Ref<VirtualMachine>>("vm");
-const { debugOptions, debugOverrides, saveOptions } = useDebugOptions(props.category);
+const debugOverrides = defineModel<Record<string, unknown>>({ required: true });
 
 const isPopoverOpen = ref(false);
 const floatingWindowRef = ref<InstanceType<typeof FloatingWindow> | null>(null);
@@ -145,36 +142,7 @@ const tearOff = (event: MouseEvent) => {
 	}
 };
 
-const hasOptions = computed(() => debugOptions.value.length > 0 || !!slots["extra-content"]);
-
-// The values last sent: a select's choice flagged `running` starts the machine when it is chosen, not at every change
-let lastValues: Record<string, unknown> = { ...debugOverrides.value };
-
-/** A choice just made that needs the machine running (a video test of something timed in the CPU's cycles) */
-const choseRunning = (values: Record<string, unknown>) =>
-	debugOptions.value.some((group) =>
-		group.rows.some((row) =>
-			row.some(
-				(opt) =>
-					values[opt.id] !== lastValues[opt.id] &&
-					opt.options?.some((choice) => choice.running && choice.value === values[opt.id]),
-			),
-		),
-	);
-
-watch(
-	debugOverrides,
-	(newVal) => {
-		if (props.updateVmGlobally) {
-			vm?.value?.setDebugOverrides(props.category, newVal);
-			vm?.value?.refreshVideo();
-			saveOptions();
-			if (choseRunning(newVal) && !vm?.value?.isRunningOrStarting) vm?.value?.play();
-		}
-		lastValues = { ...newVal };
-	},
-	{ deep: true },
-);
+const hasOptions = computed(() => props.debugOptions.length > 0 || !!slots["extra-content"]);
 
 watch(floatingWindowRef, (fw) => {
 	watch(
@@ -184,10 +152,5 @@ watch(floatingWindowRef, (fw) => {
 		},
 		{ immediate: true },
 	);
-});
-
-defineExpose({
-	debugOverrides,
-	debugOptions,
 });
 </script>

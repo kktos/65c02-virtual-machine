@@ -1,8 +1,10 @@
 // c:\devwork\65c02-virtual-machine\packages\vm6502\src\composables\useMachine.ts
-import { markRaw, reactive, readonly, ref, shallowRef } from "vue";
+import { useLocalStorage } from "@vueuse/core";
+import { markRaw, reactive, readonly, ref, shallowRef, watch } from "vue";
 import { availableMachines } from "../machines";
 import type { MachineConfig } from "../types/machine.interface";
 import { VirtualMachine } from "@/virtualmachine/virtualmachine.class";
+import { INSTRUCTION_TRACE_DEFAULT_SIZE } from "@/virtualmachine/cpu/instructionTrace";
 import { useFormatting } from "./useDataFormattings";
 import { useNotes } from "./useNotes";
 import { useSymbols } from "./useSymbols";
@@ -31,11 +33,23 @@ const isRunning = ref(false);
 const breakOnBrk = ref(true);
 // The toolbar's Trace switch: a new VM (power cycle, machine switch) starts tracing again if it is on
 const traceEnabled = ref(false);
+const traceSize = ref(200);
+const instructionsKept = useLocalStorage("trace-instructions-kept", INSTRUCTION_TRACE_DEFAULT_SIZE);
 // Cycles after the program consumes a typed key before it gets the next one (the `key delay` command); null: the
 // machine's default. Kept here to survive a machine change. A program that eats typed keys needs a longer one.
 const keyDelay = ref<number | null>(null);
 const videoCanvas = ref<HTMLCanvasElement | null>(null);
 const vm = shallowRef<VirtualMachine | null>(null);
+
+watch(traceSize, (size) => vm.value?.setTraceSize(size));
+watch(instructionsKept, (size) => {
+	const machine = vm.value;
+	if (!machine) return;
+	machine.instructionTraceSize = size;
+	// The instruction buffer's size is applied when recording starts.
+	if (machine.isTraceEnabled) machine.setTrace(true);
+});
+
 // The VM's plain state, mirrored for the views (set from its callbacks in setupVmListeners)
 const videoAspect = ref(4 / 3);
 const traceOverflow = ref(false);
@@ -200,6 +214,7 @@ const loadMachine = async (newMachine?: MachineConfig) => {
 		{ slots: slotLayoutFor(selectedMachine.value) },
 		{ monitor: monitorFor(selectedMachine.value), canvas: savedCanvasSize(selectedMachine.value.name) },
 	);
+	newVm.instructionTraceSize = instructionsKept.value;
 	vm.value = markRaw<VirtualMachine>(newVm);
 	setupVmListeners(newVm);
 	clearVirtualRegisters();
@@ -214,6 +229,7 @@ const loadMachine = async (newMachine?: MachineConfig) => {
 		.then(() => {
 			newVm.initAudio();
 			newVm.setBreakOnBrk(breakOnBrk.value);
+			newVm.setTraceSize(traceSize.value);
 			if (traceEnabled.value) newVm.setTrace(true);
 			if (keyDelay.value !== null && newVm.bus?.setKeyDelay)
 				newVm.setKeyDelay(keyDelay.value).catch(() => undefined);
@@ -324,6 +340,8 @@ export function useMachine() {
 		breakOnBrk: readonly(breakOnBrk),
 		setBreakOnBrk,
 		traceEnabled: readonly(traceEnabled),
+		traceSize,
+		instructionsKept,
 		setTraceEnabled,
 		keyDelay: readonly(keyDelay),
 		setKeyDelay,

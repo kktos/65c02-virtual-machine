@@ -1,6 +1,6 @@
 <template>
 	<div class="flex items-center">
-		<DebugOptionsPopover ref="debugOptionsPopover" category="video" update-vm-globally>
+		<DebugOptionsPopover v-model="debugOverrides" :debug-options="debugOptions" category="video">
 			<template #default>
 				<button class="toolbar-btn group" :title="title">
 					<Monitor
@@ -51,14 +51,14 @@
 
 <script lang="ts" setup>
 import { Camera, Monitor } from "lucide-vue-next";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import DebugOptionsPopover from "@/components/DebugOptionsPopover.vue";
 import { useMachine } from "@/composables/useMachine";
 import { setMonitorFor } from "@/composables/useSlots";
+import type { useVideoOptions } from "@/composables/useVideoOptions";
 import { bytesToBase64 } from "@/lib/png.lib";
 
-const debugOptionsPopover = ref<InstanceType<typeof DebugOptionsPopover> | null>(null);
-const debugOverrides = computed(() => debugOptionsPopover.value?.debugOverrides || {});
+const { debugOptions, debugOverrides } = defineProps<{ options: ReturnType<typeof useVideoOptions> }>().options;
 
 const activeMode = computed(() => {
 	const mode = debugOverrides.value.videoMode;

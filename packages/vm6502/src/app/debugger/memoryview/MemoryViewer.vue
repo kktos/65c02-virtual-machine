@@ -368,13 +368,20 @@ watch(
 	},
 );
 
-watch(memoryViewAddress, (newAddress) => {
-	if (props.listenToNav && newAddress !== null) jumpTo(newAddress);
-});
-
 watch(startAddress, (newAddr) => {
 	emit("update:address", newAddr);
 });
+
+// A jump can open the memory window before its viewer has finished loading.
+watch(
+	memoryViewAddress,
+	(newAddress) => {
+		if (!props.listenToNav || newAddress === null) return;
+		memoryViewAddress.value = null;
+		jumpTo(newAddress);
+	},
+	{ immediate: true },
+);
 
 watch(isLive, (active) => {
 	clearInterval(pollInterval);

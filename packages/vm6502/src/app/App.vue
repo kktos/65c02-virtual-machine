@@ -1,12 +1,22 @@
 <template>
 	<Toaster rich-colors position="top-right" />
 	<LogWindow v-for="win in logWindows.values()" :key="win.id" :window-state="win" />
-	<RoutineEditor />
-	<DiskEditor />
+	<RoutineEditorWindow />
+	<DiskEditorWindow />
 	<!-- Mounted here, not in the disassembly view: they must stay open when switching to the memory viewer tab -->
 	<template v-if="vm">
-		<SymbolManager @goto-address="gotoDisassembly" />
-		<FormattingManager @goto-address="gotoDisassembly" />
+		<ManagerWindow id="symbol_manager" title="Symbol Manager" :default-width="960" :default-height="700">
+			<template #icon><Tags class="h-4 w-4 text-gray-300" /></template>
+			<template #default="window">
+				<SymbolManager v-bind="window" @goto-address="gotoDisassembly" />
+			</template>
+		</ManagerWindow>
+		<ManagerWindow id="formatting_manager" title="Formatting Rules" :default-width="900" :default-height="600">
+			<template #icon><Binary class="h-4 w-4 text-gray-300" /></template>
+			<template #default="window">
+				<FormattingManager v-bind="window" @goto-address="gotoDisassembly" />
+			</template>
+		</ManagerWindow>
 	</template>
 	<CmdConsole />
 	<AppLayout v-if="vm" class="bg-gray-900 text-white" :aspect="videoAspect">
@@ -29,7 +39,7 @@
 					/>
 					<div :class="toolbarSep"></div>
 					<div class="flex items-center gap-0.5" :class="{ 'flex-col': toolbarVertical }">
-						<VideoControl />
+						<VideoControl :options="videoOptions" />
 						<SoundControl />
 						<GamepadControl v-if="hasGamepad" />
 						<MouseControl v-if="hasMouse" />
@@ -79,7 +89,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, watch } from "vue";
+import { Binary, Tags } from "lucide-vue-next";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, watch } from "vue";
 import { Toaster } from "vue-sonner";
 import "vue-sonner/style.css";
 import { useMachine } from "../composables/useMachine";
@@ -87,35 +98,40 @@ import AppLayout from "./layout/AppLayout.vue";
 import { useDebuggerNav } from "../composables/useDebuggerNav";
 import { availableMachines } from "../machines";
 import type { MachineConfig } from "../types/machine.interface";
-import DebuggerControls from "./debugger/DebuggerControls.vue";
-import DisassemblyView from "./debugger/disassembly/DisassemblyView.vue";
-import MultiMemoryViewer from "./debugger/memoryview/MultiMemoryViewer.vue";
 import ScreenPicker from "./machine/ScreenPicker.vue";
-import RegistersView from "./debugger/RegistersView.vue";
-import StackView from "./debugger/StackView.vue";
-import TraceView from "./debugger/TraceView.vue";
-import DiskDriveControl from "./machine/diskdrivecontrol/DiskDriveControl.vue";
 import GamepadControl from "./machine/GamepadControl.vue";
 import MachineSelector from "./machine/MachineSelector.vue";
 import MouseControl from "./machine/MouseControl.vue";
 import SoundControl from "./machine/SoundControl.vue";
-import SlotsControl from "./machine/SlotsControl.vue";
 import SpeedControl from "./machine/SpeedControl.vue";
-import VideoControl from "./machine/VideoControl.vue";
 import CmdConsole from "./debugger/CmdConsole.vue";
 import { useCmdConsole } from "@/composables/useCmdConsole";
 import { useFileDrop } from "@/composables/useFileDrop";
 import { useLogWindows } from "@/composables/useLogWindows";
-import LogWindow from "@/components/LogWindow.vue";
-import RoutineEditor from "@/app/debugger/RoutineEditor.vue";
-import DiskEditor from "@/app/diskeditor/DiskEditor.vue";
-import FormattingManager from "@/app/debugger/FormattingManager/FormattingManager.vue";
-import SymbolManager from "@/app/debugger/SymbolManager/SymbolManager.vue";
+import RoutineEditorWindow from "@/app/debugger/RoutineEditorWindow.vue";
+import DiskEditorWindow from "@/app/diskeditor/DiskEditorWindow.vue";
+import ManagerWindow from "@/app/debugger/ManagerWindow.vue";
 import { useDisassembly } from "@/composables/useDisassembly";
 import { useAppLayout } from "@/composables/useAppLayout";
+import { useMemView } from "@/composables/useMemView";
+import { useVideoOptions } from "@/composables/useVideoOptions";
+
+const LogWindow = defineAsyncComponent(() => import("@/components/LogWindow.vue"));
+const FormattingManager = defineAsyncComponent(() => import("@/app/debugger/FormattingManager/FormattingManager.vue"));
+const SymbolManager = defineAsyncComponent(() => import("@/app/debugger/SymbolManager/SymbolManager.vue"));
+const RegistersView = defineAsyncComponent(() => import("./debugger/RegistersView.vue"));
+const StackView = defineAsyncComponent(() => import("./debugger/StackView.vue"));
+const TraceView = defineAsyncComponent(() => import("./debugger/TraceView.vue"));
+const DisassemblyView = defineAsyncComponent(() => import("./debugger/disassembly/DisassemblyView.vue"));
+const MultiMemoryViewer = defineAsyncComponent(() => import("./debugger/memoryview/MultiMemoryViewer.vue"));
+const DebuggerControls = defineAsyncComponent(() => import("./debugger/DebuggerControls.vue"));
+const DiskDriveControl = defineAsyncComponent(() => import("./machine/diskdrivecontrol/DiskDriveControl.vue"));
+const SlotsControl = defineAsyncComponent(() => import("./machine/SlotsControl.vue"));
+const VideoControl = defineAsyncComponent(() => import("./machine/VideoControl.vue"));
 
 const { vm, registers, selectedMachine, isRunning, videoCanvas, loadMachine, virtualRegisters, videoAspect } =
 	useMachine();
+const videoOptions = useVideoOptions(vm);
 const { showConsole } = useCmdConsole();
 const { toolbarVertical, screenAlign } = useAppLayout();
 // Wrapped (below 26rem), a horizontal bar hides its dividers: one never ends a row. A vertical bar never wraps
@@ -152,6 +168,7 @@ const gotoDisassembly = (address: number) => {
 provide("vm", vm);
 
 onMounted(() => {
+	useMemView().loadLayout();
 	loadMachine(selectedMachine.value);
 });
 

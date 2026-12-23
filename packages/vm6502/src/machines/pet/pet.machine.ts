@@ -1,5 +1,5 @@
 import type { MachineConfig } from "@/types/machine.interface";
-import { CHARGEN, PET_MEMORY_SIZE } from "./pet.bus";
+import { CHARGEN, PET_MEMORY_SIZE } from "./pet.constants";
 
 /**
  * The Commodore PET 3032 (BASIC 2, graphics keyboard, 32K). The ROMs are Commodore's, not in the repo:

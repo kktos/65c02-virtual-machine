@@ -1,138 +1,122 @@
 <template>
-	<FloatingWindow
-		id="routine_editor"
-		title="Routine Editor"
-		:options="{
-			defaultWidth: 480,
-			defaultHeight: 320,
-			minWidth: 320,
-			minHeight: 200,
-			contentScrollable: false,
-		}"
-		@wheel.stop
-	>
-		<template #icon>
-			<FileCode2 class="w-4 h-4" />
-		</template>
-		<ResizablePanelGroup direction="horizontal" auto-save-id="routineEditorPanelLayout">
-			<ResizablePanel :default-size="15" class="flex flex-col">
-				<div class="flex-grow overflow-y-auto">
-					<ul v-if="routineNames.length > 0 || isCreating">
-						<li
-							v-if="isCreating"
-							class="px-3 py-2 text-xs cursor-pointer hover:bg-gray-700 flex items-center h-8"
-						>
-							<input
-								ref="createInputRef"
-								v-model="renamingInput"
-								@blur="finishCreation"
-								@keydown.enter="finishCreation"
-								@keydown.esc="cancelCreation"
-								class="w-full bg-gray-800 text-white px-1 border border-cyan-500 outline-none rounded h-6"
-								placeholder="ROUTINE NAME"
-							/>
-						</li>
-						<li
-							v-for="name in routineNames"
-							:key="name"
-							@click="selectRoutine(name)"
-							@dblclick="startRenaming(name)"
-							class="px-3 py-2 text-xs cursor-pointer hover:bg-gray-700 flex items-center h-8"
-							:class="{ 'bg-indigo-800/50': name === selectedRoutineName }"
-						>
-							<input
-								v-if="renamingRoutineName === name"
-								ref="renameInputRef"
-								v-model="renamingInput"
-								@blur="finishRenaming"
-								@keydown.enter="finishRenaming"
-								@keydown.esc="cancelRenaming"
-								@click.stop
-								class="w-full bg-gray-800 text-white px-1 border border-cyan-500 outline-none rounded h-6"
-							/>
-							<template v-else>
-								<span class="truncate w-full">{{ name }}</span>
-								<span
-									v-if="isRoutineReadonly(name)"
-									class="shrink-0 text-amber-400"
-									title="Read-only: part of the machine sources"
-								>
-									<Lock class="w-3 h-3" />
-								</span>
-							</template>
-						</li>
-					</ul>
-					<div v-else class="px-3 py-2 text-xs text-gray-500 italic">No routines defined.</div>
-				</div>
-				<!-- Toolbar -->
-				<div class="p-2 border-t border-gray-700 flex justify-end gap-2 bg-gray-900">
-					<button
-						@click="createRoutine"
-						class="p-1 text-gray-400 hover:text-white hover:bg-gray-700 rounded"
-						title="New Routine"
+	<ResizablePanelGroup v-if="open" direction="horizontal" auto-save-id="routineEditorPanelLayout">
+		<ResizablePanel :default-size="15" class="flex flex-col">
+			<div class="flex-grow overflow-y-auto">
+				<ul v-if="routineNames.length > 0 || isCreating">
+					<li
+						v-if="isCreating"
+						class="px-3 py-2 text-xs cursor-pointer hover:bg-gray-700 flex items-center h-8"
 					>
-						<Plus class="w-4 h-4" />
-					</button>
-					<button
-						@click="duplicateSelectedRoutine"
-						class="p-1 text-gray-400 hover:text-white hover:bg-gray-700 rounded disabled:opacity-40 disabled:pointer-events-none"
-						title="Duplicate Routine (editable copy)"
-						:disabled="!selectedRoutineName"
-					>
-						<Copy class="w-4 h-4" />
-					</button>
-					<button
-						@click="deleteSelectedRoutine"
-						class="p-1 text-gray-400 hover:text-red-400 hover:bg-gray-700 rounded disabled:opacity-40 disabled:pointer-events-none"
-						:title="selectedIsReadonly ? 'Read-only routines cannot be deleted' : 'Delete Routine'"
-						:disabled="!selectedRoutineName || selectedIsReadonly"
-					>
-						<Trash2 class="w-4 h-4" />
-					</button>
-				</div>
-			</ResizablePanel>
-
-			<ResizableHandle />
-
-			<ResizablePanel>
-				<div v-if="selectedRoutineName" class="flex flex-col h-full">
-					<div class="flex items-center gap-2 p-2 border-b border-gray-700 bg-gray-900/30">
-						<span class="text-xs text-gray-500 font-mono select-none">ARGS:</span>
 						<input
-							v-model="editableArgs"
-							:readonly="selectedIsReadonly"
-							class="flex-grow bg-transparent text-yellow-200 text-xs font-mono outline-none placeholder-gray-700"
-							placeholder="e.g. @addr @val"
+							ref="createInputRef"
+							v-model="renamingInput"
+							@blur="finishCreation"
+							@keydown.enter="finishCreation"
+							@keydown.esc="cancelCreation"
+							class="w-full bg-gray-800 text-white px-1 border border-cyan-500 outline-none rounded h-6"
+							placeholder="ROUTINE NAME"
 						/>
-						<span
-							v-if="selectedIsReadonly"
-							class="flex items-center gap-1 shrink-0 text-[10px] font-bold tracking-wider text-amber-400 select-none"
-							title="Part of the machine sources: changes would be lost at the next restart"
-						>
-							<Lock class="w-3 h-3" />
-							READ-ONLY
-						</span>
-					</div>
-					<div class="flex-grow min-h-0 overflow-hidden">
-						<Codemirror
-							v-model="editableContent"
-							:placeholder="`Editing routine '${selectedRoutineName}'...`"
-							:extensions="extensions"
-							:autofocus="!selectedIsReadonly"
-							:disabled="selectedIsReadonly"
-							:indent-with-tab="true"
-							:tab-size="2"
-							class="h-full text-xs"
-							style="font-family: monospace"
+					</li>
+					<li
+						v-for="name in routineNames"
+						:key="name"
+						@click="selectRoutine(name)"
+						@dblclick="startRenaming(name)"
+						class="px-3 py-2 text-xs cursor-pointer hover:bg-gray-700 flex items-center h-8"
+						:class="{ 'bg-indigo-800/50': name === selectedRoutineName }"
+					>
+						<input
+							v-if="renamingRoutineName === name"
+							ref="renameInputRef"
+							v-model="renamingInput"
+							@blur="finishRenaming"
+							@keydown.enter="finishRenaming"
+							@keydown.esc="cancelRenaming"
+							@click.stop
+							class="w-full bg-gray-800 text-white px-1 border border-cyan-500 outline-none rounded h-6"
 						/>
-					</div>
+						<template v-else>
+							<span class="truncate w-full">{{ name }}</span>
+							<span
+								v-if="isRoutineReadonly(name)"
+								class="shrink-0 text-amber-400"
+								title="Read-only: part of the machine sources"
+							>
+								<Lock class="w-3 h-3" />
+							</span>
+						</template>
+					</li>
+				</ul>
+				<div v-else class="px-3 py-2 text-xs text-gray-500 italic">No routines defined.</div>
+			</div>
+			<!-- Toolbar -->
+			<div class="p-2 border-t border-gray-700 flex justify-end gap-2 bg-gray-900">
+				<button
+					@click="createRoutine"
+					class="p-1 text-gray-400 hover:text-white hover:bg-gray-700 rounded"
+					title="New Routine"
+				>
+					<Plus class="w-4 h-4" />
+				</button>
+				<button
+					@click="duplicateSelectedRoutine"
+					class="p-1 text-gray-400 hover:text-white hover:bg-gray-700 rounded disabled:opacity-40 disabled:pointer-events-none"
+					title="Duplicate Routine (editable copy)"
+					:disabled="!selectedRoutineName"
+				>
+					<Copy class="w-4 h-4" />
+				</button>
+				<button
+					@click="deleteSelectedRoutine"
+					class="p-1 text-gray-400 hover:text-red-400 hover:bg-gray-700 rounded disabled:opacity-40 disabled:pointer-events-none"
+					:title="selectedIsReadonly ? 'Read-only routines cannot be deleted' : 'Delete Routine'"
+					:disabled="!selectedRoutineName || selectedIsReadonly"
+				>
+					<Trash2 class="w-4 h-4" />
+				</button>
+			</div>
+		</ResizablePanel>
+
+		<ResizableHandle />
+
+		<ResizablePanel>
+			<div v-if="selectedRoutineName" class="flex flex-col h-full">
+				<div class="flex items-center gap-2 p-2 border-b border-gray-700 bg-gray-900/30">
+					<span class="text-xs text-gray-500 font-mono select-none">ARGS:</span>
+					<input
+						v-model="editableArgs"
+						:readonly="selectedIsReadonly"
+						class="flex-grow bg-transparent text-yellow-200 text-xs font-mono outline-none placeholder-gray-700"
+						placeholder="e.g. @addr @val"
+					/>
+					<span
+						v-if="selectedIsReadonly"
+						class="flex items-center gap-1 shrink-0 text-[10px] font-bold tracking-wider text-amber-400 select-none"
+						title="Part of the machine sources: changes would be lost at the next restart"
+					>
+						<Lock class="w-3 h-3" />
+						READ-ONLY
+					</span>
 				</div>
-				<div v-else class="flex items-center justify-center h-full text-gray-500 text-sm">
-					Select a routine to edit.
+				<div class="flex-grow min-h-0 overflow-hidden">
+					<Codemirror
+						v-model="editableContent"
+						:placeholder="`Editing routine '${selectedRoutineName}'...`"
+						:extensions="extensions"
+						:autofocus="!selectedIsReadonly"
+						:disabled="selectedIsReadonly"
+						:indent-with-tab="true"
+						:tab-size="2"
+						class="h-full text-xs"
+						style="font-family: monospace"
+					/>
 				</div>
-			</ResizablePanel>
-		</ResizablePanelGroup>
-	</FloatingWindow>
+			</div>
+			<div v-else class="flex items-center justify-center h-full text-gray-500 text-sm">
+				Select a routine to edit.
+			</div>
+		</ResizablePanel>
+	</ResizablePanelGroup>
 </template>
 
 <script lang="ts" setup>
@@ -140,12 +124,13 @@ import { ref, watch, computed, nextTick } from "vue";
 import { Codemirror } from "vue-codemirror";
 import { vsCodeDark } from "@fsegurai/codemirror-theme-vscode-dark";
 import { useRoutines } from "@/composables/useRoutines";
-import { Copy, FileCode2, Lock, Plus, Trash2 } from "lucide-vue-next";
-import FloatingWindow from "@/components/FloatingWindow.vue";
+import { Copy, Lock, Plus, Trash2 } from "lucide-vue-next";
 import { shellRoutine } from "@/lib/codemirror/routine";
 import ResizableHandle from "../../components/ui/resizable/ResizableHandle.vue";
 import ResizablePanel from "../../components/ui/resizable/ResizablePanel.vue";
 import ResizablePanelGroup from "../../components/ui/resizable/ResizablePanelGroup.vue";
+
+defineProps<{ open: boolean }>();
 
 const { getRoutineNames, getRoutine, setRoutine, deleteRoutine, routineExists, isRoutineReadonly, uniqueRoutineName } =
 	useRoutines();

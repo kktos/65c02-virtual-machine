@@ -30,8 +30,7 @@ function clampToRange(values: Record<string, unknown>, groups: DebugGroup[]) {
  * Values start at their defaults, then saved values (see saveOptions) are applied on top.
  * Must be called from a component setup (it injects the vm).
  */
-export function useDebugOptions(category: string) {
-	const vm = inject<Ref<VirtualMachine>>("vm");
+export function useDebugOptions(category: string, vm = inject<Ref<VirtualMachine | null>>("vm")) {
 	const { monitor } = useMachine();
 	const debugOptions = ref<DebugGroup[]>([]);
 	const debugOverrides = ref<Record<string, unknown>>({});

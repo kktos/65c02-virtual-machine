@@ -1,6 +1,6 @@
 import type { ScreenLocation, Video } from "@/types/video.interface";
 import { MACHINE_STATE_OFFSET1 } from "@/virtualmachine/cpu/shared-memory";
-import { CHARGEN, PET_LOWERCASE_MASK, SCREEN, SCREEN_COLS, SCREEN_ROWS } from "./pet.bus";
+import { CHARGEN, PET_LOWERCASE_MASK, SCREEN, SCREEN_COLS, SCREEN_ROWS } from "./pet.constants";
 
 const BLACK = 0;
 const GREEN = 1;

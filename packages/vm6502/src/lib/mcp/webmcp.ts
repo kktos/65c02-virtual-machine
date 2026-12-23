@@ -3,29 +3,10 @@
 // Experimental (Chrome origin trial / flag). The entry point moved from `navigator.modelContext`
 // to `document.modelContext` in 2026; both are probed.
 
-import { MCP_TOOLS, type McpToolResult } from "./tools";
+import { getModelContext } from "./modelContext";
+import { MCP_TOOLS } from "./tools";
 
-type WebMcpTool = {
-	name: string;
-	description: string;
-	inputSchema: Record<string, unknown>;
-	annotations?: { readOnlyHint?: boolean };
-	execute: (input: Record<string, unknown>, ctx?: { signal?: AbortSignal }) => Promise<McpToolResult>;
-};
-
-type ModelContext = {
-	registerTool: (tool: WebMcpTool, options?: { signal?: AbortSignal }) => unknown;
-};
-
-const getModelContext = (): ModelContext | undefined => {
-	const candidates = [
-		(document as unknown as { modelContext?: ModelContext }).modelContext,
-		(navigator as unknown as { modelContext?: ModelContext }).modelContext,
-	];
-	return candidates.find((c) => typeof c?.registerTool === "function");
-};
-
-export const isWebMcpSupported = () => getModelContext() !== undefined;
+export { isWebMcpSupported } from "./modelContext";
 
 /** Registers all tools. Returns a function that unregisters them, or undefined if WebMCP is unavailable. */
 export async function registerWebMcpTools(): Promise<(() => void) | undefined> {

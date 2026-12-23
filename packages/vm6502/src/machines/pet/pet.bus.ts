@@ -6,6 +6,7 @@ import { VIA6522, type VIASnapshot } from "@/machines/chips/via6522";
 import type { IBus, InterruptLines, KeyboardState, MachineStateSpec, TextMode } from "@/types/bus.interface";
 import type { Dict } from "@/types/dict.type";
 import { MACHINE_STATE_OFFSET1 } from "@/virtualmachine/cpu/shared-memory";
+import { PET_LOWERCASE_MASK, SCREEN, SCREEN_COLS, SCREEN_ROWS } from "./pet.constants";
 import {
 	FRAME_CYCLES,
 	keyForChar,
@@ -16,26 +17,14 @@ import {
 	type PetKeyboardSnapshot,
 } from "./pet.keyboard";
 
-/**
- * The memory map of the PET 3032 (BASIC 2), and where the bus keeps things in the machine's memory buffer:
- * the 64K the CPU sees, then the character ROM (the video reads it, the CPU doesn't).
- */
 export const RAM_END = 0x8000; // 32K
-export const SCREEN = 0x8000; // 1K, mirrored up to $8FFF
-export const SCREEN_COLS = 40;
-export const SCREEN_ROWS = 25;
 const IO = 0xe800; // $E800-$E8FF
-export const CHARGEN = 0x10000; // 2K: the graphics set, then the lower case set
-export const PET_MEMORY_SIZE = CHARGEN + 0x800;
 
 /** The editor's keyboard buffer count (BASIC 2): typed keys wait until it's empty. */
 const KEY_COUNT = 0x9e;
 
 /** 200 lines of 64 cycles shown, then the vertical retrace (60 lines): the IRQ, once a frame. */
 const DISPLAY_CYCLES = 200 * 64;
-
-/** Shared state byte (MACHINE_STATE_OFFSET1): the character set the VIA's CA2 selects. */
-export const PET_LOWERCASE_MASK = 0x01;
 
 type PetSnapshot = {
 	pia1: PIASnapshot;

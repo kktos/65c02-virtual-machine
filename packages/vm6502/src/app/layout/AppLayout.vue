@@ -15,20 +15,15 @@
 			</div>
 		</div>
 
-		<FloatingWindow :id="PANEL_WINDOW_ID.state" title="Registers" :options="options.state">
-			<slot name="state" />
-		</FloatingWindow>
-		<FloatingWindow :id="PANEL_WINDOW_ID.stack" title="Stack" :options="options.stack">
-			<slot name="stack" />
-		</FloatingWindow>
-		<FloatingWindow :id="PANEL_WINDOW_ID.trace" title="Execution trace" :options="options.trace">
-			<slot name="trace" />
-		</FloatingWindow>
-		<FloatingWindow :id="PANEL_WINDOW_ID.code" title="Disassembly" :options="options.code">
-			<slot name="code" />
-		</FloatingWindow>
-		<FloatingWindow :id="PANEL_WINDOW_ID.memory" title="Memory" :options="options.memory">
-			<slot name="memory" />
+		<FloatingWindow
+			v-for="id in PANEL_IDS"
+			:key="id"
+			:id="PANEL_WINDOW_ID[id]"
+			:title="PANEL_TITLES[id]"
+			:options="options[id]"
+			@open.once="openedPanels.add(id)"
+		>
+			<slot v-if="openedPanels.has(id)" :name="id" />
 		</FloatingWindow>
 
 		<!-- Opens the panels closed with their close box -->
@@ -38,7 +33,7 @@
 
 <script setup lang="ts">
 import { useElementSize, useWindowSize } from "@vueuse/core";
-import { computed, ref } from "vue";
+import { computed, reactive, ref } from "vue";
 import FloatingWindow, { type FloatingWindowOptions } from "@/components/FloatingWindow.vue";
 import {
 	PANEL_DEFAULTS,
@@ -59,6 +54,17 @@ const DIRECTION: Record<ToolbarSide, string> = {
 	right: "flex-row-reverse",
 };
 const { toolbarSide } = useAppLayout();
+
+const PANEL_TITLES: Record<PanelId, string> = {
+	state: "Registers",
+	stack: "Stack",
+	trace: "Execution trace",
+	code: "Disassembly",
+	memory: "Memory",
+};
+
+// Keep each panel's view state after it first opens, including when a saved layout opens it on startup.
+const openedPanels = reactive(new Set<PanelId>());
 
 // Smallest panel sizes (px)
 const MIN_WIDTH = 320;
