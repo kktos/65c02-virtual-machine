@@ -10,7 +10,7 @@
 	"scripts": {
 		"start": "node src/index.ts",
 		"typecheck": "tsc --noEmit",
-		"test": "node --test src/*.test.ts"
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.32.2",
@@ -20,6 +20,7 @@
 	"devDependencies": {
 		"@types/node": "^26.6.6",
 		"@types/ws": "^8.18.1",
-		"typescript": "^6.0.3"
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.0"
 	}
 }

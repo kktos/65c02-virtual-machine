@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { afterAll, test } from "vitest";
 import type { ToolDescriptor } from "./bridge.ts";
 import { HOST_FILE_KEY, readHostFiles, resolveHostPath } from "./hostFiles.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "vm6502-mcp-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 writeFileSync(join(dir, "game.po"), Buffer.from([1, 2, 3, 0xff]));
 
 const loadDisk: ToolDescriptor = {

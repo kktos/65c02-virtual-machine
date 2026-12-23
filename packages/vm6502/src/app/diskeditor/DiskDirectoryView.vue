@@ -394,6 +394,6 @@ td {
 	@apply outline-2 outline-dashed outline-cyan-500 -outline-offset-4;
 }
 .tick {
-	@apply rounded bg-gray-800 border-gray-600 text-cyan-500 focus:ring-cyan-500 cursor-pointer;
+	@apply scheme-dark accent-cyan-500 cursor-pointer;
 }
 </style>

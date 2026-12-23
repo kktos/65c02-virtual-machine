@@ -24,11 +24,31 @@
 					</option>
 				</select>
 				<span class="text-gray-500">{{ analysis.size }}</span>
+				<button
+					v-if="analysis.layout.tracks && !error && !formatError"
+					type="button"
+					class="toolbar-btn"
+					:aria-pressed="view.kind === 'sector'"
+					title="Inspect disk by track and sector"
+					@click="go(lastSector)"
+				>
+					<Grid3x3 class="h-3.5 w-3.5" /> Sectors
+				</button>
+				<button
+					v-if="analysis.layout.blocks && !error && !formatError"
+					type="button"
+					class="toolbar-btn"
+					:aria-pressed="view.kind === 'block'"
+					title="Inspect raw disk blocks"
+					@click="go(lastBlock)"
+				>
+					<Boxes class="h-3.5 w-3.5" /> Blocks
+				</button>
 				<span v-for="w in analysis.warnings" :key="w" class="text-amber-400">{{ w }}</span>
 			</template>
 			<button
 				v-if="canCreate"
-				class="new-btn ml-auto"
+				class="toolbar-btn ml-auto"
 				title="A blank disk, in the library"
 				@click="panel = { kind: 'new' }"
 			>
@@ -76,31 +96,12 @@
 					<p v-else class="px-3 py-2 text-gray-500">
 						No file system found (a custom DOS?): its sectors and blocks are all there is.
 					</p>
-
-					<div class="mt-2 pt-1 border-t border-gray-800">
-						<button
-							v-if="analysis.layout.tracks"
-							class="tree-item w-full"
-							:class="{ 'tree-on': view.kind === 'sector' }"
-							@click="go(lastSector)"
-						>
-							<Grid3x3 class="h-3.5 w-3.5 shrink-0 text-gray-400" /> Tracks / sectors
-						</button>
-						<button
-							v-if="analysis.layout.blocks"
-							class="tree-item w-full"
-							:class="{ 'tree-on': view.kind === 'block' }"
-							@click="go(lastBlock)"
-						>
-							<Boxes class="h-3.5 w-3.5 shrink-0 text-gray-400" /> Blocks
-						</button>
-					</div>
 				</nav>
 			</ResizablePanel>
 			<ResizableHandle />
 			<ResizablePanel :default-size="74" class="min-h-0 min-w-0">
 				<DiskRawView v-if="view.kind === 'sector' || view.kind === 'block'" :disk="analysis" />
-				<DiskVolumeView v-else-if="view.kind === 'volume'" :disk="analysis" />
+				<DiskVolumeView v-else-if="view.kind === 'volume'" v-model:block-page="blockMapPage" :disk="analysis" />
 				<DiskDirectoryView v-else-if="view.kind === 'dir'" :disk="analysis" />
 				<DiskFileView v-else :disk="analysis" />
 			</ResizablePanel>
@@ -180,6 +181,7 @@ const firstSector = (): DiskEditorView => ({
 });
 const lastSector = ref<DiskEditorView>(firstSector());
 const lastBlock = ref<DiskEditorView>({ kind: "block", block: 0 });
+const blockMapPage = ref(0);
 watch(view, (v) => {
 	if (v.kind === "sector") lastSector.value = v;
 	else if (v.kind === "block") lastBlock.value = v;
@@ -189,6 +191,7 @@ watch(
 	() => {
 		lastSector.value = firstSector();
 		lastBlock.value = { kind: "block", block: 0 };
+		blockMapPage.value = 0;
 	},
 	{ immediate: true },
 );
@@ -247,8 +250,11 @@ watch(inserted, (disk) => {
 .disk-editor .field {
 	@apply bg-gray-800 border border-gray-700 text-gray-200 text-xs rounded px-1.5 py-0.5 focus:outline-none focus:border-cyan-500;
 }
-.disk-editor .new-btn {
-	@apply flex items-center gap-1 px-1.5 py-0.5 rounded border border-gray-700 text-gray-300 hover:border-cyan-500 hover:text-cyan-200 transition-colors;
+.disk-editor .toolbar-btn {
+	@apply flex h-[22px] items-center gap-1 whitespace-nowrap rounded border border-gray-700 px-1.5 leading-4 text-gray-300 hover:border-cyan-500 hover:text-cyan-200 transition-colors;
+}
+.disk-editor .toolbar-btn[aria-pressed="true"] {
+	@apply border-cyan-600 bg-cyan-900/40 text-cyan-100;
 }
 .disk-editor .panel-card {
 	@apply w-full max-w-md flex flex-col gap-2 p-3 rounded-lg border border-gray-700 bg-gray-900 shadow-2xl text-xs text-gray-300;
