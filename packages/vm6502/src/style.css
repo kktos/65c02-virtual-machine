@@ -119,6 +119,18 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
+	/* Dark native controls: no white scrollbar track or corner */
+	:root {
+		color-scheme: dark;
+	}
+	/* Every scrollbar thin, in the theme's grays (the ramps a theme redefines) */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--color-gray-600) transparent;
+	}
+	*:hover {
+		scrollbar-color: var(--color-gray-500) transparent;
+	}
 	body {
 		@apply bg-background text-foreground;
 	}
