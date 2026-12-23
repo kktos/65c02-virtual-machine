@@ -4,6 +4,14 @@ What's been done (from TODO.md and the `VirtualMachine` code review). Still open
 
 ### 2026-12-23
 
+- **ADDED** Memory viewer: a scope chip in the toolbar says which memory the viewer shows at its address (`Main · ROM`,
+  `Aux · LC 2`, `Slot ROM`...); its menu offers only the choices that matter there (a machine option declares them with
+  `forAddress`, `lib/memory-scope.lib.ts`, `MemoryScopeChip.vue`). They are no longer in the viewer's settings.
+- **CHANGED** The //e's memory views are linear banks: `bank` (Auto, the bank the CPU maps there now; Main = 0; Aux = 1, the RamWorks bank BR selects) for
+  RAM and the language card alike, then `lcView` (ROM, LC 1, LC 2) whatever the bank. `bank` replaces `ramView` /
+  `lcAux` (still understood by the bus).
+- **CHANGED** The //e's `BR` (BANKSEL, $C073) counts the RamWorks card's banks from 0, like the card: 0 is the bank aux
+  is at reset (linear bank 1). `$N:` addresses stay linear (`FIRST_AUX_BANK`).
 - **ADDED** Disk editor: a Text viewer, one of the editor's own (`"text"`, `DiskTextView.vue`, `lib/disk/text.utils.ts`):
   the bytes as numbered lines (CR, LF or CR LF), in the disk's charset (Apple ASCII, high bit or not; PETSCII),
   nulls left out, tabs expanded, other controls a dim dot. A ProDOS TXT (and a DOS 3.3 T) file opens in it on the

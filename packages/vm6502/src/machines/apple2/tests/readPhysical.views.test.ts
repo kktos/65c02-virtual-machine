@@ -40,6 +40,33 @@ describe("AppleBus inspector views", () => {
 		expect(bus.readPhysicalRange(0x0000, 4, { ramView: "AUX" })).toEqual(new Uint8Array(4).fill(0x12));
 	});
 
+	it("shows the linear bank the bank view picks, over ramView and lcAux", () => {
+		bus.selectAuxBank(2);
+		bus.altZp = true;
+		expect(bus.readPhysical(0x2000, { bank: "MAIN", ramView: "AUX" })).toBe(0x10);
+		expect(bus.readPhysical(0x2000, { bank: "AUX" })).toBe(0x12);
+		expect(bus.readPhysical(0xe000, { bank: "MAIN" })).toBe(0x10);
+		expect(bus.readPhysical(0xe000, { bank: "AUX" })).toBe(0x12);
+		expect(bus.readPhysical(0xd000, { bank: "AUX", lcView: "BANK2" })).toBe(0x12);
+		expect(bus.readPhysical(0xd000, { bank: "MAIN", lcView: "BANK2" })).toBe(0x20);
+		expect(bus.readPhysical(0xd000, { bank: "AUX", lcView: "ROM" })).toBe(bus.rom[0]);
+	});
+
+	it("follows the CPU's bank with bank AUTO (RAMRD, 80STORE, ALTZP)", () => {
+		bus.selectAuxBank(2);
+		expect(bus.readPhysical(0x2000, { bank: "AUTO" })).toBe(0x10);
+		bus.ramRdAux = true;
+		expect(bus.readPhysical(0x2000, { bank: "AUTO" })).toBe(0x12);
+		expect(bus.readPhysical(0xe000, { bank: "AUTO" })).toBe(0x10);
+		bus.altZp = true;
+		expect(bus.readPhysical(0xe000, { bank: "AUTO" })).toBe(0x12);
+		bus.ramRdAux = false;
+		bus.store80 = true;
+		bus.page2 = true;
+		expect(bus.readPhysical(0x0400, { bank: "AUTO" })).toBe(0x12);
+		expect(bus.readPhysical(0x0800, { bank: "AUTO" })).toBe(0x10);
+	});
+
 	it("keeps the bank an address has, whatever the view", () => {
 		bus.selectAuxBank(2);
 		expect(bus.readPhysical(0x3_2000, { ramView: "AUX" })).toBe(0x13);

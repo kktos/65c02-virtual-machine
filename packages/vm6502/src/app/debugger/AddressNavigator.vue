@@ -140,6 +140,8 @@ const props = withDefaults(
 		extraProviders?: SearchProvider[]; // Added extraProviders prop
 		placeholder?: string;
 		title?: string;
+		/** Reads what the text says beyond an address (the views a memory address names): the address, and an `extra` passed with `goto` */
+		parse?: (text: string) => { address: number; extra?: unknown } | undefined;
 	}>(),
 	{
 		placeholder: "addr or symbol",
@@ -147,7 +149,7 @@ const props = withDefaults(
 	},
 );
 
-const emit = defineEmits<(e: "goto", address: number) => void>();
+const emit = defineEmits<(e: "goto", address: number, extra?: unknown) => void>();
 
 const { getAddressForLabel, getLabelForAddress, findSymbols } = useSymbols();
 const { historyIndex, jumpHistory, recordJump, navigateHistory, jumpToHistoryIndex, clearHistory } = useAddressHistory(
@@ -243,11 +245,16 @@ const handleGoto = () => {
 	if (!val) return;
 
 	let addr = getAddressForLabel(val);
-	if (addr === undefined) addr = parseHexValue(val);
+	let extra: unknown;
+	if (addr === undefined) {
+		const parsed = props.parse?.(val);
+		if (parsed) ({ address: addr, extra } = parsed);
+		else addr = parseHexValue(val);
+	}
 
 	if (!Number.isNaN(addr)) {
 		recordJump(addr);
-		emit("goto", addr);
+		emit("goto", addr, extra);
 		inputValue.value = "";
 		closeSuggestions();
 	}
