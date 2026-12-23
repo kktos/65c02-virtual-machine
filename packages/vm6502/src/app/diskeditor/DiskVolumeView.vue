@@ -51,21 +51,30 @@
 
 		<section v-else-if="map?.kind === 'blocks'">
 			<h3 class="title">Block map <span class="legend">click to open</span></h3>
-			<div
-				v-if="map.count <= MAX_MAP"
-				class="grid gap-px"
-				:style="{ gridTemplateColumns: `repeat(${map.columns}, 0.75rem)` }"
-			>
+			<div v-if="pageCount > 1" class="mb-2 flex flex-wrap items-center gap-2">
+				<button type="button" class="page-control" :disabled="page === 0" @click="page--">Previous</button>
+				<label class="flex items-center gap-1">
+					Page
+					<select v-model="page" class="page-control" aria-label="Block map page">
+						<option v-for="n in pageCount" :key="n" :value="n - 1">{{ n }} of {{ pageCount }}</option>
+					</select>
+				</label>
+				<button type="button" class="page-control" :disabled="page === pageCount - 1" @click="page++">
+					Next
+				</button>
+				<span aria-live="polite">Blocks {{ firstBlock }}–{{ firstBlock + visibleBlocks.length - 1 }}</span>
+			</div>
+			<div class="grid gap-px" :style="{ gridTemplateColumns: `repeat(${map.columns}, 0.75rem)` }">
 				<button
-					v-for="block in map.count"
+					v-for="block in visibleBlocks"
 					:key="block"
+					type="button"
 					class="cell"
-					:class="blockCellClass(block - 1)"
-					:title="blockTitle(block - 1)"
-					@click="view = { kind: 'block', block: block - 1 }"
+					:class="blockCellClass(block)"
+					:title="blockTitle(block)"
+					@click="view = { kind: 'block', block }"
 				></button>
 			</div>
-			<p v-else class="text-gray-500">{{ map.count }} blocks: too many to draw.</p>
 			<MapLegend />
 		</section>
 	</div>
@@ -78,13 +87,25 @@ import type { OpenedDisk } from "@/lib/disk/diskFormat.type";
 import { tsLabel } from "@/lib/disk/diskLayout.utils";
 import { toHex } from "@/lib/hex.utils";
 
-const MAX_MAP = 4096;
+const BLOCKS_PER_PAGE = 1024;
 
 const props = defineProps<{ disk: OpenedDisk }>();
+const blockPage = defineModel<number>("blockPage", { required: true });
 const { view } = useDiskEditor();
 
 const volume = computed(() => props.disk.volume?.read() ?? { title: "No volume", fields: [], map: null });
 const map = computed(() => volume.value.map);
+const blockCount = computed(() => (map.value?.kind === "blocks" ? map.value.count : 0));
+const pageCount = computed(() => Math.max(1, Math.ceil(blockCount.value / BLOCKS_PER_PAGE)));
+const page = computed({
+	get: () => Math.min(blockPage.value, pageCount.value - 1),
+	set: (page: number) => (blockPage.value = page),
+});
+const firstBlock = computed(() => page.value * BLOCKS_PER_PAGE);
+const visibleBlocks = computed(() => {
+	const length = Math.min(BLOCKS_PER_PAGE, blockCount.value - firstBlock.value);
+	return Array.from({ length }, (_, i) => firstBlock.value + i);
+});
 const tracks = computed(() => props.disk.layout.tracks);
 const trackNumbers = computed(() =>
 	Array.from({ length: tracks.value?.count ?? 0 }, (_, i) => (tracks.value?.first ?? 0) + i),
@@ -145,6 +166,9 @@ const MapLegend = defineComponent(() => () => {
 }
 .cell {
 	@apply h-3 w-3 rounded-[1px] hover:ring-1 hover:ring-white;
+}
+.page-control {
+	@apply rounded border border-gray-700 bg-gray-900 px-2 py-1 text-gray-200 hover:border-cyan-500 disabled:opacity-40;
 }
 .axis {
 	@apply text-[9px] leading-3 text-gray-500 font-mono;
