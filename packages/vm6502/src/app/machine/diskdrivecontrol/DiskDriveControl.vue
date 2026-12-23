@@ -155,7 +155,7 @@
 							<X class="h-3.5 w-3.5" />
 						</button>
 					</div>
-					<div ref="listRef" class="disk-list mt-1 px-1.5 pb-1.5 overflow-y-auto max-h-[min(55vh,26rem)]">
+					<div ref="listRef" class="mt-1 px-1.5 pb-1.5 overflow-y-auto max-h-[min(55vh,26rem)]">
 						<div v-if="savedDisks.length === 0" class="text-center text-xs text-gray-500 py-10">
 							No disks yet. Add one from a URL or a file below.
 						</div>
@@ -692,11 +692,6 @@ watch(
 
 .group-title {
 	@apply px-2.5 pt-2 pb-0.5 text-[9px] uppercase font-bold tracking-wider text-gray-600;
-}
-
-.disk-list {
-	scrollbar-width: thin;
-	scrollbar-color: var(--color-gray-700) transparent;
 }
 
 .icon-btn {

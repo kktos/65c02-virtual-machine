@@ -8,19 +8,22 @@
 		class="fixed grid grid-rows-[auto_1fr] border border-gray-700 shadow-2xl z-50"
 		@pointerdown.capture="bringToFront"
 	>
-		<!-- Title bar: drags the window; a double-click folds it (collapsible). Its buttons do neither. -->
+		<!--
+			Title bar: drags the window; a double-click folds it (collapsible), or restores it (minimized).
+			Its buttons do neither.
+		-->
 		<div
 			ref="dragHandle"
 			class="flex h-6 items-center justify-between pl-2 pr-1 cursor-move select-none shrink-0 transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5"
 			:style="headerStyle"
-			:title="config.collapsible ? `Drag to move · double-click: ${isCollapsed ? 'unfold' : 'fold'}` : undefined"
+			:title="barTitle"
 			:aria-expanded="config.collapsible ? !isCollapsed : undefined"
 			@pointerdown="onBarPointerDown"
 			@dblclick="onBarDblClick"
 		>
 			<div class="flex items-center gap-2 text-gray-300">
 				<button
-					v-if="config.collapsible"
+					v-if="config.collapsible && !isMinimized"
 					class="-ml-1 rounded p-0.5 text-gray-400 hover:bg-gray-700 hover:text-cyan-300"
 					:title="isCollapsed ? 'Unfold' : 'Fold to the title bar'"
 					@click="toggleCollapsed"
@@ -30,8 +33,18 @@
 				<slot name="icon" />
 				<span class="text-[11px] font-bold text-gray-200 uppercase tracking-wider">{{ title }}</span>
 			</div>
-			<div class="flex items-center gap-1">
-				<slot name="header-buttons" />
+			<div class="flex items-center" :class="isMinimized ? 'gap-0' : 'gap-1'">
+				<!-- Minimized: the bar as narrow as it gets, the window's own buttons hidden -->
+				<slot v-if="!isMinimized" name="header-buttons" />
+				<button
+					v-if="config.minimizable"
+					class="text-gray-400 hover:text-cyan-300 hover:bg-gray-700 rounded p-1 transition-colors"
+					:title="isMinimized ? 'Restore' : 'Minimize to the title bar'"
+					@click="toggleMinimized"
+				>
+					<Maximize2 v-if="isMinimized" />
+					<Minus v-else />
+				</button>
 				<button
 					v-if="config.closable"
 					class="text-gray-400 hover:text-cyan-300 hover:bg-gray-700 rounded p-1 transition-colors"
@@ -45,7 +58,7 @@
 
 		<!-- Content Slot: faded by the opacity setting, its background and blur with it; the title bar stays opaque -->
 		<div
-			v-show="!isCollapsed"
+			v-show="!isFolded"
 			class="relative flex flex-col min-h-0 min-w-0"
 			:class="[
 				config.contentScrollable ? 'overflow-auto' : 'overflow-hidden',
@@ -58,11 +71,11 @@
 
 		<!-- The bottom right corner's grip: a hint only, the handles below do the resizing -->
 		<MoveDiagonal
-			v-if="resizeMode === 'both' && !isCollapsed"
+			v-if="resizeMode === 'both' && !isFolded"
 			class="pointer-events-none absolute bottom-0 right-0 h-4 w-4 scale-x-[-1] text-gray-500"
 		/>
 
-		<!-- Resize handles on every edge and corner (folded: the sides only) -->
+		<!-- Resize handles on every edge and corner (folded: the sides only; minimized: none) -->
 		<div
 			v-for="edge in edges"
 			:key="edge"
@@ -74,9 +87,10 @@
 </template>
 
 <script lang="ts" setup>
-import { ChevronRight, X, MoveDiagonal } from "lucide-vue-next";
+import { ChevronRight, Maximize2, Minus, MoveDiagonal, X } from "lucide-vue-next";
 import { useElementSize } from "@vueuse/core";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { freeSpot } from "@/app/layout/freeSpot";
 import { clamp, SNAP, snapToEdge, trackPointer } from "@/app/layout/trackPointer";
 import { useAppLayout } from "@/composables/useAppLayout";
 import { useFloatingWindows } from "@/composables/useFloatingWindows";
@@ -105,6 +119,8 @@ export interface FloatingWindowOptions {
 	closable?: boolean;
 	/** Folds to its title bar (a double-click on it, or its chevron); remembered with the rest of its state */
 	collapsible?: boolean;
+	/** Shrinks to its title bar at its narrowest (the minimize button); remembered with the rest of its state */
+	minimizable?: boolean;
 	/** Open the first time (no saved state yet) */
 	defaultOpen?: boolean;
 	/** Closed, only hidden (display: none), not unmounted: its content keeps its state */
@@ -136,6 +152,7 @@ const defaultOptions: Required<FloatingWindowOptions> = {
 	snappable: true,
 	closable: true,
 	collapsible: false,
+	minimizable: true,
 	defaultOpen: false,
 	keepMounted: false,
 	scaleWithViewport: false,
@@ -150,10 +167,14 @@ const emit = defineEmits<{
 	(e: "resize", size: { width: number; height: number }): void;
 }>();
 
-const { register, unregister, nextZIndex, activeWindowId, setActiveWindow } = useFloatingWindows();
+const { register, unregister, nextZIndex, activeWindowId, setActiveWindow, otherWindowRects } = useFloatingWindows();
 const isOpen = ref(config.value.defaultOpen);
 /** Folded to the title bar (only with the collapsible option) */
 const isCollapsed = ref(false);
+/** Minimized to the title bar at its narrowest (only with the minimizable option) */
+const isMinimized = ref(false);
+/** Only the title bar shows: folded or minimized */
+const isFolded = computed(() => isCollapsed.value || isMinimized.value);
 const dragHandle = ref<HTMLElement | null>(null);
 const root = ref<HTMLElement | null>(null);
 
@@ -170,7 +191,7 @@ const resizeMode = computed(() => {
 	return resizable === true ? "both" : resizable === false ? "none" : resizable;
 });
 /** The size follows the content on that axis: the stored one isn't used there */
-const fitWidth = computed(() => resizeMode.value === "height");
+const fitWidth = computed(() => resizeMode.value === "height" || isMinimized.value);
 const fitHeight = computed(() => resizeMode.value === "width");
 const measured = useElementSize(root, undefined, { box: "border-box" });
 
@@ -178,7 +199,7 @@ const measured = useElementSize(root, undefined, { box: "border-box" });
 const shownWidth = computed(() => (fitWidth.value && measured.width.value ? measured.width.value : size.value.width));
 /** The height on screen: the title bar's alone when folded (size keeps the unfolded one); +2, the borders */
 const shownHeight = computed(() => {
-	if (isCollapsed.value) return barHeight.value + 2;
+	if (isFolded.value) return barHeight.value + 2;
 	return fitHeight.value && measured.height.value ? measured.height.value : size.value.height;
 });
 
@@ -197,7 +218,7 @@ const floatingWindowStyle = computed(() => ({
 	top: `${position.value.y}px`,
 	// Fitted: as wide (tall) as the content, wherever the window is (auto would shrink it near the right edge)
 	width: fitWidth.value ? "max-content" : `${size.value.width}px`,
-	height: isCollapsed.value ? "auto" : fitHeight.value ? "max-content" : `${size.value.height}px`,
+	height: isFolded.value ? "auto" : fitHeight.value ? "max-content" : `${size.value.height}px`,
 	maxWidth: fitWidth.value ? `${winSize.value.width}px` : undefined,
 	maxHeight: fitHeight.value ? `${winSize.value.height}px` : undefined,
 	zIndex: zIndex.value,
@@ -205,6 +226,12 @@ const floatingWindowStyle = computed(() => ({
 
 /** A theme may set --window-bg; black, a little see-through, otherwise */
 const contentStyle = computed(() => ({ backgroundColor: "var(--window-bg, #000000cc)", opacity: opacity.value }));
+
+const barTitle = computed(() => {
+	if (isMinimized.value) return "Drag to move · double-click: restore";
+	if (config.value.collapsible) return `Drag to move · double-click: ${isCollapsed.value ? "unfold" : "fold"}`;
+	return undefined;
+});
 
 const headerStyle = computed(() => ({
 	backgroundColor: isFocused.value ? "var(--titlebar-focused)" : "var(--titlebar)",
@@ -229,6 +256,7 @@ const stateJson = () =>
 	JSON.stringify({
 		isOpen: isOpen.value,
 		isCollapsed: isCollapsed.value,
+		isMinimized: isMinimized.value,
 		position: position.value,
 		size: size.value,
 		// The screen it was saved on: scaleWithViewport scales it to this one
@@ -270,6 +298,7 @@ const loadState = () => {
 			};
 		if (typeof state.isOpen === "boolean") isOpen.value = state.isOpen;
 		isCollapsed.value = config.value.collapsible && state.isCollapsed === true;
+		isMinimized.value = config.value.minimizable && state.isMinimized === true;
 		if (config.value.scaleWithViewport && isNumber(state.viewport?.width) && isNumber(state.viewport?.height))
 			scaleTo(state.viewport);
 	}
@@ -290,12 +319,13 @@ const scaleTo = (from: { width: number; height: number }) => {
 	};
 };
 
-/** Back to the default position and size, unfolded, open if it opens by default */
+/** Back to the default position and size, unfolded and restored, open if it opens by default */
 const reset = () => {
 	const { defaultX, defaultY, defaultWidth, defaultHeight, defaultOpen } = config.value;
 	position.value = { x: defaultX, y: defaultY };
 	size.value = { width: defaultWidth, height: defaultHeight };
 	isCollapsed.value = false;
+	isMinimized.value = false;
 	if (defaultOpen) open();
 	else close();
 	fitToViewport();
@@ -314,6 +344,8 @@ const open = (options?: { x?: number; y?: number; width?: number; height?: numbe
 	if (options?.height !== undefined) size.value.height = options.height;
 
 	isOpen.value = true;
+	// Opened (closed while minimized, too): always restored
+	isMinimized.value = false;
 	bringToFront();
 	fitToViewport();
 	saveState();
@@ -361,11 +393,41 @@ const toggleCollapsed = () => {
 	});
 };
 
+/**
+ * Minimize / restore. A window docked to the right or bottom edge stays docked: its bar shrinks (grows back)
+ * towards it. Restored anywhere else, it's moved back on screen if it would go off it. Minimized over another
+ * window, the bar moves to the nearest spot that hides none (the least, when there's none free).
+ */
+const toggleMinimized = () => {
+	if (!config.value.minimizable) return;
+	const dockedRight = isSnappedRight.value;
+	const dockedBottom = isSnappedBottom.value;
+	isMinimized.value = !isMinimized.value;
+	nextTick(() => {
+		const { width: W, height: H } = winSize.value;
+		// Measured now: the element size's observer reports it only later
+		const width = root.value?.offsetWidth ?? shownWidth.value;
+		if (dockedRight || position.value.x + width > W) position.value.x = Math.max(0, W - width);
+		if (dockedBottom || position.value.y + shownHeight.value > H)
+			position.value.y = Math.max(0, H - shownHeight.value);
+		if (isMinimized.value)
+			position.value = freeSpot(
+				position.value,
+				{ width, height: shownHeight.value },
+				winSize.value,
+				otherWindowRects(props.id),
+			);
+		saveState();
+	});
+};
+
 /** A press on one of the title bar's own controls (its buttons, a slot's): not the bar's */
 const onControl = (event: Event) => event.target instanceof Element && event.target.closest(CONTROLS) !== null;
 
 const onBarDblClick = (event: MouseEvent) => {
-	if (config.value.collapsible && !onControl(event)) toggleCollapsed();
+	if (onControl(event)) return;
+	if (isMinimized.value) toggleMinimized();
+	else if (config.value.collapsible) toggleCollapsed();
 };
 
 /** Drag by the title bar, stuck to the screen's edges (snappable) and kept on screen */
@@ -401,8 +463,9 @@ const EDGE_CLASS: Record<Edge, string> = {
 	nw: "-top-1 -left-1 h-3 w-3 cursor-nwse-resize",
 	se: "-bottom-1 -right-1 h-3 w-3 cursor-nwse-resize",
 };
-/** The handles: the axes the user resizes (folded: the width alone) */
+/** The handles: the axes the user resizes (folded: the width alone; minimized: none) */
 const edges = computed<Edge[]>(() => {
+	if (isMinimized.value) return [];
 	const width = resizeMode.value === "both" || resizeMode.value === "width";
 	const height = !isCollapsed.value && (resizeMode.value === "both" || resizeMode.value === "height");
 	return EDGES.filter((edge) =>
@@ -490,6 +553,7 @@ onMounted(() => {
 		toggle,
 		reset,
 		isOpen: () => isOpen.value,
+		rect: () => (isOpen.value ? (root.value?.getBoundingClientRect() ?? null) : null),
 		// A getter: a window's title can change (a log's name, a note's address)
 		get title() {
 			return props.title;
@@ -510,9 +574,11 @@ defineExpose({
 	toggle,
 	resize,
 	toggleCollapsed,
+	toggleMinimized,
 	reset,
 	isOpen,
 	isCollapsed,
+	isMinimized,
 	size,
 });
 </script>

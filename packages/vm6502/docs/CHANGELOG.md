@@ -2,6 +2,15 @@
 
 What's been done (from TODO.md and the `VirtualMachine` code review). Still open: `TODO.md`. The MCP server's: `MCP_CHANGELOG.md`.
 
+### 2026-12-23
+
+- **ADDED** Floating windows: a minimize button, left of the close button, shrinks the window to its title bar at its
+  narrowest (its own header buttons hidden); the button again, or a double-click on the bar, restores it. Remembered
+  with the window's state; a window docked to the right / bottom edge stays docked. Minimized over another window,
+  the bar moves to the nearest spot hiding none (the least, if none is free). Off with `minimizable: false`.
+- **CHANGED** Scrollbars: thin and in the theme's grays everywhere, on a dark track (no more white ones, as in the
+  disk editor).
+
 ### 2026-12-22
 
 - **FIXED** //e keyboard: Tab reaches the machine ($09; the browser no longer moves the focus). An AZERTY's ù, £, µ,

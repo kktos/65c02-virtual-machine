@@ -8,6 +8,8 @@ export interface WindowInstance {
 	reset: () => void;
 	/** Reactive: reads the window's open state */
 	isOpen: () => boolean;
+	/** Where it is on screen: null while closed */
+	rect: () => DOMRect | null;
 	title: string;
 }
 
@@ -50,6 +52,13 @@ export function useFloatingWindows() {
 	/** Reactive: false while the window is closed or not mounted */
 	const isOpen = (id: string) => windows.value.get(id)?.isOpen() ?? false;
 
+	/** Where the open windows other than `id` are on screen */
+	const otherWindowRects = (id: string) =>
+		Array.from(windows.value.entries()).flatMap(([otherId, instance]) => {
+			const rect = otherId === id ? null : instance.rect();
+			return rect ? [rect] : [];
+		});
+
 	const availableWindows = computed(() => {
 		return Array.from(windows.value.entries()).map(([id, instance]) => ({
 			id,
@@ -74,6 +83,7 @@ export function useFloatingWindows() {
 		toggle,
 		reset,
 		isOpen,
+		otherWindowRects,
 		availableWindows,
 		activeWindowId,
 		setActiveWindow,
