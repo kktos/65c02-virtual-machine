@@ -3,6 +3,8 @@
 `EDIT` opens the program that `LOAD` or `RUN` left in memory (`session::LOADED`, at `session::LOADAT`) in an 80-column
 full-screen editor. It decompiles the fast form to text, lets you change the text, and on save compiles the text back
 into the fast form at the same address. It is stage 5 of [APPLESOFT2.md](../../../../docs/APPLESOFT2.md#stages).
+Phase 4 ([below](#phase-4-files-in-and-out)) widens it to documents: text files in and out, and the program compiled
+to an AS2 file, with or without BASIC.
 
 ## What it means for the program
 
@@ -302,9 +304,297 @@ enough for the corpus, a hash if large programs need it.
       continuation rows read in the text. Tests (`tests/applesoft2System.test.ts`, EDIT): for each of the seven example
       programs, the editor's text (the `LIST` form) saved gives the bytes the host compiles from it, and opens again as
       the same text; a program saved unchanged runs as before; the errors, the cursor and the program left untouched.
-4. **Later**: a disk `SAVE` (BASIC has none yet), editing a source file (text, or the standard `BAS` `$FC` form) for a
-   lossless round trip, long variable names, a renumber command, find, cut/paste, loading a program from `>` (the
-   lister callable without BASIC's workspace, or EDIT loading the file itself).
+4. **Files in and out** ([Phase 4](#phase-4-files-in-and-out), below): text files opened and saved, the program
+   compiled to an AS2 file, with or without BASIC, in steps 4a-4c.
+5. **Later**: the standard `BAS` (`$FC`) form in, AS2 in without BASIC's runtime, long variable names, a renumber
+   command, find, cut/paste, and [streams](#later-streams-basics-program-read-as-a-file): BASIC's program read as
+   a file by any command.
+
+## Phase 4: files in and out
+
+Through phase 3, EDIT is a front end for BASIC: its only real input is BASIC's program (a named AS2 file needs the
+runtime's lister) and its only output is BASIC's memory. Phase 4 makes it an editor of **documents**: a text comes
+from somewhere, is saved somewhere, and can be compiled to somewhere else.
+
+### The text is the source, the AS2 file is built from it
+
+The fast form loses what the text says beyond its meaning (What it means for the program, above): long names, the
+spelling of numbers, the spaces. A text file loses nothing. So the **text file is the program's source**, and the AS2
+file is what EDIT compiles from it, as `bas2tok --fast` does on the host: the same bytes for the same text (the
+compiler's oracle does not change). The round trip AS2 → text → AS2 stays, as an **import**: for a program that only
+exists in its fast form, the first save writes its text, and from then on the text is what gets edited.
+
+EDIT also becomes an editor for any text: EXEC scripts, notes, sources. Nothing in the editor is Applesoft-specific
+but the compile key.
+
+### Sources and targets
+
+A **source** fills the gap buffer once, before the editor starts. A **target** receives the text or the compiled
+program, as many times as the user saves.
+
+| Source                                | How                                                                   | Needs              |
+| ------------------------------------- | --------------------------------------------------------------------- | ------------------ |
+| Nothing (`EDIT` at `>`, or no program) | an empty buffer                                                       | -                  |
+| BASIC's program (`EDIT` at `]`)        | `Service::ListForEdit` (phase 2, unchanged)                           | BASIC at `]`       |
+| A text file, `TXT` (`$04`)             | `READ` a page at a time, each byte through the sink (Text in, below)  | -                  |
+| A new file (the path does not exist)   | an empty buffer, the path kept as the text's name                     | -                  |
+| An AS2 file, `AS2` (`$F1`)             | `KernelService::LoadProgram`, then the runtime's lister (unchanged)   | the runtime, at `>` |
+
+| Target                    | Key            | How                                                                      | Needs            |
+| ------------------------- | -------------- | ------------------------------------------------------------------------ | ---------------- |
+| The text file             | Open-Apple `S` | the text written as is, through a temporary file (Writing a file, below)  | -                |
+| The text, a new name      | Open-Apple `A` | the same, after a path prompt                                            | -                |
+| BASIC's program           | Open-Apple `C` | phase 3's compile at `LOADAT`, then `Service::ProgramChanged`, `Commit`  | BASIC at `]`     |
+| The AS2 file              | Open-Apple `C` | compiled in main RAM (Compiling to a file, below), then written          | -                |
+
+Open-Apple `C` does both of its targets that the document has: at `]`, the program in memory and its file, so that
+`RUN` after Esc runs what was saved. **Breaking**: phase 3's Open-Apple `S` (compile into memory) becomes Open-Apple
+`C`; `S` now always means the text. The EDIT tests of `applesoft2System.test.ts` change with it.
+
+Any other file type is refused before the editor starts: `NOT A TEXT OR AS2 FILE`.
+
+### The document: what BIN/EDIT knows
+
+`BIN/EDIT` keeps the document's three targets, set from the command line and changed by Save As:
+
+- `TEXTPATH`: the text file's path, or empty (no text file yet);
+- `PROGPATH`: the AS2 file's path, or empty;
+- `MEMORY`: on when BASIC is at `]` (today's `CANSAVE` condition, `SAVETARGET`): Open-Apple `C` writes BASIC's program.
+
+| Command                          | Source        | `TEXTPATH`        | `PROGPATH`  | `MEMORY`   |
+| -------------------------------- | ------------- | ----------------- | ----------- | ---------- |
+| `EDIT` at `]`                    | BASIC's       | -                 | -           | on         |
+| `EDIT` at `>`                    | empty         | -                 | -           | off        |
+| `EDIT FOO.BAS` (a `TXT`)         | the file      | `FOO.BAS`         | `FOO`       | at `]`: on |
+| `EDIT FOO.BAS` (absent)          | empty         | `FOO.BAS`         | `FOO`       | at `]`: on |
+| `EDIT NOTES` (a `TXT`, or absent) | the file     | `NOTES`           | -           | at `]`: on |
+| `EDIT FOO` (an `AS2`, at `>`)    | the lister    | `FOO.BAS`         | `FOO`       | off        |
+
+**The names** follow one convention, `NAME.BAS` for the text and `NAME` for its program, both in the same directory:
+
+- `PROGPATH` from a text: the text's path without a final `.BAS`; with no `.BAS`, none (Open-Apple `C` then asks).
+- `TEXTPATH` from an AS2: the program's path with `.BAS` added, when its last name stays within 15 characters
+  (ProDOS's limit); else none (Open-Apple `S` then asks).
+
+`.BAS` is a name only: the file is a ProDOS `TXT`, not the `BAS` (`$FC`) type.
+
+**Where a text file can be opened**: anywhere, `>` or `]`: it goes straight to aux RAM and touches neither BASIC's
+program nor its workspace. An AS2 file still needs the `>` prompt and the installed runtime (`EXIT BASIC BEFORE
+EDITING A FILE`, `RUN BASIC ONCE BEFORE EDITING A FILE`, now said of an AS2 file only): `LoadProgram` loads it in
+BASIC's program area, and the lister needs the aux stack.
+
+**The status bar** shows the document's name after `EDIT`: the last name of `TEXTPATH`, else of `PROGPATH`, else
+`MEMORY` when the text is BASIC's program, else `NEW`. `BIN/EDIT` writes it in `editor::DOCNAME` (16 bytes, in aux)
+before the first entry and after each Save As.
+
+### Text in
+
+A text file goes through the same sink as the listing (`LISTSINK`), a byte at a time: the same overflow check
+(`PROGRAM TOO BIG TO EDIT` becomes `FILE TOO BIG TO EDIT` for a file), the same preview while it loads, and the same
+hand-over to the editor (`REWINDLISTING` takes the buffer's end as its `GAPLO`). The reading is a loop of "read a
+chunk, each byte to the sink", kept apart from the ProDOS calls that fill the chunk, so that streams (Later, below)
+replace those calls and nothing else. Before reading:
+
+- `GET_FILE_INFO`: its type (`TXT` or `AS2`, else the error above); `FILE NOT FOUND` (`$46`) makes a new document,
+  any other error is the shell's.
+- `OPEN`, `GET_EOF`: a file larger than the buffer (`BUF_END-BUF_START`) is refused before anything is read.
+- `READ` a page into `CMD_SCRATCH`, then each byte to the sink, then `CLOSE`.
+
+The bytes are made into the editor's text on the way, in `BIN/EDIT` before the sink:
+
+| Byte in the file                   | In the buffer                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| bit 7 set (DOS 3.3, some editors)  | cleared                                                                        |
+| `CR`                               | `CR`                                                                           |
+| `LF` after a `CR`                  | dropped (a `CR LF` file from a host)                                           |
+| `LF` alone                         | `CR` (a Unix file)                                                             |
+| `$00`                              | dropped (the compiler's `REM` text holds no `$00`)                              |
+| another control character (`TAB`)  | kept as it is                                                                  |
+
+The last is for `REM` text, which keeps tabs (phase 0). The screen shows a control character as its letter in
+inverse (`TAB` as an inverse `I`), one column; the editor never types one (unchanged), so it can only be deleted.
+
+### The editor asks, BIN/EDIT does the I/O
+
+ProDOS runs in main RAM with the ROM's banking; it cannot be called with `RAMRD` and `RAMWRT` on. Rather than a
+second crossing for calls from aux to main (planned in The trampoline, above), the editor **leaves with a request**
+and `BIN/EDIT` **enters it again** once the request is done. The editor's state is in aux RAM and in the zero page
+`$E0-$FF`, which nothing touches in between: ProDOS uses `$3A-$4F`, and `BIN/EDIT` restores the caller's zero page
+(`ZPSAVE`) only when the editor quits.
+
+```text
+ BIN/EDIT (main)                                   EDIT.AUX (aux)
+ ---------------                                   --------------
+ fill the buffer
+ jsr AUXENTERADDR  (EDITOR)          ───────▶      starts, edits...
+                                                   Open-Apple S: the text contiguous, a request
+                                     ◀───────      jmp AUXLEAVEADDR, A = EditRequest::WriteText
+ write the file
+ RESULT := the outcome (RAMWRT on)
+ jsr AUXENTERADDR  (RESUME)          ───────▶      the gap back, the message, edits...
+                                     ◀───────      Esc: A = EditRequest::Quit
+ restore the zero page and display
+ commit to BASIC if a compile saved
+```
+
+- **Entries**: `editor::EDITOR` (first entry: resets the view, as today) and `editor::RESUME` (keeps the buffer, the
+  cursor and the view; puts the gap back where the request found it, shows `RESULT`'s message, redraws everything).
+- **Requests** (`EditRequest`, in `edit.defs.asm`, the shared definitions), the code in A on leaving:
+
+  | Request         | Meaning                                              | Data                                          |
+  | --------------- | ---------------------------------------------------- | --------------------------------------------- |
+  | `Quit`          | Esc: the editor is done                              | A's bit 7 kept: whether a compile went to memory |
+  | `WriteText`     | write the text to `REQPATH`                          | the text from `BUF_START` to `TEXTEND`        |
+  | `WriteProgram`  | write the compiled program to `REQPATH`              | `compiler::BASE` to `compiler::ENDAT`, in main |
+  | `CheckPath`     | Save As: is `REQPATH` a path, does it exist, its type | -                                            |
+
+- **Data to main**: the editor writes the request's path into `BIN/EDIT`'s `REQPATH` in main RAM, a byte at a time
+  with `RAMWRT` off (`PUTMAIN`'s way). `BIN/EDIT` gives the address before the first entry, in `editor::REQPATHAT`,
+  as it gives `compiler::BASE` today: `BIN/EDIT` is relocatable, the editor cannot know it.
+- **Data to aux**: `BIN/EDIT` writes `editor::RESULT` (the outcome: `Done`, `Exists`, `WrongType`, or a ProDOS
+  error), and `DOCNAME` when it changed, with `RAMWRT` on, before `RESUME`.
+- **The text to main**: `BIN/EDIT` reads aux RAM through the firmware's `AUXMOVE` (`$C311`, carry clear: aux to
+  main, `A1`/`A2`/`A4` at `$3C-$43`), a page at a time into `CMD_SCRATCH`, then `WRITE`s it. A main routine cannot
+  turn `RAMRD` on itself (its next opcode would be fetched from aux): `AUXMOVE` is the ROM's way around it.
+- **The text contiguous**: before `WriteText`, the editor moves the gap to the text's end and writes a `CR` after a
+  last row that has none (`GAPTOEND`, `ENDTEXT`: save.asm's), and keeps the cursor's offset (`CURSORAT`) for `RESUME`.
+  A file always ends with a `CR`, which `EXEC` needs.
+
+### Writing a file
+
+The same steps for the text and the program, in `BIN/EDIT`, so that a failure never loses the old file:
+
+1. `GET_FILE_INFO` on the target. A file of another type is refused (`WrongType`: `NOT A TEXT FILE`, `NOT AN AS2
+   PROGRAM`): `Open-Apple S` never writes text over a program. A locked file (no destroy or write access) is
+   `FILE LOCKED` before anything is written.
+2. `CREATE` the temporary file `EDITSAVE.TMP` in the target's directory (the path up to its last `/`, or the prefix),
+   of the target's type and aux type (`TXT`: `$0000`; `AS2`: the program's address). One left by an earlier failure is
+   destroyed first.
+3. `OPEN`, `WRITE` (the text by `AUXMOVE` pages; the program straight from main RAM, in one call), `CLOSE`.
+4. `DESTROY` the target if it exists, `RENAME` the temporary file to it.
+
+A failure in 2-3 destroys the temporary file and leaves the target as it was. A failure in 4 (rare: the access was
+checked in 1) leaves the text in `EDITSAVE.TMP` and says so. The ProDOS errors become messages on row 23:
+
+| Error             | Message              |
+| ----------------- | -------------------- |
+| `$2B`             | `WRITE PROTECTED`    |
+| `$40`             | `BAD PATH`           |
+| `$44`, `$45`      | `PATH NOT FOUND`     |
+| `$48`             | `DISK FULL`          |
+| `$49`             | `DIRECTORY FULL`     |
+| `$4E`             | `FILE LOCKED`        |
+| `$27`, `$28`      | `I/O ERROR`          |
+| another           | `PRODOS ERROR $xx`   |
+
+### Saving the text: Open-Apple S and A
+
+- **Open-Apple `S`**: with a `TEXTPATH`, writes the text there. Without one (`EDIT` on BASIC's program, an AS2 whose
+  name would exceed 15 characters, `NEW`), it works as Open-Apple `A`.
+- **Open-Apple `A`** (Save As): asks `SAVE AS: ` on row 23, filled with `TEXTPATH` (or the AS2's name with `.BAS`, or
+  nothing). Then `CheckPath`; when the path exists and is not the current `TEXTPATH`, `REPLACE NAME? (Y/N)`; then
+  `WriteText`. On success `TEXTPATH` is the new path and `PROGPATH` is derived from it again (The names, above).
+- **The prompt** (row 23, in the editor): printable characters (upper-cased), Delete, Return to accept, Esc to
+  cancel, up to `prodos::PATHMAX` characters, scrolled horizontally when longer than the row. `BIN/EDIT` checks the
+  path with the shell's `ReadPath` (`PathMode::Single | PathMode::Upper`), so the rules are the shell's.
+- **`MODIFIED`** (the `*` and Esc's question) is cleared by a text written to `TEXTPATH`. A document without a text
+  file (BASIC's program, never saved as text) clears it with a compile to memory, as in phase 3.
+
+### Compiling: Open-Apple C
+
+1. **To memory**, when `MEMORY` is on: phase 3's save as it is (`BASE`/`LIMIT` from `ProgramChange::Where`), so
+   `BIN/EDIT` commits after `Quit`.
+2. **To the AS2 file**, when there is a `PROGPATH` (none and no `MEMORY`: asks `COMPILE TO: `, filled with nothing):
+   `WriteProgram` with the bytes compiled.
+
+Both write the same bytes, so **one compile** serves both: at `]` the program compiled into memory at `LOADAT` is the
+one written to the file, from `compiler::BASE` to `compiler::ENDAT` (`ENDAT` from `PLACELINES`, exported), its aux
+type `BASE`. At `>` there is no program in memory: the compiler writes at `$0801` (`sys::PROGSTART`), or at the
+address of the AS2 file EDIT opened (`LoadProgram`'s), with `LIMIT` the smaller of `$8000` and `BIN/EDIT`'s page.
+That area is free at `>`: the AS2 file opened there was already listed into aux. (verify) that nothing of an exited
+BASIC lives in `$0801-$7FFF`.
+
+So the fast form is always built and written at the address it runs at; it holds absolute addresses (the line
+links, the targets, the DATA table), so a program compiled elsewhere and moved would not run.
+
+When the file's write fails after a compile to memory, the program in memory is saved anyway: `COMPILED, NOT
+WRITTEN: ` and the error.
+
+### Memory and size
+
+- **`EDIT.AUX`** grows by the prompt, `RESUME`, the requests and the messages: about 0.5K, taken from the gap buffer.
+  The messages outgrow `TEXTS`' page (`MESSAGE` is a byte offset, asserted): `MESSAGE` becomes an index in a table of
+  addresses.
+- **`BIN/EDIT`** grows by text in, the writes, the names and the errors: about 0.8K, relocatable, in main RAM.
+- **`prodos.asm`** gains `GET_EOF` and its parameters (`EofParams`), and `WriteParams` (`ReadParams`' layout).
+
+### Steps
+
+Each its own PR, with its tests in `tests/applesoft2System.test.ts` on the headless //e and a ProDOS image holding a
+text file (`CR` ends, then `CR LF`, `LF`, bit 7 set), an AS2 program and a locked file.
+
+1. **4a: text in.** `EDIT PATH` opens a `TXT` (or a new name) at `>` and at `]`; the byte rules of Text in; `FILE TOO
+   BIG TO EDIT`; the document's name in the status bar; control characters shown in inverse. No new save: Open-Apple
+   `S` still compiles to memory where it can. Tests: the buffer and the screen for each kind of file; the big file
+   refused before reading; BASIC's program and workspace unchanged after opening a text at `]`.
+2. **4b: the requests and the text out.** `EditRequest`, `RESUME`, `REQPATH`, `RESULT`; `AUXMOVE`; Writing a file;
+   Open-Apple `S` and `A`, the prompt, `REPLACE? (Y/N)`; `MODIFIED`'s rule; the error messages; the compile key moves
+   to Open-Apple `C`. Tests: a text saved and reopened is the same bytes; a save on a write-protected or full disk
+   leaves the old file; text refused over an AS2 file; the temporary file gone after each case; the cursor and view
+   unchanged after a save.
+3. **4c: the program out.** Open-Apple `C`: memory and file, the address at `>`, `COMPILE TO: `, `ENDAT` exported,
+   `COMPILED, NOT WRITTEN`. Tests: for each example program, its text saved as `NAME.BAS` and compiled to `NAME`:
+   `NAME` is byte for byte `bas2tok --fast`'s, loads and runs from `]`; the same from `>` with no BASIC program; the
+   aux type is the address.
+
+### Later: streams, BASIC's program read as a file
+
+Not part of phase 4: it is worth its code once a second command needs it (`TYPE @PROGRAM` to show BASIC's program
+from the shell, `COPY @PROGRAM FOO.BAS` to save it as text with no editor, an `EXEC` from a stream). EDIT alone has
+its sink already.
+
+**The idea**: BASIC's program becomes something a command reads like a file, with `OPEN`/`READ`/`CLOSE` calls, the
+listing produced as it is read. Then EDIT's source at `]` is one more stream, and its text input one loop over
+`StreamRead` whatever the source.
+
+**Not through ProDOS**, in either of its two ways:
+
+- patching the MLI's entry (`$BF00`) to answer a reserved name: every ProDOS call pays for the test, anything else
+  that patches the entry or calls the MLI from an interrupt breaks, and ProDOS's behavior must be imitated (its
+  errors, `GET_EOF`, `SET_MARK`);
+- a block device holding a volume `/BASIC`: ProDOS reads it by blocks, so the directory and index blocks must be
+  made up, and block N produced on demand: the whole listing made first, or listed again from the start for each
+  block.
+
+**A kernel service instead**: `KernelService::StreamOpen`, `StreamRead`, `StreamClose` (`kernel.intf.asm`).
+
+- **Names**: one that starts with `@` goes to the component that registered it (`@PROGRAM`: BASIC, registered with
+  its other services); any other name goes to ProDOS (`OPEN`/`READ`/`CLOSE`, the stream's buffer the caller's).
+  `StreamOpen` takes the name (length-prefixed, in main RAM) and returns a stream number; `StreamRead` the stream,
+  a main RAM buffer and a count, and returns the count read (0 at the end) or an error, as `READ` does.
+- **The lister as a coroutine**: it pushes characters through its sink (`CSW`); a stream pulls them. Because the
+  lister runs on the aux stack and zero page (`ALTZP` on), apart from its caller's main stack, the two can take
+  turns: `StreamRead` enters the lister (or resumes it) until it has given the count asked, then its sink saves the
+  aux stack pointer and returns to the caller; the next `StreamRead` puts it back and returns into the sink. At the
+  end, the lister returns normally and the stream reports its end.
+- **The cost**: while `@PROGRAM` is open, BASIC's runtime is in the middle of a listing. No other BASIC service may
+  run until `StreamClose` (which drops the lister's state: its aux stack pointer back to its entry value), and only
+  one such stream is open at a time. `StreamOpen` refuses it while a program runs (`ListForEdit`'s rule, from the
+  prompt only).
+- **Read only**: writing text to `@PROGRAM` would need the compiler, which is in `EDIT.AUX`, not in BASIC. EDIT keeps
+  writing BASIC's program itself (`Service::ProgramChanged`).
+- **Then EDIT**: `FILLBUFFER`'s two paths (`ListForEdit`, `LISTNAMED`) and the text input become `StreamOpen` on
+  `@PROGRAM` or on the path, and one read loop; `Service::ListForEdit` goes once nothing else calls it.
+
+### Open questions
+
+- **`EDIT FOO` when `FOO.BAS` exists**: open the source instead of decompiling (lossless, and the usual intent), with
+  `FOO.BAS: THE SOURCE` on row 23? Then the AS2 is only decompiled when it has no source; a source older than its
+  program (edited elsewhere) would hide the change. ProDOS has dates when there is a clock; comparing them is a
+  possibility.
+- **Compile to the file from `]` when BASIC's program is not the document** (a text opened at `]`): Open-Apple `C`
+  replaces BASIC's program. That is the edit-compile-`RUN` workflow, but a program loaded before is lost without a
+  question. Ask once per session when BASIC had a program?
 
 ## Decisions
 
@@ -323,4 +613,13 @@ enough for the corpus, a hash if large programs need it.
   `Commit` (after it). Save writes main RAM only for now, from the BASIC prompt only.
 - A `REM` keeps CRs: an indented row with no number after a `REM` line continues it.
 - `REM` and its text are kept in the fast form (phase 0); long variable names come later; no warning on entry.
-- Loading a program from the `>` prompt: later.
+- Loading a program from the `>` prompt: done (`EDIT PATH` on an AS2 file, through `LoadProgram` and the runtime's
+  lister).
+- Phase 4: the text file is the program's source, the AS2 file is built from it. `NAME.BAS` (a `TXT`) and `NAME` (an
+  `AS2`) in the same directory.
+- Phase 4: the editor leaves with a request and `BIN/EDIT` enters it again at `RESUME`, instead of a crossing from aux
+  to main; `BIN/EDIT` reads aux RAM through `AUXMOVE`.
+- Phase 4: a file is written to `EDITSAVE.TMP` then renamed over the target: a failed save keeps the old file.
+- Phase 4: the AS2 file is compiled at the address it runs at, by the same compile as the memory's at `]`, at `$0801`
+  (or the opened file's address) at `>`: no offset between where pass 2 writes and the program's addresses.
+- Phase 4: Open-Apple `S` saves the text, Open-Apple `C` compiles (phase 3's `S`).
