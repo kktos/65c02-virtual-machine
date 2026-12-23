@@ -23,6 +23,11 @@ export interface DebugOption {
 	message?: (values: Record<string, unknown>) => string | undefined;
 	/** A note's look: info (default) or warning */
 	level?: "info" | "warning";
+	/**
+	 * Memory options only: the (linear, 16-bit) address ranges this option picks a view of (a ROM / RAM bank...).
+	 * The memory viewer offers it in its toolbar's scope chip, for the address shown, not in its settings.
+	 */
+	forAddress?: { start: number; end: number }[];
 }
 
 export interface DebugGroup {

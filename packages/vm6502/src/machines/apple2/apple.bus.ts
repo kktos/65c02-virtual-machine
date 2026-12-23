@@ -62,6 +62,7 @@ import {
 	LC_ROM_OFFSET,
 	RAM_OFFSET,
 	lcBank2Offset,
+	FIRST_AUX_BANK,
 } from "./shared-memory.consts";
 import { MockingboardCard } from "./slots/mockingboard/mockingboard.card";
 import { SoundCard } from "./slots/soundcard/sound.card";
@@ -146,6 +147,11 @@ const MEM_SCOPES = ["main", "aux", "io", "int_rom", "slot_rom", "rom", "lc_bank1
  * `cxView` the $C100-$CFFF ROM. Aux is the bank BANKSEL (BR) selects.
  */
 type MemScopeOverride = {
+	/**
+	 * The linear bank shown, whatever the address: main, aux (the RamWorks bank BR selects), or AUTO, the one the CPU
+	 * maps there now (RAMRD, ALTZP, 80STORE). Over the next two.
+	 */
+	bank?: "AUTO" | "MAIN" | "AUX";
 	ramView?: "MAIN" | "AUX";
 	lcView?: "AUTO" | "ROM" | "BANK1" | "BANK2";
 	lcAux?: "AUTO" | "MAIN" | "AUX";
@@ -192,7 +198,10 @@ export class AppleBus implements IBus {
 	public ramRdAux = false; // Read from Aux memory ($0200-$BFFF)
 	public ramWrAux = false; // Write to Aux memory ($0200-$BFFF)
 	public altZp = false; // Use Aux for ZP/Stack and LC area
-	/** The bank aux memory is (BANKSEL, the BR virtual register): 1 to `lastAuxBank`, bank 0 being main. */
+	/**
+	 * The linear bank aux memory is: 1 to `lastAuxBank`, bank 0 being main. BANKSEL ($C073, the BR virtual register)
+	 * counts the RamWorks card's banks from 0, bank 0 being the one aux is by default: BR = `auxMemBank - 1`.
+	 */
 	public auxMemBank = 1;
 	/** The last aux bank the memory has: 1 on a 128K //e. */
 	public readonly lastAuxBank: number;
@@ -715,7 +724,7 @@ export class AppleBus implements IBus {
 
 		this.registers.setUint8(REG_TBCOLOR_OFFSET, this.tbColor);
 		this.registers.setUint8(REG_BORDERCOLOR_OFFSET, this.brdrColor);
-		this.registers.setUint8(REG_BANKSEL_OFFSET, this.auxMemBank);
+		this.registers.setUint8(REG_BANKSEL_OFFSET, this.auxMemBank - FIRST_AUX_BANK);
 	}
 
 	/** `cold`: as Ctrl-OpenApple-Reset, the reset handler cold-starts and boots from the slots. */
@@ -731,7 +740,7 @@ export class AppleBus implements IBus {
 		this.ramRdAux = false;
 		this.ramWrAux = false;
 		this.altZp = false;
-		this.selectAuxBank(1);
+		this.selectAuxBank(FIRST_AUX_BANK);
 
 		this.intCxRom = false;
 		this.intC8Rom = false;
@@ -825,7 +834,7 @@ export class AppleBus implements IBus {
 
 		this.tbColor = view.getUint8(REG_TBCOLOR_OFFSET);
 		this.brdrColor = view.getUint8(REG_BORDERCOLOR_OFFSET);
-		this.selectAuxBank(view.getUint8(REG_BANKSEL_OFFSET));
+		this.selectAuxBank(view.getUint8(REG_BANKSEL_OFFSET) + FIRST_AUX_BANK);
 
 		return {
 			...state,
@@ -1031,9 +1040,16 @@ export class AppleBus implements IBus {
 	 */
 	private viewBank(address: number, view: MemScopeOverride): number {
 		if (address > 0xffff) return address >> 16;
+		if (view.bank === "AUTO") return this.cpuAuxAt(address) ? this.auxMemBank : 0;
+		if (view.bank) return view.bank === "AUX" ? this.auxMemBank : 0;
 		const aux =
 			address < 0xc000 ? view.ramView === "AUX" : view.lcAux === "AUX" || (view.lcAux === "AUTO" && this.altZp);
 		return aux ? this.auxMemBank : 0;
+	}
+
+	/** Whether the CPU maps aux RAM at a bank-0 `address` now (outside $C000-$CFFF): its read side, as `getScope` */
+	private cpuAuxAt(address: number): boolean {
+		return address < 0xc000 ? this.getScope(address) === "aux" : this.altZp;
 	}
 
 	/** Where the inspector's byte at `address` is (outside $C000-$CFFF): its array and index there. */

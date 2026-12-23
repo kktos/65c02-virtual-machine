@@ -12,9 +12,10 @@
 				<AddressNavigator
 					:name="historyName"
 					@goto="handleGoto"
+					:parse="parseTarget"
 					:extra-providers="[memorySearchProvider]"
 					:placeholder="placeholder"
-					title='Enter address, symbol, start with " for text search (e.g. "HELLO), or hex bytes (e.g. A9 00)'
+					title='Enter address ($D000, 1:D000, or with views: 2:bank2:D500, aux:rom:E000), symbol, start with " for text search (e.g. "HELLO), or hex bytes (e.g. A9 00)'
 				/>
 				<div class="flex items-center pl-1 border-l border-gray-700">
 					<Button
@@ -30,6 +31,15 @@
 					</Button>
 				</div>
 			</div>
+
+			<MemoryScopeChip
+				:address="startAddress"
+				:debug-options="debugOptions"
+				:defaults="debugDefaults"
+				:tick="memoryTick"
+				v-model:overrides="debugOverrides"
+				@pick-bank="pickBank"
+			/>
 
 			<BinaryLoader :address="startAddress" :debug-overrides="debugOverrides" />
 
@@ -242,7 +252,7 @@
 
 		<MemorySettingsPanel
 			:is-open="isSettingsOpen"
-			:debug-options="debugOptions"
+			:debug-options="settingsOptions"
 			v-model:overrides="debugOverrides"
 			v-model:high-bit="highBitEnabled"
 			:ignore-ref="settingsBtnEl"
@@ -283,6 +293,8 @@ import BinaryLoader from "./BinaryLoader.vue";
 import { useMachine } from "@/composables/useMachine";
 import MemorySelectionStatus from "./MemorySelectionStatus.vue";
 import MemorySettingsPanel from "./MemorySettingsPanel.vue";
+import MemoryScopeChip from "./MemoryScopeChip.vue";
+import { isScopeOption, parseMemoryTarget, withoutScopeOptions } from "@/lib/memory-scope.lib";
 import { useDebugOptions } from "@/composables/useDebugOptions";
 import type { MemRange } from "@/composables/useMemView";
 
@@ -324,6 +336,12 @@ watch(historyNavigationEvent, (event) => {
 	if (event && event.address < totalMemory) startAddress.value = event.address;
 });
 /** a jump from outside the navigator (disassembly, memory map, set memview, screen picker): in the history too */
+/** The chip's Main / Aux over an address carrying its bank: the same address, without it, the view picking the bank */
+const pickBank = (view: string) => {
+	debugOverrides.value = { ...debugOverrides.value, bank: view };
+	jumpTo(startAddress.value & 0xffff);
+};
+
 const jumpTo = (address: number) => {
 	if (address === startAddress.value) return;
 	recordJump(address);
@@ -344,6 +362,9 @@ const visibleRowCount = computed(() => {
 	return Math.max(1, Math.floor((containerHeight.value - HEADER_HEIGHT_ESTIMATE) / ROW_HEIGHT_ESTIMATE));
 });
 const { debugOptions, debugOverrides, defaults: debugDefaults, resetOptions } = useDebugOptions("memory");
+/** The scope options are the toolbar chip's, not the settings' */
+const settingsOptions = computed(() => withoutScopeOptions(debugOptions.value));
+const scopeOptions = computed(() => debugOptions.value.flatMap((group) => group.rows.flat()).filter(isScopeOption));
 const isSettingsOpen = ref(false);
 const settingsBtn = ref<InstanceType<typeof Button> | null>(null);
 const settingsBtnEl = computed(() => (settingsBtn.value?.$el as HTMLElement | undefined) ?? null);
@@ -352,7 +373,10 @@ const isLive = ref(false);
 let pollInterval: number | undefined;
 
 const currentMemorySlice = ref<Uint8Array>(new Uint8Array());
+/** Counts the reads of the memory: what the toolbar's chip shows of the CPU's mapping is read again with them */
+const memoryTick = ref(0);
 const refreshMemory = () => {
+	memoryTick.value++;
 	const start = startAddress.value;
 	const length = visibleRowCount.value * bytesPerLine.value;
 
@@ -461,7 +485,14 @@ const memorySearchProvider: SearchProvider = (query) => {
 	return results;
 };
 
-const handleGoto = (addr: number) => {
+/** What is typed with views (`2:bank2:D500`): the address, the views to set */
+const parseTarget = (text: string) => {
+	const target = parseMemoryTarget(text, scopeOptions.value);
+	return target && { address: target.address, extra: target.views };
+};
+
+const handleGoto = (addr: number, views?: unknown) => {
+	if (views) debugOverrides.value = { ...debugOverrides.value, ...(views as Record<string, unknown>) };
 	if (addr < totalMemory) startAddress.value = addr;
 };
 
@@ -541,6 +572,7 @@ const activeDebugBadges = computed(() => {
 	for (const group of debugOptions.value) {
 		for (const row of group.rows) {
 			for (const opt of row) {
+				if (isScopeOption(opt)) continue; // the chip shows it
 				const val = debugOverrides.value[opt.id];
 				if (val === undefined || val === debugDefaults.value[opt.id]) continue;
 

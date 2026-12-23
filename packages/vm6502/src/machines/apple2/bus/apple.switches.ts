@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noAssignInExpressions: compactness
 
 import type { AppleBus } from "../apple.bus";
+import { FIRST_AUX_BANK } from "../shared-memory.consts";
 import * as SoftSwitches from "./softswitches.consts";
 
 // Cycles per paddle unit
@@ -187,8 +188,9 @@ export function installSoftSwitches(bus: AppleBus) {
 	onWrite(SoftSwitches.SLOTC3ROMON, () => (bus.slotC3Rom = true));
 
 	// --- Memory Bank Selection ---
-	onWrite(SoftSwitches.BANKSEL, (v) => bus.selectAuxBank(v));
-	onPureRead(SoftSwitches.BANKSEL, () => bus.auxMemBank);
+	// The RamWorks card's banks count from 0, the linear banks from 1 (0 is main)
+	onWrite(SoftSwitches.BANKSEL, (v) => bus.selectAuxBank(v + FIRST_AUX_BANK));
+	onPureRead(SoftSwitches.BANKSEL, () => bus.auxMemBank - FIRST_AUX_BANK);
 
 	// --- Game I/O ---
 	onPureRead(SoftSwitches.PB0, () => (bus.pb0 ? 0x80 : 0x00));

@@ -3,6 +3,9 @@ export const LC_AUX_BANK2_OFFSET = 0x1000; // 4KB
 export const LC_ROM_OFFSET = 0x2000; // 12KB
 export const RAM_OFFSET = 0x5000; // 20KB reserved for Bank2 (4KB) + Bank2 (4KB) + ROM (12KB) at the beginning
 
+/** The linear bank of the RamWorks card's bank 0, the one aux is at reset (bank 0 being main) */
+export const FIRST_AUX_BANK = 1;
+
 /**
  * Where a bank's language card bank 2 ($D000-$DFFF, 4KB) is: main's and the first aux bank's at the beginning, the
  * other aux banks' (BANKSEL) in their own $C000-$CFFF, which only banks 0 and 1 use (the $Cx ROMs).

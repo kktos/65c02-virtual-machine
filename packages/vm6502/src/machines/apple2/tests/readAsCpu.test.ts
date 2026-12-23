@@ -106,13 +106,22 @@ describe("AppleBus: the soft switches, read without side effects", () => {
 		bus.installDevices(devices);
 	});
 
-	it("reads BANKSEL ($C073), as the BR virtual register does: aux is bank 1 (0 is main) on a 128K //e", () => {
+	it("reads BANKSEL ($C073), as the BR virtual register does: the RamWorks banks count from 0, aux is its bank 0", () => {
 		expect(bus.lastAuxBank).toBe(1);
 		for (const value of [0, 1, 3, 0xff]) {
 			bus.write(0xc073, value);
-			expect(bus.readPhysical(0xc073)).toBe(1);
-			expect(bus.readAsCpu(0xc073)).toBe(1);
+			expect(bus.readPhysical(0xc073)).toBe(0);
+			expect(bus.readAsCpu(0xc073)).toBe(0);
+			expect(bus.auxMemBank).toBe(1);
 		}
+	});
+
+	it("maps a RamWorks bank to its linear bank (bank 0 is main)", () => {
+		const big = new AppleBus(new Uint8Array(MEMORY_128K + 0x20000), { slots: { 1: "videocard" } });
+		big.installDevices(devices);
+		big.write(0xc073, 2);
+		expect(big.auxMemBank).toBe(3);
+		expect(big.readPhysical(0xc073)).toBe(2);
 	});
 
 	it("keeps BANKSEL within the aux banks the memory has", () => {

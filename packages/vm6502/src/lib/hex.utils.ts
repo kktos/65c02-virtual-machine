@@ -9,8 +9,15 @@ export function toHex(v: number | undefined, pad = 2) {
 }
 
 const HEX_PREFIX = new RegExp("^(0x|\\$)");
+/** `bank:offset` ($1:D000): the bank, the 16-bit offset */
+const BANKED_ADDRESS = /^([0-9a-f]{1,2}):([0-9a-f]{1,4})$/i;
+const BANK_SHIFT = 16;
+
+/** A hex address, with or without `$` / `0x`: linear (`1D000`) or with its bank (`1:D000`); NaN when it is neither */
 export function parseHexValue(value: string) {
 	const hexVal = value.replace(HEX_PREFIX, "");
+	const banked = BANKED_ADDRESS.exec(hexVal);
+	if (banked) return (parseInt(banked[1] as string, 16) << BANK_SHIFT) | parseInt(banked[2] as string, 16);
 	return parseInt(hexVal, 16);
 }
 
