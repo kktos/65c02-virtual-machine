@@ -3,6 +3,7 @@
 KBD				.equ	$C000			; bit 7 is set while the key is pending
 KBDSTRB			.equ	$C010			; clears the keyboard strobe
 BUTN0			.equ	$C061			; bit 7 is set while Open-Apple is down
+BANKSEL			.equ	$C073			; RamWorks auxiliary bank selector (write only)
 
 /* The //e's memory and display switches: a write sets them, the RD* reads give their state in bit 7. */
 STORE80OFF		.equ	$C000			; PAGE2 flips the display page

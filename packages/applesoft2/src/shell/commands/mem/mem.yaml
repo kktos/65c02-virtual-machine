@@ -1,0 +1,7 @@
+input:
+    cpu: 65C02
+    source: mem.asm
+
+output:
+    linker:
+        script: mem.linker.asm
