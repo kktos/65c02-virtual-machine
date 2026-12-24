@@ -51,6 +51,7 @@ command files below together. `BASIC`, `BASIC.LC`, `BLOAD`, `BRUN`, and `ALIAS` 
 | `build/CATALOG#f00000` | `BIN/CATALOG` | `$F0` | `$0000` |
 | `build/MD#f00000` | `BIN/MD` | `$F0` | `$0000` |
 | `build/COLS#f00000` | `BIN/COLS` | `$F0` | `$0000` |
+| `build/MEM#f00000` | `BIN/MEM` | `$F0` | `$0000` |
 | `build/TYPE#f00000` | `BIN/TYPE` | `$F0` | `$0000` |
 | `build/EDIT#f00000` | `BIN/EDIT` | `$F0` | `$0000` |
 | `build/EDIT.AUX#060800` | `BIN/EDIT.AUX` | `$06` | `$0800` |
@@ -76,6 +77,8 @@ Use `BLOAD -h` and `BRUN -h` for their usage.
 Numeric command arguments accept decimal or `$`-prefixed hexadecimal, for example `COLS $28`,
 `BLOAD CODE,A=$6200`, or `LIST $0A-20`.
 `COLS 40` and `COLS 80` switch the screen between 40 and 80 columns, through the 80-column firmware in slot 3.
+`MEM` shows total installed RAM and the hexadecimal ranges of expansion bank selectors. The auxiliary bank at
+`$00` is used by Applesoft2 and appears separately.
 From the BASIC prompt in 80-column mode, `EDIT` or `SHELL EDIT` displays the loaded program.
 Install both EDIT files with `BASIC` and `BASIC.LC` from the same build. Reboot after upgrading so BASIC
 reloads its runtime and lister into the auxiliary language card.

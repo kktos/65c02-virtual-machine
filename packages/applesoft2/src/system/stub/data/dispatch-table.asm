@@ -37,6 +37,7 @@ DISPATCHTABLE:
 				service	KernelService::MarkCommandFailed, resident::MARK_COMMAND_FAILED, MAP_KEEP
 				service	KernelService::GetComponent, resident::GET_COMPONENT, MAP_KEEP
 				service	KernelService::SetComponent, resident::SET_COMPONENT, MAP_KEEP
+				service	KernelService::GetRamInfo, resident::GET_RAM_INFO, MAP_KEEP
 
 /* The dispatcher fills this row from the inline operands of ShellService::Call. */
 CALL_ENTRY:

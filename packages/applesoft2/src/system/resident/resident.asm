@@ -474,6 +474,13 @@ SET_COMPONENT:
 COMPONENT_DONE:
 				rts
 
+/** Returns the resident RamInfo pointer. See kernel.intf.asm. */
+GET_RAM_INFO:
+				lda		#<RAM_INFO.TotalKiB
+				ldx		#>RAM_INFO.TotalKiB
+				clc
+				rts
+
 /* Skip spaces at X in IBUF and return the first non-space character in A. */
 NEXT_NONSPACE:
 				inx
@@ -518,5 +525,6 @@ PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 COMPONENTS:		.ds		.size(KernelComponent)
 /* BASIC's session state, which outlives its command image: the resident only reserves the room, its layout is BASIC's (basic/session.asm). */
 SESSION:		.ds		SESSION_SIZE
+RAM_INFO:		.res	RamInfo
 
 				.end	namespace

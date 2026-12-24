@@ -177,6 +177,7 @@ export let shellCatalog: Uint8Array;
 export let shellMd: Uint8Array;
 export let shellType: Uint8Array;
 export let shellCols: Uint8Array;
+export let shellMem: Uint8Array;
 export let shellMon: Uint8Array;
 export let shellAlias: Uint8Array;
 export let shellBload: Uint8Array;
@@ -201,6 +202,7 @@ export const buildRuntime = (): Uint8Array => {
 		shellMd = new Uint8Array(readFileSync(join(scratch, "build", "MD#f00000")));
 		shellType = new Uint8Array(readFileSync(join(scratch, "build", "TYPE#f00000")));
 		shellCols = new Uint8Array(readFileSync(join(scratch, "build", "COLS#f00000")));
+		shellMem = new Uint8Array(readFileSync(join(scratch, "build", "MEM#f00000")));
 		shellMon = new Uint8Array(readFileSync(join(scratch, "build", "MON#f00000")));
 		shellAlias = new Uint8Array(readFileSync(join(scratch, "build", "ALIAS#f00000")));
 		shellBload = new Uint8Array(readFileSync(join(scratch, "build", "BLOAD#f00000")));

@@ -1,11 +1,19 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed, GetComponent, SetComponent }
+				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed, GetComponent, SetComponent, GetRamInfo }
 				.enum	KernelComponent { BasicRuntime }
 COMPONENT_ABSENT	.equ	0
 				.enum	LoadErrorSource { ProDOS = 0, Kernel }
 				.enum	LoadError { InvalidPath = 0, NotBinary, AddressOutOfRange, TooLarge }
+
+RAM_AUX_SELECTORS	.equ	$100
+RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
+
+				.struct	RamInfo {
+					TotalKiB		.word
+					AuxBanks		.res	RAM_AUX_BITMAP_BYTES
+				}
 
 /*
  * LoadProgram loads a ProDOS BIN at its file address in the BASIC program area.
@@ -26,3 +34,15 @@ COMPONENT_ABSENT	.equ	0
  * C clear on success, set for an unknown component ID.
  * Component versions are reset on system startup and persist across command invocations.
  */
+
+/**
+ * Returns the RAM inventory measured at startup. Call with main RAM, zero page and stack selected.
+ * The block remains valid until Applesoft2 exits. Treat it as read-only.
+ * TotalKiB includes main RAM. In AuxBanks, selector n is bit (n & 7) of byte (n >> 3), low bit first.
+ * The bitmap holds one selector per physical aux bank, including bank 0, which Applesoft2 uses.
+ * @out C - Clear on success, set by the dispatcher on older systems without this service.
+ * @out A,X - Main RAM pointer to RamInfo, low and high bytes.
+ */
+				.macro	getRamInfo
+					dispatch	KernelService::GetRamInfo
+				.end

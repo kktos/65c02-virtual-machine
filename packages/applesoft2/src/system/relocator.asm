@@ -167,6 +167,13 @@ SYSTEM:
 				txs
 				jsr		sys::HOME
 				printmsg	MSGBANNER
+				jsr		PROBERAM
+				lda		resident::RAM_INFO.TotalKiB
+				ldx		resident::RAM_INFO.TotalKiB+1
+				stz		PATH_DEST		; no padding for PRINT_NUMBER
+				ldy		#0
+				jsr		shell::PRINT_NUMBER
+				printmsg	MSGRAM
 				jmp		shell::SHELL
 
 
@@ -190,6 +197,7 @@ PROBE_AUX			.equ	$5A
 					cmp		#sys::IDLEVEL_C
 					bne		wrong
 aux
+					stz		io::BANKSEL	; install in auxiliary bank 0
 					lda		PROBE
 					tax
 					lda		#PROBE_MAIN
@@ -208,6 +216,87 @@ ok
 					rts
 
 MSG:				cline	"NEEDS AN ENHANCED //E OR //C, 128K"
+				}
+
+
+/**
+ * Fills the kernel's RAM inventory through all $C073 selectors and reselects bank 0.
+ */
+				.proc	PROBERAM {
+PROBE				.equ	$FD
+BANK_KIB			.equ	64
+BYTE_MASK			.equ	$FF
+
+					php
+					sei					; use the main stack only, with ALTZP off
+					lda		#BANK_KIB	; start with main RAM
+					sta		resident::RAM_INFO.TotalKiB
+					stz		resident::RAM_INFO.TotalKiB+1
+
+					/* Tag each bank with its selector. The lowest selector wins when banks mirror. */
+					ldx		#0
+tag
+					dex
+					stx		io::BANKSEL
+					io::useAuxZPLC
+					lda		PROBE
+					stx		PROBE
+					io::useMainZPLC
+					sta		SAVED,x
+					cpx		#0
+					bne		tag
+
+					/* The copied kernel image starts with a clear bitmap. */
+					ldy		#0
+					lda		#1
+					sta		BANK_BIT
+count
+					stx		io::BANKSEL
+					io::useAuxZPLC
+					cpx		PROBE
+					bne		checked
+					/* A missing bank can read back the tag by chance. Check its inverse too. */
+					txa
+					eor		#BYTE_MASK
+					sta		PROBE
+					cmp		PROBE
+					stx		PROBE
+checked
+					io::useMainZPLC
+					bne		next
+					lda		resident::RAM_INFO.AuxBanks,y
+					ora		BANK_BIT
+					sta		resident::RAM_INFO.AuxBanks,y
+					lda		resident::RAM_INFO.TotalKiB
+					clc
+					adc		#BANK_KIB
+					sta		resident::RAM_INFO.TotalKiB
+					bcc		next
+					inc		resident::RAM_INFO.TotalKiB+1
+next
+					asl		BANK_BIT
+					bne		advance
+					inc		BANK_BIT
+					iny
+advance
+					inx
+					bne		count
+
+					/* Undo the writes in reverse order so even mirrored bytes get their original value. */
+restore
+					lda		SAVED,x
+					stx		io::BANKSEL
+					io::useAuxZPLC
+					sta		PROBE
+					io::useMainZPLC
+					inx
+					bne		restore
+					stz		io::BANKSEL
+					plp
+					rts
+
+BANK_BIT:			.db		0
+SAVED:				.res	RAM_AUX_SELECTORS
 				}
 
 
@@ -292,7 +381,8 @@ PRINT:
 
 QUITPARMS:		.res	prodos::QuitParams
 
-MSGBANNER:		line	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
+MSGBANNER:		cline	"APPLESOFT2 ${MAGIC1}.${BUILD_SUBVERSION}"
+MSGRAM:			line	"K RAM"
 				cline	"HELP FOR THE COMMANDS"
 MSGHELLO:		cline	"ASOFT2.SYSTEM"
 MSGBUSY:		cline	"NO ROOM UNDER PRODOS"

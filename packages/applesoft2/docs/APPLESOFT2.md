@@ -356,6 +356,15 @@ Set bit 1 (`$02`) to select bank 2 on return with any of these mappings.
 the address and the banking byte follow the id inline, and the registers reach the routine as the caller set them.
 The runtime reaches the lister and the ROM's routines this way.
 
+`KernelService::GetRamInfo` (the `getRamInfo` macro in `src/includes/kernel.intf.asm`) returns a read-only pointer in
+`A/X` to the resident RAM inventory. Call with main RAM, zero page and stack selected. Carry is clear on success
+and set if the service is unavailable. The block starts with the little-endian total in KiB, including main RAM,
+followed by a 32-byte bitmap of the auxiliary `$C073` selectors. Selector `n` is bit `n & 7` of byte `n >> 3`.
+Each physical bank is represented by its lowest selector, so a caller can find gaps or group adjacent set bits
+into ranges. The bitmap describes installed memory. Applesoft2 uses auxiliary bank 0, and callers must account for
+any other software using the expansion banks before writing to them. Commands that switch banks must reselect
+bank 0 before returning to Applesoft2.
+
 Nested commands can call services registered by their parent. When a disk command returns, even with a
 nonzero status, the shell clears the slots owned by that invocation. BASIC registers `Workspace`, `RomGet` and
 `CallMain` (`src/shell/commands/basic/services.asm`).
@@ -507,7 +516,7 @@ and are limited to one ProDOS filename component.
 
 A command file is a ProDOS `CMD` (`$F0`) with auxiliary type `$0000`: every command is relocatable (below), and the
 shell chooses its load address in the memory below HIMEM. The commands are `BASIC`, `ALIAS`, `ECHO`, `CATALOG`,
-`COLS`, `EDIT`, `MD`, `MON`, `TYPE`, `BLOAD`, and `BRUN`. A command finds the files next to it (`EDIT.AUX`) through the
+`COLS`, `EDIT`, `MD`, `MEM`, `MON`, `TYPE`, `BLOAD`, and `BRUN`. A command finds the files next to it (`EDIT.AUX`) through the
 `binDir` macro (`ShellService::BinDir`, `src/includes/shell.intf.asm`), which gives the shell's `BIN` path.
 
 The shell calls the entry point after closing the file. On entry, `A` holds the length of the argument tail and

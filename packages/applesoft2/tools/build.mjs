@@ -63,6 +63,7 @@ try {
 		tsasm("src/shell/commands/catalog/catalog.yaml") &&
 		tsasm("src/shell/commands/md/md.yaml") &&
 		tsasm("src/shell/commands/cols/cols.yaml") &&
+		tsasm("src/shell/commands/mem/mem.yaml") &&
 		tsasm("src/shell/commands/type/type.yaml") &&
 		tsasm("src/shell/commands/mon/mon.yaml") &&
 		tsasm("src/shell/commands/edit/edit.yaml") &&

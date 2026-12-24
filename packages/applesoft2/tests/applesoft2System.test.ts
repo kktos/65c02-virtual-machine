@@ -52,6 +52,7 @@ import {
 	shellEcho,
 	shellMd,
 	shellCols,
+	shellMem,
 	shellType,
 	shellMon,
 	SHELL_ORG,
@@ -76,6 +77,9 @@ const MLI_WRITE = 0xcb;
 const LC_RAM_ON = 0xc08b;
 const LC_ROM_ON = 0xc082;
 const LC_ORG = 0xd000;
+const BANKSEL = 0xc073;
+const AUX_PROBE = 0x00fd;
+const BANK_SIZE = 0x10000;
 const BASIC_RUNTIME_MLI = 0xf7f3;
 const STUB_PAGE_BITS = 0x0e; // $BC, $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
@@ -646,7 +650,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("installs the stub under ProDOS and the monitor in the aux card, then shows the shell prompt", () => {
 		const m = bootSystem(newFiles());
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
-		expect(screenOutput(m)).toContain(`APPLESOFT2 ${MAGIC[1]}.0`);
+		expect(screenOutput(m)).toEqual([`APPLESOFT2 ${MAGIC[1]}.0`, "256K RAM", "HELP FOR THE COMMANDS"]);
 		expect(m.bus.read(STUB_MAP_BYTE) & STUB_PAGE_BITS).toBe(STUB_PAGE_BITS);
 		expect(m.bus.auxbank2.slice(0, listerBytes.length)).not.toEqual(listerBytes); // BASIC's: not installed yet
 		expect(m.bus.read(STUB)).toBe(0x4c); // JMP to DISPATCH
@@ -671,6 +675,99 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
 		]);
+	});
+
+	it("reports 128K when the auxiliary bank selector has no effect", () => {
+		const m = bootSystem(newFiles(), 0, ({ bus }) => {
+			bus.selectAuxBank = () => {};
+		});
+		expect(screenOutput(m)).toContain("128K RAM");
+	});
+
+	it.each([
+		{ name: "stock", total: 128, ranges: "NONE", selectors: new Map([[0, 1]]) },
+		{ name: "default VM", total: 256, ranges: "$01-$02" },
+		{
+			name: "sparse",
+			total: 256,
+			ranges: "$09 $FF",
+			selectors: new Map([
+				[0, 1],
+				[9, 2],
+				[0xfe, 2],
+				[0xff, 3],
+			]),
+		},
+	])("shows the $name RAM inventory through MEM", ({ total, ranges, selectors }) => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/MEM", { type: TYPE_BIN, aux: RELOCATABLE, data: shellMem });
+		const m = bootSystem(files, 0, ({ bus }) => {
+			if (!selectors) return;
+			const select = bus.selectAuxBank.bind(bus);
+			bus.selectAuxBank = (bank) => {
+				const mapped = selectors.get(bank - 1);
+				if (mapped !== undefined) select(mapped);
+				else bus.auxMemBank = bus.lastAuxBank + 1;
+			};
+		});
+		expect(type(m, files, "MEM").split("\n").slice(-4)).toEqual([
+			`${total}K RAM`,
+			"AUX BANK $00 USED BY APPLESOFT2",
+			"EXPANSION BANKS",
+			ranges,
+		]);
+		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
+	});
+
+	it("wraps MEM output between ranges on a 40-column screen", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/MEM", { type: TYPE_BIN, aux: RELOCATABLE, data: shellMem });
+		const m = bootSystem(files);
+		const bitmap = residentSymbols().RAM_INFO! + 2;
+		for (const start of [1, 4, 7, 10, 13, 16]) {
+			for (const selector of [start, start + 1]) {
+				const byte = bitmap + (selector >> 3);
+				m.bus.write(byte, m.bus.read(byte) | (1 << (selector & 7)));
+			}
+		}
+		expect(type(m, files, "MEM").split("\n").slice(-2)).toEqual([
+			"$01-$02 $04-$05 $07-$08 $0A-$0B $0D-$0E",
+			"$10-$11",
+		]);
+	});
+
+	it("reports sparse auxiliary banks to callers without counting mirrors or changing their contents", () => {
+		const bank0 = BANK_SIZE + AUX_PROBE;
+		const bankFF = 3 * BANK_SIZE + AUX_PROBE;
+		const m = bootSystem(newFiles(), 0, ({ bus }) => {
+			bus.writePhysical(bank0, 0x16);
+			bus.writePhysical(bankFF, 0x73);
+			const select = bus.selectAuxBank.bind(bus);
+			bus.selectAuxBank = (bank) => {
+				const selector = bank - 1;
+				if (selector === 0 || selector === 0x80) select(1);
+				else if (selector === 0xff) select(3);
+				else bus.auxMemBank = bus.lastAuxBank + 1; // Unmapped auxiliary RAM reads zero and ignores writes.
+			};
+		});
+		expect(screenOutput(m)).toContain("192K RAM");
+		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
+		expect(m.bus.readPhysical(bank0)).toBe(0x16);
+		expect(m.bus.readPhysical(bankFF)).toBe(0x73);
+
+		const { entry, kernelSelectors } = dispatcherSymbols();
+		const caller = assembleListing(PROGRAM, `JSR ${entry}\n.DB ${kernelSelectors.GETRAMINFO}`);
+		m.bus.load(PROGRAM, caller);
+		m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+		runUntil(m, () => pc(m) === PROGRAM + caller.length);
+
+		expect(m.regs.getUint8(REG_STATUS_OFFSET) & CARRY).toBe(0);
+		const info = m.regs.getUint8(REG_A_OFFSET) | (m.regs.getUint8(REG_X_OFFSET) << 8);
+		expect(word(m, info)).toBe(192);
+		const bitmap = new Uint8Array(32);
+		bitmap[0] = 0x01;
+		bitmap[31] = 0x80;
+		expect(m.bus.readPhysicalRange(info + 2, bitmap.length)).toEqual(bitmap);
 	});
 
 	it("disconnects /RAM and copies the stub to aux RAM", () => {
