@@ -11,6 +11,30 @@ The first version supports sequential reads. Keep the stream interface binary-tr
 high-bit handling, CR/LF conversion, document naming, compilation and safe replacement of files belong to
 consumers or explicit filters.
 
+## Table of contents
+
+- [What a user can type](#what-a-user-can-type)
+  - [Resolution](#resolution)
+- [Consumer interface](#consumer-interface)
+  - [OpenStream](#openstream)
+  - [ReadStream](#readstream)
+  - [CloseStream and errors](#closestream-and-errors)
+- [Handler registry and open streams](#handler-registry-and-open-streams)
+  - [Provider ABI](#provider-abi)
+  - [Filters and nested calls](#filters-and-nested-calls)
+- [Loading modules on demand](#loading-modules-on-demand)
+- [Memory and lifetime](#memory-and-lifetime)
+  - [Placement](#placement)
+  - [Command scopes](#command-scopes)
+  - [Three kinds of storage](#three-kinds-of-storage)
+- [Providers and consumers](#providers-and-consumers)
+  - [FILE and MEM](#file-and-mem)
+  - [PROGRAM and the lister coroutine](#program-and-the-lister-coroutine)
+  - [BAS and AS2](#bas-and-as2)
+  - [EDIT and TYPE](#edit-and-type)
+- [Delivery and verification](#delivery-and-verification)
+- [Later extensions and open decisions](#later-extensions-and-open-decisions)
+
 ## What a user can type
 
 | Path | Bytes produced |
