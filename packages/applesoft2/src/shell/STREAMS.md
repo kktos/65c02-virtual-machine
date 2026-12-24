@@ -165,16 +165,28 @@ invalid ID, busy provider, insufficient memory and interruption. Keep a missing 
 ## Handler registry and open streams
 
 ```text
-EDIT / TYPE / COPY / EXEC
-          |
-    ShellService::Stream
-          |
-    Open  +--- name -> handler registry -> provider.Open
-          |                                  |
-          |                          private context
-          |                                  |
-    Read  +--- ID -> open stream table ------+-> provider.Read
-    Close +--- ID -> open stream table ------+-> provider.Close
+        EDIT          TYPE          COPY          EXEC
+          │             │             │             │
+          └─────────────┴──────┬──────┴─────────────┘
+                               ▼
+                     ShellService::Stream
+                               │
+              ┌────────────────┴────────────────┐
+              ▼                                 ▼
+          Open(path)                     Read / Close(id)
+              │                                 │
+       Handler registry                  Open stream table
+       name → provider  ── on success ─► ID → provider + context
+              │                                 │
+              └────────────────┬────────────────┘
+                               ▼
+                    Provider entry points
+             ┌───────────┬─────┴─────┬───────────┐
+             ▼           ▼           ▼           ▼
+            FILE      PROGRAM       AS2       SERIAL
+             │           │           │           │
+         ProDOS MLI   BASIC       Loaded       Serial
+                      lister      AS2 image    hardware
 ```
 
 The **registry** holds one record per provider. Store its name or stable descriptor pointer, entry point, provider
@@ -212,13 +224,28 @@ The **provider owner** keeps the code alive. The **consumer owner** is the invoc
 For example, BASIC owns PROGRAM and its child TYPE owns the listing ID. Returning from TYPE closes the listing
 and leaves PROGRAM registered. Returning from BASIC removes PROGRAM.
 
+```text
+BASIC starts
+  ├─ RegisterService Workspace
+  ├─ RegisterService ProgramChanged
+  ├─ RegisterStreamHandler PROGRAM
+  ├─ SHELL
+  │    ├─ TYPE @PROGRAM           ── each command opens and closes
+  │    ├─ EDIT @PROGRAM              its own listing in turn
+  │    └─ COPY @PROGRAM FOO.BAS
+  └─ BASIC exits                 ── unregister PROGRAM
+```
+
 ### Filters and nested calls
 
 ```text
 OpenStream("@BAS:@SERIAL:2")
-    BAS.Open("@SERIAL:2")
-        OpenStream("@SERIAL:2")
-            SERIAL.Open("2")
+  └─ BAS.Open("@SERIAL:2")
+       └─ OpenStream("@SERIAL:2")
+            └─ SERIAL.Open("2")
+
+Read requests     Consumer ─────────► BAS ─────────► SERIAL
+Returned bytes    Consumer ◄── text ─ BAS ◄─ tokens ─ SERIAL
 ```
 
 A filter owns its underlying ID and closes it on failure or close. It may read ahead and retain input or partial
@@ -249,24 +276,14 @@ BIN/
         HEX
 ```
 
-Extract the placement, load and relocation steps from [SHELLFILE and RELOCATE](shell.asm). Reuse the relocatable
-segment format and [WRITE_RELOC_COMMAND](../includes/relocs.linker.asm) tooling. A module is loaded under the
-current command's ownership. Do not execute it as a nested command, which would discard its registrations and
-restore HIMEM as soon as its initializer returned.
+The [generic module loader](MODULES.md) owns placement, relocation, ABI checks, initialization, caching and
+rollback. The stream dispatcher supplies the Stream class, canonical provider name and required interface
+version. Its adapter validates the returned [provider descriptor](#provider-abi) and registers it once.
+The initializer must not register the same name a second time.
 
-1. Save the loader state needed by the caller. Check file metadata, available pages and registry capacity.
-2. Reserve space below the effective ceiling, read the image and relocate it. Protect the reservation before any
-   initializer can load another module. Preserve the active command's arguments, bounds and owner.
-3. Call the relocated entry once. On success it returns a descriptor pointer in A/X with C clear. Validate the
-   descriptor and requested name, then register it. The initializer must not register the same name a second time.
-4. Call Open. Later opens reuse the registered module, including after its last stream closes. A failed Open can
-   leave a successfully initialized module cached.
-5. On load, relocation, initialization or registration failure, undo partial registrations, acquired resources and
-   reservations in reverse order. Leave previously loaded modules and open streams usable.
-
-Keep this loader reusable for future libraries, converters or device drivers. Internal operations could be
-`ReservePages(count)`, `LoadRelocatable(path)` and `LoadModule(path)`. A public module API or a persistent
-`INSTALL` command would require separate lifetime and compatibility rules.
+Call Open only after publication. A failed Open releases its partial stream resources and leaves the initialized
+module available for another attempt. See [ownership and cleanup](MODULES.md#ownership-and-cleanup) for nested
+loads, provider lifetime and failure handling.
 
 ## Memory and lifetime
 
@@ -277,22 +294,28 @@ handler area. EDIT uses auxiliary memory for the editor, gap buffer and compiler
 auxiliary language card and stack. Leave these areas and the stub's fixed pages alone.
 
 ```text
-High addresses       Shell, kernel, stub and ProDOS
-                     BASIC CLI and workspace, if active
-                     BASIC strings, if active
-                     --------------------------------  earlier load ceiling
-                     Consuming command
-                     First module
-                     Private buffer pages
-                     Second module
-                     --------------------------------  current HIMEMPAGE
-                     Free whole pages
-                     --------------------------------  protected lower bound
-                     BASIC arrays, variables and program, if active
-Low addresses        Screen, input buffer, stack and zero page
+                     Main RAM during EDIT @SERIAL:2
+High addresses   ┌─────────────────────────────────────┐
+                 │ Shell, kernel, stub and ProDOS      │
+                 ├─────────────────────────────────────┤
+                 │ BASIC CLI and workspace             │
+                 │ BASIC strings                       │
+                 ├─────────────────────────────────────┤ ◄─ Earlier load ceiling
+                 │ EDIT command                        │
+                 ├─────────────────────────────────────┤
+                 │ SERIAL module                       │
+                 ├─────────────────────────────────────┤ ◄─ Current HIMEMPAGE
+                 │ Free whole pages                    │
+                 ├─────────────────────────────────────┤ ◄─ Protected lower bound
+                 │ BASIC variables and arrays          │
+                 │ BASIC program                       │
+                 ├─────────────────────────────────────┤
+Low addresses    │ Screen, input buffer, stack and ZP  │
+                 └─────────────────────────────────────┘
 ```
 
-This diagram illustrates allocation order. Use actual bounds rather than assuming any BASIC address is fixed.
+This example assumes BASIC is active. Each additional module or private buffer lowers the ceiling again.
+The [worked example](MODULES.md#worked-example) shows two modules and a file buffer. Use actual bounds rather than assuming any BASIC address is fixed.
 
 - `resident::HIMEMPAGE` is the current exclusive ceiling. `CMD_HIMEM` records the ceiling **before** the running
   command loaded. Using the latter for a module could overwrite the command.
@@ -382,15 +405,18 @@ ReadStream pulls a bounded chunk. Use the independent main and auxiliary stack a
 the two. This avoids storing a second complete listing or rewriting the lister as a resumable state machine.
 
 ```text
-Main stack                              Auxiliary stack
-ReadStream(id, buffer, 128)  --------->  enter LISTRAW
-                                           LISTLINE / token formatting / sink
-return 128 bytes             <---------  suspend when the destination fills
-consume bytes
-ReadStream(id, next, 64)     --------->  resume inside the sink
-                                           continue the same token or line
-return final bytes           <---------  lister returns normally
-next read returns EOF
+Main stack (consumer)                      Auxiliary stack (BASIC)
+ReadStream(id, buffer, 128) ─────────────► LISTRAW
+                                             └─ LISTLINE
+                                                  └─ Format token
+                                                       └─ Sink fills buffer
+Return 128 bytes            ◄───────────── Suspend inside the sink
+Consume bytes                                       │
+ReadStream(id, next, 64)    ─────────────► Resume the sink
+                                             └─ Continue the same token
+Return final bytes          ◄───────────── Lister returns normally
+Next nonzero read returns EOF
+CloseStream(id) ─────────────────────────► Release listing state
 ```
 
 - Open checks BASIC's prompt and loaded-program state, following ListForEdit's restrictions. Refuse an executing
@@ -418,6 +444,19 @@ composition for AS2 until the decoder can support it. A listing reproduces LIST'
 Migrate TYPE first. Keep display filtering, pause, Esc and Ctrl-C in TYPE. Use it to validate the lifetime of a
 partially consumed stream. Then feed EDIT's existing sink from one chunk loop, retaining preview, overflow checks
 and the gap buffer hand-off. Close input before entering the editor.
+
+```text
+              Main RAM                         Auxiliary RAM
+                                            $BC00 ┌───────────────────┐
+FILE ─────┐                                       │ Compiler scratch  │
+PROGRAM ──┼─► ReadStream ─► EDIT sink       $9000 ├───────────────────┤
+AS2 ──────┤                    └─────────────────►│ Gap buffer        │
+SERIAL ───┘                             BUF_START ├───────────────────┤
+                                                  │ EDIT.AUX          │
+                                            $0800 └───────────────────┘
+```
+
+The [editor](commands/edit/aux/editor.asm) derives BUF_START from the size of EDIT.AUX.
 
 Keep [phase 4 document decisions](commands/edit/PLAN.md#phase-4-files-in-and-out) in EDIT:
 
