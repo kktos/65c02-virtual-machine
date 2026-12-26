@@ -38,6 +38,10 @@ The stub has a global service table. BASIC supplies its handlers and banking set
 - [x] `LCENTER` calls the aux card's program through the resident `LCENTRY` (BASIC's relocator sets it to `RUNTIME_ORG`), and the direct-mode flag and `LIST` range (`DIRECT`, `DIRECT_FIRST`, `DIRECT_LAST`) moved from the stub data to the resident's BASIC state, so the stub names nothing of BASIC's. [Runtime entry](../system/stub/stub.asm#L167) · [Resident state](../system/resident/resident.asm#L510)
 - [x] The stub deletes the regions by the common `MAP_PREFIX` (the VM removes by name prefix), so it no longer names BASIC's runtime and lister regions; BASIC's `ADDREGIONS` adds them. [Region names](../system/regions.asm#L5) · [VM cleanup](../system/stub/stub.asm#L16)
 
+## BASIC input
+
+- [ ] Investigate simplifying numeric `GET`: it reads a single character but currently uses `IBUF`, `TXFROM`, `PARSEITEM` and `FIN` to parse it. Check original Applesoft BASIC behaviour for non-digit input (especially spaces, commas and signs), then consider converting ASCII `'0'`–`'9'` directly to a numeric value and reusing the normal assignment/conversion path for integer and real targets, without touching `IBUF`. Compare code size and verify compatibility before replacing the parser. [GET](commands/basic/runtime/statements/get.statement.asm#L22) · [PARSEITEM](commands/basic/runtime/statements/data.statement.asm#L232)
+
 ## Resident routines only the shell uses
 
 Found by grepping the references outside `resident.asm`. Only the shell, `aliases.asm` and the shell commands use these, not BASIC.
