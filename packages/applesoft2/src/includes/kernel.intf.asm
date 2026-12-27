@@ -1,7 +1,7 @@
 				.once
 				.include	"stub.intf.asm"
 
-				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed, GetComponent, SetComponent, GetRamInfo }
+				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed, GetComponent, SetComponent, GetRamInfo, Memory }
 				.enum	KernelComponent { BasicRuntime }
 COMPONENT_ABSENT	.equ	0
 				.enum	LoadErrorSource { ProDOS = 0, Kernel }
@@ -45,4 +45,38 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  */
 				.macro	getRamInfo
 					dispatch	KernelService::GetRamInfo
+				.end
+
+/* Memory service (Y = operation). Call with MAIN reads, writes, zero page and stack selected.
+   MAIN is still managed by the legacy loader; MainBounds is informational, not an allocation.
+   AUX selector zero is reserved to the system. Expansion leases do not change the mapping.
+   Synchronous, non-reentrant service; do not call from interrupt handlers. */
+				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, FixedRegion }
+				.enum	MemorySpace { Main, Aux, MainLC1, MainLC2, MainLCShared, AuxLC1, AuxLC2, AuxLCShared }
+				.struct	MemoryRegion {
+					Space		.byte
+					Bank		.byte
+					FirstPage	.byte
+					PageCount	.byte
+				}
+				.enum	MemoryBankState { Absent, System, Available, Leased }
+				.enum	MemoryError { InvalidOp = 1, InvalidBank, Busy, NoMemory, TableFull, InvalidHandle, NotOwner, NoOwner, HandleExhausted, InvalidRegion }
+
+/**
+ * Queries or reserves physical memory using KernelService::Memory.
+ * @param operation - MemoryOp selector.
+ * @in A - BankState/ReserveBank: physical AUX selector; FixedRegion: zero-based index.
+ * @in A,X - FreeBank: lease handle, low/high.
+ * @out C - Clear on success; set on failure, A = MemoryError.
+ * @out D - Clear.
+ * @out A,X - MainBounds: candidate lower and exclusive upper MAIN pages (not free-memory accounting).
+ * @out A,X - FixedRegion: read-only MAIN pointer to a system-owned MemoryRegion (Bank = 0), C set at end.
+ * @out A,X - BankState: MemoryBankState and owner (zero when not leased).
+ * @out A,X,Y - AllocBank/ReserveBank: opaque handle low/high, and physical AUX selector.
+ * Handles belong to the active command, and are released automatically when it returns.
+ * The bank contents are unspecified, and the caller must restore bank zero after accessing a lease.
+ */
+				.macro	memoryService operation
+					ldy		#operation
+					dispatch	KernelService::Memory
 				.end

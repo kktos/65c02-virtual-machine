@@ -37,6 +37,7 @@ import {
 	listerBytes,
 	listerSize,
 	listerSymbols,
+	memorySymbols,
 	MENU_FX,
 	pc,
 	readFileSync,
@@ -666,11 +667,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const [helpers, stub, data] = stubRegions;
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x700, bank: 0 },
-			{ name: "Asoft2 Kernel", start: 0xb100, size: residentBytes.length - (0xb100 - SHELL_ORG), bank: 0 },
+			{ name: "Asoft2 Kernel", start: 0xaf00, size: residentBytes.length - (0xaf00 - SHELL_ORG), bank: 0 },
 			{ name: "Asoft2 Stub Helpers", start: STUB_BASE, size: helpers!.size, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB, size: stub!.size, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: STUB + 0x100, size: data!.size, bank: 0 },
-			{ name: "Asoft2 Shell Arguments", start: 0xb000, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Shell Arguments", start: 0xae00, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
@@ -768,6 +769,210 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		bitmap[0] = 0x01;
 		bitmap[31] = 0x80;
 		expect(m.bus.readPhysicalRange(info + 2, bitmap.length)).toEqual(bitmap);
+	});
+
+	it("enumerates fixed physical reservations and reports only the legacy MAIN window", () => {
+		const m = bootSystem(newFiles());
+		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces } = dispatcherSymbols();
+		const call = (op: number, a = 0) => {
+			const code = assembleListing(PROGRAM, `LDA #${a}\nLDY #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`);
+			m.bus.load(PROGRAM, code);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			return {
+				a: m.regs.getUint8(REG_A_OFFSET),
+				x: m.regs.getUint8(REG_X_OFFSET),
+				carry: m.regs.getUint8(REG_STATUS_OFFSET) & CARRY,
+			};
+		};
+		const regions: number[][] = [];
+		for (let index = 0; index < 256; index++) {
+			const result = call(memoryOps.FIXEDREGION!, index);
+			if (result.carry) {
+				expect(result.a).toBe(memoryErrors.INVALIDREGION);
+				break;
+			}
+			regions.push(Array.from(m.bus.readPhysicalRange(result.a | (result.x << 8), 4)));
+		}
+		expect(regions).toEqual([
+			[memorySpaces.MAIN, 0, 0, 3],
+			[memorySpaces.MAIN, 0, 4, 4],
+			[memorySpaces.MAIN, 0, SHELL_ORG >> 8, 0xc0 - (SHELL_ORG >> 8)],
+			[memorySpaces.AUX, 0, 0, 2],
+			[memorySpaces.AUX, 0, 4, 4],
+			[memorySpaces.AUX, 0, STUB_BASE >> 8, 3],
+			[memorySpaces.MAINLC1, 0, 0xd0, 0x10],
+			[memorySpaces.MAINLC2, 0, 0xd0, 0x10],
+			[memorySpaces.MAINLCSHARED, 0, 0xe0, 0x20],
+			[memorySpaces.AUXLC1, 0, 0xd0, 0x10],
+			[memorySpaces.AUXLC2, 0, 0xd0, 0x10],
+			[memorySpaces.AUXLCSHARED, 0, 0xe0, 0x20],
+		]);
+		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 3, x: SHELL_ORG >> 8, carry: 0 });
+		const { LOADMODE, LOADBASE, LOADTOP, HIMEMPAGE } = residentSymbols();
+		m.bus.write(LOADMODE!, 0x80);
+		m.bus.write(LOADBASE!, 0x40);
+		m.bus.write(LOADTOP!, 0x80);
+		m.bus.write(HIMEMPAGE!, 0x70);
+		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x70, carry: 0 });
+		m.bus.write(HIMEMPAGE!, 0x90);
+		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
+		m.bus.write(LOADBASE!, 0x81);
+		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
+		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+	});
+
+	it("leases expansion banks by physical selector with nested owner cleanup and stale-handle rejection", () => {
+		const files = newFiles();
+		const { entry, kernelSelectors, shellSelectors, memoryOps, memoryErrors, memoryBankStates } =
+			dispatcherSymbols();
+		const results = 0x6100;
+		const line = 0x6200;
+		const parentHandle = results;
+		const call = (op: number, slot: number, a?: number) => [
+			...(a === undefined ? [] : [`LDA #${a}`]),
+			`LDY #${op}`,
+			`JSR ${entry}`,
+			`.DB ${kernelSelectors.MEMORY}`,
+			`STA ${results + slot * 4}`,
+			`STX ${results + slot * 4 + 1}`,
+			`STY ${results + slot * 4 + 2}`,
+			"PHP",
+			"PLA",
+			`STA ${results + slot * 4 + 3}`,
+		];
+		const handle = [`LDA ${parentHandle}`, `LDX ${parentHandle + 1}`];
+		const file = (addr: number, code: string[]) => ({
+			type: TYPE_BIN,
+			aux: addr,
+			data: assembleListing(addr, code.join("\n")),
+		});
+		files.files.set(
+			"/VOL/BIN/CHILD",
+			file(0x8f00, [
+				...call(memoryOps.RESERVEBANK!, 1, 9),
+				...handle,
+				...call(memoryOps.FREEBANK!, 2),
+				...call(memoryOps.ALLOCBANK!, 3),
+				...call(memoryOps.ALLOCBANK!, 4),
+				"LDA #7",
+				"RTS",
+			]),
+		);
+		files.files.set(
+			"/VOL/BIN/PARENT",
+			file(0x9000, [
+				...call(memoryOps.ALLOCBANK!, 0),
+				`LDA #${line & 0xff}`,
+				`LDX #${line >> 8}`,
+				`JSR ${entry}`,
+				`.DB ${shellSelectors.EXECUTE}`,
+				...call(memoryOps.BANKSTATE!, 5, 9),
+				...call(memoryOps.BANKSTATE!, 6, 0xff),
+				...handle,
+				...call(memoryOps.FREEBANK!, 7),
+				...handle,
+				...call(memoryOps.FREEBANK!, 8),
+				...call(memoryOps.RESERVEBANK!, 9, 0xff),
+				...call(memoryOps.RESERVEBANK!, 10, 0xfe),
+				...call(memoryOps.RESERVEBANK!, 11, 0),
+				"LDA #0",
+				"RTS",
+			]),
+		);
+		const m = bootSystem(files, 0, ({ bus }) => {
+			const select = bus.selectAuxBank.bind(bus);
+			bus.selectAuxBank = (bank) => {
+				const selector = bank - 1;
+				if (selector === 0) select(1);
+				else if (selector === 9 || selector === 0xfe) select(2);
+				else if (selector === 0xff) select(3);
+				else bus.auxMemBank = bus.lastAuxBank + 1;
+			};
+		});
+		m.bus.load(
+			line,
+			Uint8Array.from("CHILD\r", (char) => char.charCodeAt(0)),
+		);
+		const result = (slot: number) => Array.from(m.bus.readPhysicalRange(results + slot * 4, 4));
+		const status = (slot: number) => result(slot)[3]! & CARRY;
+		const error = (slot: number, code: number) => {
+			expect(status(slot)).toBe(CARRY);
+			expect(result(slot)[0]).toBe(code);
+		};
+		type(m, files, "PARENT");
+		expect(result(0).slice(0, 3)).toEqual([1, 0, 9]);
+		expect(status(0)).toBe(0);
+		error(1, memoryErrors.BUSY!);
+		error(2, memoryErrors.NOTOWNER!);
+		expect(result(3).slice(0, 3)).toEqual([2, 0, 0xff]);
+		expect(status(3)).toBe(0);
+		error(4, memoryErrors.NOMEMORY!);
+		expect(result(5).slice(0, 2)).toEqual([memoryBankStates.LEASED, 1]);
+		expect(result(6).slice(0, 2)).toEqual([memoryBankStates.AVAILABLE, 0]);
+		expect(status(7)).toBe(0);
+		error(8, memoryErrors.INVALIDHANDLE!);
+		expect(result(9).slice(0, 3)).toEqual([3, 0, 0xff]);
+		expect(status(9)).toBe(0);
+		error(10, memoryErrors.INVALIDBANK!);
+		error(11, memoryErrors.INVALIDBANK!);
+		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
+		// Owner depth is reused, but handles are not; both banks must be available again.
+		type(m, files, "PARENT");
+		expect(result(0).slice(0, 3)).toEqual([4, 0, 9]);
+		expect(result(3).slice(0, 3)).toEqual([5, 0, 0xff]);
+		expect(result(9).slice(0, 3)).toEqual([6, 0, 0xff]);
+	});
+
+	it("distinguishes expansion table exhaustion, absent RAM and exhausted handles without modifying leases", () => {
+		const m = bootSystem(newFiles(), 0, ({ bus }) => {
+			bus.selectAuxBank = () => {}; // stock 128K
+		});
+		const { entry, kernelSelectors, memoryOps, memoryErrors, memoryBankStates } = dispatcherSymbols();
+		const call = (op: number, a = 0, x = 0) => {
+			const code = assembleListing(
+				PROGRAM,
+				`LDA #${a}\nLDX #${x}\nLDY #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
+			);
+			m.bus.load(PROGRAM, code);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			return {
+				a: m.regs.getUint8(REG_A_OFFSET),
+				x: m.regs.getUint8(REG_X_OFFSET),
+				y: m.regs.getUint8(REG_Y_OFFSET),
+				carry: m.regs.getUint8(REG_STATUS_OFFSET) & CARRY,
+			};
+		};
+		const error = (op: number, expected: number, a = 0, x = 0) =>
+			expect(call(op, a, x)).toMatchObject({ a: expected, carry: CARRY });
+		expect(call(memoryOps.BANKSTATE!, 0)).toMatchObject({ a: memoryBankStates.SYSTEM, carry: 0 });
+		expect(call(memoryOps.BANKSTATE!, 1)).toMatchObject({ a: memoryBankStates.ABSENT, carry: 0 });
+		error(memoryOps.ALLOCBANK!, memoryErrors.NOMEMORY!);
+
+		// Supply a synthetic inventory only for the allocator test; no actual MMU accesses are made.
+		const bitmap = residentSymbols().RAM_INFO! + 2;
+		m.bus.write(bitmap, 0xff);
+		m.bus.write(bitmap + 1, 0x03);
+		error(memoryOps.ALLOCBANK!, memoryErrors.NOOWNER!);
+		m.bus.write(stubSymbols().CURRENT_OWNER!, 1);
+		for (let selector = 1; selector <= 8; selector++)
+			expect(call(memoryOps.ALLOCBANK!)).toEqual({ a: selector, x: 0, y: selector, carry: 0 });
+		error(memoryOps.ALLOCBANK!, memoryErrors.TABLEFULL!);
+		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, carry: 0 });
+		expect(call(memoryOps.FREEBANK!, 1)).toMatchObject({ carry: 0 });
+		// Force the counter near its limit to check the full word and non-recycling policy.
+		const counter = memorySymbols().NEXT_HANDLE!;
+		m.bus.write(counter, 0xfe);
+		m.bus.write(counter + 1, 0xff);
+		expect(call(memoryOps.RESERVEBANK!, 9)).toEqual({ a: 0xff, x: 0xff, y: 9, carry: 0 });
+		error(memoryOps.FREEBANK!, memoryErrors.INVALIDHANDLE!, 0xff, 0);
+		expect(call(memoryOps.FREEBANK!, 0xff, 0xff)).toMatchObject({ carry: 0 });
+		error(memoryOps.ALLOCBANK!, memoryErrors.HANDLEEXHAUSTED!);
+		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, carry: 0 });
+		expect(call(memoryOps.BANKSTATE!, 2)).toMatchObject({ a: memoryBankStates.LEASED, x: 1, carry: 0 });
+		expect(word(m, counter)).toBe(0xffff);
+		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
 	});
 
 	it("disconnects /RAM and copies the stub to aux RAM", () => {

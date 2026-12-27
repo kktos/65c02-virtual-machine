@@ -1,6 +1,6 @@
 # Applesoft2 memory management
 
-**Design proposal.** The kernel should be able to answer four questions for the shell, BASIC and extensions.
+**Kernel memory service (foundation implemented; remaining design proposal).** The kernel should be able to answer four questions for the shell, BASIC and extensions.
 What RAM exists? Which bytes are in use? Who owns them? Where can the next allocation fit?
 
 The agreed approach is **hybrid**. Describe regions to the byte, allocate ordinary RAM in 256-byte pages,
@@ -8,8 +8,42 @@ leave small objects to their owners and initially allocate expansion RAM in whol
 the existing system. Give the manager responsibility for placement once its accounting agrees with the
 machine. The [module loader](MODULES.md) and [stream providers](STREAMS.md) are early clients.
 
+The memory manager belongs to the resident kernel, not to the shell. The shell, BASIC, commands and modules are
+clients. Allocation records describe physical ownership; the loader decides whether an image can execute in
+a particular mapping. MAIN and AUX selectors are not interchangeable execution targets. Ordinary commands and
+modules continue to execute in MAIN; arbitrary AUX command execution is a separate future ABI.
+
+## Implemented foundation
+
+[KernelService::Memory](../includes/kernel.intf.asm) is a single dispatch selector, with the implementation in
+[system/resident/memory.asm](../system/resident/memory.asm). It works without VM instrumentation.
+
+| Operation | Current behavior |
+| --- | --- |
+| MainBounds | Returns the legacy candidate MAIN page interval, clamping strict BASIC bounds to HIMEM. It is not a grant or a free-space report. |
+| FixedRegion | Enumerates conservative fixed, system-owned page reservations, including the two LC windows and shared upper LC separately. Other pages are unclassified, not necessarily free. |
+| BankState | Queries an actual AUX selector: absent (including mirrors), system (0), available or leased, with the lease owner. |
+| AllocBank | Leases the lowest available nonzero physical AUX selector. |
+| ReserveBank | Leases one specified nonzero physical selector. |
+| FreeBank | Releases a live lease using its opaque 16-bit handle; only the invoking owner can release it. |
+
+The initial bank table holds eight active leases (32 bytes). Handles are nonzero and never reused within a
+system session; after $FFFF successful grants the service refuses further grants until restart. A command
+return releases all its leases, including on an error status, before its owner number can be reused.
+Owner zero may query but cannot acquire leases. Neither reservation nor release changes the MMU or clears RAM.
+Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
+is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
+
+MAIN and AUX0 page allocations, dynamic region accounting, BASIC workspace loans, MEM reporting and the
+module loader are **not implemented yet**. In particular BLOAD/BRUN and LoadProgram still use legacy bounds;
+granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
+fixed reservation list is conservative, not a byte-accurate occupancy map. The shell and resident kernel
+move down two pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
+Rebuild the system and all disk commands together, since some existing commands import resident addresses.
+
 ## Table of contents
 
+- [Implemented foundation](#implemented-foundation)
 - [What exists today](#what-exists-today)
 - [Memory spaces](#memory-spaces)
 - [Regions and reservations](#regions-and-reservations)
@@ -227,7 +261,15 @@ lifetime rules before exposing it. Installed components surviving a command must
 
 ## BASIC and EDIT
 
-BASIC continues to manage its own heap. Synchronize its occupied ranges when it gives control to the shell,
+BASIC requests a contiguous, address-constrained MAIN arena from the kernel (ideally the largest usable range
+compatible with its fixed program load address and workspace). The fixed-address request is a normal memory
+manager operation, not a special BASIC placement algorithm in the kernel. BASIC alone manages the contents
+and growth of its heap. While it runs, the arena is reserved to BASIC; it may temporarily lend the unused
+whole-page interval to a child on suspension. The kernel must grant and track those loans explicitly, not
+infer that unsynchronized private workspace is free. Persistent modules and callbacks that can grow the heap
+must not outlive or invalidate the loan.
+
+Synchronize its occupied ranges when it gives control to the shell,
 using [SETLOADBOUNDS and LOADBOUNDS](commands/basic/cli/basic.asm) as the starting point.
 
 ```text
@@ -257,9 +299,11 @@ A failed compile leaves the previous program and its ownership intact.
 
 ## Expansion RAM
 
-Use the immutable 32-byte AuxBanks bitmap as the authority for valid selectors. Keep a second 32-byte bitmap
-for whole-bank claims, plus owner records for active leases. Skip bank zero, absent selectors and aliases.
-Allocate by actual selector, never by assuming banks are consecutive. Roll back both record and bit on failure.
+Use the immutable 32-byte AuxBanks bitmap as the authority for valid selectors. The implemented bounded
+lease table is also the authority for active claims; no separate occupancy bitmap is necessary for eight records.
+Skip bank zero, absent selectors and aliases. Allocate by actual selector, never by assuming banks are
+consecutive. Failed requests leave the table and handle counter unchanged. A bitmap may be added later if
+measurements justify it.
 
 Centralize bank selection and restoration. The [RamWorks selector](../includes/io.asm) is write-only, so keep
 track of the active selector in software or enforce a known bank-zero boundary. Preserve the caller's stack,
@@ -327,8 +371,8 @@ Allocation and ownership services
    EDIT / TYPE / COPY / EXEC
 ```
 
-1. **Inventory and observation.** Keep PROBERAM and GetRamInfo. Record installed regions and observe existing
-   command loads, BASIC hand-offs and releases without changing placement. Compare with linker symbols, the
+1. **Inventory and observation (started).** Keep PROBERAM and GetRamInfo. Fixed system reservations are exposed; record dynamic installed regions
+   and observe existing command loads, BASIC hand-offs and releases without changing placement. Compare with linker symbols, the
    VM map and sentinel bytes. Check a 128 KiB machine plus sparse and mirrored expansion configurations.
 2. **Reporting.** Extend MEM. Test byte-accurate bounds, shared boundary pages, an end at $10000, overlapping
    descriptions, largest gaps, withheld space and the cost of MEM itself. Verify totals do not double count.
@@ -338,8 +382,8 @@ Allocation and ownership services
 4. **Module loader.** Use the manager for [module placement](MODULES.md#memory-placement), rollback and buffer
    reuse. Verify child borrowing, strict BASIC bounds and a live file during another load. Continue with
    [streams](STREAMS.md#delivery-and-verification) and EDIT.
-5. **Expansion leases.** This can proceed independently once ownership works. Test exclusive grants, exhaustion,
-   failed transfers, selector restoration and automatic release. Measure metadata and bank-switching cost.
+5. **Expansion leases (ownership implemented).** Add bank-aware transfer helpers before general data clients.
+   Test failed transfers and selector restoration, then measure bank-switching cost.
 6. **Broader placement.** Audit every writer before enabling interior gaps. Compare resident bytes, peak table
    use and largest usable command area on the baseline machine before adding further policies.
 

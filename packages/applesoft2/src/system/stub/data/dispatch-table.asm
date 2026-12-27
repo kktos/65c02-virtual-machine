@@ -38,6 +38,7 @@ DISPATCHTABLE:
 				service	KernelService::GetComponent, resident::GET_COMPONENT, MAP_KEEP
 				service	KernelService::SetComponent, resident::SET_COMPONENT, MAP_KEEP
 				service	KernelService::GetRamInfo, resident::GET_RAM_INFO, MAP_KEEP
+				service	KernelService::Memory, memory::SERVICE, MAP_KEEP
 
 /* The dispatcher fills this row from the inline operands of ShellService::Call. */
 CALL_ENTRY:

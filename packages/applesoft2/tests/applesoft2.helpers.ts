@@ -132,7 +132,7 @@ export let BASIC_ORG: number; // default placement of BIN/BASIC in the ProDOS fi
 export let BASIC_HEAP_TOP: number;
 export const PRODOS_BLOCK_SIZE = 0x200;
 export const saplingBlocks = (size: number) => 1 + Math.ceil(size / PRODOS_BLOCK_SIZE);
-export const SHELL_ORG = 0xa900;
+export const SHELL_ORG = 0xa700;
 export let BASIC_ESTK: number;
 export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
@@ -271,7 +271,9 @@ const installBasicServices = (m: Machine) => {
 	// What REGISTER_SERVICE does: the descriptors go in the first slots after the shell's.
 	for (let at = tableAt, slot = SHELL_SERVICES!; at < tableEnd; at += descriptorSize, slot++) {
 		m.bus.write(IDS! + slot, command[at]!);
-		command.subarray(at + 1, at + descriptorSize).forEach((byte, i) => m.bus.write(DISPATCHTABLE! + slot * entrySize + i, byte));
+		command
+			.subarray(at + 1, at + descriptorSize)
+			.forEach((byte, i) => m.bus.write(DISPATCHTABLE! + slot * entrySize + i, byte));
 	}
 };
 
@@ -343,12 +345,17 @@ export const dispatcherSymbols = () => ({
 	selectors: basicSymbols.SERVICE!,
 	shellSelectors: symbols.SHELLSERVICE!,
 	kernelSelectors: symbols.KERNELSERVICE!,
+	memoryOps: symbols.MEMORYOP!,
+	memoryErrors: symbols.MEMORYERROR!,
+	memoryBankStates: symbols.MEMORYBANKSTATE!,
+	memorySpaces: symbols.MEMORYSPACE!,
 	components: symbols.KERNELCOMPONENT!,
 	registerService: STUB + 6, // third JMP in StubEntrypoints
 	slotCount: symbols.global!.SERVICE_COUNT!,
 	mapRom: symbols.global!.MAP_ROM!,
 });
 
+export const memorySymbols = (): Record<string, number> => symbols.MEMORY!;
 export const firmwareSymbols = (): Record<string, number> => symbols.SYS!;
 
 /** The text screen without its banner, the prompt before the output (and the one after it, if `prompt`). */

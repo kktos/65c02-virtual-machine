@@ -41,6 +41,7 @@
 				.include	"segments.asm"
 
 				.include	"resident/resident.asm"
+				.include	"resident/memory.asm"
 
 /* The shell sits right under the kernel, and the file keeps them side by side. */
 				.include	"../shell/shell.asm"
