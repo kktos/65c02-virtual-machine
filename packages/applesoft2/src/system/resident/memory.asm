@@ -24,27 +24,29 @@ LEASE_BYTES		.equ	LEASE_COUNT*.size(BankLease)
  */
 SERVICE:
 				cld
-				cpy		#MemoryOp::FixedRegion
-				bne		:notRegion
-				jmp		FIXED_REGION
-:notRegion
-				cpy		#MemoryOp::MainBounds
-				beq		MAIN_BOUNDS
-				cpy		#MemoryOp::BankState
-				beq		BANK_STATE
-				cpy		#MemoryOp::FreeBank
-				bne		:notFree
-				jmp		FREE_BANK
-:notFree
-				cpy		#MemoryOp::AllocBank
-				beq		ALLOC_BANK
-				cpy		#MemoryOp::ReserveBank
-				bne		:invalidOp
-				jmp		RESERVE_BANK
+				cpy		#.size(MemoryOp)
+				bcs		:invalidOp
+
+				/* Keep the arguments while turning Y into a word-table offset.
+				   The original X is now in Y, needed only by FREE_BANK. */
+				pha
+				phx
+				tya
+				asl
+				tax
+				ply
+				pla
+				jmp		(TABLE,x)
+
 :invalidOp
 				lda		#MemoryError::InvalidOp
 				sec
 				rts
+
+TABLE:
+				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, FIXED_REGION
+				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
+				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
 /**
  * Reports the legacy candidate MAIN window, clamped to strict child bounds.
@@ -225,10 +227,12 @@ CLAIM_BANK:
 
 /**
  * Releases a lease only if its handle is live and the current command owns it.
- * @in A,X - Handle, low/high.
+ * @in A,Y - Handle, low/high (SERVICE saved the caller's X in Y).
  * @out C - Set on failure, A = MemoryError.
  */
 FREE_BANK:
+				phy
+				plx
 				ldy		#0
 :scan
 				cmp		LEASES+BankLease.Handle,y
