@@ -18,23 +18,19 @@ LEASE_BYTES		.equ	LEASE_COUNT*.size(BankLease)
 
 /**
  * Dispatches a memory operation under the current command owner.
- * @in Y - MemoryOp.
- * @in A,X - Operation-specific arguments; see kernel.intf.asm.
+ * @in A - MemoryOp.
+ * @in X,Y - Operation-specific arguments; see kernel.intf.asm.
  * @out C - Set on error, A = MemoryError; otherwise operation-specific result.
  */
 SERVICE:
 				cld
-				cpy		#.size(MemoryOp)
+				cmp		#.size(MemoryOp)
 				bcs		:invalidOp
 
-				/* Keep the arguments while turning Y into a word-table offset.
-				   The original X is now in Y, needed only by FREE_BANK. */
-				pha
+				/* Move the first argument from X to A; Y passes through unchanged. */
 				phx
-				tya
 				asl
 				tax
-				ply
 				pla
 				jmp		(TABLE,x)
 
@@ -227,7 +223,7 @@ CLAIM_BANK:
 
 /**
  * Releases a lease only if its handle is live and the current command owns it.
- * @in A,Y - Handle, low/high (SERVICE saved the caller's X in Y).
+ * @in A,Y - Handle, low/high (SERVICE moved the caller's X into A).
  * @out C - Set on failure, A = MemoryError.
  */
 FREE_BANK:

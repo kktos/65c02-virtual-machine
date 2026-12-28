@@ -17,6 +17,8 @@ modules continue to execute in MAIN; arbitrary AUX command execution is a separa
 
 [KernelService::Memory](../includes/kernel.intf.asm) is a single dispatch selector, with the implementation in
 [system/resident/memory.asm](../system/resident/memory.asm). It works without VM instrumentation.
+A selects the MemoryOp, X and Y carry operation-specific arguments (low/high for a word), and
+results use A, X and Y as needed. Carry set indicates an error in A.
 
 | Operation | Current behavior |
 | --- | --- |
@@ -174,10 +176,10 @@ infrequent command and buffer allocations. Add an index only if measurements jus
 
 ## Kernel interface
 
-Keep GetRamInfo unchanged. The remaining operations are proposals for a memory service. A single kernel
-selector with suboperations would conserve [stub dispatch slots](../system/stub/data/dispatch-table.asm).
-Use main RAM parameter blocks passed in A/X, carry clear on success and carry set with an error in A on
-failure. Publish the eventual ABI through the kernel includes.
+Keep GetRamInfo unchanged. The remaining operations are proposals for extending the memory service. The single
+kernel selector with suboperations conserves [stub dispatch slots](../system/stub/data/dispatch-table.asm).
+Use A for the operation and pass any MAIN RAM parameter-block pointer in X/Y (low/high), carry clear on
+success and carry set with an error in A on failure. Publish the eventual ABI through the kernel includes.
 
 | Operation | Contract |
 | --- | --- |

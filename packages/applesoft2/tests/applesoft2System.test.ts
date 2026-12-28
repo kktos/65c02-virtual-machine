@@ -774,8 +774,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("enumerates fixed physical reservations and reports only the legacy MAIN window", () => {
 		const m = bootSystem(newFiles());
 		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces } = dispatcherSymbols();
-		const call = (op: number, a = 0) => {
-			const code = assembleListing(PROGRAM, `LDA #${a}\nLDY #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`);
+		const call = (op: number, arg = 0) => {
+			const code = assembleListing(PROGRAM, `LDX #${arg}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`);
 			m.bus.load(PROGRAM, code);
 			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
 			runUntil(m, () => pc(m) === PROGRAM + code.length);
@@ -819,6 +819,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
+		expect(call(memoryOps.FIXEDREGION! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 	});
 
@@ -829,9 +830,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const results = 0x6100;
 		const line = 0x6200;
 		const parentHandle = results;
-		const call = (op: number, slot: number, a?: number) => [
-			...(a === undefined ? [] : [`LDA #${a}`]),
-			`LDY #${op}`,
+		const call = (op: number, slot: number, arg?: number) => [
+			...(arg === undefined ? [] : [`LDX #${arg}`]),
+			`LDA #${op}`,
 			`JSR ${entry}`,
 			`.DB ${kernelSelectors.MEMORY}`,
 			`STA ${results + slot * 4}`,
@@ -841,7 +842,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			"PLA",
 			`STA ${results + slot * 4 + 3}`,
 		];
-		const handle = [`LDA ${parentHandle}`, `LDX ${parentHandle + 1}`];
+		const handle = [`LDX ${parentHandle}`, `LDY ${parentHandle + 1}`];
 		const file = (addr: number, code: string[]) => ({
 			type: TYPE_BIN,
 			aux: addr,
@@ -929,10 +930,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			bus.selectAuxBank = () => {}; // stock 128K
 		});
 		const { entry, kernelSelectors, memoryOps, memoryErrors, memoryBankStates } = dispatcherSymbols();
-		const call = (op: number, a = 0, x = 0) => {
+		const call = (op: number, low = 0, high = 0) => {
 			const code = assembleListing(
 				PROGRAM,
-				`LDA #${a}\nLDX #${x}\nLDY #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
+				`LDX #${low}\nLDY #${high}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
 			);
 			m.bus.load(PROGRAM, code);
 			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
@@ -944,8 +945,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				carry: m.regs.getUint8(REG_STATUS_OFFSET) & CARRY,
 			};
 		};
-		const error = (op: number, expected: number, a = 0, x = 0) =>
-			expect(call(op, a, x)).toMatchObject({ a: expected, carry: CARRY });
+		const error = (op: number, expected: number, low = 0, high = 0) =>
+			expect(call(op, low, high)).toMatchObject({ a: expected, carry: CARRY });
 		expect(call(memoryOps.BANKSTATE!, 0)).toMatchObject({ a: memoryBankStates.SYSTEM, carry: 0 });
 		expect(call(memoryOps.BANKSTATE!, 1)).toMatchObject({ a: memoryBankStates.ABSENT, carry: 0 });
 		error(memoryOps.ALLOCBANK!, memoryErrors.NOMEMORY!);

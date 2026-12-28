@@ -47,7 +47,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 					dispatch	KernelService::GetRamInfo
 				.end
 
-/* Memory service (Y = operation). Call with MAIN reads, writes, zero page and stack selected.
+/* Memory service (A = operation). Call with MAIN reads, writes, zero page and stack selected.
    MAIN is still managed by the legacy loader; MainBounds is informational, not an allocation.
    AUX selector zero is reserved to the system. Expansion leases do not change the mapping.
    Synchronous, non-reentrant service; do not call from interrupt handlers. */
@@ -65,8 +65,8 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 /**
  * Queries or reserves physical memory using KernelService::Memory.
  * @param operation - MemoryOp selector.
- * @in A - BankState/ReserveBank: physical AUX selector; FixedRegion: zero-based index.
- * @in A,X - FreeBank: lease handle, low/high.
+ * @in X - BankState/ReserveBank: physical AUX selector; FixedRegion: zero-based index.
+ * @in X,Y - FreeBank: lease handle, low/high.
  * @out C - Clear on success; set on failure, A = MemoryError.
  * @out D - Clear.
  * @out A,X - MainBounds: candidate lower and exclusive upper MAIN pages (not free-memory accounting).
@@ -77,6 +77,6 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  * The bank contents are unspecified, and the caller must restore bank zero after accessing a lease.
  */
 				.macro	memoryService operation
-					ldy		#operation
+					lda		#operation
 					dispatch	KernelService::Memory
 				.end
