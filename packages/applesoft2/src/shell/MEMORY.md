@@ -39,13 +39,14 @@ remaining 20 slots can hold dynamic whole expansion bank leases. Space identifie
 a paged physical region, or AuxBank (a whole physical expansion bank, with both page fields zero).
 Fixed reservations have owner and handle zero and the Fixed flag; a dynamic lease has a nonzero owner
 and handle. Unused slots have no meaningful fields except Space. Other pages are unclassified, not free.
-Handles are nonzero and never reused within a system session; after $FFFF successful grants the service refuses further grants until restart. A command
-return releases all its leases, including on an error status, before its owner number can be reused.
+Handles are nonzero and never reused within a system session; after $FFFF successful grants the service
+refuses further grants until restart. A command return releases all its leases, including on an error
+status, before its owner number can be reused.
 Owner zero may query but cannot acquire leases. Neither reservation nor release changes the MMU or clears RAM.
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
-MAIN and AUX0 page allocations, dynamic region accounting, BASIC workspace loans, MEM reporting and the
+MAIN and AUX0 page allocations, MAIN command accounting, BASIC workspace loans, MEM map reporting and the
 module loader are **not implemented yet**. In particular BLOAD/BRUN and LoadProgram still use legacy bounds;
 granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
@@ -69,6 +70,8 @@ Rebuild the system and all disk commands together, since some existing commands 
 - [Expansion RAM](#expansion-ram)
 - [MEM and the VM map](#mem-and-the-vm-map)
 - [Roadmap and verification](#roadmap-and-verification)
+  - [Next PR: command loader reservations](#next-pr-command-loader-reservations)
+  - [Following milestones](#following-milestones)
 - [Open decisions](#open-decisions)
 
 ## What exists today
@@ -194,10 +197,11 @@ success and carry set with an error in A on failure. Publish the eventual ABI th
 | Operation | Contract |
 | --- | --- |
 | GetRamInfo | Return the installed RAM inventory |
-| GetMemoryInfo | Report reserved, available and largest allocatable extent for a specified space and policy |
+| MainBounds | Implemented: legacy candidate window; not a grant or a free-space report |
 | GetRegions | Implemented: read-only pointer and slot count; diagnostic clients enumerate occupied records themselves |
-| ReserveMemory | Claim a specified range after checking mapping, bounds and conflicts |
-| AllocMemory | Choose a suitable free range and return a handle and location |
+| ReservePages | Claim a specific page range after checking mapping, bounds and conflicts |
+| AllocPages | Choose a suitable contiguous page range and return a handle and location |
+| AllocLargest | Reserve the largest contiguous page range matching the request constraints |
 | FreeMemory | Release an owned allocation by handle |
 | ResizeMemory | Shrink or extend in place when legal, preserving the original on failure |
 | ReleaseOwner | Kernel cleanup of the departing invocation after resources have been closed |
@@ -210,7 +214,7 @@ them. The kernel supplies the current owner. ANY_DATA requires a caller able to 
 returned mapping. A directly addressed executable or MLI buffer must request a compatible space explicitly.
 
 ```text
-AllocMemory
+AllocPages
     Location    MAIN
     Pages       4
     Direction   HIGH
@@ -312,7 +316,8 @@ A failed compile leaves the previous program and its ownership intact.
 ## Expansion RAM
 
 Use the immutable 32-byte AuxBanks bitmap as the authority for valid selectors. The implemented bounded
-lease table is also the authority for active claims; no separate occupancy bitmap is necessary for eight records.
+reservation table is also the authority for active claims; no separate occupancy bitmap is necessary for
+its 32 slots (20 initially available for dynamic allocations).
 Skip bank zero, absent selectors and aliases. Allocate by actual selector, never by assuming banks are
 consecutive. Failed requests leave the table and handle counter unchanged. A bitmap may be added later if
 measurements justify it.
@@ -336,6 +341,7 @@ Twelve KiB free in two six-KiB gaps cannot satisfy a ten-KiB contiguous request.
 | Proposed command | View |
 | --- | --- |
 | MEM | Installed RAM, per-space totals and largest available extents |
+| MEM MAP | First extension: enumerate occupied records from GetRegions, including the MEM command itself |
 | MEM MAIN | Main RAM ranges with start, inclusive end, size, owner and name |
 | MEM AUX | Auxiliary bank zero and its mapped regions |
 | MEM BANK 3 | Physical selector 3, its availability and owner |
@@ -360,52 +366,118 @@ identical placement decisions.
 
 ## Roadmap and verification
 
-```text
-Physical RAM detection (done)
-              │
-              ▼
-   Memory region inventory
-              │
-              ▼
-   MEM command enhancements
-              │
-              ▼
-Allocation and ownership services
-              │
-              ├──────────────────────────┐
-              ▼                          ▼
-        Module loader          Expansion RAM leases
-              │
-              ▼
-      Stream providers
-              │
-              ▼
-   EDIT / TYPE / COPY / EXEC
-```
+Deliver the changes in small PRs, keeping the merged kernel foundation usable on a stock //e and preserving
+existing shell and BASIC behavior during the transition. The unified table is already the authority for
+whole expansion bank leases; it is not yet a complete account of MAIN or AUX0.
 
-1. **Inventory and observation (started).** Keep PROBERAM and GetRamInfo. Fixed system reservations are exposed; record dynamic installed regions
-   and observe existing command loads, BASIC hand-offs and releases without changing placement. Compare with linker symbols, the
-   VM map and sentinel bytes. Check a 128 KiB machine plus sparse and mirrored expansion configurations.
-2. **Reporting.** Extend MEM. Test byte-accurate bounds, shared boundary pages, an end at $10000, overlapping
-   descriptions, largest gaps, withheld space and the cost of MEM itself. Verify totals do not double count.
-3. **Reservations and owners.** Implement fixed claims, top-down allocation, in-place resize and cleanup.
-   Test exact fit, a one-page shortage, overflow, exhausted tables, stale handles, nested failures and
-   out-of-order frees. Return to the original reservations and HIMEM after repeated invocations.
-4. **Module loader.** Use the manager for [module placement](MODULES.md#memory-placement), rollback and buffer
-   reuse. Verify child borrowing, strict BASIC bounds and a live file during another load. Continue with
-   [streams](STREAMS.md#delivery-and-verification) and EDIT.
-5. **Expansion leases (ownership implemented).** Add bank-aware transfer helpers before general data clients.
-   Test failed transfers and selector restoration, then measure bank-switching cost.
-6. **Broader placement.** Audit every writer before enabling interior gaps. Compare resident bytes, peak table
-   use and largest usable command area on the baseline machine before adding further policies.
+| Milestone | Scope | Status |
+| --- | --- | --- |
+| [#431](https://github.com/kktos/65c02-virtual-machine/pull/431) | Kernel foundation: physical inventory, unified reservations, bank leases, GetRegions | Merged |
+| Next PR | Shell command reservations and owner lifecycle; existing placement retained | Planned |
+| Following PR | MEM MAP: display the reservation table | Planned |
+| Then | General MAIN page allocator and migration of legacy writers | Planned |
+| Then | BASIC arena allocation and temporary loans | Planned |
+| Then | AUX page allocation and bank-aware access | Planned |
+| Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
+
+### Next PR: command loader reservations
+
+Make [LOADCOMMAND](shell.asm) the first MAIN-memory client of the kernel. Keep the current placement
+algorithm (page-aligned fixed-address commands and relocatable commands placed high-to-low using the
+existing limits). Record what it actually reserves, rather than introducing a new independent placement
+policy or making the whole table look complete. The shell still chooses where to load; the kernel validates
+and records the reservation.
+
+1. Determine the image's required page range using the existing file information and placement rules.
+   For relocatable commands, record the conservative extent currently reserved from the ProDOS block
+   count; never let a file read or relocation exceed the claimed extent. Handle empty images and
+   arithmetic overflow before writing. Retain the current BASIC child bounds and command-buffer rules.
+2. Establish the new invocation owner before claiming memory or reading the image. Today
+   [CALLCOMMAND](../system/stub/stub.helpers.asm) increments CURRENT_OWNER only before execution.
+   Separate the begin/end owner lifecycle from the call itself, so a failed load or relocation can
+   also unwind it. Preserve the parent owner, its HIMEM/CMD_HIMEM and its service registrations.
+3. Before writing any command bytes, have the kernel claim the required MAIN pages in the unified
+   table under that owner. Use an internal fixed-range reservation primitive initially, with ownership,
+   mapping, bounds, overlap and table-capacity checks. Reuse the existing handle policy and release
+   mechanism. A fixed-address command is a normal exact-range request, not an exception to accounting.
+4. Commands loaded into the already-reserved system command/alias scratch area need explicit handling:
+   keep its underlying fixed reservation owned by the kernel, preserve the existing reuse rules, and
+   do not count the same pages twice or free the permanent reservation on command return. If active
+   use must be tracked, model it as a bounded borrow rather than an independent overlapping allocation.
+5. Load and relocate only inside the recorded extent, publish the existing VM markers, and execute
+   under the same owner. Keep the legacy HIMEM/load bounds behavior for the duration of this PR.
+6. On every exit (including failed read, invalid relocation or an error return), remove the invocation's
+   service registrations and release its dynamic reservations before reusing its owner number. Restore
+   the parent owner, bounds, mapping and return status. Do not write to a failed or conflicting claim.
+
+This is a transitional reservation/validation step, not a general public MAIN allocator. In particular,
+BLOAD/BRUN, LoadProgram, BASIC and EDIT still have independent write paths. Identify them and document
+their current limits; do not allow arbitrary new MAIN allocations until all relevant writers enforce
+the same reservations. Persistent BLOAD/BRUN data and BASIC program results must not automatically
+be treated as temporary allocations belonging to the command that wrote them.
+
+Acceptance criteria:
+
+- The fixed table survives repeated commands unchanged. A live ordinary disk command has a MAIN record
+  with the correct owner and conservative page range; no live claim remains after it returns.
+- Parent and child commands have distinct owners and nonconflicting claims; child cleanup leaves the
+  parent's memory and services intact, including when a child returns an error.
+- A failed claim (including a full unified table), read or relocation does not leave a record, register
+  a service, reuse a live owner or corrupt any still-live allocation. Verify rollback and sentinel bytes.
+- Exercise fixed-address and relocatable commands, the system scratch/alias path, strict BASIC child
+  bounds, exact fit, one-page shortage, and repeated nested invocations.
+- Existing commands, BLOAD/BRUN and BASIC tests retain their current behavior. Compare the observed
+  reservations with the existing VM map, and verify identical behavior with VM instrumentation disabled.
+  Measure the resident footprint and peak table use; do not enlarge the table silently.
+
+### Following milestones
+
+1. **MEM MAP.** Extend [MEM](commands/mem/mem.asm) to call GetRegions once and enumerate the returned
+   read-only table (A/X pointer, Y slot count), skipping Space = Unused. Display fixed and dynamic
+   reservations with space, selector, page range or whole-bank extent, size and owner. Keep the current
+   MEM inventory output. Sorting, grouping, totals and formatting belong in the transient MEM command,
+   not in the resident kernel. Include MEM's own reservation; call unclassified areas unclassified,
+   not free. Avoid allocations or nested commands while reading the live table. Add more views only
+   when justified by the available accounting.
+2. **General MAIN allocation and writer migration.** Implement ReservePages, AllocPages, AllocLargest,
+   FreeMemory and ResizeMemory as needed (see [Kernel interface](#kernel-interface)). Generalize the
+   loader's internal reservation primitive rather than creating a second table or independent allocator.
+   Start with the existing safe high-to-low window. Migrate the command loader, BLOAD/BRUN, LoadProgram
+   and other MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
+   Do not expose arbitrary MAIN allocation to clients or enable interior-gap placement until legacy
+   writers and the BASIC arena are accounted for. Derive compatible bounds from the reservations as
+   placement moves to the kernel. Test exact fits, fragmentation, overflow, in-place resize, table
+   exhaustion, stale handles, foreign frees, out-of-order frees and rollback.
+3. **BASIC arena and loans.** Have BASIC request a contiguous MAIN arena compatible with its program's
+   actual fixed address and runtime workspace, ideally as large as possible. BASIC owns and manages
+   its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.
+   When BASIC is suspended, use LOADBASE/LOADTOP as the starting point for explicitly lending unused
+   whole pages to child commands. Keep the parent's claim and lending constraints authoritative, track
+   child claims without double counting, and revoke loans before BASIC resumes. Do not allow heap
+   growth or persistent child allocations to invalidate a loan. Test workspace initialization,
+   LOMEM/HIMEM, program replacement, nested commands and error unwinding.
+4. **AUX allocations and transfers.** Keep whole expansion leases working. Add page allocations in
+   supported AUX mappings when required, respecting AUX0's fixed reservations and whole-bank claims.
+   Introduce bank-aware access helpers with explicit mapping, zero-page, stack and interrupt restoration.
+   Test stock 128 KiB and sparse/mirrored expansion hardware, overlaps, failed transfers and nested calls.
+   Measure resident size and bank-switching cost before adding more allocation policies.
+5. **Modules, streams and alternative execution mappings.** Use the manager for
+   [module placement](MODULES.md#memory-placement), rollback and buffer reuse. Verify child borrowing,
+   strict BASIC bounds and a live file during another load. Continue with
+   [streams](STREAMS.md#delivery-and-verification), EDIT and other commands. Executing code from an AUX
+   bank is a separate ABI/MMU design problem; defer it until storage ownership, mapping and cross-bank
+   calls are well defined. Do not assume that reserving an AUX bank makes it executable.
 
 Use the [headless system tests](../../tests/applesoft2System.test.ts) for integration coverage. Keep the
-[project build and comparison rules](../../AGENTS.md) for behavior-preserving refactors.
+[project build and comparison rules](../../AGENTS.md) for behavior-preserving refactors. At each milestone,
+compare resident bytes, peak table use, largest usable MAIN extent and ownership after repeated invocations.
 
 ## Open decisions
 
-- Choose a compact record format, name storage, table capacities, handle reuse policy and snapshot convention.
+- The eight-byte record, 32-slot capacity and nonrecycled session handles are established. Revisit capacity
+  only after measuring usage; decide on name storage, byte-precise descriptions and any snapshot convention if needed.
 - Decide how the kernel and ProDOS coordinate dynamically protected pages without disturbing existing claims.
 - Specify which BASIC callbacks can run while its workspace is on loan, and how they refresh bounds.
-- Measure whether fixed-region descriptions can be generated from symbols on demand to save resident RAM.
-- Defer movable allocations, ownership transfer, eviction and sub-bank allocation until a client needs them.
+- Keep fixed reservations in the unified table; measure their footprint before considering alternative packing.
+- Defer movable allocations, ownership transfer and eviction until a client needs them; implement sub-bank
+  allocation only after the MAIN allocator and AUX mapping contracts are established.
