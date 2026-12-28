@@ -22,7 +22,8 @@ UNIT_S3D2		.equ	$B0				; slot 3, drive 2
 					OPEN = $C8,
 					READ = $CA,
 					WRITE = $CB,
-					CLOSE = $CC
+					CLOSE = $CC,
+					GET_EOF = $D1
 				}
 
 /* MLI errors */
@@ -95,6 +96,13 @@ INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 					refNum			.byte
 				.end
 
+				.struct	EofParams
+					count			.byte	2
+					refNum			.byte
+					length			.word
+					high			.byte
+				.end
+
 				.struct	ReadParams
 					count			.byte	4
 					refNum			.byte
@@ -155,6 +163,15 @@ INFO_REST_SIZE	.equ	8				; the dates and times, after the blocks used
 
 				.macro	::OPEN parms
 					callmli	CMD::OPEN, parms
+				.end
+
+/**
+ * Fetch the 24-bit length of an open ProDOS file.
+ * @param parms - EofParams with the open reference number.
+ * @out C - Set on error, with the ProDOS error code in A.
+ */
+				.macro	::GET_EOF parms
+					callmli	CMD::GET_EOF, parms
 				.end
 
 				.macro	::READ parms

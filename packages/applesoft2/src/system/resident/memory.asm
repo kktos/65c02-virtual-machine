@@ -1,11 +1,11 @@
-/* Kernel-owned memory service. The first exclusive allocations are whole expansion banks.
+/* Kernel-owned memory service. Command images and whole expansion banks share the same slots.
    MAIN is still controlled by the existing loader and BASIC; never advertise its candidate
    window as unconditionally free. No code in this service switches the MMU. */
 				.segment	RESIDENT
 				.namespace	memory
 
-REGION_COUNT		.equ	32
-REGION_BYTES		.equ	REGION_COUNT*.size(MemoryRegion)
+REGION_COUNT	.equ	32
+REGION_BYTES	.equ	REGION_COUNT*.size(MemoryRegion)
 BIT_MASK		.equ	7
 HANDLE_BYTE_MAX	.equ	$FF
 				.assert	.size(MemoryRegion) == 8, "region scan stride"
@@ -177,6 +177,26 @@ RESERVE_BANK:
  * @out A,X,Y - Lease handle (low/high) and selector; C set on failure.
  */
 CLAIM_BANK:
+				jsr		NEW_REGION
+				bcs		:done
+				lda		REQUEST_BANK
+				sta		REGIONS+MemoryRegion.Bank,y
+				lda		#0
+				sta		REGIONS+MemoryRegion.FirstPage,y
+				sta		REGIONS+MemoryRegion.PageCount,y
+				lda		#MemorySpace::AuxBank
+				sta		REGIONS+MemoryRegion.Space,y
+				lda		NEXT_HANDLE
+				ldx		NEXT_HANDLE+1
+				ldy		REQUEST_BANK
+:done
+				rts
+
+/**
+ * Allocate a session handle and owner. Caller publishes Space last.
+ * @out C - Clear with slot in Y, set with MemoryError in A.
+ */
+NEW_REGION:
 				lda		stub::CURRENT_OWNER
 				beq		:noOwner
 				ldy		#0
@@ -197,8 +217,6 @@ CLAIM_BANK:
 				bne		:commit
 				inc		NEXT_HANDLE+1
 :commit
-				lda		REQUEST_BANK
-				sta		REGIONS+MemoryRegion.Bank,y
 				lda		NEXT_HANDLE
 				sta		REGIONS+MemoryRegion.Handle,y
 				lda		NEXT_HANDLE+1
@@ -206,14 +224,8 @@ CLAIM_BANK:
 				lda		stub::CURRENT_OWNER
 				sta		REGIONS+MemoryRegion.Owner,y
 				lda		#0
-				sta		REGIONS+MemoryRegion.FirstPage,y
-				sta		REGIONS+MemoryRegion.PageCount,y
 				sta		REGIONS+MemoryRegion.Flags,y
-				lda		#MemorySpace::AuxBank
-				sta		REGIONS+MemoryRegion.Space,y
-				lda		NEXT_HANDLE
-				ldx		NEXT_HANDLE+1
-				ldy		REQUEST_BANK
+				sta		REGIONS+MemoryRegion.Bank,y
 				clc
 				rts
 :noOwner
@@ -223,6 +235,59 @@ CLAIM_BANK:
 				lda		#MemoryError::HandleExhausted
 :failed
 				sec
+				rts
+
+/**
+ * Validate the shell's page-aligned MAIN image against all live MAIN intervals.
+ * @in A - Exclusive page limit of the reservation.
+ * @out C - Clear on success, set on conflict or exhaustion.
+ */
+CLAIM_COMMAND:
+				sta		BOUND_TOP
+				lda		stub::CURRENT_OWNER
+				beq		:invalid
+				lda		resident::DEST+1
+				cmp		BOUND_TOP
+				bcs		:done
+				cmp		#>SHELL_COMMAND_ORG
+				beq		:scratch
+				lda		BOUND_TOP
+				cmp		#>.segment("SHELL").start+1
+				bcs		:done
+				ldy		#0
+:scan
+				lda		REGIONS+MemoryRegion.Space,y
+				cmp		#MemorySpace::Main
+				bne		:next
+				lda		REGIONS+MemoryRegion.FirstPage,y
+				cmp		BOUND_TOP
+				bcs		:next
+				adc		REGIONS+MemoryRegion.PageCount,y
+				cmp		resident::DEST+1
+				beq		:next
+				bcs		:done
+:next
+				nextRegion
+				bne		:scan
+				jsr		NEW_REGION
+				bcs		:done
+				lda		resident::DEST+1
+				sta		REGIONS+MemoryRegion.FirstPage,y
+				sec
+				lda		BOUND_TOP
+				sbc		resident::DEST+1
+				sta		REGIONS+MemoryRegion.PageCount,y
+				lda		#MemorySpace::Main
+				sta		REGIONS+MemoryRegion.Space,y
+				clc
+:done
+				rts
+:invalid
+				sec
+				rts
+:scratch
+				lda		BOUND_TOP
+				cmp		#>resident::IOBUF+1
 				rts
 
 /**
@@ -266,7 +331,7 @@ FREE_BANK:
 				rts
 
 /**
- * Releases all leases belonging to the departing invocation, before the owner id is reused.
+ * Releases all claims belonging to the departing invocation, before the owner id is reused.
  * @out A,X,Y - Clobbered.
  */
 RELEASE_OWNER:

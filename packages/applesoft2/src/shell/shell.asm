@@ -188,9 +188,8 @@ LOADCOMMAND:
 				lda		#>resident::IOBUF
 				sta		resident::LIMITPAGE
 :readfile
-				jsr		resident::READFILE
-				bcc		:read
-				rts
+				lda		resident::INFOPARMS.auxType+1
+				bra		:image
 
 /* A relocatable command goes just below the load limit, reserving two pages per ProDOS block. */
 :relocatable
@@ -198,6 +197,7 @@ LOADCOMMAND:
 				bne		:toobig
 
 				lda		resident::INFOPARMS.blocksUsed
+				beq		:toobig
 				asl
 				bcs		:toobig
 
@@ -209,21 +209,32 @@ LOADCOMMAND:
 				cmp		resident::LOWPAGE
 				bcc		:toobig
 
-				sta		resident::NUM+1
-				stz		resident::NUM
-				inc		resident::ADDRSET
 				inc		RELOCATABLE
-				bra		:readfile
+:image
+				cmp		resident::LOWPAGE
+				bcc		:outside
+				cmp		resident::LIMITPAGE
+				bcs		:outside
+				sta		resident::DEST+1
+				sta		resident::READPARMS.buffer+1
+				stz		resident::DEST
+				stz		resident::READPARMS.buffer
+				inc		stub::CURRENT_OWNER
+				beq		:overflow
+				jsr		READIMAGE
+				bcc		:read
+				jmp		stub::ENDCOMMAND
+:overflow
+				dec		stub::CURRENT_OWNER
+:outside
+				jmp		resident::BADADDR
 :toobig
 				jmp		resident::TOOBIG
 :read
-
 				lda		resident::READPARMS.transferred
 				.if		VM_MEMORY_MAP
 					sta		:region+ADD_REGION_LEN
 				.end
-				ora		resident::READPARMS.transferred+1
-				beq		:empty
 
 				lda		RELOCATABLE
 				beq		:placed
@@ -255,6 +266,7 @@ LOADCOMMAND:
 					jsr		MARKHIMEM
 				.end
 				jsr		resident::CALLDISKCOMMAND
+				jsr		stub::ENDCOMMAND
 				tay						; preserve the command's status while unwinding the memory limits
 				plx
 				stx		resident::HIMEMPAGE
@@ -274,11 +286,85 @@ LOADCOMMAND:
 				ldx		#>MSGEXIT
 				jmp		resident::PRINTERRORCODE
 :badreloc
+				jsr		stub::ENDCOMMAND
 				errorout	MSGBADRELOC
-:empty
-				errorout	MSGEMPTYCMD
 :done
 				rts
+
+/**
+ * Size and reserve the open image before the first write.
+ * @out C - Set after reporting a load error.
+ */
+READIMAGE:
+				prodos::OPEN	resident::OPENPARMS
+				bcs		:fail
+				lda		resident::OPENPARMS.refNum
+				sta		EOFINFO.refNum
+				sta		resident::READPARMS.refNum
+				sta		resident::CLOSEPARMS.refNum
+				prodos::GET_EOF	EOFINFO
+				bcs		:closeFail
+				lda		EOFINFO.high
+				bne		:large
+				lda		EOFINFO.length
+				sta		resident::READPARMS.request
+				ora		EOFINFO.length+1
+				beq		:empty
+				/* Round EOF up to pages. Carry adds one for a partial page. */
+				lda		EOFINFO.length
+				cmp		#1
+				lda		EOFINFO.length+1
+				sta		resident::READPARMS.request+1
+				adc		resident::DEST+1
+				bcs		:large
+				cmp		resident::LIMITPAGE
+				beq		:claim
+				bcs		:large
+				ldx		RELOCATABLE
+				beq		:claim
+				lda		resident::LIMITPAGE
+:claim
+				jsr		memory::CLAIM_COMMAND
+				bcs		:large
+				jsr		stub::READFILEDATA
+				jsr		CLOSEIMAGE
+				bcs		:fail
+				lda		resident::READERR
+				bne		:fail
+				ldx		#1
+:check
+				lda		resident::READPARMS.transferred,x
+				cmp		resident::READPARMS.request,x
+				bne		:short
+				lda		resident::DEST,x
+				sta		resident::PTR,x
+				dex
+				bpl		:check
+				clc
+				rts
+:short
+				lda		#prodos::EOF_ERROR
+				bra		:fail
+:closeFail
+				pha
+				jsr		CLOSEIMAGE
+				pla
+:fail
+				jmp		resident::LOADFAIL
+:large
+				jsr		CLOSEIMAGE
+				jmp		resident::TOOBIG
+:empty
+				jsr		CLOSEIMAGE
+				lda		#<MSGEMPTYCMD
+				ldx		#>MSGEMPTYCMD
+				jmp		resident::LOADMSG
+
+/** Close the command file on success or rollback. */
+CLOSEIMAGE:
+				prodos::CLOSE	resident::CLOSEPARMS
+				rts
+EOFINFO:		.res	prodos::EofParams
 
 /* The page-aligned command at DEST (also PTR) has a header, code, and a zero-terminated table of fixup distances.
    Validate the whole table before adding the load page to any fixup. Return C set on failure, or DEST at the entry. */
@@ -378,8 +464,10 @@ MSGSHELLHELP:	helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_QUIT-SHELLCOMMANDS, ""
 				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
 
+				.segment	RESIDENT
 MSGCMDADDR:		cline	"BAD COMMAND ADDRESS"
 MSGBADRELOC:	cline	"BAD RELOCATABLE COMMAND"
+				.segment	SHELL
 MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
 MSGEXIT:		.cstr	"COMMAND EXIT $"

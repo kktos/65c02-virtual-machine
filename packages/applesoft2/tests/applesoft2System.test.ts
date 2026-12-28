@@ -138,6 +138,7 @@ type File = {
 	aux: number;
 	data: Uint8Array;
 	storage?: number;
+	beforeRead?: () => void;
 	readErrorAt?: number;
 	writeError?: number;
 	close?: () => number;
@@ -169,6 +170,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 	const parms = word(m, ret + 2);
 	let error = 0;
 	const lookup = () => fs.files.get(pathAt(m, word(m, parms + 1)));
+	if (call === 0xca) open.file?.beforeRead?.();
 	if (call === MLI_QUIT) fs.quit = true;
 	else if (call === MLI_CREATE) {
 		const path = pathAt(m, word(m, parms + 1));
@@ -228,6 +230,11 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		}
 		if (!open.file) error = FILE_NOT_FOUND;
 		else m.bus.write(parms + 5, 1);
+	} else if (call === 0xd1 && open.file) {
+		const length = open.file.data.length;
+		m.bus.write(parms + 2, length & 0xff);
+		m.bus.write(parms + 3, (length >> 8) & 0xff);
+		m.bus.write(parms + 4, length >> 16);
 	} else if (call === 0xca && open.file?.readErrorAt === open.at) {
 		error = IO_ERROR;
 	} else if (call === 0xca && open.file) {
@@ -830,6 +837,58 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 	});
 
+	it("reserves command pages before READ and unwinds exact fits, failed reads and scratch use", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
+		const table = memorySymbols().REGIONS!;
+		const { memorySpaces } = dispatcherSymbols();
+		const first = table + 12 * 8;
+		const fixed = Array.from(m.bus.readPhysicalRange(table, first - table));
+		const record = () => Array.from(m.bus.readPhysicalRange(first, 8));
+		const check = (file: File, expected: number[]) => {
+			let live: number[] = [];
+			files.files.set("/VOL/BIN/PROBE", {
+				...file,
+				beforeRead: () => {
+					live = record();
+				},
+			});
+			type(m, files, "PROBE");
+			if (expected.length) expect(live.slice(0, expected.length)).toEqual(expected);
+			else expect(live).toEqual([]);
+			expect(record()[0]).toBe(0);
+			expect(m.bus.read(stubSymbols().CURRENT_OWNER!)).toBe(0);
+			expect(Array.from(m.bus.readPhysicalRange(table, first - table))).toEqual(fixed);
+		};
+		const data = new Uint8Array(0x100);
+		data.set([0xa9, 0, 0x60]);
+		const file = { type: TYPE_BIN, aux: SHELL_ORG - data.length, data };
+		const main = memorySpaces.MAIN!;
+		check(file, [main, 0, file.aux >> 8, 1, 1, 0]);
+		check({ ...file, readErrorAt: 0 }, [main, 0, file.aux >> 8, 1, 1, 0]);
+		check({ ...file, aux: RELOCATABLE, data: shellEcho }, [main, 0, ECHO_AT >> 8, 2, 1, 0]);
+		check({ ...file, aux: RELOCATABLE }, [main, 0, ECHO_AT >> 8, 2, 1, 0]);
+		const scratch = new Uint8Array(BLOCK_SIZE);
+		scratch.set(data);
+		check({ ...file, aux: 0xb600, data: scratch }, [0]);
+		m.bus.write(file.aux, 0x55);
+		check({ ...file, data: new Uint8Array(data.length + 1) }, []);
+		check({ ...file, data: new Uint8Array(0x10001) }, []);
+		check({ ...file, data: new Uint8Array(0xffff) }, []);
+		expect(m.bus.read(file.aux)).toBe(0x55);
+		// A live range in the candidate window must win even when HIMEM would allow the load.
+		m.bus.load(first, Uint8Array.of(main, 0, file.aux >> 8, 1, 2, 0, 1, 0));
+		files.files.set("/VOL/BIN/PROBE", file);
+		const before = record();
+		type(m, files, "PROBE");
+		expect(record()).toEqual(before);
+		expect(m.bus.read(file.aux)).toBe(0x55);
+		for (let i = 0; i < 20; i++) m.bus.write(first + i * 8, memorySpaces.AUXBANK!);
+		type(m, files, "PROBE");
+		expect(m.bus.read(file.aux)).toBe(0x55);
+		expect(m.bus.read(stubSymbols().CURRENT_OWNER!)).toBe(0);
+	});
+
 	it("leases expansion banks by physical selector with nested owner cleanup and stale-handle rejection", () => {
 		const files = newFiles();
 		const { entry, kernelSelectors, shellSelectors, memoryOps, memoryErrors, memoryBankStates } =
@@ -902,6 +961,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			line,
 			Uint8Array.from("CHILD\r", (char) => char.charCodeAt(0)),
 		);
+		const regions = memorySymbols().REGIONS!;
+		const active = () =>
+			Array.from({ length: 20 }, (_, i) => Array.from(m.bus.readPhysicalRange(regions + (12 + i) * 8, 5))).filter(
+				([space]) => space,
+			);
+		let nested: number[][] = [];
+		files.files.get("/VOL/BIN/CHILD")!.close = () => {
+			nested = active();
+			return 0;
+		};
 		const result = (slot: number) => Array.from(m.bus.readPhysicalRange(results + slot * 4, 4));
 		const status = (slot: number) => result(slot)[3]! & CARRY;
 		const error = (slot: number, code: number) => {
@@ -909,27 +978,34 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(result(slot)[0]).toBe(code);
 		};
 		type(m, files, "PARENT");
-		expect(result(0).slice(0, 3)).toEqual([1, 0, 9]);
+		const { MAIN, AUXBANK } = dispatcherSymbols().memorySpaces;
+		expect(nested).toEqual([
+			[MAIN, 0, 0x90, 1, 1],
+			[AUXBANK, 9, 0, 0, 1],
+			[MAIN, 0, 0x8f, 1, 2],
+		]);
+		expect(active()).toEqual([]);
+		expect(result(0).slice(0, 3)).toEqual([2, 0, 9]);
 		expect(status(0)).toBe(0);
 		error(1, memoryErrors.BUSY!);
 		error(2, memoryErrors.NOTOWNER!);
-		expect(result(3).slice(0, 3)).toEqual([2, 0, 0xff]);
+		expect(result(3).slice(0, 3)).toEqual([4, 0, 0xff]);
 		expect(status(3)).toBe(0);
 		error(4, memoryErrors.NOMEMORY!);
 		expect(result(5).slice(0, 2)).toEqual([memoryBankStates.LEASED, 1]);
 		expect(result(6).slice(0, 2)).toEqual([memoryBankStates.AVAILABLE, 0]);
 		expect(status(7)).toBe(0);
 		error(8, memoryErrors.INVALIDHANDLE!);
-		expect(result(9).slice(0, 3)).toEqual([3, 0, 0xff]);
+		expect(result(9).slice(0, 3)).toEqual([5, 0, 0xff]);
 		expect(status(9)).toBe(0);
 		error(10, memoryErrors.INVALIDBANK!);
 		error(11, memoryErrors.INVALIDBANK!);
 		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
 		// Owner depth is reused, but handles are not; both banks must be available again.
 		type(m, files, "PARENT");
-		expect(result(0).slice(0, 3)).toEqual([4, 0, 9]);
-		expect(result(3).slice(0, 3)).toEqual([5, 0, 0xff]);
-		expect(result(9).slice(0, 3)).toEqual([6, 0, 0xff]);
+		expect(result(0).slice(0, 3)).toEqual([7, 0, 9]);
+		expect(result(3).slice(0, 3)).toEqual([9, 0, 0xff]);
+		expect(result(9).slice(0, 3)).toEqual([10, 0, 0xff]);
 	});
 
 	it("distinguishes expansion table exhaustion, absent RAM and exhausted handles without modifying leases", () => {
