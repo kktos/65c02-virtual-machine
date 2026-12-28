@@ -947,6 +947,21 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		};
 		const error = (op: number, expected: number, low = 0, high = 0) =>
 			expect(call(op, low, high)).toMatchObject({ a: expected, carry: CARRY });
+		// Exercise the internal lookup's register contract on every return path.
+		const find = (selector: number, expected: number) => {
+			const sentinel = 0xa5;
+			const code = assembleListing(
+				PROGRAM,
+				`LDX #${sentinel}\nLDA #${selector}\nJSR ${memorySymbols().FIND_BANK}`,
+			);
+			m.bus.load(PROGRAM, code);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			expect(m.regs.getUint8(REG_A_OFFSET)).toBe(expected);
+			expect(m.regs.getUint8(REG_X_OFFSET)).toBe(sentinel);
+		};
+		find(0, memoryBankStates.SYSTEM!);
+		find(1, memoryBankStates.ABSENT!);
 		expect(call(memoryOps.BANKSTATE!, 0)).toMatchObject({ a: memoryBankStates.SYSTEM, carry: 0 });
 		expect(call(memoryOps.BANKSTATE!, 1)).toMatchObject({ a: memoryBankStates.ABSENT, carry: 0 });
 		error(memoryOps.ALLOCBANK!, memoryErrors.NOMEMORY!);
@@ -959,6 +974,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.write(stubSymbols().CURRENT_OWNER!, 1);
 		for (let selector = 1; selector <= 8; selector++)
 			expect(call(memoryOps.ALLOCBANK!)).toEqual({ a: selector, x: 0, y: selector, carry: 0 });
+		find(9, memoryBankStates.AVAILABLE!);
+		find(2, memoryBankStates.LEASED!);
 		error(memoryOps.ALLOCBANK!, memoryErrors.TABLEFULL!);
 		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, carry: 0 });
 		expect(call(memoryOps.FREEBANK!, 1)).toMatchObject({ carry: 0 });

@@ -89,12 +89,12 @@ BANK_STATE:
  * Determines whether a physical selector exists and whether it has a lease.
  * @in A - Selector.
  * @out A - MemoryBankState.
- * @out Y - Record offset if leased.
- * @out X - Clobbered.
+ * @out Y - Record offset if leased; otherwise clobbered.
+ * @out X - Preserved.
  */
 FIND_BANK:
 				sta		REQUEST_BANK
-				tax
+				tay
 				beq		:system
 				and		#BIT_MASK
 				tay
