@@ -27,14 +27,19 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 | Operation | Current behavior |
 | --- | --- |
 | MainBounds | Returns the legacy candidate MAIN page interval, clamping strict BASIC bounds to HIMEM. It is not a grant or a free-space report. |
-| FixedRegion | Enumerates conservative fixed, system-owned page reservations, including the two LC windows and shared upper LC separately. Other pages are unclassified, not necessarily free. |
+| GetRegions | Returns a read-only MAIN pointer (A/X) and slot count (Y) for the unified reservation table. Skip slots whose Space is Unused. |
 | BankState | Queries an actual AUX selector: absent (including mirrors), system (0), available or leased, with the lease owner. |
 | AllocBank | Leases the lowest available nonzero physical AUX selector. |
 | ReserveBank | Leases one specified nonzero physical selector. |
 | FreeBank | Releases a live lease using its opaque 16-bit handle; only the invoking owner can release it. |
 
-The initial bank table holds eight active leases (32 bytes). Handles are nonzero and never reused within a
-system session; after $FFFF successful grants the service refuses further grants until restart. A command
+The resident reservation table has 32 eight-byte records (256 bytes). Twelve entries are initialized
+with conservative fixed reservations, including each LC window and shared upper LC separately. The
+remaining 20 slots can hold dynamic whole expansion bank leases. Space identifies an unused slot (zero),
+a paged physical region, or AuxBank (a whole physical expansion bank, with both page fields zero).
+Fixed reservations have owner and handle zero and the Fixed flag; a dynamic lease has a nonzero owner
+and handle. Unused slots have no meaningful fields except Space. Other pages are unclassified, not free.
+Handles are nonzero and never reused within a system session; after $FFFF successful grants the service refuses further grants until restart. A command
 return releases all its leases, including on an error status, before its owner number can be reused.
 Owner zero may query but cannot acquire leases. Neither reservation nor release changes the MMU or clears RAM.
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
@@ -43,8 +48,8 @@ is storage ownership, not a flat pointer or permission to run arbitrary code fro
 MAIN and AUX0 page allocations, dynamic region accounting, BASIC workspace loans, MEM reporting and the
 module loader are **not implemented yet**. In particular BLOAD/BRUN and LoadProgram still use legacy bounds;
 granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
-fixed reservation list is conservative, not a byte-accurate occupancy map. The shell and resident kernel
-move down two pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
+fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
+move down three pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
 Rebuild the system and all disk commands together, since some existing commands import resident addresses.
 
 ## Table of contents
@@ -135,7 +140,8 @@ uses under the same reservation. A label neither authorizes reuse nor consumes e
 
 ### Region records
 
-A logical record needs the following information. The packing is still open.
+The implemented eight-byte page-based record already carries space, bank, first page, page count,
+owner, flags and a word handle. Exact byte bounds and diagnostic names remain open for future extensions.
 
 | Field | Purpose |
 | --- | --- |
@@ -189,7 +195,7 @@ success and carry set with an error in A on failure. Publish the eventual ABI th
 | --- | --- |
 | GetRamInfo | Return the installed RAM inventory |
 | GetMemoryInfo | Report reserved, available and largest allocatable extent for a specified space and policy |
-| GetMemoryRegion | Enumerate a consistent view of occupied regions, owners and attributes |
+| GetRegions | Implemented: read-only pointer and slot count; diagnostic clients enumerate occupied records themselves |
 | ReserveMemory | Claim a specified range after checking mapping, bounds and conflicts |
 | AllocMemory | Choose a suitable free range and return a handle and location |
 | FreeMemory | Release an owned allocation by handle |

@@ -57,6 +57,7 @@ import {
 	shellType,
 	shellMon,
 	SHELL_ORG,
+	RESIDENT_ORG,
 	shellEdit,
 	editAux,
 	editSymbols,
@@ -669,11 +670,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const [helpers, stub, data] = stubRegions;
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x700, bank: 0 },
-			{ name: "Asoft2 Kernel", start: 0xaf00, size: residentBytes.length - (0xaf00 - SHELL_ORG), bank: 0 },
+			{ name: "Asoft2 Kernel", start: RESIDENT_ORG, size: residentBytes.length - (RESIDENT_ORG - SHELL_ORG), bank: 0 },
 			{ name: "Asoft2 Stub Helpers", start: STUB_BASE, size: helpers!.size, bank: 0 },
 			{ name: "Asoft2 Stub", start: STUB, size: stub!.size, bank: 0 },
 			{ name: "Asoft2 Stub Data", start: STUB + 0x100, size: data!.size, bank: 0 },
-			{ name: "Asoft2 Shell Arguments", start: 0xae00, size: 0x100, bank: 0 },
+			{ name: "Asoft2 Shell Arguments", start: RESIDENT_ORG - 0x100, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Directory and String Scratch Buf", start: 0xb600, size: 0x200, bank: 0 },
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
@@ -773,9 +774,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.readPhysicalRange(info + 2, bitmap.length)).toEqual(bitmap);
 	});
 
-	it("enumerates fixed physical reservations and reports only the legacy MAIN window", () => {
+	it("exposes the unified reservation table and reports only the legacy MAIN window", () => {
 		const m = bootSystem(newFiles());
-		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces } = dispatcherSymbols();
+		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces, memoryRegionFlags } = dispatcherSymbols();
 		const call = (op: number, arg = 0) => {
 			const code = assembleListing(PROGRAM, `LDX #${arg}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`);
 			m.bus.load(PROGRAM, code);
@@ -787,16 +788,16 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				carry: m.regs.getUint8(REG_STATUS_OFFSET) & CARRY,
 			};
 		};
-		const regions: number[][] = [];
-		for (let index = 0; index < 256; index++) {
-			const result = call(memoryOps.FIXEDREGION!, index);
-			if (result.carry) {
-				expect(result.a).toBe(memoryErrors.INVALIDREGION);
-				break;
-			}
-			regions.push(Array.from(m.bus.readPhysicalRange(result.a | (result.x << 8), 4)));
-		}
-		expect(regions).toEqual([
+		const table = call(memoryOps.GETREGIONS!);
+		expect(table.carry).toBe(0);
+		const pointer = table.a | (table.x << 8);
+		const count = m.regs.getUint8(REG_Y_OFFSET);
+		const recordSize = 8;
+		expect(count).toBe(32);
+		const records = Array.from({ length: count }, (_, index) =>
+			Array.from(m.bus.readPhysicalRange(pointer + index * recordSize, recordSize)),
+		);
+		const fixed = [
 			[memorySpaces.MAIN, 0, 0, 3],
 			[memorySpaces.MAIN, 0, 4, 4],
 			[memorySpaces.MAIN, 0, SHELL_ORG >> 8, 0xc0 - (SHELL_ORG >> 8)],
@@ -809,7 +810,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			[memorySpaces.AUXLC1, 0, 0xd0, 0x10],
 			[memorySpaces.AUXLC2, 0, 0xd0, 0x10],
 			[memorySpaces.AUXLCSHARED, 0, 0xe0, 0x20],
-		]);
+		].map((r) => [...r, 0, memoryRegionFlags.FIXED, 0, 0]);
+		expect(records.slice(0, fixed.length)).toEqual(fixed);
+		expect(records.slice(fixed.length)).toEqual(
+			Array.from({ length: count - fixed.length }, () => Array(recordSize).fill(0)),
+		);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 3, x: SHELL_ORG >> 8, carry: 0 });
 		const { LOADMODE, LOADBASE, LOADTOP, HIMEMPAGE } = residentSymbols();
 		m.bus.write(LOADMODE!, 0x80);
@@ -821,7 +826,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
-		expect(call(memoryOps.FIXEDREGION! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		expect(call(memoryOps.GETREGIONS! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 	});
 
@@ -931,7 +936,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = bootSystem(newFiles(), 0, ({ bus }) => {
 			bus.selectAuxBank = () => {}; // stock 128K
 		});
-		const { entry, kernelSelectors, memoryOps, memoryErrors, memoryBankStates } = dispatcherSymbols();
+		const { entry, kernelSelectors, memoryOps, memoryErrors, memoryBankStates, memorySpaces } = dispatcherSymbols();
 		const call = (op: number, low = 0, high = 0) => {
 			const code = assembleListing(
 				PROGRAM,
@@ -970,30 +975,55 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.BANKSTATE!, 1)).toMatchObject({ a: memoryBankStates.ABSENT, x: 0, carry: 0 });
 		error(memoryOps.ALLOCBANK!, memoryErrors.NOMEMORY!);
 
+		const table = call(memoryOps.GETREGIONS!);
+		expect(table.carry).toBe(0);
+		const pointer = table.a | (table.x << 8);
+		const recordSize = 8;
+		const record = (slot: number) => Array.from(m.bus.readPhysicalRange(pointer + slot * recordSize, recordSize));
+		const fixedCount = 12;
+		const fixed = Array.from({ length: fixedCount }, (_, slot) => record(slot));
+		const dynamicCount = table.y - fixedCount;
+
 		// Supply a synthetic inventory only for the allocator test; no actual MMU accesses are made.
 		const bitmap = residentSymbols().RAM_INFO! + 2;
 		m.bus.write(bitmap, 0xff);
-		m.bus.write(bitmap + 1, 0x03);
+		m.bus.write(bitmap + 1, 0xff);
+		m.bus.write(bitmap + 2, 0x3f); // selectors 1..21 exist (capacity plus one)
 		error(memoryOps.ALLOCBANK!, memoryErrors.NOOWNER!);
 		m.bus.write(stubSymbols().CURRENT_OWNER!, 1);
-		for (let selector = 1; selector <= 8; selector++)
+		for (let selector = 1; selector <= dynamicCount; selector++)
 			expect(call(memoryOps.ALLOCBANK!)).toEqual({ a: selector, x: 0, y: selector, carry: 0 });
-		find(9, memoryBankStates.AVAILABLE!, ZERO);
+		const spare = dynamicCount + 1;
+		for (let index = 0; index < dynamicCount; index++) {
+			const selector = index + 1;
+			expect(record(fixedCount + index)).toEqual([memorySpaces.AUXBANK, selector, 0, 0, 1, 0, selector, 0]);
+		}
+		find(spare, memoryBankStates.AVAILABLE!, ZERO);
 		find(2, memoryBankStates.LEASED!, NEGATIVE);
 		error(memoryOps.ALLOCBANK!, memoryErrors.TABLEFULL!);
-		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, x: 0, carry: 0 });
+		expect(call(memoryOps.BANKSTATE!, spare)).toMatchObject({ a: memoryBankStates.AVAILABLE, x: 0, carry: 0 });
+		error(memoryOps.FREEBANK!, memoryErrors.INVALIDHANDLE!, 0);
+		expect(call(memoryOps.FREEBANK!, dynamicCount)).toMatchObject({ carry: 0 });
+		expect(record(table.y - 1)[0]).toBe(memorySpaces.UNUSED);
+		expect(call(memoryOps.RESERVEBANK!, dynamicCount)).toEqual({
+			a: spare, x: 0, y: dynamicCount, carry: 0,
+		});
 		expect(call(memoryOps.FREEBANK!, 1)).toMatchObject({ carry: 0 });
+		expect(record(fixedCount)[0]).toBe(memorySpaces.UNUSED);
 		// Force the counter near its limit to check the full word and non-recycling policy.
 		const counter = memorySymbols().NEXT_HANDLE!;
 		m.bus.write(counter, 0xfe);
 		m.bus.write(counter + 1, 0xff);
-		expect(call(memoryOps.RESERVEBANK!, 9)).toEqual({ a: 0xff, x: 0xff, y: 9, carry: 0 });
+		expect(call(memoryOps.RESERVEBANK!, spare)).toEqual({ a: 0xff, x: 0xff, y: spare, carry: 0 });
+		expect(record(fixedCount)).toEqual([memorySpaces.AUXBANK, spare, 0, 0, 1, 0, 0xff, 0xff]);
 		error(memoryOps.FREEBANK!, memoryErrors.INVALIDHANDLE!, 0xff, 0);
 		expect(call(memoryOps.FREEBANK!, 0xff, 0xff)).toMatchObject({ carry: 0 });
 		error(memoryOps.ALLOCBANK!, memoryErrors.HANDLEEXHAUSTED!);
-		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, x: 0, carry: 0 });
+		expect(call(memoryOps.BANKSTATE!, spare)).toMatchObject({ a: memoryBankStates.AVAILABLE, x: 0, carry: 0 });
 		expect(call(memoryOps.BANKSTATE!, 2)).toMatchObject({ a: memoryBankStates.LEASED, x: 1, carry: 0 });
 		expect(word(m, counter)).toBe(0xffff);
+		expect(record(fixedCount)[0]).toBe(memorySpaces.UNUSED);
+		expect(Array.from({ length: fixedCount }, (_, slot) => record(slot))).toEqual(fixed);
 		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
 	});
 

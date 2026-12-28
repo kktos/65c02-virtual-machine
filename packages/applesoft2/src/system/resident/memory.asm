@@ -4,17 +4,25 @@
 				.segment	RESIDENT
 				.namespace	memory
 
-LEASE_COUNT		.equ	8
+REGION_COUNT		.equ	32
+REGION_BYTES		.equ	REGION_COUNT*.size(MemoryRegion)
 BIT_MASK		.equ	7
 HANDLE_BYTE_MAX	.equ	$FF
-				.struct	BankLease {
-					Owner		.byte
-					Bank		.byte
-					Handle		.word
-				}
-LEASE_BYTES		.equ	LEASE_COUNT*.size(BankLease)
-				.assert	LEASE_BYTES < $100
-				.assert	.size(BankLease) == 4, "lease scan stride"
+				.assert	.size(MemoryRegion) == 8, "region scan stride"
+				.assert	REGION_BYTES == PAGE_SIZE, "region scans terminate when Y wraps"
+
+/**
+ * Advances Y by one record. Z is set after the final slot; A is clobbered.
+ * @in Y - Current byte offset.
+ * @out Y - Next byte offset.
+ * @out Z - Set when the offset wraps to zero.
+ */
+				.macro	nextRegion
+					tya
+					clc
+					adc		#.size(MemoryRegion)
+					tay
+				.end
 
 /**
  * Dispatches a memory operation under the current command owner.
@@ -40,7 +48,7 @@ SERVICE:
 				rts
 
 TABLE:
-				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, FIXED_REGION
+				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS
 				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
 				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
@@ -79,7 +87,7 @@ BANK_STATE:
 				ldx		#0
 				jsr		FIND_BANK
 				bpl		:done
-				ldx		LEASES+BankLease.Owner,y
+				ldx		REGIONS+MemoryRegion.Owner,y
 :done
 				clc
 				rts
@@ -111,18 +119,14 @@ FIND_BANK:
 				beq		:absent
 				ldy		#0
 :scan
-				lda		LEASES+BankLease.Owner,y
+				lda		REGIONS+MemoryRegion.Space,y
 				beq		:next
-				lda		LEASES+BankLease.Bank,y
+				lda		REGIONS+MemoryRegion.Bank,y
 				cmp		REQUEST_BANK
 				beq		:leased
 :next
-				iny
-				iny
-				iny
-				iny
-				cpy		#LEASE_BYTES
-				bcc		:scan
+				nextRegion
+				bne		:scan
 				lda		#MemoryBankState::Available
 				rts
 :leased
@@ -177,14 +181,10 @@ CLAIM_BANK:
 				beq		:noOwner
 				ldy		#0
 :scan
-				lda		LEASES+BankLease.Owner,y
+				lda		REGIONS+MemoryRegion.Space,y
 				beq		:slot
-				iny
-				iny
-				iny
-				iny
-				cpy		#LEASE_BYTES
-				bcc		:scan
+				nextRegion
+				bne		:scan
 				lda		#MemoryError::TableFull
 				bra		:failed
 :slot
@@ -198,13 +198,19 @@ CLAIM_BANK:
 				inc		NEXT_HANDLE+1
 :commit
 				lda		REQUEST_BANK
-				sta		LEASES+BankLease.Bank,y
+				sta		REGIONS+MemoryRegion.Bank,y
 				lda		NEXT_HANDLE
-				sta		LEASES+BankLease.Handle,y
+				sta		REGIONS+MemoryRegion.Handle,y
 				lda		NEXT_HANDLE+1
-				sta		LEASES+BankLease.Handle+1,y
+				sta		REGIONS+MemoryRegion.Handle+1,y
 				lda		stub::CURRENT_OWNER
-				sta		LEASES+BankLease.Owner,y
+				sta		REGIONS+MemoryRegion.Owner,y
+				lda		#0
+				sta		REGIONS+MemoryRegion.FirstPage,y
+				sta		REGIONS+MemoryRegion.PageCount,y
+				sta		REGIONS+MemoryRegion.Flags,y
+				lda		#MemorySpace::AuxBank
+				sta		REGIONS+MemoryRegion.Space,y
 				lda		NEXT_HANDLE
 				ldx		NEXT_HANDLE+1
 				ldy		REQUEST_BANK
@@ -225,35 +231,31 @@ CLAIM_BANK:
  * @out C - Set on failure, A = MemoryError.
  */
 FREE_BANK:
+				sta		REQUEST_HANDLE
 				phy
 				plx
 				ldy		#0
 :scan
-				cmp		LEASES+BankLease.Handle,y
+				lda		REGIONS+MemoryRegion.Space,y
+				cmp		#MemorySpace::AuxBank
 				bne		:next
-				pha
+				lda		REQUEST_HANDLE
+				cmp		REGIONS+MemoryRegion.Handle,y
+				bne		:next
 				txa
-				cmp		LEASES+BankLease.Handle+1,y
-				beq		:matched
-				pla
-				bra		:next
-:matched
-				pla
-				lda		LEASES+BankLease.Owner,y
+				cmp		REGIONS+MemoryRegion.Handle+1,y
+				bne		:next
+				lda		REGIONS+MemoryRegion.Owner,y
 				beq		:invalid
 				cmp		stub::CURRENT_OWNER
 				bne		:foreign
-				lda		#0
-				sta		LEASES+BankLease.Owner,y
+				lda		#MemorySpace::Unused
+				sta		REGIONS+MemoryRegion.Space,y
 				clc
 				rts
 :next
-				iny
-				iny
-				iny
-				iny
-				cpy		#LEASE_BYTES
-				bcc		:scan
+				nextRegion
+				bne		:scan
 :invalid
 				lda		#MemoryError::InvalidHandle
 				bra		:failed
@@ -273,40 +275,27 @@ RELEASE_OWNER:
 				ldy		#0
 :scan
 				txa
-				cmp		LEASES+BankLease.Owner,y
+				cmp		REGIONS+MemoryRegion.Owner,y
 				bne		:next
-				lda		#0
-				sta		LEASES+BankLease.Owner,y
+				lda		#MemorySpace::Unused
+				sta		REGIONS+MemoryRegion.Space,y
 :next
-				iny
-				iny
-				iny
-				iny
-				cpy		#LEASE_BYTES
-				bcc		:scan
+				nextRegion
+				bne		:scan
 :done
 				rts
 
 /**
- * Enumerates conservative fixed, system-owned reservations, rather than describing every live byte.
- * @in A - Zero-based region index.
- * @out A,X - MAIN pointer to a MemoryRegion; C set at end.
+ * Returns the unified reservation table for diagnostics.
+ * @out A,X - Read-only MAIN pointer (low/high).
+ * @out Y - Slot count, including unused slots.
+ * @out C - Clear.
  */
-FIXED_REGION:
-				cmp		#FIXED_COUNT
-				bcs		:end
-				asl
-				asl
+GET_REGIONS:
+				lda		#<REGIONS
+				ldx		#>REGIONS
+				ldy		#REGION_COUNT
 				clc
-				adc		#<FIXED_REGIONS
-				ldx		#>FIXED_REGIONS
-				bcc		:done
-				inx
-:done
-				clc
-				rts
-:end
-				lda		#MemoryError::InvalidRegion
 				rts
 
 /* Protect these ranges from future general allocation. The language-card windows are
@@ -318,7 +307,6 @@ IO_FIRST		.equ	$C0
 LC_FIRST		.equ	$D0
 LC_SHARED		.equ	$E0
 ADDRESS_END		.equ	$100
-				.assert	.size(MemoryRegion) == 4
 
 /**
  * Emits a fixed reservation in physical pages (exclusive end).
@@ -327,10 +315,10 @@ ADDRESS_END		.equ	$100
  * @param end - Exclusive end page.
  */
 				.macro	fixedRegion space, first, end
-					.res	MemoryRegion { Space: space, FirstPage: first, PageCount: end-first }
+					.res	MemoryRegion { Space: space, FirstPage: first, PageCount: end-first, Flags: MemoryRegionFlag::Fixed }
 				.end
 
-FIXED_REGIONS:
+REGIONS:
 				fixedRegion	MemorySpace::Main, 0, >resident::BINFIRST
 				fixedRegion	MemorySpace::Main, TEXT_FIRST, TEXT_END
 				fixedRegion	MemorySpace::Main, >.segment("SHELL").start, IO_FIRST
@@ -343,13 +331,13 @@ FIXED_REGIONS:
 				fixedRegion	MemorySpace::AuxLC1, LC_FIRST, LC_SHARED
 				fixedRegion	MemorySpace::AuxLC2, LC_FIRST, LC_SHARED
 				fixedRegion	MemorySpace::AuxLCShared, LC_SHARED, ADDRESS_END
-FIXED_END:
-FIXED_COUNT		.equ	(FIXED_END-FIXED_REGIONS)/.size(MemoryRegion)
+				.assert	.pc-REGIONS <= REGION_BYTES, "fixed reservations exceed capacity"
+				.ds		REGION_BYTES-(.pc-REGIONS)
 
 BITS:			.db		%00000001, %00000010, %00000100, %00001000, %00010000, %00100000, %01000000, %10000000
 REQUEST_BANK:	.db		0
 BOUND_TOP:		.db		0
 NEXT_HANDLE:	.dw		0
-LEASES:			.ds		LEASE_BYTES
+REQUEST_HANDLE:	.db		0
 
 				.end	namespace
