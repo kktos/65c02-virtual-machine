@@ -1,6 +1,8 @@
 				.once
 				.include	"stub.intf.asm"
 
+/* Kernel services require binary mode (D clear) on entry. Callers must leave decimal mode
+   before calling; the stub restores the caller's flags before entering the handler. */
 				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed, GetComponent, SetComponent, GetRamInfo, Memory }
 				.enum	KernelComponent { BasicRuntime }
 COMPONENT_ABSENT	.equ	0
@@ -65,6 +67,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 /**
  * Queries or reserves physical memory using KernelService::Memory.
  * @param operation - MemoryOp selector.
+ * @in D - Clear (kernel calling convention).
  * @in X - BankState/ReserveBank: physical AUX selector; FixedRegion: zero-based index.
  * @in X,Y - FreeBank: lease handle, low/high.
  * @out C - Clear on success; set on failure, A = MemoryError.

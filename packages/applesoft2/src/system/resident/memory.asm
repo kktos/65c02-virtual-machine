@@ -18,12 +18,12 @@ LEASE_BYTES		.equ	LEASE_COUNT*.size(BankLease)
 
 /**
  * Dispatches a memory operation under the current command owner.
+ * @in D - Clear (kernel calling convention).
  * @in A - MemoryOp.
  * @in X,Y - Operation-specific arguments; see kernel.intf.asm.
  * @out C - Set on error, A = MemoryError; otherwise operation-specific result.
  */
 SERVICE:
-				cld
 				cmp		#.size(MemoryOp)
 				bcs		:invalidOp
 

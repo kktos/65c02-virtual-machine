@@ -335,6 +335,8 @@ A service is called by its id: `JSR $BD00` followed by the id byte. The stub's d
 (`stub::MAX_SERVICE_COUNT`, `src/system/stub/data/dispatch-table.asm`); nobody chooses or knows a slot, the dispatcher
 looks the id up. Ids `$80-$FF` are the shell's and the kernel's own (`ShellService`, `KernelService`), installed with
 the table. Ids `$01-$7F` are for the commands and extensions, and `0` marks a free slot. An unknown id returns carry set.
+Kernel services require binary mode (D clear) on entry. The stub preserves the caller's flags on entry to
+the selected handler, so callers must leave decimal mode before invoking a kernel service.
 
 A command registers a service with `JSR $BD06`, `A/X` (low/high) pointing to a four-byte `ServiceDescriptor`: the id,
 the handler address (little-endian) and a banking byte. Registration takes place with main zero page and stack selected.

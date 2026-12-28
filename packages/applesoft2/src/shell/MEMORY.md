@@ -19,6 +19,7 @@ modules continue to execute in MAIN; arbitrary AUX command execution is a separa
 [system/resident/memory.asm](../system/resident/memory.asm). It works without VM instrumentation.
 A selects the MemoryOp, X and Y carry operation-specific arguments (low/high for a word), and
 results use A, X and Y as needed. Carry set indicates an error in A.
+As with all kernel services, callers must be in binary mode (D clear) on entry.
 
 | Operation | Current behavior |
 | --- | --- |
