@@ -59,6 +59,7 @@ CALLCOMMAND:
 				ldy		#>shell::SHELLARGS
 				jsr		resident::BINCALL
 				pha
+				jsr		memory::RELEASE_OWNER
 				ldx		#(MAX_SERVICE_COUNT-1)*.size(ServiceEntry)	; a slot's row
 				ldy		#MAX_SERVICE_COUNT-1	; and its index in IDS
 :scan
