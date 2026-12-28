@@ -61,7 +61,9 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 					FirstPage	.byte
 					PageCount	.byte
 				}
-				.enum	MemoryBankState { Absent, System, Available, Leased }
+/* State values encode the N and Z flags returned by memory::FIND_BANK: zero is available,
+   negative is leased, and positive is unavailable. The public BankState service returns A/X. */
+				.enum	MemoryBankState { Available = 0, Absent, System, Leased = $80 }
 				.enum	MemoryError { InvalidOp = 1, InvalidBank, Busy, NoMemory, TableFull, InvalidHandle, NotOwner, NoOwner, HandleExhausted, InvalidRegion }
 
 /**

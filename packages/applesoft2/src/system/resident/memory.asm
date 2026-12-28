@@ -76,10 +76,9 @@ MAIN_BOUNDS:
  * @out C - Clear.
  */
 BANK_STATE:
-				jsr		FIND_BANK
 				ldx		#0
-				cmp		#MemoryBankState::Leased
-				bne		:done
+				jsr		FIND_BANK
+				bpl		:done
 				ldx		LEASES+BankLease.Owner,y
 :done
 				clc
@@ -89,6 +88,8 @@ BANK_STATE:
  * Determines whether a physical selector exists and whether it has a lease.
  * @in A - Selector.
  * @out A - MemoryBankState.
+ * @out Z - Set if available, clear otherwise.
+ * @out N - Set if leased, clear otherwise.
  * @out Y - Record offset if leased; otherwise clobbered.
  * @out X - Preserved.
  */
@@ -142,7 +143,6 @@ ALLOC_BANK:
 				lda		#1
 :scan
 				jsr		FIND_BANK
-				cmp		#MemoryBankState::Available
 				beq		CLAIM_BANK
 				inc		REQUEST_BANK
 				lda		REQUEST_BANK
@@ -158,10 +158,8 @@ ALLOC_BANK:
  */
 RESERVE_BANK:
 				jsr		FIND_BANK
-				cmp		#MemoryBankState::Available
 				beq		CLAIM_BANK
-				cmp		#MemoryBankState::Leased
-				beq		:busy
+				bmi		:busy
 				lda		#MemoryError::InvalidBank
 				bra		:failed
 :busy

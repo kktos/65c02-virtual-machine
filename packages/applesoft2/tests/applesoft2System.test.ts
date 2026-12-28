@@ -100,6 +100,8 @@ const CORPUS = [
 	"videocard/colours-80.bas",
 ];
 const CARRY = 0x01;
+const ZERO = 0x02;
+const NEGATIVE = 0x80;
 const FILE_NOT_FOUND = 0x46;
 const DUPLICATE_NAME = 0x47;
 const DIRECTORY_NOT_FOUND = 0x44;
@@ -948,7 +950,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const error = (op: number, expected: number, low = 0, high = 0) =>
 			expect(call(op, low, high)).toMatchObject({ a: expected, carry: CARRY });
 		// Exercise the internal lookup's register contract on every return path.
-		const find = (selector: number, expected: number) => {
+		const find = (selector: number, expected: number, flags: number) => {
 			const sentinel = 0xa5;
 			const code = assembleListing(
 				PROGRAM,
@@ -959,11 +961,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			runUntil(m, () => pc(m) === PROGRAM + code.length);
 			expect(m.regs.getUint8(REG_A_OFFSET)).toBe(expected);
 			expect(m.regs.getUint8(REG_X_OFFSET)).toBe(sentinel);
+			expect(m.regs.getUint8(REG_STATUS_OFFSET) & (ZERO | NEGATIVE)).toBe(flags);
 		};
-		find(0, memoryBankStates.SYSTEM!);
-		find(1, memoryBankStates.ABSENT!);
-		expect(call(memoryOps.BANKSTATE!, 0)).toMatchObject({ a: memoryBankStates.SYSTEM, carry: 0 });
-		expect(call(memoryOps.BANKSTATE!, 1)).toMatchObject({ a: memoryBankStates.ABSENT, carry: 0 });
+		expect(memoryBankStates).toMatchObject({ AVAILABLE: 0, ABSENT: 1, SYSTEM: 2, LEASED: 0x80 });
+		find(0, memoryBankStates.SYSTEM!, 0);
+		find(1, memoryBankStates.ABSENT!, 0);
+		expect(call(memoryOps.BANKSTATE!, 0)).toMatchObject({ a: memoryBankStates.SYSTEM, x: 0, carry: 0 });
+		expect(call(memoryOps.BANKSTATE!, 1)).toMatchObject({ a: memoryBankStates.ABSENT, x: 0, carry: 0 });
 		error(memoryOps.ALLOCBANK!, memoryErrors.NOMEMORY!);
 
 		// Supply a synthetic inventory only for the allocator test; no actual MMU accesses are made.
@@ -974,10 +978,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.write(stubSymbols().CURRENT_OWNER!, 1);
 		for (let selector = 1; selector <= 8; selector++)
 			expect(call(memoryOps.ALLOCBANK!)).toEqual({ a: selector, x: 0, y: selector, carry: 0 });
-		find(9, memoryBankStates.AVAILABLE!);
-		find(2, memoryBankStates.LEASED!);
+		find(9, memoryBankStates.AVAILABLE!, ZERO);
+		find(2, memoryBankStates.LEASED!, NEGATIVE);
 		error(memoryOps.ALLOCBANK!, memoryErrors.TABLEFULL!);
-		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, carry: 0 });
+		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, x: 0, carry: 0 });
 		expect(call(memoryOps.FREEBANK!, 1)).toMatchObject({ carry: 0 });
 		// Force the counter near its limit to check the full word and non-recycling policy.
 		const counter = memorySymbols().NEXT_HANDLE!;
@@ -987,7 +991,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		error(memoryOps.FREEBANK!, memoryErrors.INVALIDHANDLE!, 0xff, 0);
 		expect(call(memoryOps.FREEBANK!, 0xff, 0xff)).toMatchObject({ carry: 0 });
 		error(memoryOps.ALLOCBANK!, memoryErrors.HANDLEEXHAUSTED!);
-		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, carry: 0 });
+		expect(call(memoryOps.BANKSTATE!, 9)).toMatchObject({ a: memoryBankStates.AVAILABLE, x: 0, carry: 0 });
 		expect(call(memoryOps.BANKSTATE!, 2)).toMatchObject({ a: memoryBankStates.LEASED, x: 1, carry: 0 });
 		expect(word(m, counter)).toBe(0xffff);
 		expect(m.bus.readPhysical(BANKSEL)).toBe(0);

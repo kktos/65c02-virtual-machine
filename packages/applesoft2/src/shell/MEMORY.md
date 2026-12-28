@@ -20,6 +20,9 @@ modules continue to execute in MAIN; arbitrary AUX command execution is a separa
 A selects the MemoryOp, X and Y carry operation-specific arguments (low/high for a word), and
 results use A, X and Y as needed. Carry set indicates an error in A.
 As with all kernel services, callers must be in binary mode (D clear) on entry.
+BankState returns the encoded state in A: Available = 0, Absent = 1, System = 2, Leased = $80.
+Inside the kernel, FIND_BANK returns these values with the corresponding Z (available) and N (leased) flags;
+the public BankState call returns the state in A and owner in X, not these N/Z guarantees.
 
 | Operation | Current behavior |
 | --- | --- |
