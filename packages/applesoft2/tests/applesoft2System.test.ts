@@ -773,17 +773,63 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "MEM MA")).toContain("USAGE: MEM [MAP]");
 	});
 
-	it("marks only MEM when BASIC owns the parent reservation", () => {
+	it("unwinds BASIC startup when only the command image fits in the reservation table", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
+		const table = memorySymbols().REGIONS!;
+		const { AUXBANK } = dispatcherSymbols().memorySpaces;
+		for (let slot = 13; slot < 32; slot++) m.bus.write(table + slot * 8, AUXBANK!);
+		files.files.get("/VOL/BIN/BASIC.LC")!.beforeRead = () => {
+			throw new Error("runtime installation started without a workspace");
+		};
+		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
+		expect(m.bus.read(table + 12 * 8)).toBe(0);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
+		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
+	});
+
+	it("binds BASIC to the pages AllocMem returns across a gap below its image", () => {
+		const files = newFiles();
+		installProgram(files, "DEMO", '10 FOR I=1 TO 2: PRINT I*3: NEXT');
+		const m = bootSystem(files);
+		const guard = memorySymbols().REGIONS! + 31 * 8;
+		const page = (BASIC_ORG >> 8) - 1;
+		// Occupy the page after the loader has placed BASIC but before it requests its workspace.
+		files.files.get("/VOL/BIN/BASIC")!.beforeRead = () => {
+			m.bus.load(guard, Uint8Array.of(dispatcherSymbols().memorySpaces.MAIN!, 0, page, 1, 7, 0, 42, 0));
+			m.bus.write(page << 8, 0xa5);
+		};
+		type(m, files, "BASIC");
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe((BASIC_HEAP_TOP >> 8) - 1);
+		expect(type(m, files, "RUN DEMO")).toMatch(/\n3\n6$/);
+		type(m, files, "EXIT");
+		expect(m.bus.read(page << 8)).toBe(0xa5);
+		expect(m.bus.read(guard)).toBe(dispatcherSymbols().memorySpaces.MAIN);
+	});
+
+	it("holds the BASIC workspace and stacks across a child and releases them on EXIT", () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/MEM", { type: TYPE_BIN, aux: RELOCATABLE, storage: STORAGE_SAPLING, data: shellMem });
 		const m = startBasic(files);
 		const table = memorySymbols().REGIONS!;
 		const parent = table + 12 * 8;
-		const before = Array.from(m.bus.readPhysicalRange(parent, 8));
+		const workspace = parent + 8;
+		const before = Array.from(m.bus.readPhysicalRange(parent, 16));
+		expect(before.slice(8, 13)).toEqual([
+			dispatcherSymbols().memorySpaces.MAIN,
+			0,
+			BASIC_HEAP_TOP >> 8,
+			(BASIC_ORG - BASIC_HEAP_TOP) >> 8,
+			1,
+		]);
 		const output = type(m, files, "SHELL MEM MAP");
-		expect(output).toMatch(/MAIN +\$00 \$..-\$.. +\d+ \$01\nMAIN +\$00 \$..-\$.. +\d+ \$02 MEM\n/);
-		expect(Array.from(m.bus.readPhysicalRange(parent, 8))).toEqual(before);
-		expect(m.bus.readPhysical(parent + 8)).toBe(0);
+		expect(output).toMatch(/(MAIN +\$00 \$..-\$.. +\d+ \$01\n){2}MAIN +\$00 \$..-\$.. +\d+ \$02 MEM\n/);
+		expect(Array.from(m.bus.readPhysicalRange(parent, 16))).toEqual(before);
+		expect(m.bus.readPhysical(workspace + 8)).toBe(0);
+		type(m, files, "EXIT");
+		expect(m.bus.readPhysical(parent)).toBe(0);
+		expect(m.bus.readPhysical(workspace)).toBe(0);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
 	});
 
 	it("wraps MEM output between ranges on a 40-column screen", () => {
@@ -837,11 +883,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.readPhysicalRange(info + 2, bitmap.length)).toEqual(bitmap);
 	});
 
-	it("exposes the unified reservation table and reports only the legacy MAIN window", () => {
+	it("exposes the unified reservation table and allocates contiguous MAIN pages within child bounds", () => {
 		const m = bootSystem(newFiles());
 		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces, memoryRegionFlags } = dispatcherSymbols();
-		const call = (op: number, arg = 0) => {
-			const code = assembleListing(PROGRAM, `LDX #${arg}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`);
+		const call = (op: number, arg = 0, space = 0) => {
+			const code = assembleListing(
+				PROGRAM,
+				`LDY #${space}\nLDX #${arg}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
+			);
 			m.bus.load(PROGRAM, code);
 			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
 			runUntil(m, () => pc(m) === PROGRAM + code.length);
@@ -889,8 +938,32 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
-		expect(call(memoryOps.GETREGIONS! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		expect(call(memoryOps.ALLOCMEM! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		const alloc = (pages: number) => call(memoryOps.ALLOCMEM!, pages, memorySpaces.MAIN!);
+		m.bus.write(LOADBASE!, 0x7d);
+		expect(alloc(3)).toMatchObject({ a: memoryErrors.NOOWNER, carry: CARRY });
+		m.bus.write(stubSymbols().CURRENT_OWNER!, 1);
+		expect(call(memoryOps.ALLOCMEM!, 1, memorySpaces.AUX!)).toMatchObject({
+			a: memoryErrors.INVALIDBANK,
+			carry: CARRY,
+		});
+		expect(alloc(0)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(alloc(4)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		const guard = pointer + 31 * recordSize;
+		m.bus.load(guard, Uint8Array.of(memorySpaces.MAIN!, 0, 0x7f, 1, 7, 0, 42, 0));
+		expect(alloc(3)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(m.bus.read(HIMEMPAGE!)).toBe(0x90);
+		const first = pointer + fixed.length * recordSize;
+		const result = alloc(2);
+		expect(result.carry).toBe(0);
+		expect(m.regs.getUint8(REG_Y_OFFSET)).toBe(0x7d);
+		expect(Array.from(m.bus.readPhysicalRange(first, 5))).toEqual([memorySpaces.MAIN, 0, 0x7d, 2, 1]);
+		expect(result.a | (result.x << 8)).toBe(word(m, first + 6));
+		expect(word(m, first + 6)).not.toBe(0);
+		expect(m.bus.read(HIMEMPAGE!)).toBe(0x7d);
+		expect(alloc(1)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(m.bus.read(guard)).toBe(memorySpaces.MAIN);
 	});
 
 	it("allocates MAIN downward across unordered claims without filling interior gaps", () => {
@@ -2004,6 +2077,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.delete(path);
 		let lines = type(m, files, "BASIC").split("\n");
 		expect(lines.filter((line) => line === "?FILE NOT FOUND")).toHaveLength(1);
+		expect(m.bus.read(memorySymbols().REGIONS! + 13 * 8)).toBe(0);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 
 		files.files.set(path, { ...image, readErrorAt: BLOCK_SIZE });
@@ -2325,7 +2400,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUN OLD")).toContain("BREAK IN 10");
 		const { REGIONS, NEXT_HANDLE } = memorySymbols();
 		const { memorySpaces } = dispatcherSymbols();
-		const guard = REGIONS! + 13 * 8;
+		const guard = REGIONS! + 14 * 8;
 		m.bus.load(guard, Uint8Array.of(memorySpaces.MAIN!, 0, (PROGRAM >> 8) + 1, 1, 7, 0, 42, 0));
 		const table = Array.from(m.bus.readPhysicalRange(REGIONS!, 256));
 		const handle = word(m, NEXT_HANDLE!);
@@ -2378,7 +2453,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		});
 		const table = memorySymbols().REGIONS!;
 		const { memorySpaces } = dispatcherSymbols();
-		for (let i = 13; i < 32; i++) m.bus.write(table + i * 8, memorySpaces.AUXBANK!);
+		for (let i = 14; i < 32; i++) m.bus.write(table + i * 8, memorySpaces.AUXBANK!);
 		const before = Array.from(m.bus.readPhysicalRange(table, 256));
 		m.bus.write(start, 0x55);
 		expect(type(m, files, "LOAD DEMO")).toContain("?PROGRAM TOO BIG");
@@ -2396,8 +2471,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = startBasic(files);
 		const { memorySpaces } = dispatcherSymbols();
 		const first = memorySymbols().REGIONS! + 12 * 8;
-		const basic = Array.from(m.bus.readPhysicalRange(first, 8));
-		const slot = first + 8;
+		const basic = Array.from(m.bus.readPhysicalRange(first, 16));
+		const slot = first + 16;
 		const record = () => Array.from(m.bus.readPhysicalRange(slot, 5));
 		const start = 0x7eff;
 		const std = tokenizeApplesoft('10 PRINT "EXACT"');
@@ -2420,7 +2495,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			type(m, files, "LOAD EXACT");
 			expect(m.bus.read(0x8000)).toBe(0x55);
 			expect(m.bus.read(slot)).toBe(0);
-			expect(Array.from(m.bus.readPhysicalRange(first, 8))).toEqual(basic);
+			expect(Array.from(m.bus.readPhysicalRange(first, 16))).toEqual(basic);
 		}
 		expect(live).toEqual(Array(4).fill([memorySpaces.MAIN, 0, 0x7e, 2, 1]));
 		expect(type(m, files, "RUN")).toMatch(/\nEXACT$/);
@@ -2430,7 +2505,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const files = newFiles();
 		const data = installProgram(files, "OLD", "10 END");
 		const m = startBasic(files);
-		const slot = memorySymbols().REGIONS! + 13 * 8;
+		const slot = memorySymbols().REGIONS! + 14 * 8;
 		for (const fault of [{ readErrorAt: 0 }, { close: () => IO_ERROR }, { reportedLength: data.length + 1 }]) {
 			type(m, files, "LOAD OLD");
 			files.files.set("BAD", { type: TYPE_BIN, aux: PROGRAM, data, ...fault });

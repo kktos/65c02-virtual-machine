@@ -10,8 +10,6 @@
 				.namespace	basic
 
 BASICENTRY:
-				lda		resident::HIMEMPAGE
-				sta		WORKSPACE_PAGE
 				jsr		RegisterBasicServices
 				bcc		:registered
 

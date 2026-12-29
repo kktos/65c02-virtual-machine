@@ -27,6 +27,7 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 | Operation | Current behavior |
 | --- | --- |
 | MainBounds | Returns the legacy candidate MAIN page interval, clamping strict BASIC bounds to HIMEM. It is not a grant or a free-space report. |
+| AllocMem | X = page count, Y = memory space (currently MAIN). Returns the handle in A/X and the first page in Y. |
 | GetRegions | Returns a read-only MAIN pointer (A/X) and slot count (Y) for the unified reservation table. Skip slots whose Space is Unused. |
 | BankState | Queries an actual AUX selector: absent (including mirrors), system (0), available or leased, with the lease owner. |
 | AllocBank | Leases the lowest available nonzero physical AUX selector. |
@@ -35,7 +36,8 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 
 The resident reservation table has 32 eight-byte records (256 bytes). Twelve entries are initialized
 with conservative fixed reservations, including each LC window and shared upper LC separately. The
-remaining 20 slots are shared by command images in MAIN and whole expansion bank leases. Space identifies an unused slot (zero),
+remaining 20 slots cover command images, workspaces, transfers and expansion bank leases.
+Space identifies an unused slot (zero),
 a paged physical region, or AuxBank (a whole physical expansion bank, with both page fields zero).
 Fixed reservations have owner and handle zero and the Fixed flag; a dynamic lease has a nonzero owner
 and handle. Unused slots have no meaningful fields except Space. Other pages are unclassified, not free.
@@ -46,9 +48,8 @@ Owner zero may query but cannot acquire leases. Neither reservation nor release 
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
-Public MAIN and AUX0 page allocations, BASIC workspace loans and the
-module loader are **not implemented yet**. BASIC workspace changes and EDIT compilation still use legacy bounds.
-Granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
+AllocMem currently uses the conservative MAIN window. Interior gaps, AUX0 page allocations, BASIC heap
+loans and the module loader remain planned. BASIC still manages its growing heap outside the table. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
 move down three pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
 Rebuild the system and all disk commands together, since some existing commands import resident addresses.
@@ -100,7 +101,7 @@ applicable, and an address. Distinguish the following cases.
 | Space | Initial policy |
 | --- | --- |
 | Main RAM | Place commands, modules and directly accessible buffers in approved ranges |
-| Auxiliary bank 0 | Track the screen, stub, BASIC and EDIT reservations explicitly. Allow fixed claims first |
+| Auxiliary bank 0 | Track the screen, stub, BASIC and EDIT reservations explicitly. Relocate EDIT before sharing these pages |
 | Main language card | Protect ProDOS, drivers and interrupt code |
 | Auxiliary language card | Track the runtime, lister, monitor and map names according to their actual mappings |
 | Expansion banks | Lease distinct detected banks as whole units, excluding selector zero |
@@ -189,44 +190,34 @@ infrequent command and buffer allocations. Add an index only if measurements jus
 
 ## Kernel interface
 
-Keep GetRamInfo unchanged. The remaining operations are proposals for extending the memory service. The single
-kernel selector with suboperations conserves [stub dispatch slots](../system/stub/data/dispatch-table.asm).
-Use A for the operation and pass any MAIN RAM parameter-block pointer in X/Y (low/high), carry clear on
-success and carry set with an error in A on failure. Publish the eventual ABI through the kernel includes.
+Use `KernelService::Memory` with the operation in A. The [kernel interface](../includes/kernel.intf.asm)
+defines the available selectors. The kernel chooses placement and assigns the current command as owner.
 
-| Operation | Contract |
-| --- | --- |
-| GetRamInfo | Return the installed RAM inventory |
-| MainBounds | Implemented: legacy candidate window; not a grant or a free-space report |
-| GetRegions | Implemented: read-only pointer and slot count; diagnostic clients enumerate occupied records themselves |
-| ReservePages | Claim a specific page range after checking mapping, bounds and conflicts |
-| AllocPages | Choose a suitable contiguous page range and return a handle and location |
-| AllocLargest | Reserve the largest contiguous page range matching the request constraints |
-| FreeMemory | Release an owned allocation by handle |
-| ResizeMemory | Shrink or extend in place when legal, preserving the original on failure |
-| ReleaseOwner | Kernel cleanup of the departing invocation after resources have been closed |
+| Operation | Input | Result | Status |
+| --- | --- | --- | --- |
+| AllocMem | Memory space, nonzero page count | First page and handle | MAIN implemented |
+| AllocLargest | Memory space | First page, page count and handle for the largest usable contiguous range | Planned |
+| FreeMem | Handle | Release a live allocation owned by the caller | Planned |
 
 ### Allocation requests
 
-Specify a location constraint (MAIN, AUX, EXPANSION or eventually ANY_DATA), size in the appropriate unit,
-placement direction, flags and a diagnostic name. Add stricter alignment or bounds when a consumer needs
-them. The kernel supplies the current owner. ANY_DATA requires a caller able to handle every possible
-returned mapping. A directly addressed executable or MLI buffer must request a compatible space explicitly.
+Allocations consist of contiguous, page-aligned 256-byte pages. Callers accept the returned address.
+The public API has no fixed address, address bounds or direction argument. Fixed reservations for
+hardware, system structures and fixed-address file transfers stay internal to the kernel and loader.
 
-```text
-AllocPages
-    Location    MAIN
-    Pages       4
-    Direction   HIGH
-    Name        SERIAL BUFFER
-
-Example result
-    Handle      7
-    Space       MAIN
-    Address     $9400
-
-FreeMemory(7)
+```asm
+    ldx #WORKSPACE_PAGES
+    ldy #MemorySpace::Main
+    memoryService MemoryOp::AllocMem
+    bcs :failed
+    sty WORKSPACE_PAGE
 ```
+
+On success carry is clear, A/X hold the opaque handle (low/high) and Y holds the high byte of
+the base address. The low byte is zero. On failure carry is set and A holds a MemoryError.
+Unsupported spaces currently return InvalidBank. Command exit automatically releases outstanding
+allocations. FreeMem will allow early release by handle and must reject stale or foreign handles
+and attempts to free protected loader records. FreeBank remains specific to whole expansion banks.
 
 The handle identifies the reservation. The returned address supports direct access without a lookup on each
 byte. Keep allocations stationary. Small objects such as BASIC strings, stream contexts and parser state are
@@ -277,10 +268,10 @@ lifetime rules before exposing it. Installed components surviving a command must
 
 ## BASIC and EDIT
 
-BASIC requests a contiguous, address-constrained MAIN arena from the kernel (ideally the largest usable range
-compatible with its fixed program load address and workspace). The fixed-address request is a normal memory
-manager operation, not a special BASIC placement algorithm in the kernel. BASIC alone manages the contents
-and growth of its heap. While it runs, the arena is reserved to BASIC; it may temporarily lend the unused
+BASIC requests three MAIN pages with AllocMem and binds the runtime to the returned page.
+The next step is to use AllocLargest for the BASIC heap. Account for the persistent program
+at its actual load address before granting heap space. BASIC manages growth within the arena.
+While it runs, the arena is reserved to BASIC; it may temporarily lend the unused
 whole-page interval to a child on suspension. The kernel must grant and track those loans explicitly, not
 infer that unsynchronized private workspace is free. Persistent modules and callbacks that can grow the heap
 must not outlive or invalidate the loan.
@@ -308,10 +299,13 @@ While BASIC is suspended, prevent services that change its heap from invalidatin
 Refresh the map after a program replacement. Release child claims before returning control and let BASIC
 resume managing the workspace. No kernel call is needed for each string allocation or garbage collection move.
 
-[EDIT](commands/edit/PLAN.md#memory) illustrates both sides of the design. Claim its fixed auxiliary ranges
-around the existing screen and stub. Describe the gap buffer and compiler scratch separately. In main RAM
-protect the output image against every still-live reservation, including cached modules below EDIT itself.
-A failed compile leaves the previous program and its ownership intact.
+[EDIT](commands/edit/PLAN.md#memory) still loads EDIT.AUX at $0800 and uses assembly-time
+addresses for the gap buffer and compiler scratch. Before enabling AUX page grants alongside EDIT,
+make EDIT.AUX relocatable and use AllocMem in AUX for its image and compiler scratch. Apply fixups
+and bind the compiler tables to the returned addresses. Then use AllocLargest in AUX for the gap
+buffer and derive both buffer limits from its result. Respect the screen and stub reservations.
+Test discontiguous free ranges, a moved image, a smaller buffer and cleanup on partial startup.
+Keep the MAIN compilation destination separate and protect the previous program on failure.
 
 ## Expansion RAM
 
@@ -351,7 +345,7 @@ Unlisted memory is unclassified. The table cannot yet support free-space totals.
 
 The disk command grew from 376 to 821 bytes. With a ProDOS sapling index block and two data blocks,
 the loader reserves six pages. The resident image is unchanged. At the shell prompt the map normally
-shows 13 records (12 fixed and MEM). Running under BASIC adds the parent image.
+shows 13 records (12 fixed and MEM). Running under BASIC adds the parent image and its three-page allocation.
 
 Future views can distinguish hardware capacity from the current allocation window and report
 the largest contiguous allocation alongside totals.
@@ -384,7 +378,7 @@ identical placement decisions.
 
 Deliver the changes in small PRs, keeping the merged kernel foundation usable on a stock //e and preserving
 existing shell and BASIC behavior during the transition. The unified table is already the authority for
-whole expansion bank leases and disk command images. MAIN and AUX0 coverage remains partial.
+whole expansion bank leases, disk command images and command workspaces. MAIN and AUX0 coverage remains partial.
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
@@ -395,11 +389,13 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | [#437](https://github.com/kktos/65c02-virtual-machine/pull/437) | Kernel placement for fixed and relocatable commands | Merged |
 | [#438](https://github.com/kktos/65c02-virtual-machine/pull/438) | Check BLOAD and BRUN destinations and guard running binaries | Merged |
 | [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) | Reserve program transfers for BASIC and EDIT | Merged |
-| EDIT | Protect compilation against live MAIN reservations | Implemented |
-| Next PR | BASIC arena allocation and temporary loans | Planned |
+| [#440](https://github.com/kktos/65c02-virtual-machine/pull/440) | Protect EDIT compilation against live MAIN reservations | Merged |
+| AllocMem | Allocate contiguous MAIN pages for BASIC’s workspace and stacks | Implemented |
+| Next PR | AllocLargest for the BASIC heap and temporary loans to child commands | Planned |
+| Follow-up | FreeMem for early release of command allocations by handle | Planned |
 | Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
 | Follow-up | Replace `KernelService::LoadProgram` with a generic `LoadImage` service that accepts caller-supplied bounds | Planned |
-| Then | AUX page allocation and bank-aware access | Planned |
+| Then | AUX page allocation, relocatable EDIT.AUX and a dynamically sized gap buffer | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
 
 ### Command loader reservations
@@ -459,8 +455,14 @@ writing the header, so an exact fit succeeds and an overlap leaves the previous 
 The table stays stable because the AUX editor makes no allocation or release calls. Recheck the
 limit before saving if the editor gains such calls.
 
-[BASIC](commands/basic/cli/basic.asm) derives child bounds from the program end, STREND and FRETOP
-once initialized. Its workspace and persistent program remain outside command accounting.
+[BASIC](commands/basic/cli/relocator.asm) calls AllocMem before installing BASIC.LC. One
+record covers the runtime workspace, expression stack and control stack. BASIC checks that
+the returned page leaves room for the default variable banks. The kernel uses ALLOC_MAIN to
+place the allocation below existing claims and lowers HIMEM only after success. Command return
+releases the allocation and restores the previous HIMEM, including on installation failure.
+
+[BASIC](commands/basic/cli/basic.asm) still derives child bounds from the program end, STREND and
+FRETOP once initialized. The persistent program, variables and strings still need arena accounting.
 
 The instrumented build leaves SHELL at $A600 and RESIDENT at $AE00. Compared with 4269629,
 SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB (+154 bytes).
@@ -470,8 +472,10 @@ and RESIDENTEND from $B5F1 to $B5FD (+12 bytes), leaving 20 and 3 bytes respecti
 before the argument page and directory buffer. Sharing the reader with BLOAD/BRUN moves
 SHELLEND to $ACF8, RESIDENTEND to $B5FC and the stub helper end to $BCF3. This leaves 8, 4
 and 13 bytes respectively. Sharing the program transfer removes the old bounded reader.
-SHELLEND is now $ACE0 and RESIDENTEND is $B5EA, leaving 32 shell bytes, 22 resident bytes
-and 13 stub helper bytes. Both binary loader commands still fit in one ProDOS block. The largest
+Sharing the service scan in [#441](https://github.com/kktos/65c02-virtual-machine/pull/441)
+moves RESIDENTEND from $B5EA to $B5E2. AllocMem uses the remaining 30 bytes. RESIDENTEND
+now meets DIRBUF at $B600. SHELLEND remains $ACE0 with 32 bytes free, and the stub helper has
+13 bytes free. Both binary loader commands still fit in one ProDOS block. The largest
 ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 
@@ -479,12 +483,9 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
 
 1. **BASIC arena and public MAIN allocation.** Migrate the BASIC arena
    and remaining MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
-   Extend ALLOC_MAIN for ReservePages, AllocPages, AllocLargest, FreeMemory and ResizeMemory
-   as needed (see [Kernel interface](#kernel-interface)).
-   Do not expose arbitrary MAIN allocation to clients or enable interior-gap placement until legacy
-   writers and the BASIC arena are accounted for. Derive compatible bounds from the reservations as
-   placement moves to the kernel. Test exact fits, fragmentation, overflow, in-place resize, table
-   exhaustion, stale handles, foreign frees, out-of-order frees and rollback.
+   Extend the [kernel interface](#kernel-interface) with AllocLargest and FreeMem. Keep interior
+   gaps unavailable until all writers respect the table. Test exact fits, fragmentation, overflow,
+   table exhaustion, stale handles, foreign frees, out-of-order frees and rollback.
    Add a read-only kernel query that takes a start address and an exclusive ceiling and returns the
    contiguous MAIN range available from that address. Stop at the first reservation and return an empty
    range if the start is occupied. Replace EDIT’s `SAVELIMIT` table scan with this query. The query grants
@@ -494,8 +495,8 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
    `[$0801, $8000)` and validate the header and version. The kernel checks the entire image against
    the supplied bounds and live reservations, holds a temporary claim through READ and CLOSE, and
    reports on failure whether the transfer may have changed memory.
-2. **BASIC arena and loans.** Have BASIC request a contiguous MAIN arena compatible with its program's
-   actual fixed address and runtime workspace, ideally as large as possible. BASIC owns and manages
+2. **BASIC arena and loans.** Use AllocLargest for the heap after accounting for the
+   program and runtime workspace. BASIC owns and manages
    its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.
    When BASIC is suspended, use LOADBASE/LOADTOP as the starting point for explicitly lending unused
    whole pages to child commands. Keep the parent's claim and lending constraints authoritative, track

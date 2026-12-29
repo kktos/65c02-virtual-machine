@@ -48,7 +48,7 @@ SERVICE:
 				rts
 
 TABLE:
-				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS
+				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, ALLOC_MEM
 				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
 				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
@@ -175,12 +175,13 @@ ALLOC_BANK:
 RESERVE_BANK:
 				jsr		FIND_BANK
 				beq		CLAIM_BANK
-				bmi		:busy
+				bmi		BANK_BUSY
+INVALID_BANK:
 				lda		#MemoryError::InvalidBank
-				bra		:failed
-:busy
+				bra		BANK_FAILED
+BANK_BUSY:
 				lda		#MemoryError::Busy
-:failed
+BANK_FAILED:
 				sec
 				rts
 
@@ -190,7 +191,7 @@ RESERVE_BANK:
  */
 CLAIM_BANK:
 				jsr		NEW_REGION
-				bcs		:done
+				bcs		ALLOC_DONE
 				lda		REQUEST_BANK
 				sta		REGIONS+MemoryRegion.Bank,y
 				lda		#0
@@ -198,11 +199,35 @@ CLAIM_BANK:
 				sta		REGIONS+MemoryRegion.PageCount,y
 				lda		#MemorySpace::AuxBank
 				sta		REGIONS+MemoryRegion.Space,y
+				ldy		REQUEST_BANK
+RETURN_HANDLE:
 				lda		NEXT_HANDLE
 				ldx		NEXT_HANDLE+1
-				ldy		REQUEST_BANK
-:done
+ALLOC_DONE:
 				rts
+
+/**
+ * Allocate contiguous pages in the current command window. Keep HIMEM
+ * below live allocations for legacy callers until command return.
+ * @in A - Page count from SERVICE.
+ * @in Y - MemorySpace, currently Main only.
+ * @out A,X,Y - Handle low/high and first page on success.
+ * @out C - Set on failure with MemoryError in A.
+ */
+ALLOC_MEM:
+				cpy		#MemorySpace::Main
+				bne		INVALID_BANK
+				pha
+				jsr		MAIN_BOUNDS
+				sta		resident::LOWPAGE
+				stx		resident::LIMITPAGE
+				pla
+				ldx		#0
+				jsr		ALLOC_MAIN
+				bcs		ALLOC_DONE
+				sta		resident::HIMEMPAGE
+				tay
+				bra		RETURN_HANDLE
 
 /**
  * Allocate a session handle and owner. Caller publishes Space last.
