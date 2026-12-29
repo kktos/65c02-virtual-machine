@@ -482,8 +482,13 @@ and are limited to one ProDOS filename component.
 - Install `BIN/BLOAD` and `BIN/BRUN` from the same build as `ASOFT2.SYSTEM`. The kernel places both command images.
   Run `BLOAD -h` or `BRUN -h` to display usage.
   `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
-  The address can be hexadecimal (`$hex`) or decimal and must be within `$0300` up to the byte before BASIC’s workspace while BASIC is active, or up to the byte before the shell (`$A5FF`) otherwise. `BRUN` also calls the binary.
-  Once the arguments are parsed, the resident loader takes over, so the binary can reuse the command's temporary load area.
+  The address can be hexadecimal (`$hex`) or decimal. The complete file must fit from `$0300` up to
+  the byte before BASIC’s workspace while BASIC is active, or through `$A5FF` at the shell.
+  Every page touched must also be available. For example, a load crossing into the text screen
+  (`$0400–$07FF`) fails before any file bytes are written. Empty files are rejected.
+  The binary can reuse the loader’s own command area after control passes to the stub.
+  `BRUN` calls the binary with its pages reserved, so nested shell commands respect the running image.
+  On return the bytes remain in RAM, but a later load can overwrite them.
 - `PR# slot` routes output to a slot. Slot `0` restores screen output. BASIC also has its own `PR#` statement.
 - `CLS` and `HOME` clear the screen.
 - `COLS 40` and `COLS 80` switch between 40 and 80 columns through the 80-column firmware in slot 3.

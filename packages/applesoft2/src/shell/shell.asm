@@ -144,7 +144,6 @@ LOADCOMMAND:
 					bcc		:mapname
 					stz		MAP_COMMAND,x
 				.end
-				stz		resident::ADDRSET
 				stz		RELOC_PAGES
 				jsr		resident::FILEINFO
 				bcc		:info
@@ -258,7 +257,9 @@ LOADCOMMAND:
  */
 READIMAGE:
 				prodos::OPEN	resident::OPENPARMS
-				bcs		:fail
+				bcc		:opened
+				jmp		resident::LOADFAIL
+:opened
 				lda		resident::OPENPARMS.refNum
 				sta		EOFINFO.refNum
 				sta		resident::READPARMS.refNum
@@ -271,11 +272,16 @@ READIMAGE:
 				sta		resident::READPARMS.request
 				ora		EOFINFO.length+1
 				beq		:empty
-				/* Round EOF up to pages. Carry adds one for a partial page. */
+				/* Round (offset + EOF) up to whole pages without wrapping. */
 				lda		EOFINFO.length
-				cmp		#1
+				clc
+				adc		resident::INFOPARMS.auxType
+				tax
 				lda		EOFINFO.length+1
 				sta		resident::READPARMS.request+1
+				adc		#0
+				bcs		:large
+				cpx		#1
 				adc		#0
 				bcs		:large
 				ldx		resident::INFOPARMS.auxType+1
@@ -289,8 +295,9 @@ READIMAGE:
 				bcs		:large
 				sta		resident::DEST+1
 				sta		resident::READPARMS.buffer+1
-				stz		resident::DEST
-				stz		resident::READPARMS.buffer
+				lda		resident::INFOPARMS.auxType
+				sta		resident::DEST
+				sta		resident::READPARMS.buffer
 				jsr		stub::READFILEDATA
 				jsr		CLOSEIMAGE
 				bcs		:fail

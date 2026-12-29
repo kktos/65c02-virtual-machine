@@ -92,15 +92,29 @@ ENDCOMMAND:
 
 /* Finish BLOAD and BRUN outside the command image, which the binary can overwrite. */
 BINRUN:
-				jsr		resident::LOADFILE
+				jsr		READ_BINARY
 				bcs		BINDONE
 				jsr		resident::BINCALL
 				bra		BINDONE
 BINLOAD:
-				jsr		resident::LOADFILE
+				jsr		READ_BINARY
 BINDONE:
 				lda		#0
 				rts
+
+/**
+ * Hand off the command pages before loading a binary over them. READIMAGE
+ * holds the destination through BRUN's call until normal command cleanup.
+ * @out C - Set on failure.
+ */
+READ_BINARY:
+				jsr		memory::RETIRE_IMAGE
+				bcs		:invalid
+				lda		CMD_HIMEM
+				sta		resident::HIMEMPAGE
+				jmp		shell::READIMAGE
+:invalid
+				jmp		resident::BADADDR
 
 /* Copy the length-prefixed pathname from shell scratch to the caller's buffer.
    Keep the scanner's length, stopping character and offset in X, A and Y. */

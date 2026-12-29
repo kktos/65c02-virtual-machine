@@ -378,6 +378,37 @@ FREE_BANK:
 				rts
 
 /**
+ * Retire only the departing binary loader image. The stub has taken control
+ * and HIMEMPAGE still identifies the image, even for nested invocations.
+ * @out C - Clear when the current owner's MAIN image was found.
+ */
+RETIRE_IMAGE:
+				ldx		stub::CURRENT_OWNER
+				beq		:missing
+				ldy		#0
+:scan
+				lda		REGIONS+MemoryRegion.Space,y
+				cmp		#MemorySpace::Main
+				bne		:next
+				txa
+				cmp		REGIONS+MemoryRegion.Owner,y
+				bne		:next
+				lda		resident::HIMEMPAGE
+				cmp		REGIONS+MemoryRegion.FirstPage,y
+				beq		:found
+:next
+				nextRegion
+				bne		:scan
+:missing
+				sec
+				rts
+:found
+				lda		#MemorySpace::Unused
+				sta		REGIONS+MemoryRegion.Space,y
+				clc
+				rts
+
+/**
  * Releases all claims belonging to the departing invocation, before the owner id is reused.
  * @out A,X,Y - Clobbered.
  */
