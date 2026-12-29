@@ -155,7 +155,7 @@ EDIT:
 
 /**
  * Tells the editor where its save writes the program: over BASIC's, when EDIT opens it from the BASIC prompt, its
- * end below the variable banks and below this command (pass 2 must not write over it). Elsewhere (a named file,
+ * end below the variable banks and clear of all live MAIN reservations. Elsewhere (a named file,
  * the `>` prompt) the save is off.
  * @out TARGET - The program's address.
  * @out A,X,Y - Clobbered.
@@ -170,10 +170,10 @@ SAVETARGET:
 				bcs		:done
 				sta		TARGET
 				stx		TARGET+1
-				cpy		#>EDIT
-				bcc		:limit
-				ldy		#>EDIT
-:limit
+				jsr		SAVELIMIT
+				bcs		:done
+				lda		TARGET
+				ldx		TARGET+1
 				php
 				sei
 				sta		io::RAMWRTON
@@ -187,6 +187,60 @@ SAVETARGET:
 				plp
 :done
 				rts
+
+/**
+ * Clips the compiler's output at the first occupied MAIN page, including EDIT itself.
+ * The AUX editor makes no allocation or release calls before returning to MAIN.
+ * @in TARGET - First output byte.
+ * @in Y - BASIC's exclusive upper page.
+ * @out Y - Exclusive upper page, at most TARGET's page if the start is occupied.
+ * @out C - Set if the reservation table is unavailable.
+ * @out A,X,CMD_PTR - Clobbered.
+ */
+SAVELIMIT:
+				sty		CEILING
+				memoryService	MemoryOp::GetRegions
+				bcs		:done
+				sta		CMD_PTR
+				stx		CMD_PTR+1
+				tya
+				tax
+:slot
+				ldy		#MemoryRegion.Space
+				lda		(CMD_PTR),y
+				cmp		#MemorySpace::Main
+				bne		:next
+				ldy		#MemoryRegion.FirstPage
+				lda		(CMD_PTR),y
+				cmp		CEILING
+				bcs		:next
+				cmp		TARGET+1
+				bcs		:clip
+				lda		TARGET+1
+				sec
+				sbc		(CMD_PTR),y
+				ldy		#MemoryRegion.PageCount
+				cmp		(CMD_PTR),y
+				bcs		:next
+				lda		TARGET+1
+:clip
+				sta		CEILING
+:next
+				clc
+				lda		CMD_PTR
+				adc		#.size(MemoryRegion)
+				sta		CMD_PTR
+				bcc		:advance
+				inc		CMD_PTR+1
+:advance
+				dex
+				bne		:slot
+				ldy		CEILING
+				clc
+:done
+				rts
+
+CEILING:		.db		0
 
 /** Restores the display after the loading view or the editor. */
 RESTOREDISPLAY:

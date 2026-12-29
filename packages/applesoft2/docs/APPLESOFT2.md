@@ -496,8 +496,10 @@ and are limited to one ProDOS filename component.
 - `CLS` and `HOME` clear the screen.
 - `COLS 40` and `COLS 80` switch between 40 and 80 columns through the 80-column firmware in slot 3.
 - `ECHO text` prints its arguments.
-- `EDIT` opens a full-screen editor in 80 columns (`COLS 80` first). Its code, `BIN/EDIT.AUX`, runs in aux RAM. Phase 1
-  edits an empty buffer only; see [the plan](../src/shell/commands/edit/PLAN.md).
+- `EDIT` opens a full-screen editor in 80 columns (`COLS 80` first). Its code, `BIN/EDIT.AUX`, runs in aux RAM. From the
+  BASIC prompt, open `EDIT` without a filename and press Open-Apple S to compile the text into MAIN memory.
+  If the program would overlap a reserved page, `OUT OF MEMORY` leaves the previous program intact.
+  See [the editor plan](../src/shell/commands/edit/PLAN.md).
 - `MON` runs the ROM monitor behind a `*` prompt of its own. It reads each line itself, then:
   - a line that starts with `!` goes to the shell (`*!CATALOG`);
   - `Q` alone returns to the shell;

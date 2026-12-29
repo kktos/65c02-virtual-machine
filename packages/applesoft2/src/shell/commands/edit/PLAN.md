@@ -243,8 +243,8 @@ against `compileApplesoft`.
    `CONT` refused). The program is `LOADED`.
 
 **Where a save goes**: before entering the editor, `BIN/EDIT` asks BASIC (`Service::ProgramChanged`, `Where`): the
-loaded program's address, or `$0801` with none, and the banks' default base (`$8000`). The limit is that base, or
-`BIN/EDIT`'s own page when the shell put it lower (after variables moved down by `LOMEM:`). It writes them in the
+loaded program's address, or `$0801` with none, and the banks' default base (`$8000`). It checks `GetRegions` and lowers
+the limit to the first live MAIN reservation in the output range, including `BIN/EDIT` itself. It writes the
 compiler's `BASE` and `LIMIT` in aux RAM, and turns the save on (`CANSAVE`). Without BASIC at its prompt (the `>`
 prompt, a named file) the save says `OPEN FROM BASIC TO SAVE`. The editor returns whether it saved; after any save,
 even one followed by discarded edits, `BIN/EDIT` commits (`Commit`, the address).
@@ -510,7 +510,7 @@ checked in 1) leaves the text in `EDITSAVE.TMP` and says so. The ProDOS errors b
 Both write the same bytes, so **one compile** serves both: at `]` the program compiled into memory at `LOADAT` is the
 one written to the file, from `compiler::BASE` to `compiler::ENDAT` (`ENDAT` from `PLACELINES`, exported), its aux
 type `BASE`. At `>` there is no program in memory: the compiler writes at `$0801` (`sys::PROGSTART`), or at the
-address of the AS2 file EDIT opened (`LoadProgram`'s), with `LIMIT` the smaller of `$8000` and `BIN/EDIT`'s page.
+address of the AS2 file EDIT opened (`LoadProgram`'s), with `LIMIT` respecting all live MAIN reservations.
 That area is free at `>`: the AS2 file opened there was already listed into aux. (verify) that nothing of an exited
 BASIC lives in `$0801-$7FFF`.
 

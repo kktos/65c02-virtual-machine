@@ -394,9 +394,9 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | [#436](https://github.com/kktos/65c02-virtual-machine/pull/436) | Keep commands out of shared scratch | Merged |
 | [#437](https://github.com/kktos/65c02-virtual-machine/pull/437) | Kernel placement for fixed and relocatable commands | Merged |
 | [#438](https://github.com/kktos/65c02-virtual-machine/pull/438) | Check BLOAD and BRUN destinations and guard running binaries | Merged |
-| LoadProgram | Reserve program transfers for BASIC and EDIT | Implemented |
-| Next PR | Protect EDIT compilation against live MAIN reservations | Planned |
-| Then | BASIC arena allocation and temporary loans | Planned |
+| [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) | Reserve program transfers for BASIC and EDIT | Merged |
+| EDIT | Protect compilation against live MAIN reservations | Implemented |
+| Next PR | BASIC arena allocation and temporary loans | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
 
@@ -450,12 +450,15 @@ never started, so a failed preflight preserves BASIC's loaded program and contin
 short transfer or subsequent close error sets V because the destination may have changed.
 BASIC still checks the fast-form header after a successful transfer.
 
-Legacy writers still limit what can safely be allocated.
+[EDIT](commands/edit/edit.asm) reads GetRegions before entering AUX. Its output ends at or below
+BASIC's limit and the first live MAIN reservation at or above the target, including EDIT itself.
+A reservation spanning the target leaves no room. The compiler checks the complete layout before
+writing the header, so an exact fit succeeds and an overlap leaves the previous program intact.
+The table stays stable because the AUX editor makes no allocation or release calls. Recheck the
+limit before saving if the editor gains such calls.
 
-- [BASIC](commands/basic/cli/basic.asm) derives child bounds from the program end, STREND and FRETOP
-  once initialized. Its workspace and persistent program remain outside command accounting.
-- [EDIT](commands/edit/edit.asm) uses its own AUX buffer and caps compilation at the lower of the
-  program service limit and EDIT's load address. Its output belongs to the program.
+[BASIC](commands/basic/cli/basic.asm) derives child bounds from the program end, STREND and FRETOP
+once initialized. Its workspace and persistent program remain outside command accounting.
 
 The instrumented build leaves SHELL at $A600 and RESIDENT at $AE00. Compared with 4269629,
 SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB (+154 bytes).
@@ -472,7 +475,7 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
 
 ### Following milestones
 
-1. **Writer migration and public MAIN allocation.** Migrate EDIT compilation
+1. **BASIC arena and public MAIN allocation.** Migrate the BASIC arena
    and remaining MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
    Extend ALLOC_MAIN for ReservePages, AllocPages, AllocLargest, FreeMemory and ResizeMemory
    as needed (see [Kernel interface](#kernel-interface)).
