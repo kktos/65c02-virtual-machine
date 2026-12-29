@@ -13,35 +13,26 @@ ENTRY:
 					beq		:fail
 					bmi		:fail		; $80 and above are the system's
 
-					ldx		#stub::MAX_SERVICE_COUNT-1
-:taken
-					cmp		stub::IDS,x
-					beq		:fail
-					dex
-					bpl		:taken
+					jsr		FIND_SERVICE
+					bcc		:fail		; already registered
 
 					ldy		#ServiceDescriptor.Target
 					lda		(PTR),y
 					iny
 					ora		(PTR),y
 					beq		:fail		; no handler
-					ldx		#stub::MAX_SERVICE_COUNT-1
-:free
-					lda		stub::IDS,x
-					beq		:claim
-					dex
-					cpx		#stub::SHELL_SERVICES-1
-					bne		:free
+					lda		#0
+					jsr		FIND_SERVICE
+					bcs		:fail
+					cmp		#stub::SHELL_SERVICES
+					bcs		:claim
 :fail
 					sec
 					rts
 :claim
+					tay
 					lda		(PTR)
-					sta		stub::IDS,x
-					txa
-					asl
-					asl
-					tax
+					sta		stub::IDS,y
 					lda		stub::CURRENT_OWNER
 					sta		stub::DISPATCHTABLE+ServiceEntry.Owner,x
 					ldy		#ServiceDescriptor.Flags

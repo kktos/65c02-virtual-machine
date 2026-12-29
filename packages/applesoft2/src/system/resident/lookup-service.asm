@@ -39,6 +39,17 @@ ENTRY:
 :skipped
 					pla
 :find
+					; Fall through with the service id in A.
+				.end
+
+/**
+ * Searches backwards through IDS, preserving the dispatcher's stack index in Y.
+ * @in A - Service id, or zero to find a free slot.
+ * @out C - Set if no slot matches.
+ * @out A - Slot index on success.
+ * @out X - ServiceEntry byte offset on success.
+ */
+				.proc	FIND_SERVICE
 					ldx		#stub::MAX_SERVICE_COUNT-1
 :scan
 					cmp		stub::IDS,x
@@ -49,9 +60,11 @@ ENTRY:
 					rts
 :found
 					txa
+					pha
 					asl
 					asl
 					tax
-					clc
+					pla
+					; The row offset fits in X, so the second ASL cleared carry.
 					rts
 				.end
