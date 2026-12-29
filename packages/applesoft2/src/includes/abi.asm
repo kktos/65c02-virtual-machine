@@ -1,4 +1,4 @@
-/* Where a disk command is loaded and run: the Directory and String Scratch buffer, free while the shell runs. */
+/* Shared directory and string scratch. Shell calls can overwrite it with the alias overlay. */
 SHELL_COMMAND_ORG	.equ	$B600
 
 /* A relocatable command (aux type $0000), loaded where it fits: its header is a BRK, so the code never runs unrelocated,
