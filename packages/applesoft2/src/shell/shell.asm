@@ -4,8 +4,7 @@
 				.segment	SHELL
 				.namespace	shell
 
-/* The ProDOS shell runs at the prompt with BASIC suspended. Its command image
-   uses the directory scratch buffer or the overlay below the resident shell. */
+/* The alias overlay can replace the entire scratch buffer on shell reentry. */
 				.assert	SHELL_COMMAND_ORG == resident::DIRBUF, "shell command address must match the directory buffer"
 
 SHELL_PROMPT	.equ	'>'
@@ -171,28 +170,9 @@ LOADCOMMAND:
 				sta		resident::LIMITPAGE
 
 				lda		resident::INFOPARMS.auxType+1
-				beq		:relocatable
-				cmp		#>SHELL_COMMAND_ORG
-				beq		:smallcmd
-				bit		resident::LOADMODE
-				bpl		:readfile
-
-				cmp		resident::LOWPAGE
-				bcc		:badcmdaddr
-				cmp		resident::LIMITPAGE
-				bcc		:readfile
-:badcmdaddr
-				errorout	MSGCMDADDR
-:smallcmd								; the command buffer is outside live BASIC memory
-				sta		resident::LOWPAGE
-				lda		#>resident::IOBUF
-				sta		resident::LIMITPAGE
-:readfile
-				lda		resident::INFOPARMS.auxType+1
-				bra		:image
+				bne		:image
 
 /* A relocatable command goes just below the load limit, reserving two pages per ProDOS block. */
-:relocatable
 				lda		resident::INFOPARMS.blocksUsed+1
 				bne		:toobig
 
@@ -227,6 +207,10 @@ LOADCOMMAND:
 :overflow
 				dec		stub::CURRENT_OWNER
 :outside
+				bit		resident::LOADMODE
+				bpl		:badaddr
+				errorout	MSGCMDADDR
+:badaddr
 				jmp		resident::BADADDR
 :toobig
 				jmp		resident::TOOBIG

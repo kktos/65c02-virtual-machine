@@ -249,8 +249,6 @@ CLAIM_COMMAND:
 				lda		resident::DEST+1
 				cmp		BOUND_TOP
 				bcs		:done
-				cmp		#>SHELL_COMMAND_ORG
-				beq		:scratch
 				lda		BOUND_TOP
 				cmp		#>.segment("SHELL").start+1
 				bcs		:done
@@ -284,10 +282,6 @@ CLAIM_COMMAND:
 				rts
 :invalid
 				sec
-				rts
-:scratch
-				lda		BOUND_TOP
-				cmp		#>resident::IOBUF+1
 				rts
 
 /**
