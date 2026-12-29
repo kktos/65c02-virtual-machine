@@ -943,7 +943,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
-		expect(call(memoryOps.ALLOCMEM! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		expect(call(memoryOps.ALLOCLARGEST! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		const alloc = (pages: number) => call(memoryOps.ALLOCMEM!, pages, memorySpaces.MAIN!);
 		m.bus.write(LOADBASE!, 0x7d);
@@ -969,6 +969,109 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(HIMEMPAGE!)).toBe(0x7d);
 		expect(alloc(1)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
 		expect(m.bus.read(guard)).toBe(memorySpaces.MAIN);
+	});
+
+	it("grants the largest eligible MAIN range and returns its live record", () => {
+		const m = bootSystem(newFiles());
+		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces } = dispatcherSymbols();
+		const { REGIONS, NEXT_HANDLE } = memorySymbols();
+		const { LOADMODE, LOADBASE, LOADTOP, HIMEMPAGE } = residentSymbols();
+		const owner = stubSymbols().CURRENT_OWNER!;
+		const largest = (space = memorySpaces.MAIN!) => {
+			const code = assembleListing(
+				PROGRAM,
+				`LDY #${space}\nLDA #${memoryOps.ALLOCLARGEST}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
+			);
+			m.bus.load(PROGRAM, code);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			const a = m.regs.getUint8(REG_A_OFFSET);
+			if (m.regs.getUint8(REG_STATUS_OFFSET) & CARRY) return a;
+			const record = a | (m.regs.getUint8(REG_X_OFFSET) << 8);
+			expect(word(m, record + 6)).toBe(word(m, NEXT_HANDLE!));
+			expect(m.regs.getUint8(REG_Y_OFFSET)).toBe(m.bus.read(record + 2));
+			expect(m.bus.read(HIMEMPAGE!)).toBe(m.bus.read(record + 2));
+			return Array.from(m.bus.readPhysicalRange(record, 5));
+		};
+		const snapshot = () => [
+			m.bus.read(HIMEMPAGE!),
+			word(m, NEXT_HANDLE!),
+			...m.bus.readPhysicalRange(REGIONS!, 256),
+		];
+		const initial = snapshot();
+		expect(largest()).toBe(memoryErrors.NOOWNER);
+		m.bus.write(owner, 1);
+		expect(largest(memorySpaces.AUX!)).toBe(memoryErrors.INVALIDBANK);
+		expect(snapshot()).toEqual(initial);
+		m.bus.write(LOADMODE!, 0x80);
+		m.bus.write(LOADBASE!, 0x40);
+		m.bus.write(LOADTOP!, 0x80);
+		const main = memorySpaces.MAIN!;
+		const put = (slot: number, space: number, page: number, count: number) =>
+			m.bus.load(REGIONS! + slot * 8, Uint8Array.of(space, 0, page, count, 7, 0, slot, 0));
+		put(31, main, 0x41, 1);
+		put(28, main, 0x70, 2);
+		put(22, memorySpaces.AUX!, 0x40, 4);
+		put(13, main, 0x3f, 2);
+		const blocked = snapshot();
+		expect(largest()).toBe(memoryErrors.NOMEMORY);
+		expect(snapshot()).toEqual(blocked);
+		put(13, main, 0x3f, 1);
+		expect(largest()).toEqual([main, 0, 0x40, 1, 1]);
+		const empty = snapshot();
+		expect(largest()).toBe(memoryErrors.NOMEMORY);
+		expect(snapshot()).toEqual(empty);
+		m.bus.write(LOADMODE!, 0);
+		expect(largest()).toEqual([main, 0, 0x08, 0x3f - 0x08, 1]);
+		for (let i = 12; i < 32; i++) put(i, memorySpaces.AUX!, i, 1);
+		m.bus.write(HIMEMPAGE!, INITIAL_HIMEM >> 8);
+		const full = snapshot();
+		expect(largest()).toBe(memoryErrors.TABLEFULL);
+		expect(snapshot()).toEqual(full);
+	});
+
+	it("returns the largest MAIN allocation to the shell even on command error", () => {
+		const files = newFiles();
+		const { entry, kernelSelectors, memoryOps, memorySpaces } = dispatcherSymbols();
+		const at = 0x9000;
+		const marker = 0x6100;
+		const data = assembleListing(
+			at,
+			[
+				`LDY #${memorySpaces.MAIN}`,
+				`LDA #${memoryOps.ALLOCLARGEST}`,
+				`JSR ${entry}`,
+				`.DB ${kernelSelectors.MEMORY}`,
+				`STY ${marker}`,
+				"STA $06",
+				"STX $07",
+				"LDY #3",
+				"LDA ($06),Y",
+				`STA ${marker + 1}`,
+				"LDA #7",
+				"RTS",
+			].join("\n"),
+		);
+		files.files.set("/VOL/BIN/LARGEST", { type: TYPE_BIN, aux: at, data });
+		const m = bootSystem(files);
+		for (let i = 0; i < 2; i++) {
+			m.bus.write(marker, 0);
+			expect(type(m, files, "LARGEST")).toContain("COMMAND EXIT $07");
+			expect(m.bus.read(marker)).toBe(0x08);
+			expect(m.bus.read(marker + 1)).toBe((at >> 8) - 0x08);
+			expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(INITIAL_HIMEM >> 8);
+			expect(m.bus.read(memorySymbols().REGIONS! + 13 * 8)).toBe(0);
+		}
+		installProgram(files, "DEMO", '10 DIM A%(20): A%(0)=42: S$="KE"+"PT": STOP\n20 PRINT S$;A%(0)');
+		type(m, files, "BASIC");
+		expect(type(m, files, "RUN DEMO")).toContain("BREAK IN 10");
+		m.bus.write(marker, 0);
+		expect(type(m, files, "SHELL LARGEST")).toContain("COMMAND EXIT $07");
+		const page = m.bus.read(marker);
+		expect(page).toBeGreaterThanOrEqual(0x80);
+		expect(page + m.bus.read(marker + 1)).toBe(at >> 8);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(BASIC_HEAP_TOP >> 8);
+		expect(type(m, files, "CONT")).toContain("KEPT42");
 	});
 
 	it("allocates MAIN downward across unordered claims without filling interior gaps", () => {
