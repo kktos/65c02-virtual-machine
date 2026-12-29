@@ -53,11 +53,18 @@ RELOCBOUNDS:
 
 /* A child can call its parent's services. Release just the child's slots when it returns. */
 CALLCOMMAND:
-				inc		CURRENT_OWNER
 				lda		shell::SHELLARGLEN
 				ldx		#<shell::SHELLARGS
 				ldy		#>shell::SHELLARGS
-				jsr		resident::BINCALL
+				jmp		resident::BINCALL
+
+/**
+ * Drop this invocation's claims and services and restore its parent.
+ * @in A - Command status.
+ * @out A - Preserved.
+ */
+ENDCOMMAND:
+				cld
 				pha
 				jsr		memory::RELEASE_OWNER
 				ldx		#(MAX_SERVICE_COUNT-1)*.size(ServiceEntry)	; a slot's row

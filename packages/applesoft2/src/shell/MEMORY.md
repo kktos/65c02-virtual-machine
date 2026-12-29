@@ -35,7 +35,7 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 
 The resident reservation table has 32 eight-byte records (256 bytes). Twelve entries are initialized
 with conservative fixed reservations, including each LC window and shared upper LC separately. The
-remaining 20 slots can hold dynamic whole expansion bank leases. Space identifies an unused slot (zero),
+remaining 20 slots are shared by command images in MAIN and whole expansion bank leases. Space identifies an unused slot (zero),
 a paged physical region, or AuxBank (a whole physical expansion bank, with both page fields zero).
 Fixed reservations have owner and handle zero and the Fixed flag; a dynamic lease has a nonzero owner
 and handle. Unused slots have no meaningful fields except Space. Other pages are unclassified, not free.
@@ -46,7 +46,7 @@ Owner zero may query but cannot acquire leases. Neither reservation nor release 
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
-MAIN and AUX0 page allocations, MAIN command accounting, BASIC workspace loans, MEM map reporting and the
+General MAIN and AUX0 page allocations, BASIC workspace loans, MEM map reporting and the
 module loader are **not implemented yet**. In particular BLOAD/BRUN and LoadProgram still use legacy bounds;
 granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
@@ -70,7 +70,7 @@ Rebuild the system and all disk commands together, since some existing commands 
 - [Expansion RAM](#expansion-ram)
 - [MEM and the VM map](#mem-and-the-vm-map)
 - [Roadmap and verification](#roadmap-and-verification)
-  - [Next PR: command loader reservations](#next-pr-command-loader-reservations)
+  - [Command loader reservations](#command-loader-reservations)
   - [Following milestones](#following-milestones)
 - [Open decisions](#open-decisions)
 
@@ -368,67 +368,51 @@ identical placement decisions.
 
 Deliver the changes in small PRs, keeping the merged kernel foundation usable on a stock //e and preserving
 existing shell and BASIC behavior during the transition. The unified table is already the authority for
-whole expansion bank leases; it is not yet a complete account of MAIN or AUX0.
+whole expansion bank leases and disk command images. MAIN and AUX0 coverage remains partial.
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | [#431](https://github.com/kktos/65c02-virtual-machine/pull/431) | Kernel foundation: physical inventory, unified reservations, bank leases, GetRegions | Merged |
-| Next PR | Shell command reservations and owner lifecycle; existing placement retained | Planned |
-| Following PR | MEM MAP: display the reservation table | Planned |
+| Command loader | Shell command reservations and owner lifecycle | Implemented |
+| Next PR | MEM MAP: display the reservation table | Planned |
 | Then | General MAIN page allocator and migration of legacy writers | Planned |
 | Then | BASIC arena allocation and temporary loans | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
 
-### Next PR: command loader reservations
+### Command loader reservations
 
-Make [LOADCOMMAND](shell.asm) the first MAIN-memory client of the kernel. Keep the current placement
-algorithm (page-aligned fixed-address commands and relocatable commands placed high-to-low using the
-existing limits). Record what it actually reserves, rather than introducing a new independent placement
-policy or making the whole table look complete. The shell still chooses where to load; the kernel validates
-and records the reservation.
+[LOADCOMMAND](shell.asm) still chooses the address using HIMEM and the existing BASIC child limits.
+It starts the invocation before opening the file. READIMAGE uses ProDOS GET_EOF on the same open
+reference as READ. It rejects empty files, overflow and insufficient space before writing. A fixed
+image takes the ceiling of EOF in pages. A relocatable image takes two pages per ProDOS block,
+including index blocks, even when EOF is smaller. READ requests exactly EOF and must transfer it all.
+The VM marker describes the bytes read, so it can be smaller than the reservation.
 
-1. Determine the image's required page range using the existing file information and placement rules.
-   For relocatable commands, record the conservative extent currently reserved from the ProDOS block
-   count; never let a file read or relocation exceed the claimed extent. Handle empty images and
-   arithmetic overflow before writing. Retain the current BASIC child bounds and command-buffer rules.
-2. Establish the new invocation owner before claiming memory or reading the image. Today
-   [CALLCOMMAND](../system/stub/stub.helpers.asm) increments CURRENT_OWNER only before execution.
-   Separate the begin/end owner lifecycle from the call itself, so a failed load or relocation can
-   also unwind it. Preserve the parent owner, its HIMEM/CMD_HIMEM and its service registrations.
-3. Before writing any command bytes, have the kernel claim the required MAIN pages in the unified
-   table under that owner. Use an internal fixed-range reservation primitive initially, with ownership,
-   mapping, bounds, overlap and table-capacity checks. Reuse the existing handle policy and release
-   mechanism. A fixed-address command is a normal exact-range request, not an exception to accounting.
-4. Commands loaded into the already-reserved system command/alias scratch area need explicit handling:
-   keep its underlying fixed reservation owned by the kernel, preserve the existing reuse rules, and
-   do not count the same pages twice or free the permanent reservation on command return. If active
-   use must be tracked, model it as a bounded borrow rather than an independent overlapping allocation.
-5. Load and relocate only inside the recorded extent, publish the existing VM markers, and execute
-   under the same owner. Keep the legacy HIMEM/load bounds behavior for the duration of this PR.
-6. On every exit (including failed read, invalid relocation or an error return), remove the invocation's
-   service registrations and release its dynamic reservations before reusing its owner number. Restore
-   the parent owner, bounds, mapping and return status. Do not write to a failed or conflicting claim.
+[CLAIM_COMMAND](../system/resident/memory.asm) checks the half-open MAIN interval against every
+live MAIN record. It shares the slot and session handle sequence with expansion leases. The fixed
+command/alias buffer [$B600, $B800) stays under its permanent system reservation. A command starting
+at $B600 can reuse that buffer within its existing limits without taking a second slot or handle.
+[ENDCOMMAND](../system/stub/stub.helpers.asm) releases the current owner's claims and services on
+failure or return, before restoring the parent owner. The existing two-pass relocator validates all
+fixups against the transferred image before applying any.
 
-This is a transitional reservation/validation step, not a general public MAIN allocator. In particular,
-BLOAD/BRUN, LoadProgram, BASIC and EDIT still have independent write paths. Identify them and document
-their current limits; do not allow arbitrary new MAIN allocations until all relevant writers enforce
-the same reservations. Persistent BLOAD/BRUN data and BASIC program results must not automatically
-be treated as temporary allocations belonging to the command that wrote them.
+Legacy writers still limit what can safely be allocated.
 
-Acceptance criteria:
+- [BLOAD and BRUN](commands/binload/binload.asm) load from BINFIRST up to CMD_HIMEM and can reuse
+  their own command image after handing control to the stub. Their output survives command cleanup.
+- [LoadProgram](../system/resident/resident.asm) checks the program start page and LIMIT ($8000).
+  It does not consult the region table.
+- [BASIC](commands/basic/cli/basic.asm) derives child bounds from the program end, STREND and FRETOP
+  once initialized. Its workspace and persistent program remain outside command accounting.
+- [EDIT](commands/edit/edit.asm) uses its own AUX buffer and caps compilation at the lower of the
+  program service limit and EDIT's load address. Its output belongs to the program.
 
-- The fixed table survives repeated commands unchanged. A live ordinary disk command has a MAIN record
-  with the correct owner and conservative page range; no live claim remains after it returns.
-- Parent and child commands have distinct owners and nonconflicting claims; child cleanup leaves the
-  parent's memory and services intact, including when a child returns an error.
-- A failed claim (including a full unified table), read or relocation does not leave a record, register
-  a service, reuse a live owner or corrupt any still-live allocation. Verify rollback and sentinel bytes.
-- Exercise fixed-address and relocatable commands, the system scratch/alias path, strict BASIC child
-  bounds, exact fit, one-page shortage, and repeated nested invocations.
-- Existing commands, BLOAD/BRUN and BASIC tests retain their current behavior. Compare the observed
-  reservations with the existing VM map, and verify identical behavior with VM instrumentation disabled.
-  Measure the resident footprint and peak table use; do not enlarge the table silently.
+The instrumented build leaves SHELL at $A600 and RESIDENT at $AE00. Compared with 4269629,
+SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB (+154 bytes).
+That leaves 23 and 5 bytes respectively before the argument page and directory buffer. The largest
+ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
+uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 
 ### Following milestones
 
