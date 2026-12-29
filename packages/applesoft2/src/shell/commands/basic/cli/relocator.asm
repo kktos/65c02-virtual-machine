@@ -29,13 +29,13 @@ RELOCATE:
 				ldx		#errors::BASIC_SOURCE
 				bra		:report
 :bounds
-				/* Leave room for BASIC's default variable banks below the workspace. */
-				lda		resident::HIMEMPAGE
-				cmp		#(>resident::LIMIT)+WORKSPACE_PAGES+1
-				bcc		:tooBig
 				ldx		#WORKSPACE_PAGES
-				memoryService	MemoryOp::ClaimWorkspace
-				bcc		:start
+				ldy		#MemorySpace::Main
+				memoryService	MemoryOp::AllocMem
+				bcs		:tooBig
+				sty		basic::WORKSPACE_PAGE
+				cpy		#(>resident::LIMIT)+1	; leave room for the default variable banks
+				bcs		:start
 :tooBig
 				lda		#LoadError::TooLarge
 				ldx		#LoadErrorSource::Kernel
@@ -59,7 +59,7 @@ RELOCATE:
 				bcs		:report
 				jsr		BINDWORKSPACE
 				.if		VM_MEMORY_MAP
-					lda		resident::HIMEMPAGE
+					lda		basic::WORKSPACE_PAGE
 					sta		:workspace+ADD_REGION_ADDR+1
 					inc		a
 					sta		:expr+ADD_REGION_ADDR+1
@@ -82,7 +82,7 @@ BINDWORKSPACE:
 				io::useAuxZPLC
 				io::useLCBank1
 				stz		WORKPTR
-				lda		resident::HIMEMPAGE
+				lda		basic::WORKSPACE_PAGE
 				sta		WORKPTR+1
 				sec
 				sbc		runtime::WORKPAGE	; rebase the already-patched runtime if this launch moved

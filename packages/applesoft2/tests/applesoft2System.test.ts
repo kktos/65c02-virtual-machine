@@ -788,6 +788,25 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 	});
 
+	it("binds BASIC to the pages AllocMem returns across a gap below its image", () => {
+		const files = newFiles();
+		installProgram(files, "DEMO", '10 FOR I=1 TO 2: PRINT I*3: NEXT');
+		const m = bootSystem(files);
+		const guard = memorySymbols().REGIONS! + 31 * 8;
+		const page = (BASIC_ORG >> 8) - 1;
+		// Occupy the page after the loader has placed BASIC but before it requests its workspace.
+		files.files.get("/VOL/BIN/BASIC")!.beforeRead = () => {
+			m.bus.load(guard, Uint8Array.of(dispatcherSymbols().memorySpaces.MAIN!, 0, page, 1, 7, 0, 42, 0));
+			m.bus.write(page << 8, 0xa5);
+		};
+		type(m, files, "BASIC");
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe((BASIC_HEAP_TOP >> 8) - 1);
+		expect(type(m, files, "RUN DEMO")).toMatch(/\n3\n6$/);
+		type(m, files, "EXIT");
+		expect(m.bus.read(page << 8)).toBe(0xa5);
+		expect(m.bus.read(guard)).toBe(dispatcherSymbols().memorySpaces.MAIN);
+	});
+
 	it("holds the BASIC workspace and stacks across a child and releases them on EXIT", () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/MEM", { type: TYPE_BIN, aux: RELOCATABLE, storage: STORAGE_SAPLING, data: shellMem });
@@ -864,11 +883,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.readPhysicalRange(info + 2, bitmap.length)).toEqual(bitmap);
 	});
 
-	it("exposes the unified reservation table and enforces MAIN bounds for workspace claims", () => {
+	it("exposes the unified reservation table and allocates contiguous MAIN pages within child bounds", () => {
 		const m = bootSystem(newFiles());
 		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces, memoryRegionFlags } = dispatcherSymbols();
-		const call = (op: number, arg = 0) => {
-			const code = assembleListing(PROGRAM, `LDX #${arg}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`);
+		const call = (op: number, arg = 0, space = 0) => {
+			const code = assembleListing(
+				PROGRAM,
+				`LDY #${space}\nLDX #${arg}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
+			);
 			m.bus.load(PROGRAM, code);
 			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
 			runUntil(m, () => pc(m) === PROGRAM + code.length);
@@ -916,24 +938,32 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
-		expect(call(memoryOps.CLAIMWORKSPACE! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		expect(call(memoryOps.ALLOCMEM! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
-		const claim = (pages: number) => call(memoryOps.CLAIMWORKSPACE!, pages);
+		const alloc = (pages: number) => call(memoryOps.ALLOCMEM!, pages, memorySpaces.MAIN!);
 		m.bus.write(LOADBASE!, 0x7d);
-		expect(claim(1)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
-		m.bus.write(HIMEMPAGE!, 0x80);
-		expect(claim(3)).toMatchObject({ a: memoryErrors.NOOWNER, carry: CARRY });
+		expect(alloc(3)).toMatchObject({ a: memoryErrors.NOOWNER, carry: CARRY });
 		m.bus.write(stubSymbols().CURRENT_OWNER!, 1);
-		expect(claim(0)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
-		expect(claim(4)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(call(memoryOps.ALLOCMEM!, 1, memorySpaces.AUX!)).toMatchObject({
+			a: memoryErrors.INVALIDBANK,
+			carry: CARRY,
+		});
+		expect(alloc(0)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(alloc(4)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
 		const guard = pointer + 31 * recordSize;
 		m.bus.load(guard, Uint8Array.of(memorySpaces.MAIN!, 0, 0x7f, 1, 7, 0, 42, 0));
-		expect(claim(1)).toMatchObject({ a: memoryErrors.BUSY, carry: CARRY });
-		expect(m.bus.read(HIMEMPAGE!)).toBe(0x80);
-		m.bus.write(guard, 0);
-		expect(claim(3)).toMatchObject({ a: 0x7d, carry: 0 });
+		expect(alloc(3)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(m.bus.read(HIMEMPAGE!)).toBe(0x90);
+		const first = pointer + fixed.length * recordSize;
+		const result = alloc(2);
+		expect(result.carry).toBe(0);
+		expect(m.regs.getUint8(REG_Y_OFFSET)).toBe(0x7d);
+		expect(Array.from(m.bus.readPhysicalRange(first, 5))).toEqual([memorySpaces.MAIN, 0, 0x7d, 2, 1]);
+		expect(result.a | (result.x << 8)).toBe(word(m, first + 6));
+		expect(word(m, first + 6)).not.toBe(0);
 		expect(m.bus.read(HIMEMPAGE!)).toBe(0x7d);
-		expect(claim(1)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(alloc(1)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
+		expect(m.bus.read(guard)).toBe(memorySpaces.MAIN);
 	});
 
 	it("allocates MAIN downward across unordered claims without filling interior gaps", () => {
