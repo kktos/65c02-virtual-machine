@@ -46,7 +46,7 @@ Owner zero may query but cannot acquire leases. Neither reservation nor release 
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
-General MAIN and AUX0 page allocations, BASIC workspace loans and the
+Public MAIN and AUX0 page allocations, BASIC workspace loans and the
 module loader are **not implemented yet**. In particular BLOAD/BRUN and LoadProgram still use legacy bounds;
 granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
@@ -391,22 +391,33 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | [#431](https://github.com/kktos/65c02-virtual-machine/pull/431) | Kernel foundation: physical inventory, unified reservations, bank leases, GetRegions | Merged |
 | [#433](https://github.com/kktos/65c02-virtual-machine/pull/433) | Shell command reservations and owner lifecycle | Merged |
 | MEM MAP | Display the live reservation table | Implemented |
-| Next PR | General MAIN page allocator and migration of legacy writers | Planned |
+| [#436](https://github.com/kktos/65c02-virtual-machine/pull/436) | Keep commands out of shared scratch | Merged |
+| Internal MAIN allocation | Kernel placement for fixed and relocatable commands | Implemented |
+| Next PR | Migrate BLOAD and BRUN destinations | Planned |
+| Then | Migrate LoadProgram and remaining writers before public MAIN allocation | Planned |
 | Then | BASIC arena allocation and temporary loans | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
 
 ### Command loader reservations
 
-[LOADCOMMAND](shell.asm) still chooses the address using HIMEM and the existing BASIC child limits.
-It starts the invocation before opening the file. READIMAGE uses ProDOS GET_EOF on the same open
+[LOADCOMMAND](shell.asm) asks the kernel for the load window and supplies an image size in pages.
+LOAD_BOUNDS clamps strict BASIC children and bounded ALIAS calls to the lower of LOADTOP and HIMEM.
+The shell starts the invocation before opening the file. READIMAGE uses ProDOS GET_EOF on the same open
 reference as READ. It rejects empty files, overflow and insufficient space before writing. A fixed
 image takes the ceiling of EOF in pages. A relocatable image takes two pages per ProDOS block,
 including index blocks, even when EOF is smaller. READ requests exactly EOF and must transfer it all.
 The VM marker describes the bytes read, so it can be smaller than the reservation.
 
-[CLAIM_COMMAND](../system/resident/memory.asm) checks the half-open MAIN interval against every
-live MAIN record. It shares the slot and session handle sequence with expansion leases. The shared
+[ALLOC_MAIN](../system/resident/memory.asm) takes a nonzero page count in A and a fixed first
+page in X, or X = 0 for automatic placement. LOWPAGE and LIMITPAGE hold the kernel's load window.
+Automatic requests start at the top and lower the ceiling to each earlier dynamic MAIN reservation
+in the window, restarting the scan so slot order cannot affect placement. Fixed requests must fit
+exactly where requested. Both paths check fixed reservations and share slots and handles with
+expansion leases. On success A returns the first page. Carry set reports a MemoryError without
+committing a record. The shell sets the READ destination only on success.
+
+The shared
 scratch buffer [$B600, $B800) stays under its permanent system reservation. The loader rejects
 disk command images there before READ because [alias expansion](shell.asm) can overwrite both
 pages on a nested shell call. Fixed-address commands elsewhere obey the normal MAIN bounds.
@@ -428,18 +439,19 @@ Legacy writers still limit what can safely be allocated.
 The instrumented build leaves SHELL at $A600 and RESIDENT at $AE00. Compared with 4269629,
 SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB (+154 bytes).
 Removing the scratch exception subsequently saves 27 shell bytes and 10 resident bytes.
-SHELLEND is now $ACCE and RESIDENTEND is $B5F1, leaving 50 and 15 bytes respectively
+The allocator and message redistribution move SHELLEND from $ACCE to $ACEC (+30 bytes)
+and RESIDENTEND from $B5F1 to $B5FD (+12 bytes), leaving 20 and 3 bytes respectively
 before the argument page and directory buffer. The largest
 ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 
 ### Following milestones
 
-1. **General MAIN allocation and writer migration.** Implement ReservePages, AllocPages, AllocLargest,
-   FreeMemory and ResizeMemory as needed (see [Kernel interface](#kernel-interface)). Generalize the
-   loader's internal reservation primitive rather than creating a second table or independent allocator.
-   Start with the existing safe high-to-low window. Migrate the command loader, BLOAD/BRUN, LoadProgram
+1. **Writer migration and public MAIN allocation.** Migrate BLOAD/BRUN, LoadProgram
    and other MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
+   Preserve BLOAD/BRUN's ability to reuse the command image once control passes to the stub.
+   Extend ALLOC_MAIN for ReservePages, AllocPages, AllocLargest, FreeMemory and ResizeMemory
+   as needed (see [Kernel interface](#kernel-interface)).
    Do not expose arbitrary MAIN allocation to clients or enable interior-gap placement until legacy
    writers and the BASIC arena are accounted for. Derive compatible bounds from the reservations as
    placement moves to the kernel. Test exact fits, fragmentation, overflow, in-place resize, table

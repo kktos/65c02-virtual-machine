@@ -50,7 +50,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 				.end
 
 /* Memory service (A = operation). Call with MAIN reads, writes, zero page and stack selected.
-   The shell places MAIN command images and the kernel reserves them. MainBounds grants no pages.
+   The kernel places and reserves MAIN command images for the shell. MainBounds grants no pages.
    AUX selector zero is reserved to the system. Expansion leases do not change the mapping.
    Synchronous, non-reentrant service; do not call from interrupt handlers. */
 				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions }
