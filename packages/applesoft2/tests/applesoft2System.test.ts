@@ -239,7 +239,7 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		error = IO_ERROR;
 	} else if (call === 0xca && open.file) {
 		const buffer = word(m, parms + 2);
-		if (open.file === fs.files.get("/VOL/BIN/BASIC") || (buffer === 0xb600 && open.file.aux === buffer)) {
+		if (open.file === fs.files.get("/VOL/BIN/BASIC")) {
 			// Real ProDOS can use the monitor input page as scratch while loading a shell command.
 			for (let i = 0; i < 0x100; i++) m.bus.write(0x0200 + i, 0);
 		}
@@ -890,7 +890,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 	});
 
-	it("reserves command pages before READ and unwinds exact fits, failed reads and scratch use", () => {
+	it("reserves command pages before READ and unwinds exact fits and failed reads", () => {
 		const files = newFiles();
 		const m = bootSystem(files);
 		const table = memorySymbols().REGIONS!;
@@ -921,9 +921,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		check({ ...file, readErrorAt: 0 }, [main, 0, file.aux >> 8, 1, 1, 0]);
 		check({ ...file, aux: RELOCATABLE, data: shellEcho }, [main, 0, ECHO_AT >> 8, 2, 1, 0]);
 		check({ ...file, aux: RELOCATABLE }, [main, 0, ECHO_AT >> 8, 2, 1, 0]);
-		const scratch = new Uint8Array(BLOCK_SIZE);
-		scratch.set(data);
-		check({ ...file, aux: 0xb600, data: scratch }, [0]);
+		// Alias lookup has warmed the empty cache. A rejected image must never reach READ.
+		const scratch = new Uint8Array(BLOCK_SIZE).fill(0x55);
+		m.bus.load(0xb600, scratch);
+		check({ ...file, aux: 0xb600 }, []);
+		expect(Array.from(m.bus.readPhysicalRange(0xb600, BLOCK_SIZE))).toEqual(Array.from(scratch));
 		m.bus.write(file.aux, 0x55);
 		check({ ...file, data: new Uint8Array(data.length + 1) }, []);
 		check({ ...file, data: new Uint8Array(0x10001) }, []);
@@ -2578,13 +2580,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 		const m = startBasic(files);
 		expect(type(m, files, "RUN PROG")).toContain("BREAK IN 40");
-		for (const name of ["FREE", "SMALL"]) {
-			expect(type(m, files, `SHELL ${name}`)).not.toContain("?");
-		}
+		expect(type(m, files, "SHELL FREE")).not.toContain("?");
 		expect(m.bus.read(0x6000)).toBe(command[0]);
-		expect(m.bus.read(0xb600)).toBe(command[0]);
 		expect(type(m, files, "SHELL ECHO OK")).toMatch(/\nOK$/);
-		for (const name of ["ARRAYS", "PROGRAM", "HEAP"]) {
+		for (const name of ["ARRAYS", "PROGRAM", "HEAP", "SMALL"]) {
 			expect(type(m, files, `SHELL ${name}`)).toMatch(/\n\?BAD COMMAND ADDRESS$/);
 		}
 		expect(type(m, files, "SHELL CROSS")).toMatch(/\n\?PROGRAM TOO BIG$/);
@@ -2643,7 +2642,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
 		const command = { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho };
 		files.files.set("/VOL/BIN/ECHO", command);
-		const fixed = { ...command, aux: 0xb600 }; // a command at the command area
+		const fixed = { ...command, aux: SHELL_ORG - BLOCK_SIZE };
 		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM + 1 });
 		files.files.set("/VOL/BIN/HIGH", { ...command, aux: SHELL_ORG });
 		files.files.set("/VOL/BIN/EMPTY", { ...command, data: new Uint8Array() });

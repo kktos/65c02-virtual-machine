@@ -406,9 +406,10 @@ including index blocks, even when EOF is smaller. READ requests exactly EOF and 
 The VM marker describes the bytes read, so it can be smaller than the reservation.
 
 [CLAIM_COMMAND](../system/resident/memory.asm) checks the half-open MAIN interval against every
-live MAIN record. It shares the slot and session handle sequence with expansion leases. The fixed
-command/alias buffer [$B600, $B800) stays under its permanent system reservation. A command starting
-at $B600 can reuse that buffer within its existing limits without taking a second slot or handle.
+live MAIN record. It shares the slot and session handle sequence with expansion leases. The shared
+scratch buffer [$B600, $B800) stays under its permanent system reservation. The loader rejects
+disk command images there before READ because [alias expansion](shell.asm) can overwrite both
+pages on a nested shell call. Fixed-address commands elsewhere obey the normal MAIN bounds.
 [ENDCOMMAND](../system/stub/stub.helpers.asm) releases the current owner's claims and services on
 failure or return, before restoring the parent owner. The existing two-pass relocator validates all
 fixups against the transferred image before applying any.
@@ -426,7 +427,9 @@ Legacy writers still limit what can safely be allocated.
 
 The instrumented build leaves SHELL at $A600 and RESIDENT at $AE00. Compared with 4269629,
 SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB (+154 bytes).
-That leaves 23 and 5 bytes respectively before the argument page and directory buffer. The largest
+Removing the scratch exception subsequently saves 27 shell bytes and 10 resident bytes.
+SHELLEND is now $ACCE and RESIDENTEND is $B5F1, leaving 50 and 15 bytes respectively
+before the argument page and directory buffer. The largest
 ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 
