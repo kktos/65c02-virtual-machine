@@ -299,45 +299,26 @@ LOAD_ERROR:
 				sec
 				rts
 
-/* Read PATHBUF's file at its load address, or at NUM when ADDRSET is set, within LOWPAGE through LIMITPAGE-1.
-   Return with C clear and PTR = DEST on success. On failure, print the message and return with C set. */
-LOADFILE:
-				jsr		FILEINFO
-				bcc		READFILE
-				rts
-
-/* LOADFILE once FILEINFO is done: a caller that checks the file info first sets its own LOWPAGE and LIMITPAGE. */
-READFILE:
-				jsr		READ_FILE_STATUS
-				bcc		:done
-				jmp		REPORT_LOAD_ERROR
-:done
-				rts
-
+/**
+ * Read the BASIC program at its file address within the BASIC program window.
+ * @out C - Set with load error in A and source in X on failure.
+ */
 READ_FILE_STATUS:
-				lda		ADDRSET
-				bne		:given
-
-				ldx		INFOPARMS.auxType	; its own address: the aux type
+				ldx		INFOPARMS.auxType
 				lda		INFOPARMS.auxType+1
-				bra		:placed
-:given
-				ldx		NUM
-				lda		NUM+1
-:placed
 				stx		DEST
 				sta		DEST+1
 				stx		READPARMS.buffer
 				sta		READPARMS.buffer+1
-				cmp		LOWPAGE
+				cmp		#>sys::PROGSTART
 				bcc		:address
-				cmp		LIMITPAGE
+				cmp		#>LIMIT
 				bcs		:address
 				sec						; what the file may take: up to LIMIT
 				lda		#0
 				sbc		DEST
 				sta		READPARMS.request
-				lda		LIMITPAGE
+				lda		#>LIMIT
 				sbc		DEST+1
 				sta		READPARMS.request+1
 				prodos::OPEN	OPENPARMS
@@ -421,11 +402,6 @@ LOADPROGRAM:
 				sta		PATHBUF,y
 				dey
 				bpl		:copy
-				stz		ADDRSET
-				lda		#>sys::PROGSTART
-				sta		LOWPAGE
-				lda		#>LIMIT
-				sta		LIMITPAGE
 				jsr		CHECK_FILE
 				bcs		:failed
 				jsr		READ_FILE_STATUS
@@ -512,7 +488,6 @@ ORIGCSW:		.dw		0				; the output the hook passes to
 HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
 LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: BASIC's runtime, unless another one puts its own here
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
-ADDRSET:		.db		0
 LOWPAGE:		.db		0				; the first page a file may take
 HIMEMPAGE:		.db		>.segment("SHELL").start	; the first page BLOAD and the heap may not take
 LIMITPAGE:		.db		0				; the first page beyond the load range

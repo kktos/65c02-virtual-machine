@@ -1,6 +1,7 @@
 /* Relocatable BLOAD and BRUN share the same argument parser. */
 				.include	"../../../includes/firmware.asm"
 				.include	"../../../includes/abi.asm"
+				.include	"../../../includes/prodos.asm"
 				.include	"../../../includes/charmap.asm"
 				.include	"../../../includes/resident.macros.asm"
 				.include	"../../includes/stub.calls.asm"
@@ -43,17 +44,34 @@ BINLOADARGS:
 				beq		:syntax
 				jsr		GETADDR
 				bcs		:done
+				jsr		resident::FILEINFO
+				bcs		:done
+				/* Normalize the optional address before handing off to resident code.
+				   A zero high byte must never select automatic placement. */
+				lda		ADDRSET
+				beq		:bounds
+				lda		resident::NUM
+				sta		resident::INFOPARMS+prodos::FileInfoParams.auxType
+				lda		resident::NUM+1
+				sta		resident::INFOPARMS+prodos::FileInfoParams.auxType+1
+:bounds
 				lda		#>resident::BINFIRST
 				sta		resident::LOWPAGE
-				/* The resident loader can reuse the command image after parsing the arguments. */
 				lda		CMD_HIMEM
-				sta		resident::HIMEMPAGE
 				sta		resident::LIMITPAGE
+				lda		resident::INFOPARMS+prodos::FileInfoParams.auxType+1
+				cmp		resident::LOWPAGE
+				bcc		:outside
+				cmp		resident::LIMITPAGE
+				bcs		:outside
 				.if		RUN_BINARY
 					jmp		stub::BINRUN
 				.else
 					jmp		stub::BINLOAD
 				.end
+:outside
+				jsr		resident::BADADDR
+				bra		:done
 :syntax
 				printerror	resident::MSGSYNTAX
 :done
@@ -62,7 +80,7 @@ BINLOADARGS:
 
 /* Parse the optional ,A addr suffix. On a syntax error, print the message and return with C set. */
 GETADDR:
-				stz		resident::ADDRSET
+				stz		ADDRSET
 				ldx		resident::AFTER
 				lda		sys::IBUF,x
 				cmp		#'"'
@@ -94,7 +112,7 @@ GETADDR:
 				sta		resident::NUM+1
 				atEnd
 				bne		:bad
-				inc		resident::ADDRSET
+				inc		ADDRSET
 :ok
 				clc
 				rts
@@ -103,6 +121,7 @@ GETADDR:
 				sec
 				rts
 
+ADDRSET:		.db		0
 MSGUSAGE:
 				.if		RUN_BINARY
 					.cstr	'BRUN "PATH"[,A ADDR]' + "\r"

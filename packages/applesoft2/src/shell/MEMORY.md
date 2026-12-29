@@ -47,8 +47,8 @@ Clients must restore selector zero and the MAIN mapping before calling the servi
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
 Public MAIN and AUX0 page allocations, BASIC workspace loans and the
-module loader are **not implemented yet**. In particular BLOAD/BRUN and LoadProgram still use legacy bounds;
-granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
+module loader are **not implemented yet**. LoadProgram and BASIC still use legacy bounds.
+Granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
 move down three pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
 Rebuild the system and all disk commands together, since some existing commands import resident addresses.
@@ -392,9 +392,10 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | [#433](https://github.com/kktos/65c02-virtual-machine/pull/433) | Shell command reservations and owner lifecycle | Merged |
 | MEM MAP | Display the live reservation table | Implemented |
 | [#436](https://github.com/kktos/65c02-virtual-machine/pull/436) | Keep commands out of shared scratch | Merged |
-| Internal MAIN allocation | Kernel placement for fixed and relocatable commands | Implemented |
-| Next PR | Migrate BLOAD and BRUN destinations | Planned |
-| Then | Migrate LoadProgram and remaining writers before public MAIN allocation | Planned |
+| [#437](https://github.com/kktos/65c02-virtual-machine/pull/437) | Kernel placement for fixed and relocatable commands | Merged |
+| Binary loads | Check BLOAD and BRUN destinations and guard running binaries | Implemented |
+| Next PR | Migrate LoadProgram to reservation-aware writes | Planned |
+| Then | Migrate remaining writers before public MAIN allocation | Planned |
 | Then | BASIC arena allocation and temporary loans | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
@@ -425,10 +426,20 @@ pages on a nested shell call. Fixed-address commands elsewhere obey the normal M
 failure or return, before restoring the parent owner. The existing two-pass relocator validates all
 fixups against the transferred image before applying any.
 
+[BLOAD and BRUN](commands/binload/binload.asm) normalize the file address or explicit override
+and check the starting page against BINFIRST and CMD_HIMEM. After the final jump out of the
+loader image, [READ_BINARY](../system/stub/stub.helpers.asm) retires only the current owner's MAIN
+record at HIMEMPAGE. It restores the caller's ceiling and uses READIMAGE on the binary.
+The page count rounds up the sum of the destination's low byte and the 24-bit file length.
+The read starts at the exact byte address. An overlap, overflow or oversized file fails before READ.
+
+The destination reservation protects the transfer and, for BRUN, execution through the binary's RTS.
+Nested commands see the running binary in the table. Cleanup drops the reservation without erasing
+the output. As before, later loads may reuse those bytes. A read error can leave a partial transfer,
+but BRUN will not execute it.
+
 Legacy writers still limit what can safely be allocated.
 
-- [BLOAD and BRUN](commands/binload/binload.asm) load from BINFIRST up to CMD_HIMEM and can reuse
-  their own command image after handing control to the stub. Their output survives command cleanup.
 - [LoadProgram](../system/resident/resident.asm) checks the program start page and LIMIT ($8000).
   It does not consult the region table.
 - [BASIC](commands/basic/cli/basic.asm) derives child bounds from the program end, STREND and FRETOP
@@ -441,15 +452,16 @@ SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB
 Removing the scratch exception subsequently saves 27 shell bytes and 10 resident bytes.
 The allocator and message redistribution move SHELLEND from $ACCE to $ACEC (+30 bytes)
 and RESIDENTEND from $B5F1 to $B5FD (+12 bytes), leaving 20 and 3 bytes respectively
-before the argument page and directory buffer. The largest
+before the argument page and directory buffer. Sharing the reader with BLOAD/BRUN moves
+SHELLEND to $ACF8, RESIDENTEND to $B5FC and the stub helper end to $BCF3. This leaves 8, 4
+and 13 bytes respectively. Both binary loader commands still fit in one ProDOS block. The largest
 ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 
 ### Following milestones
 
-1. **Writer migration and public MAIN allocation.** Migrate BLOAD/BRUN, LoadProgram
+1. **Writer migration and public MAIN allocation.** Migrate LoadProgram
    and other MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
-   Preserve BLOAD/BRUN's ability to reuse the command image once control passes to the stub.
    Extend ALLOC_MAIN for ReservePages, AllocPages, AllocLargest, FreeMemory and ResizeMemory
    as needed (see [Kernel interface](#kernel-interface)).
    Do not expose arbitrary MAIN allocation to clients or enable interior-gap placement until legacy

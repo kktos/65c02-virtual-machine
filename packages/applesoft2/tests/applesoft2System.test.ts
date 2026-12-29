@@ -2790,6 +2790,108 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(ECHO_AT + 254)).toBe(ECHO_AT >> 8);
 	});
 
+	it("checks every destination page before BLOAD or BRUN writes an unaligned binary", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
+		const table = memorySymbols().REGIONS!;
+		const { memorySpaces } = dispatcherSymbols();
+		const first = table + 12 * 8;
+		const main = memorySpaces.MAIN!;
+		const parent = Uint8Array.of(main, 0, 0x61, 1, 7, 0, 42, 0);
+		m.bus.load(first, parent);
+		const at = 0x60fe;
+		const sentinel = Uint8Array.of(0x55, 0x66, 0x77);
+		m.bus.load(at, sentinel);
+		const reads: number[][] = [];
+		const file = {
+			type: TYPE_BIN,
+			aux: at,
+			data: Uint8Array.of(0x60, 0x11, 0x22),
+			beforeRead: () => reads.push(Array.from(m.bus.readPhysicalRange(first + 8, 5))),
+		};
+		files.files.set("EDGE", file);
+		for (const cmd of ["BLOAD EDGE", "BRUN EDGE", "BLOAD EDGE,A$0400", "BLOAD EDGE,A$03FF", "BLOAD EDGE,A$0000"]) {
+			expect(type(m, files, cmd)).toContain("?");
+			expect(reads).toEqual([]);
+			expect(Array.from(m.bus.readPhysicalRange(at, sentinel.length))).toEqual(Array.from(sentinel));
+			expect(m.bus.read(first + 8)).toBe(0);
+		}
+		type(m, files, "BLOAD EDGE,A$60FD");
+		expect(reads.pop()).toEqual([main, 0, 0x60, 1, 1]);
+		expect(m.bus.read(0x6100)).toBe(0x77);
+		type(m, files, "BLOAD EDGE,A$62FE");
+		expect(reads.pop()).toEqual([main, 0, 0x62, 2, 1]);
+		expect(Array.from(m.bus.readPhysicalRange(0x62fe, 3))).toEqual(Array.from(file.data));
+		files.files.set("EDGE", { ...file, aux: 0x62fe, readErrorAt: 0 });
+		expect(type(m, files, "BRUN EDGE")).toContain("?");
+		expect(m.bus.read(first + 8)).toBe(0);
+		expect(Array.from(m.bus.readPhysicalRange(first, 8))).toEqual(Array.from(parent));
+		expect(m.bus.read(stubSymbols().CURRENT_OWNER!)).toBe(0);
+	});
+
+	it("hands off the loader image for an exact fit and protects BRUN during shell reentry", () => {
+		const files = newFiles();
+		const m = bootSystem(files);
+		const first = memorySymbols().REGIONS! + 12 * 8;
+		const { entry, shellSelectors, memorySpaces } = dispatcherSymbols();
+		const at = SHELL_ORG - BLOCK_SIZE;
+		const line = 0x6200;
+		const marker = 0x6300;
+		const code = assembleListing(
+			at,
+			[
+				`LDA #${line & 0xff}`,
+				`LDX #${line >> 8}`,
+				`JSR ${entry}`,
+				`.DB ${shellSelectors.EXECUTE}`,
+				"LDA #42",
+				`STA ${marker}`,
+				"RTS",
+			].join("\n"),
+		);
+		const data = new Uint8Array(BLOCK_SIZE);
+		data.set(code);
+		files.files.set("EXACT", { type: TYPE_BIN, aux: at, data });
+		files.files.set("OVER", {
+			type: TYPE_BIN,
+			aux: at,
+			data: new Uint8Array(BLOCK_SIZE + 1),
+			beforeRead: () => {
+				throw new Error("oversized payload reached READ");
+			},
+		});
+		expect(type(m, files, "BLOAD OVER")).toContain("?PROGRAM TOO BIG");
+		type(m, files, "BLOAD EXACT");
+		expect(Array.from(m.bus.readPhysicalRange(at, BLOCK_SIZE))).toEqual(Array.from(data));
+		m.bus.load(line, Uint8Array.from("ECHO NESTED\r", (c) => c.charCodeAt(0)));
+		let nested: number[][] = [];
+		files.files.set("/VOL/BIN/ECHO", {
+			type: TYPE_BIN,
+			aux: RELOCATABLE,
+			data: shellEcho,
+			beforeRead: () => {
+				nested = [first, first + 8].map((p) => Array.from(m.bus.readPhysicalRange(p, 5)));
+			},
+		});
+		// Run directly over BRUN, then move the payload to prove its claim follows the binary.
+		expect(type(m, files, "BRUN EXACT")).toContain("NESTED");
+		expect(nested).toEqual([
+			[memorySpaces.MAIN, 0, at >> 8, 2, 1],
+			[memorySpaces.MAIN, 0, (at - BLOCK_SIZE) >> 8, 2, 2],
+		]);
+		expect(m.bus.read(marker)).toBe(42);
+		m.bus.write(marker, 0);
+		expect(type(m, files, "BRUN EXACT,A$7000")).toContain("NESTED");
+		expect(nested).toEqual([
+			[memorySpaces.MAIN, 0, 0x70, 2, 1],
+			[memorySpaces.MAIN, 0, 0x6e, 2, 2],
+		]);
+		expect(m.bus.read(marker)).toBe(42);
+		expect(m.bus.read(first)).toBe(0);
+		expect(m.bus.read(first + 8)).toBe(0);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
+	});
+
 	it("loads and runs binary files from the shell", () => {
 		const files = newFiles();
 		const MARK = 0x6100;
