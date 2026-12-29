@@ -28,6 +28,7 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 | --- | --- |
 | MainBounds | Returns the legacy candidate MAIN page interval, clamping strict BASIC bounds to HIMEM. It is not a grant or a free-space report. |
 | AllocMem | X = page count, Y = memory space (currently MAIN). Returns the handle in A/X and the first page in Y. |
+| AllocLargest | Y = MAIN. Returns the first page in Y and a read-only pointer to the granted MemoryRegion in A/X. |
 | GetRegions | Returns a read-only MAIN pointer (A/X) and slot count (Y) for the unified reservation table. Skip slots whose Space is Unused. |
 | BankState | Queries an actual AUX selector: absent (including mirrors), system (0), available or leased, with the lease owner. |
 | AllocBank | Leases the lowest available nonzero physical AUX selector. |
@@ -54,7 +55,7 @@ Owner zero may query but cannot acquire leases. Neither reservation nor release 
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
-AllocMem currently uses the conservative MAIN window. Interior gaps, AUX0 page allocations, BASIC heap
+AllocMem and AllocLargest currently use the conservative MAIN window. Interior gaps, AUX0 page allocations, BASIC heap
 loans and the module loader remain planned. BASIC still manages its growing heap outside the table. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
 move down three pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
@@ -202,7 +203,7 @@ defines the available selectors. The kernel chooses placement and assigns the cu
 | Operation | Input | Result | Status |
 | --- | --- | --- | --- |
 | AllocMem | Memory space, nonzero page count | First page and handle | MAIN implemented |
-| AllocLargest | Memory space | First page, page count and handle for the largest usable contiguous range | Planned |
+| AllocLargest | Memory space | First page, page count and handle for the largest usable contiguous range | MAIN implemented |
 | FreeMem | Handle | Release a live allocation owned by the caller | Planned |
 
 ### Allocation requests
@@ -221,7 +222,22 @@ hardware, system structures and fixed-address file transfers stay internal to th
 
 On success carry is clear, A/X hold the opaque handle (low/high) and Y holds the high byte of
 the base address. The low byte is zero. On failure carry is set and A holds a MemoryError.
-Unsupported spaces currently return InvalidBank. Command exit automatically releases outstanding
+For AllocLargest, supply only the space in Y. Since the page count, first page and two-byte
+handle do not fit in three registers, A/X return a read-only pointer to the live record.
+Y returns its FirstPage. Read PageCount and Handle from that record before release.
+
+```asm
+    ldy #MemorySpace::Main
+    memoryService MemoryOp::AllocLargest
+    bcs :failed
+    sty BASE_PAGE
+    sta CMD_PTR
+    stx CMD_PTR+1
+    ldy #MemoryRegion.PageCount
+    lda (CMD_PTR),y
+```
+
+Both operations reject unsupported spaces with InvalidBank. Command exit automatically releases outstanding
 allocations. FreeMem will allow early release by handle and must reject stale or foreign handles
 and attempts to free protected loader records. FreeBank remains specific to whole expansion banks.
 
@@ -239,6 +255,13 @@ a buffer that still belongs to an open device or ProDOS file.
 Initially retain high-to-low allocation in the current safe window. For BASIC children clamp the exclusive
 ceiling to the lower of HIMEMPAGE and LOADTOP and respect LOADBASE as a floor. Apply the same bounds to nested
 loads. CMD_HIMEM describes the ceiling before the current command loaded and must survive module loads.
+
+AllocLargest uses the same automatic placement policy as AllocMem. Each dynamic MAIN claim
+intersecting the window lowers the ceiling to its first page. Restarting the scan at that ceiling
+keeps the result independent of slot order. Fixed ranges below the ceiling raise the floor to
+their exclusive end. The kernel grants the remaining interval in one record, or returns NoMemory
+if it is empty. The page below the text screen and gaps above live command images are outside
+the normal automatic allocation window. The kernel only updates HIMEM after the grant succeeds.
 
 If a lower allocation is still live, freeing a higher one cannot raise the ceiling past it. During the
 transition distinguish space reusable by a private pool from space available to arbitrary commands. Only
@@ -397,8 +420,9 @@ whole expansion bank leases, disk command images and command workspaces. MAIN an
 | [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) | Reserve program transfers for BASIC and EDIT | Merged |
 | [#440](https://github.com/kktos/65c02-virtual-machine/pull/440) | Protect EDIT compilation against live MAIN reservations | Merged |
 | [#442](https://github.com/kktos/65c02-virtual-machine/pull/442) | Allocate contiguous MAIN pages for BASIC’s workspace and stacks | Merged |
-| Bootstrap | Initialize the region table below SHELL | Implemented |
-| Next PR | AllocLargest for the BASIC heap and temporary loans to child commands | Planned |
+| [#443](https://github.com/kktos/65c02-virtual-machine/pull/443) | Initialize the region table below SHELL | Merged |
+| AllocLargest | Grant the largest eligible contiguous MAIN range | Implemented |
+| Next PR | Account for the persistent BASIC program before heap allocation and child loans | Planned |
 | Follow-up | FreeMem for early release of command allocations by handle | Planned |
 | Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
 | Follow-up | Replace `KernelService::LoadProgram` with a generic `LoadImage` service that accepts caller-supplied bounds | Planned |
@@ -482,7 +506,8 @@ and 13 bytes respectively. Sharing the program transfer removes the old bounded 
 Sharing the service scan in [#441](https://github.com/kktos/65c02-virtual-machine/pull/441)
 moves RESIDENTEND from $B5EA to $B5E2. AllocMem used the remaining 30 bytes up to DIRBUF.
 Moving the table to $A500–$A5FF brings RESIDENTEND back to $B500, leaving 256 bytes for kernel
-growth. The instrumented system file shrinks from 6,912 to 6,656 bytes. SHELLEND remains $ACE0
+growth. AllocLargest moves RESIDENTEND to $B54B, leaving 181 bytes. The last kernel page is
+copied again, bringing the instrumented system file back to 6,912 bytes. SHELLEND remains $ACE0
 with 32 bytes free, and the stub helper has 13 bytes free. The largest ordinary MAIN interval
 between fixed claims is now [$0800, $A500), 157 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
@@ -491,7 +516,7 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
 
 1. **BASIC arena and public MAIN allocation.** Migrate the BASIC arena
    and remaining MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
-   Extend the [kernel interface](#kernel-interface) with AllocLargest and FreeMem. Keep interior
+   Extend the [kernel interface](#kernel-interface) with FreeMem. Keep interior
    gaps unavailable until all writers respect the table. Test exact fits, fragmentation, overflow,
    table exhaustion, stale handles, foreign frees, out-of-order frees and rollback.
    Add a read-only kernel query that takes a start address and an exclusive ceiling and returns the

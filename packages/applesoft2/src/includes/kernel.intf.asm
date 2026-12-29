@@ -55,7 +55,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
    The kernel places and reserves MAIN command images for the shell. MainBounds grants no pages.
    AUX selector zero is reserved to the system. Expansion leases do not change the mapping.
    Synchronous, non-reentrant service; do not call from interrupt handlers. */
-				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem }
+				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem, AllocLargest }
 				.enum	MemorySpace { Unused = 0, Main, Aux, MainLC1, MainLC2, MainLCShared, AuxLC1, AuxLC2, AuxLCShared, AuxBank }
 /* Unused slots have Space = Unused; their other fields are unspecified. Bank is zero for MAIN
    and base AUX. AuxBank reserves a whole physical expansion bank; FirstPage and PageCount are zero.
@@ -80,12 +80,14 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  * @param operation - MemoryOp selector.
  * @in D - Clear (kernel calling convention).
  * @in X - AllocMem: nonzero count of contiguous pages, held until command exit.
- * @in Y - AllocMem: MemorySpace::Main. Other spaces return InvalidBank.
+ * @in Y - AllocMem/AllocLargest: MemorySpace::Main. Other spaces return InvalidBank.
  * @in X - BankState/ReserveBank: physical AUX selector.
  * @in X,Y - FreeBank: lease handle, low/high.
  * @out C - Clear on success; set on failure, A = MemoryError.
  * @out D - Clear.
  * @out A,X,Y - AllocMem: opaque handle low/high and first page (address = Y * PAGE_SIZE).
+ * @out A,X,Y - AllocLargest: read-only MemoryRegion pointer low/high and first page.
+ * Read PageCount and Handle from this record while the allocation is live.
  * @out A,X - MainBounds: candidate lower and exclusive upper MAIN pages (not free-memory accounting).
  * @out A,X,Y - GetRegions: read-only MAIN pointer to the MemoryRegion table and its slot count.
  * Unused slots have Space = Unused. Entries can change on subsequent allocation/release calls.

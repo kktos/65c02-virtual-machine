@@ -49,7 +49,7 @@ SERVICE:
 				rts
 
 TABLE:
-				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, ALLOC_MEM
+				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, ALLOC_MEM, ALLOC_LARGEST
 				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
 				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
@@ -231,6 +231,29 @@ ALLOC_MEM:
 				bra		RETURN_HANDLE
 
 /**
+ * Grant the largest contiguous range eligible for automatic MAIN placement.
+ * @in Y - MemorySpace, currently Main only.
+ * @out A,X - Read-only pointer to the live MemoryRegion, including count and handle.
+ * @out Y - First page.
+ * @out C - Set on failure with MemoryError in A.
+ */
+ALLOC_LARGEST:
+				cpy		#MemorySpace::Main
+				bne		INVALID_BANK
+				jsr		MAIN_BOUNDS
+				sta		resident::LOWPAGE
+				stx		resident::LIMITPAGE
+				stz		REQUEST_PAGES	; internal largest request, never used for AllocMem(0)
+				ldx		#0
+				jsr		PLACE_MAIN
+				bcs		ALLOC_DONE
+				sta		resident::HIMEMPAGE
+				tya						; REGIONS is page aligned
+				ldx		#>REGIONS
+				ldy		REQUEST_FIRST
+				rts
+
+/**
  * Allocate a session handle and owner. Caller publishes Space last.
  * @out C - Clear with slot in Y, set with MemoryError in A.
  */
@@ -275,6 +298,11 @@ NEW_REGION:
 				sec
 				rts
 
+NO_ROOM:
+				lda		#MemoryError::NoMemory
+				sec
+				rts
+
 /**
  * Reserve a contiguous MAIN range in the LOWPAGE..LIMITPAGE load window.
  * Automatic placement takes the top of the window. Never search interior gaps
@@ -285,38 +313,45 @@ NEW_REGION:
  */
 ALLOC_MAIN:
 				cmp		#0
-				beq		:noRoom
+				beq		NO_ROOM
 				sta		REQUEST_PAGES
+/**
+ * Place a validated page request, using zero internally for the largest range.
+ * @in X - Fixed first page or zero for automatic placement.
+ * @out C - Clear with first page in A and record offset in Y, set with MemoryError in A.
+ */
+PLACE_MAIN:
 				lda		resident::LIMITPAGE
 				cmp		#>REGIONS+1
-				bcs		:noRoom
+				bcs		NO_ROOM
 				cpx		#0
 				bne		:fixed
 :place
 				sta		BOUND_TOP
+				ldy		REQUEST_PAGES
+				bne		:sized
+				lda		resident::LOWPAGE
+				bra		:first
+:sized
 				sec
 				sbc		REQUEST_PAGES
-				bcc		:noRoom
+				bcc		NO_ROOM
 				cmp		resident::LOWPAGE
-				bcc		:noRoom
+				bcc		NO_ROOM
+:first
 				sta		REQUEST_FIRST
 				bra		:check
-:noRoom
-				lda		#MemoryError::NoMemory
-				sec
-				rts
-
 :fixed
 				cpx		resident::LOWPAGE
-				bcc		:noRoom
+				bcc		NO_ROOM
 				stx		REQUEST_FIRST
 				txa
 				clc
 				adc		REQUEST_PAGES
-				bcs		:noRoom
+				bcs		NO_ROOM
 				cmp		resident::LIMITPAGE
 				beq		:fits
-				bcs		:noRoom
+				bcs		NO_ROOM
 :fits
 				sta		BOUND_TOP
 :check
@@ -343,11 +378,23 @@ ALLOC_MAIN:
 				bra		:place
 :overlap
 				cmp		REQUEST_FIRST
+				bcc		:next
 				beq		:next
-				bcs		:busy
+				ldx		REQUEST_PAGES
+				bne		:busy
+				sta		REQUEST_FIRST	; fixed region raises the floor for the largest range
 :next
 				nextRegion
 				bne		:scan
+				lda		REQUEST_PAGES
+				bne		:grant
+				lda		BOUND_TOP
+				sec
+				sbc		REQUEST_FIRST
+				bcc		:empty
+				beq		:empty
+				sta		REQUEST_PAGES
+:grant
 				jsr		NEW_REGION
 				bcs		:done
 				lda		REQUEST_FIRST
@@ -359,6 +406,8 @@ ALLOC_MAIN:
 				lda		REQUEST_FIRST
 :done
 				rts
+:empty
+				jmp		NO_ROOM
 :busy
 				lda		#MemoryError::Busy
 				rts
