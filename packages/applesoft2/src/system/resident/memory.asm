@@ -1,5 +1,5 @@
 /* Kernel-owned memory service. Command images and whole expansion banks share the same slots.
-   MAIN is still controlled by the existing loader and BASIC; never advertise its candidate
+   Legacy writers still use independent bounds; never advertise its candidate
    window as unconditionally free. No code in this service switches the MMU. */
 				.segment	RESIDENT
 				.namespace	memory
@@ -58,10 +58,22 @@ TABLE:
  * @out C - Clear.
  */
 MAIN_BOUNDS:
+				ldy		#0
+/**
+ * Include valid BASIC bounds for ALIAS even outside strict mode.
+ * @in Y - Nonzero for ALIAS.
+ * @out A,X - Lower and exclusive upper pages, clamped to HIMEM.
+ * @out C - Clear.
+ */
+LOAD_BOUNDS:
 				lda		#>resident::BINFIRST
 				ldx		resident::HIMEMPAGE
 				bit		resident::LOADMODE
-				bpl		:check
+				bmi		:bounded
+				bvc		:check
+				cpy		#0
+				beq		:check
+:bounded
 				lda		resident::LOADBASE
 				cpx		resident::LOADTOP
 				bcc		:check
@@ -238,20 +250,50 @@ NEW_REGION:
 				rts
 
 /**
- * Validate the shell's page-aligned MAIN image against all live MAIN intervals.
- * @in A - Exclusive page limit of the reservation.
- * @out C - Clear on success, set on conflict or exhaustion.
+ * Reserve a contiguous MAIN range in the LOWPAGE..LIMITPAGE load window.
+ * Automatic placement takes the top of the window. Never search interior gaps
+ * while legacy writers can still use them. Publish only after all checks pass.
+ * @in A - Page count.
+ * @in X - Fixed first page, or zero for automatic placement.
+ * @out C - Clear with first page in A, set with MemoryError in A.
  */
-CLAIM_COMMAND:
-				sta		BOUND_TOP
-				lda		stub::CURRENT_OWNER
-				beq		:invalid
-				lda		resident::DEST+1
-				cmp		BOUND_TOP
-				bcs		:done
-				lda		BOUND_TOP
+ALLOC_MAIN:
+				cmp		#0
+				beq		:noRoom
+				sta		REQUEST_PAGES
+				lda		resident::LIMITPAGE
 				cmp		#>.segment("SHELL").start+1
-				bcs		:done
+				bcs		:noRoom
+				cpx		#0
+				bne		:fixed
+:place
+				sta		BOUND_TOP
+				sec
+				sbc		REQUEST_PAGES
+				bcc		:noRoom
+				cmp		resident::LOWPAGE
+				bcc		:noRoom
+				sta		REQUEST_FIRST
+				bra		:check
+:noRoom
+				lda		#MemoryError::NoMemory
+				sec
+				rts
+
+:fixed
+				cpx		resident::LOWPAGE
+				bcc		:noRoom
+				stx		REQUEST_FIRST
+				txa
+				clc
+				adc		REQUEST_PAGES
+				bcs		:noRoom
+				cmp		resident::LIMITPAGE
+				beq		:fits
+				bcs		:noRoom
+:fits
+				sta		BOUND_TOP
+:check
 				ldy		#0
 :scan
 				lda		REGIONS+MemoryRegion.Space,y
@@ -261,27 +303,38 @@ CLAIM_COMMAND:
 				cmp		BOUND_TOP
 				bcs		:next
 				adc		REGIONS+MemoryRegion.PageCount,y
-				cmp		resident::DEST+1
+				cpx		#0
+				bne		:overlap
+				/* Keep automatic allocations below every live dynamic MAIN claim.
+				   Restart at a strictly lower ceiling, independent of slot order. */
+				cmp		resident::LOWPAGE
+				bcc		:next
 				beq		:next
-				bcs		:done
+				ldx		REGIONS+MemoryRegion.Owner,y
+				beq		:overlap
+				ldx		#0
+				lda		REGIONS+MemoryRegion.FirstPage,y
+				bra		:place
+:overlap
+				cmp		REQUEST_FIRST
+				beq		:next
+				bcs		:busy
 :next
 				nextRegion
 				bne		:scan
 				jsr		NEW_REGION
 				bcs		:done
-				lda		resident::DEST+1
+				lda		REQUEST_FIRST
 				sta		REGIONS+MemoryRegion.FirstPage,y
-				sec
-				lda		BOUND_TOP
-				sbc		resident::DEST+1
+				lda		REQUEST_PAGES
 				sta		REGIONS+MemoryRegion.PageCount,y
 				lda		#MemorySpace::Main
 				sta		REGIONS+MemoryRegion.Space,y
-				clc
+				lda		REQUEST_FIRST
 :done
 				rts
-:invalid
-				sec
+:busy
+				lda		#MemoryError::Busy
 				rts
 
 /**
@@ -395,6 +448,8 @@ REGIONS:
 
 BITS:			.db		%00000001, %00000010, %00000100, %00001000, %00010000, %00100000, %01000000, %10000000
 REQUEST_BANK:	.db		0
+REQUEST_FIRST:	.db		0
+REQUEST_PAGES:	.db		0
 BOUND_TOP:		.db		0
 NEXT_HANDLE:	.dw		0
 REQUEST_HANDLE:	.db		0

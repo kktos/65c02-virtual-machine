@@ -890,6 +890,46 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 	});
 
+	it("allocates MAIN downward across unordered claims without filling interior gaps", () => {
+		const m = bootSystem(newFiles());
+		const { memorySpaces, memoryErrors } = dispatcherSymbols();
+		const { LOWPAGE, LIMITPAGE } = residentSymbols();
+		const { ALLOC_MAIN, REGIONS, RELEASE_OWNER, NEXT_HANDLE } = memorySymbols();
+		const owner = stubSymbols().CURRENT_OWNER!;
+		const invoke = (address: number, pages = 0, first = 0) => {
+			// Load X last so the allocator cannot depend on incoming Z for the page count.
+			const code = assembleListing(PROGRAM, `LDA #${pages}\nLDX #${first}\nJSR ${address}`);
+			m.bus.load(PROGRAM, code);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			return [m.regs.getUint8(REG_A_OFFSET), m.regs.getUint8(REG_STATUS_OFFSET) & CARRY];
+		};
+		const alloc = (pages: number, first = 0) => invoke(ALLOC_MAIN!, pages, first);
+		const snapshot = () => Array.from(m.bus.readPhysicalRange(REGIONS!, 256));
+		m.bus.write(LOWPAGE!, 0x40);
+		m.bus.write(LIMITPAGE!, 0x80);
+		expect(alloc(1)).toEqual([memoryErrors.NOOWNER, CARRY]);
+		m.bus.write(owner, 1);
+		expect(alloc(4, 0x70)).toEqual([0x70, 0]);
+		expect(alloc(2, 0x78)).toEqual([0x78, 0]);
+		const parent = snapshot();
+		m.bus.write(owner, 2);
+		expect(alloc(2)).toEqual([0x6e, 0]);
+		expect(snapshot().slice(14 * 8, 14 * 8 + 5)).toEqual([memorySpaces.MAIN, 0, 0x6e, 2, 2]);
+		const live = snapshot();
+		const handle = word(m, NEXT_HANDLE!);
+		expect(alloc(1, 0x70)).toEqual([memoryErrors.BUSY, CARRY]);
+		for (const [pages, first] of [[0, 0x60], [0x2f, 0], [1, 0x3f], [2, 0x7f], [0xff, 0x50]] as const) {
+			expect(alloc(pages, first)).toEqual([memoryErrors.NOMEMORY, CARRY]);
+		}
+		expect(snapshot()).toEqual(live);
+		expect(word(m, NEXT_HANDLE!)).toBe(handle);
+		expect(alloc(0x2e)).toEqual([0x40, 0]);
+		invoke(RELEASE_OWNER!);
+		expect(snapshot().slice(0, 14 * 8)).toEqual(parent.slice(0, 14 * 8));
+		expect(alloc(2)).toEqual([0x6e, 0]);
+	});
+
 	it("reserves command pages before READ and unwinds exact fits and failed reads", () => {
 		const files = newFiles();
 		const m = bootSystem(files);
@@ -938,6 +978,21 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "PROBE");
 		expect(record()).toEqual(before);
 		expect(m.bus.read(file.aux)).toBe(0x55);
+		// With the same claim in place, the relocatable image must move below it.
+		let placed: number[] = [];
+		files.files.set("/VOL/BIN/ECHO", {
+			type: TYPE_BIN,
+			aux: RELOCATABLE,
+			data: shellEcho,
+			beforeRead: () => {
+				placed = Array.from(m.bus.readPhysicalRange(first + 8, 5));
+			},
+		});
+		expect(type(m, files, "ECHO MOVED")).toMatch(/\nMOVED$/);
+		expect(placed).toEqual([main, 0, (file.aux - BLOCK_SIZE) >> 8, 2, 1]);
+		expect(record()).toEqual(before);
+		expect(m.bus.read(file.aux)).toBe(0x55);
+		expect(m.bus.read(first + 8)).toBe(0);
 		for (let i = 0; i < 20; i++) m.bus.write(first + i * 8, memorySpaces.AUXBANK!);
 		type(m, files, "PROBE");
 		expect(m.bus.read(file.aux)).toBe(0x55);

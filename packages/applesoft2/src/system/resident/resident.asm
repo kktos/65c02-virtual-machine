@@ -395,8 +395,8 @@ NOTBIN:
 				ldx		#>MSGNOTBIN
 				bra		LOADMSG
 TOOBIG:
-				lda		#<MSGTOOBIG
-				ldx		#>MSGTOOBIG
+				lda		#<shell::MSGTOOBIG
+				ldx		#>shell::MSGTOOBIG
 LOADMSG:
 				jsr		ERRMSG
 				sec
@@ -497,7 +497,6 @@ MSGNOFILE:		cline	"FILE NOT FOUND"
 MSGERROR:		.cstr	"ERROR $"
 MSGNOTBIN:		cline	"NOT A BINARY FILE"
 MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(sys::PROGSTART)}-${.hex(LIMIT-1)}"
-MSGTOOBIG:		cline	"PROGRAM TOO BIG"
 
 INFOPARMS:		.res	prodos::FileInfoParams { path: PATHBUF }
 OPENPARMS:		.res	prodos::OpenParams { path: PATHBUF, buffer: IOBUF }

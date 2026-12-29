@@ -145,7 +145,7 @@ LOADCOMMAND:
 					stz		MAP_COMMAND,x
 				.end
 				stz		resident::ADDRSET
-				stz		RELOCATABLE
+				stz		RELOC_PAGES
 				jsr		resident::FILEINFO
 				bcc		:info
 				rts
@@ -155,50 +155,27 @@ LOADCOMMAND:
 				beq		:aligned
 				errorout	MSGCMDADDR
 :aligned
-				ldx		#>resident::BINFIRST
-				lda		resident::HIMEMPAGE
-				bit		resident::LOADMODE
-				bmi		:basicbounds	; strict
-				ldy		ALIASMODE		; (LDY keeps V)
-				beq		:bounds
-				bvc		:bounds			; ALIAS uses the limits when they are valid
-:basicbounds
-				ldx		resident::LOADBASE
-				lda		resident::LOADTOP
-:bounds
-				stx		resident::LOWPAGE
-				sta		resident::LIMITPAGE
-
+				ldy		ALIASMODE
+				jsr		memory::LOAD_BOUNDS
+				sta		resident::LOWPAGE
+				stx		resident::LIMITPAGE
 				lda		resident::INFOPARMS.auxType+1
-				bne		:image
-
-/* A relocatable command goes just below the load limit, reserving two pages per ProDOS block. */
-				lda		resident::INFOPARMS.blocksUsed+1
-				bne		:toobig
-
-				lda		resident::INFOPARMS.blocksUsed
-				beq		:toobig
-				asl
-				bcs		:toobig
-
-				sta		resident::NUM
-				sec
-				lda		resident::LIMITPAGE
-				sbc		resident::NUM
-				bcc		:toobig
-				cmp		resident::LOWPAGE
-				bcc		:toobig
-
-				inc		RELOCATABLE
-:image
+				beq		:reloc
 				cmp		resident::LOWPAGE
 				bcc		:outside
 				cmp		resident::LIMITPAGE
 				bcs		:outside
-				sta		resident::DEST+1
-				sta		resident::READPARMS.buffer+1
-				stz		resident::DEST
-				stz		resident::READPARMS.buffer
+				bra		:image
+:reloc
+				/* Two pages per ProDOS block, including index blocks. */
+				lda		resident::INFOPARMS.blocksUsed+1
+				bne		:toobig
+				lda		resident::INFOPARMS.blocksUsed
+				beq		:toobig
+				asl
+				bcs		:toobig
+				sta		RELOC_PAGES
+:image
 				inc		stub::CURRENT_OWNER
 				beq		:overflow
 				jsr		READIMAGE
@@ -220,7 +197,7 @@ LOADCOMMAND:
 					sta		:region+ADD_REGION_LEN
 				.end
 
-				lda		RELOCATABLE
+				lda		RELOC_PAGES
 				beq		:placed
 				jsr		RELOCATE
 				bcs		:badreloc
@@ -299,17 +276,21 @@ READIMAGE:
 				cmp		#1
 				lda		EOFINFO.length+1
 				sta		resident::READPARMS.request+1
-				adc		resident::DEST+1
+				adc		#0
 				bcs		:large
-				cmp		resident::LIMITPAGE
+				ldx		resident::INFOPARMS.auxType+1
+				bne		:claim
+				cmp		RELOC_PAGES
 				beq		:claim
 				bcs		:large
-				ldx		RELOCATABLE
-				beq		:claim
-				lda		resident::LIMITPAGE
+				lda		RELOC_PAGES
 :claim
-				jsr		memory::CLAIM_COMMAND
+				jsr		memory::ALLOC_MAIN
 				bcs		:large
+				sta		resident::DEST+1
+				sta		resident::READPARMS.buffer+1
+				stz		resident::DEST
+				stz		resident::READPARMS.buffer
 				jsr		stub::READFILEDATA
 				jsr		CLOSEIMAGE
 				bcs		:fail
@@ -448,10 +429,9 @@ MSGSHELLHELP:	helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_QUIT-SHELLCOMMANDS, ""
 				helpentry	SHELLCOMMANDS_END-SHELLCOMMANDS, ""
 
-				.segment	RESIDENT
+MSGTOOBIG:		cline	"PROGRAM TOO BIG"
 MSGCMDADDR:		cline	"BAD COMMAND ADDRESS"
 MSGBADRELOC:	cline	"BAD RELOCATABLE COMMAND"
-				.segment	SHELL
 MSGNOPREFIX:	cline	"SET A PRODOS PREFIX WITH CD"
 MSGEMPTYCMD:	cline	"EMPTY COMMAND FILE"
 MSGEXIT:		.cstr	"COMMAND EXIT $"
@@ -459,7 +439,7 @@ BINSUFFIX:		.db		... encodeAscii(BIN_NAME)
 BINPATH:		.db		0
 				.res	BIN_PATH_SIZE
 SHELLARGLEN:	.db		0
-RELOCATABLE:	.db		0				; the command being loaded is a relocatable one
+RELOC_PAGES:	.db		0				; zero for a fixed image
 /* Form the absolute path on the same volume as BIN. */
 ALIASPATH:
 				lda		BINPATH

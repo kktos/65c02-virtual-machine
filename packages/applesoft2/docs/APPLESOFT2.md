@@ -479,7 +479,7 @@ and are limited to one ProDOS filename component.
   A regular file produces `NOT A DIRECTORY`. An incomplete directory produces `DIRECTORY STRUCTURE DAMAGED`.
   The shell prints a nonzero command exit status for either case and for ProDOS read or close failures.
 - `TYPE path` displays a text file, optionally in double quotes. Bit 7 is ignored, CR ends a line, and the other control characters are skipped. Space pauses and any key resumes, ESC or CTRL-C stops. A directory produces `NOT A FILE`.
-- Install `BIN/BLOAD` and `BIN/BRUN` from the same build as `ASOFT2.SYSTEM`. The shell chooses where to load both commands.
+- Install `BIN/BLOAD` and `BIN/BRUN` from the same build as `ASOFT2.SYSTEM`. The kernel places both command images.
   Run `BLOAD -h` or `BRUN -h` to display usage.
   `BLOAD "path"[,A addr]` reads a ProDOS binary at its auxiliary type address or at the supplied address.
   The address can be hexadecimal (`$hex`) or decimal and must be within `$0300` up to the byte before BASIC’s workspace while BASIC is active, or up to the byte before the shell (`$A5FF`) otherwise. `BRUN` also calls the binary.
@@ -521,7 +521,7 @@ and are limited to one ProDOS filename component.
 - `HELP` lists built-in shell commands, and `QUIT` returns to ProDOS.
 
 A command file is a ProDOS `CMD` (`$F0`) with auxiliary type `$0000`: every command is relocatable (below), and the
-shell chooses its load address in the memory below HIMEM. The commands are `BASIC`, `ALIAS`, `ECHO`, `CATALOG`,
+kernel reserves its pages below HIMEM. The commands are `BASIC`, `ALIAS`, `ECHO`, `CATALOG`,
 `COLS`, `EDIT`, `MD`, `MEM`, `MON`, `TYPE`, `BLOAD`, and `BRUN`. A command finds the files next to it (`EDIT.AUX`) through the
 `binDir` macro (`ShellService::BinDir`, `src/includes/shell.intf.asm`), which gives the shell's `BIN` path.
 
@@ -588,10 +588,9 @@ The line is parsed as `GETLN`'s: upper case.
 - **Placement**: from BASIC, commands use whole free pages above the loaded program, variables, and arrays, and below
   the page containing the bottom of the string heap. They load at the top of that range. An image that cannot fit
   produces `?PROGRAM TOO BIG`.
-- **To rethink**: placement below the heap is a stopgap, since every piece of code that takes memory picks its own place
-  (the heap, `BLOAD`, the commands). The better design makes the shell the owner of the memory allocation, with the
-  runtime and the commands asking it for blocks. The other options considered: a region reserved by `HIMEM:` (B), and a
-  fixed address with the overwritten region stashed in aux main RAM and restored after (C; `/RAM` may use that RAM).
+- The kernel places relocatable images below live MAIN claims and clamps BASIC's upper limit to
+  the current HIMEM page. It checks fixed images at their requested address. This allocator is internal
+  to the loader while BASIC and binary loads still manage their own destinations.
 
 ## DOS and BASIC.SYSTEM
 
