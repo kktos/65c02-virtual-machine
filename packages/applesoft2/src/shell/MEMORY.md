@@ -398,6 +398,7 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | EDIT | Protect compilation against live MAIN reservations | Implemented |
 | Next PR | BASIC arena allocation and temporary loans | Planned |
 | Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
+| Follow-up | Replace `KernelService::LoadProgram` with a generic `LoadImage` service that accepts caller-supplied bounds | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
 
@@ -488,6 +489,11 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
    contiguous MAIN range available from that address. Stop at the first reservation and return an empty
    range if the start is occupied. Replace EDIT’s `SAVELIMIT` table scan with this query. The query grants
    no pages. If reservations can change while editing, repeat the query immediately before compilation.
+
+   Migrate BASIC and EDIT to `KernelService::LoadImage`. Both callers supply the AS2 destination range
+   `[$0801, $8000)` and validate the header and version. The kernel checks the entire image against
+   the supplied bounds and live reservations, holds a temporary claim through READ and CLOSE, and
+   reports on failure whether the transfer may have changed memory.
 2. **BASIC arena and loans.** Have BASIC request a contiguous MAIN arena compatible with its program's
    actual fixed address and runtime workspace, ideally as large as possible. BASIC owns and manages
    its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.
