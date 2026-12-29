@@ -730,6 +730,59 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
 	});
 
+	it("shows live MAIN and AUX reservations in MEM MAP and releases its own image", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/MEM", { type: TYPE_BIN, aux: RELOCATABLE, storage: STORAGE_SAPLING, data: shellMem });
+		const m = bootSystem(files);
+		const table = memorySymbols().REGIONS!;
+		const { memorySpaces } = dispatcherSymbols();
+		// Put a lease beyond empty slots, across the table's page boundary.
+		const last = table + 31 * 8;
+		const lease = Uint8Array.of(memorySpaces.AUXBANK!, 0xff, 0, 0, 7, 0, 42, 0);
+		m.bus.load(last, lease);
+		const pages = saplingBlocks(shellMem.length) * 2;
+		const top = SHELL_ORG >> 8;
+		const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
+		const self = `MAIN     $00 $${hex(top - pages)}-$${hex(top - 1)}${String(pages * 256).padStart(6)} $01 MEM`;
+		const lines = type(m, files, "mem map   ").split("\n").slice(-16);
+		expect(lines).toEqual([
+			"SPACE    SEL PAGES   BYTES OWNER",
+			"MAIN     $00 $00-$02   768 SYSTEM",
+			"MAIN     $00 $04-$07  1024 SYSTEM",
+			"MAIN     $00 $A6-$BF  6656 SYSTEM",
+			"AUX      $00 $00-$01   512 SYSTEM",
+			"AUX      $00 $04-$07  1024 SYSTEM",
+			"AUX      $00 $BC-$BE   768 SYSTEM",
+			"MAIN LC1 $00 $D0-$DF  4096 SYSTEM",
+			"MAIN LC2 $00 $D0-$DF  4096 SYSTEM",
+			"MAIN LC* $00 $E0-$FF  8192 SYSTEM",
+			"AUX LC1  $00 $D0-$DF  4096 SYSTEM",
+			"AUX LC2  $00 $D0-$DF  4096 SYSTEM",
+			"AUX LC*  $00 $E0-$FF  8192 SYSTEM",
+			self,
+			"AUX BANK $FF ALL     65536 $07",
+			"UNLISTED MEMORY IS UNCLASSIFIED",
+		]);
+		expect(m.bus.readPhysical(table + 12 * 8)).toBe(0);
+		expect(Array.from(m.bus.readPhysicalRange(last, 8))).toEqual(Array.from(lease));
+		expect(m.bus.readPhysical(BANKSEL)).toBe(0);
+		expect(type(m, files, "MEM MAP EXTRA")).toContain("USAGE: MEM [MAP]");
+		expect(type(m, files, "MEM MA")).toContain("USAGE: MEM [MAP]");
+	});
+
+	it("marks only MEM when BASIC owns the parent reservation", () => {
+		const files = newFiles();
+		files.files.set("/VOL/BIN/MEM", { type: TYPE_BIN, aux: RELOCATABLE, storage: STORAGE_SAPLING, data: shellMem });
+		const m = startBasic(files);
+		const table = memorySymbols().REGIONS!;
+		const parent = table + 12 * 8;
+		const before = Array.from(m.bus.readPhysicalRange(parent, 8));
+		const output = type(m, files, "SHELL MEM MAP");
+		expect(output).toMatch(/MAIN +\$00 \$..-\$.. +\d+ \$01\nMAIN +\$00 \$..-\$.. +\d+ \$02 MEM\n/);
+		expect(Array.from(m.bus.readPhysicalRange(parent, 8))).toEqual(before);
+		expect(m.bus.readPhysical(parent + 8)).toBe(0);
+	});
+
 	it("wraps MEM output between ranges on a 40-column screen", () => {
 		const files = newFiles();
 		files.files.set("/VOL/BIN/MEM", { type: TYPE_BIN, aux: RELOCATABLE, data: shellMem });

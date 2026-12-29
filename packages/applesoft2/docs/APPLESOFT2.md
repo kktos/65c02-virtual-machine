@@ -514,6 +514,10 @@ and are limited to one ProDOS filename component.
   alias lookup and invalidates the 1 KiB cache when the editor (`BIN/ALIAS`) runs. It expands one
   command word before disk command lookup at the shell prompt or through BASIC's
   `SHELL` statement, and retains the argument tail.
+- `MEM` shows installed RAM and expansion bank ranges. `MEM MAP` lists live reservations, including
+  MEM itself. From BASIC, use `SHELL MEM MAP`. Page ranges are inclusive hexadecimal values and sizes
+  are decimal bytes. `LC1` and `LC2` identify the two language-card windows, `LC*` their shared upper
+  memory. `ALL` covers an entire expansion bank. Unlisted memory may still be in use.
 - `HELP` lists built-in shell commands, and `QUIT` returns to ProDOS.
 
 A command file is a ProDOS `CMD` (`$F0`) with auxiliary type `$0000`: every command is relocatable (below), and the
