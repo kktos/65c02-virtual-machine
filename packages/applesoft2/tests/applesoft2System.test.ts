@@ -139,6 +139,8 @@ type File = {
 	data: Uint8Array;
 	storage?: number;
 	beforeRead?: () => void;
+	eofError?: number;
+	reportedLength?: number;
 	readErrorAt?: number;
 	writeError?: number;
 	close?: () => number;
@@ -231,7 +233,8 @@ const mli = (m: Machine, fs: Files, open: { file?: File; at: number }) => {
 		if (!open.file) error = FILE_NOT_FOUND;
 		else m.bus.write(parms + 5, 1);
 	} else if (call === 0xd1 && open.file) {
-		const length = open.file.data.length;
+		error = open.file.eofError ?? 0;
+		const length = open.file.reportedLength ?? open.file.data.length;
 		m.bus.write(parms + 2, length & 0xff);
 		m.bus.write(parms + 3, (length >> 8) & 0xff);
 		m.bus.write(parms + 4, length >> 16);
@@ -2274,6 +2277,128 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "run hello")).toContain("1A2A3A1.414213562"); // the quotes are optional
 		expect(type(m, files, '  RuN"hello"')).toContain("1A2A3A1.414213562");
 		expect(type(m, files, "RUN HELLO  , ignored")).toContain("1A2A3A1.414213562");
+	});
+
+	it("keeps a stopped program when LoadProgram rejects a destination before READ", () => {
+		const files = newFiles();
+		const original = installProgram(files, "OLD", '10 STOP\n20 PRINT "STILL HERE"');
+		const m = startBasic(files);
+		expect(type(m, files, "RUN OLD")).toContain("BREAK IN 10");
+		const { REGIONS, NEXT_HANDLE } = memorySymbols();
+		const { memorySpaces } = dispatcherSymbols();
+		const guard = REGIONS! + 13 * 8;
+		m.bus.load(guard, Uint8Array.of(memorySpaces.MAIN!, 0, (PROGRAM >> 8) + 1, 1, 7, 0, 42, 0));
+		const table = Array.from(m.bus.readPhysicalRange(REGIONS!, 256));
+		const handle = word(m, NEXT_HANDLE!);
+		let closes = 0;
+		const file = {
+			type: TYPE_BIN,
+			aux: PROGRAM,
+			data: new Uint8Array(257),
+			beforeRead: () => {
+				throw new Error("rejected program reached READ");
+			},
+			close: () => {
+				closes++;
+				return 0;
+			},
+		};
+		files.files.set("CLASH", file);
+		files.files.set("OVER", { ...file, aux: 0x7f00 });
+		files.files.set("LOW", { ...file, aux: 0x0800 });
+		files.files.set("EMPTY", { ...file, data: new Uint8Array() });
+		files.files.set("HUGE", { ...file, data: new Uint8Array(0x10001) });
+		files.files.set("BADSIZE", { ...file, eofError: IO_ERROR });
+		expect(type(m, files, "RUN CLASH")).toContain("?PROGRAM TOO BIG");
+		expect(type(m, files, "LOAD OVER")).toContain("?PROGRAM TOO BIG");
+		expect(type(m, files, "LOAD LOW")).toContain("?LOADS OUTSIDE");
+		expect(type(m, files, "LOAD EMPTY")).toContain("NOT AN APPLESOFT2 PROGRAM");
+		expect(type(m, files, "LOAD HUGE")).toContain("?PROGRAM TOO BIG");
+		expect(type(m, files, "LOAD BADSIZE")).toContain("$27");
+		expect(closes).toBe(5);
+		expect(Array.from(m.bus.readPhysicalRange(REGIONS!, 256))).toEqual(table);
+		expect(word(m, NEXT_HANDLE!)).toBe(handle);
+		expect(Array.from(m.bus.readPhysicalRange(PROGRAM, original.length))).toEqual(Array.from(original));
+		expect(type(m, files, "CONT")).toMatch(/\nSTILL HERE$/);
+	});
+
+	it("refuses a full table without writing and accepts the first legal program byte after recovery", () => {
+		const files = newFiles();
+		const m = startBasic(files);
+		const start = 0x0801;
+		const std = tokenizeApplesoft('10 PRINT "RECOVERED"');
+		const { bytes } = compileApplesoft(std.bytes, std.address, start);
+		let reads = 0;
+		files.files.set("DEMO", {
+			type: TYPE_BIN,
+			aux: start,
+			data: bytes,
+			beforeRead: () => {
+				reads++;
+			},
+		});
+		const table = memorySymbols().REGIONS!;
+		const { memorySpaces } = dispatcherSymbols();
+		for (let i = 13; i < 32; i++) m.bus.write(table + i * 8, memorySpaces.AUXBANK!);
+		const before = Array.from(m.bus.readPhysicalRange(table, 256));
+		m.bus.write(start, 0x55);
+		expect(type(m, files, "LOAD DEMO")).toContain("?PROGRAM TOO BIG");
+		expect(reads).toBe(0);
+		expect(m.bus.read(start)).toBe(0x55);
+		expect(Array.from(m.bus.readPhysicalRange(table, 256))).toEqual(before);
+		m.bus.write(table + 31 * 8, 0);
+		expect(type(m, files, "RUN DEMO")).toMatch(/\nRECOVERED$/);
+		expect(reads).toBe(1);
+		expect(m.bus.read(table + 31 * 8)).toBe(0);
+	});
+
+	it("reserves the full unaligned BASIC transfer through CLOSE and releases only that slot", () => {
+		const files = newFiles();
+		const m = startBasic(files);
+		const { memorySpaces } = dispatcherSymbols();
+		const first = memorySymbols().REGIONS! + 12 * 8;
+		const basic = Array.from(m.bus.readPhysicalRange(first, 8));
+		const slot = first + 8;
+		const record = () => Array.from(m.bus.readPhysicalRange(slot, 5));
+		const start = 0x7eff;
+		const std = tokenizeApplesoft('10 PRINT "EXACT"');
+		const { bytes } = compileApplesoft(std.bytes, std.address, start);
+		const data = new Uint8Array(0x8000 - start);
+		data.set(bytes);
+		const live: number[][] = [];
+		files.files.set("EXACT", {
+			type: TYPE_BIN,
+			aux: start,
+			data,
+			beforeRead: () => live.push(record()),
+			close: () => {
+				live.push(record());
+				return 0;
+			},
+		});
+		for (let i = 0; i < 2; i++) {
+			m.bus.write(0x8000, 0x55);
+			type(m, files, "LOAD EXACT");
+			expect(m.bus.read(0x8000)).toBe(0x55);
+			expect(m.bus.read(slot)).toBe(0);
+			expect(Array.from(m.bus.readPhysicalRange(first, 8))).toEqual(basic);
+		}
+		expect(live).toEqual(Array(4).fill([memorySpaces.MAIN, 0, 0x7e, 2, 1]));
+		expect(type(m, files, "RUN")).toMatch(/\nEXACT$/);
+	});
+
+	it("invalidates BASIC after transfer errors and releases the program reservation", () => {
+		const files = newFiles();
+		const data = installProgram(files, "OLD", "10 END");
+		const m = startBasic(files);
+		const slot = memorySymbols().REGIONS! + 13 * 8;
+		for (const fault of [{ readErrorAt: 0 }, { close: () => IO_ERROR }, { reportedLength: data.length + 1 }]) {
+			type(m, files, "LOAD OLD");
+			files.files.set("BAD", { type: TYPE_BIN, aux: PROGRAM, data, ...fault });
+			expect(type(m, files, "LOAD BAD")).toContain("reportedLength" in fault ? "$4C" : "$27");
+			expect(m.bus.read(slot)).toBe(0);
+			expect(type(m, files, "RUN")).toContain("NO PROGRAM");
+		}
 	});
 
 	it("keeps the loaded program and its CONT state when RUN cannot find a file", () => {

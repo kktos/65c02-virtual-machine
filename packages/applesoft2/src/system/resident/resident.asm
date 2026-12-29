@@ -300,61 +300,37 @@ LOAD_ERROR:
 				rts
 
 /**
- * Read the BASIC program at its file address within the BASIC program window.
- * @out C - Set with load error in A and source in X on failure.
+ * Read exactly the prepared length into the reserved pages and close the file.
+ * @in A - First page returned by PREPARE_IMAGE.
+ * @out C - Clear with DEST and PTR set, or set with error and source in A,X.
  */
-READ_FILE_STATUS:
-				ldx		INFOPARMS.auxType
-				lda		INFOPARMS.auxType+1
-				stx		DEST
+TRANSFER_IMAGE:
 				sta		DEST+1
-				stx		READPARMS.buffer
 				sta		READPARMS.buffer+1
-				cmp		#>sys::PROGSTART
-				bcc		:address
-				cmp		#>LIMIT
-				bcs		:address
-				sec						; what the file may take: up to LIMIT
-				lda		#0
-				sbc		DEST
-				sta		READPARMS.request
-				lda		#>LIMIT
-				sbc		DEST+1
-				sta		READPARMS.request+1
-				prodos::OPEN	OPENPARMS
-				bcs		PRODOS_LOAD_ERROR
-				lda		OPENPARMS.refNum
-				sta		READPARMS.refNum
-				sta		CLOSEPARMS.refNum
+				lda		INFOPARMS.auxType
+				sta		DEST
+				sta		READPARMS.buffer
 				jsr		stub::READFILEDATA
-				prodos::CLOSE	CLOSEPARMS
+				jsr		shell::CLOSEIMAGE
+				bcs		:fail
 				lda		READERR
-				beq		:short
-				cmp		#prodos::EOF_ERROR
-				bne		PRODOS_LOAD_ERROR
-				bra		:loaded			; nothing left to read
-:short
-    /* ProDOS reports a short read with no error: the end of the file is in what fits when fewer bytes came than asked */
-				lda		READPARMS.transferred+1
-				cmp		READPARMS.request+1
-				bcc		:loaded
-				bne		:tooBig
-				lda		READPARMS.transferred
-				cmp		READPARMS.request
-				bcc		:loaded
-:tooBig									; the whole request came back: the file goes on
-				lda		#LoadError::TooLarge
-				jmp		KERNEL_LOAD_ERROR
-:address
-				lda		#LoadError::AddressOutOfRange
-				jmp		KERNEL_LOAD_ERROR
-:loaded
-				lda		DEST
-				sta		PTR
-				lda		DEST+1
-				sta		PTR+1
+				bne		:fail
+				ldx		#1
+:check
+				lda		READPARMS.transferred,x
+				cmp		READPARMS.request,x
+				bne		:short
+				lda		DEST,x
+				sta		PTR,x
+				dex
+				bpl		:check
 				clc
 				rts
+:short
+				lda		#prodos::EOF_ERROR
+:fail
+				jmp		PRODOS_LOAD_ERROR
+
 REPORT_LOAD_ERROR:
 				cpx		#LoadErrorSource::ProDOS
 				beq		LOADFAIL
@@ -387,9 +363,14 @@ LOADMSG:
 
 				.include	"register-service.asm"
 
-/* KernelService::LoadProgram accepts a caller-owned pathname and uses the existing bounded loader. */
+/**
+ * Load a BASIC program under a transfer-only reservation.
+ * @in A,X - Caller-owned length-prefixed pathname.
+ * @out A,X - Destination on success, error and source on failure.
+ * @out C - Set on failure.
+ * @out V - On failure, set only if READ may have changed the program.
+ */
 LOADPROGRAM:
-				stz		OPENPARMS.refNum	; ProDOS' reference numbers start at 1: still 0 on failure, the file was never opened
 				sta		PTR
 				stx		PTR+1
 				lda		(PTR)
@@ -404,21 +385,45 @@ LOADPROGRAM:
 				bpl		:copy
 				jsr		CHECK_FILE
 				bcs		:failed
-				jsr		READ_FILE_STATUS
+				lda		#>sys::PROGSTART
+				sta		LOWPAGE
+				lda		#>LIMIT
+				sta		LIMITPAGE
+				lda		INFOPARMS.auxType+1
+				cmp		LOWPAGE
+				bcc		:address
+				bne		:upper
+				lda		INFOPARMS.auxType
+				cmp		#<sys::PROGSTART
+				bcc		:address
+				bra		:prepare
+:upper
+				cmp		LIMITPAGE
+				bcs		:address
+:prepare
+				jsr		shell::PREPARE_IMAGE
 				bcs		:failed
+				phy
+				jsr		TRANSFER_IMAGE
+				ply
+				jsr		memory::END_TRANSFER
+				bcs		:changed
 				lda		DEST
 				ldx		DEST+1
 				rts
+:changed
+				bit		:done			; RTS ($60) sets V without touching carry or A,X
+:done
+				rts
+:address
+				lda		#LoadError::AddressOutOfRange
+				bra		:error
 :syntax
 				lda		#LoadError::InvalidPath
+:error
 				jsr		KERNEL_LOAD_ERROR
-/* V set: the file was opened, so the read may have overwritten the program area. LDY and BIT keep C. */
 :failed
 				clv
-				ldy		OPENPARMS.refNum
-				beq		:kept
-				bit		:kept			; an RTS ($60): its bit 6 sets V
-:kept
 				rts
 
 MARK_COMMAND_FAILED:

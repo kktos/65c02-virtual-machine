@@ -256,9 +256,33 @@ LOADCOMMAND:
  * @out C - Set after reporting a load error.
  */
 READIMAGE:
+				jsr		PREPARE_IMAGE
+				bcc		:read
+				cpx		#LoadErrorSource::Kernel
+				bne		:report
+				cmp		#LoadError::NotBinary
+				bne		:report
+				lda		#<MSGEMPTYCMD
+				ldx		#>MSGEMPTYCMD
+				jmp		resident::LOADMSG
+:read
+				jsr		resident::TRANSFER_IMAGE
+				bcc		:done
+:report
+				jmp		resident::REPORT_LOAD_ERROR
+:done
+				rts
+
+/**
+ * Open, size and reserve an image without writing to its destination.
+ * @in INFOPARMS - Checked file information and destination, zero for relocation.
+ * @out A,Y - First page and reserved slot offset on success. Caller must transfer and close.
+ * @out C - Set with error and source in A,X on failure. Empty images return NotBinary.
+ */
+PREPARE_IMAGE:
 				prodos::OPEN	resident::OPENPARMS
 				bcc		:opened
-				jmp		resident::LOADFAIL
+				jmp		resident::PRODOS_LOAD_ERROR
 :opened
 				lda		resident::OPENPARMS.refNum
 				sta		EOFINFO.refNum
@@ -293,44 +317,22 @@ READIMAGE:
 :claim
 				jsr		memory::ALLOC_MAIN
 				bcs		:large
-				sta		resident::DEST+1
-				sta		resident::READPARMS.buffer+1
-				lda		resident::INFOPARMS.auxType
-				sta		resident::DEST
-				sta		resident::READPARMS.buffer
-				jsr		stub::READFILEDATA
-				jsr		CLOSEIMAGE
-				bcs		:fail
-				lda		resident::READERR
-				bne		:fail
-				ldx		#1
-:check
-				lda		resident::READPARMS.transferred,x
-				cmp		resident::READPARMS.request,x
-				bne		:short
-				lda		resident::DEST,x
-				sta		resident::PTR,x
-				dex
-				bpl		:check
-				clc
 				rts
-:short
-				lda		#prodos::EOF_ERROR
-				bra		:fail
 :closeFail
 				pha
 				jsr		CLOSEIMAGE
 				pla
-:fail
-				jmp		resident::LOADFAIL
+				jmp		resident::PRODOS_LOAD_ERROR
 :large
-				jsr		CLOSEIMAGE
-				jmp		resident::TOOBIG
+				lda		#LoadError::TooLarge
+				bra		:reject
 :empty
+				lda		#LoadError::NotBinary
+:reject
+				pha
 				jsr		CLOSEIMAGE
-				lda		#<MSGEMPTYCMD
-				ldx		#>MSGEMPTYCMD
-				jmp		resident::LOADMSG
+				pla
+				jmp		resident::KERNEL_LOAD_ERROR
 
 /** Close the command file on success or rollback. */
 CLOSEIMAGE:

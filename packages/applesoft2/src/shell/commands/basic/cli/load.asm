@@ -74,7 +74,7 @@ LOADNAMED:								; BASIC's workspace contains the pathname
 				clc
 				rts
 :failed
-				bvc		:out			; the file was never opened: the program stays
+				bvc		:out			; READ never started, so the program stays
 				bra		:invalidate
 :notprog
 				lda		#BasicError::InvalidProgram

@@ -255,7 +255,7 @@ NEW_REGION:
  * while legacy writers can still use them. Publish only after all checks pass.
  * @in A - Page count.
  * @in X - Fixed first page, or zero for automatic placement.
- * @out C - Clear with first page in A, set with MemoryError in A.
+ * @out C - Clear with first page in A and slot offset in Y, set with MemoryError in A.
  */
 ALLOC_MAIN:
 				cmp		#0
@@ -375,6 +375,19 @@ FREE_BANK:
 				lda		#MemoryError::NotOwner
 :failed
 				sec
+				rts
+
+/**
+ * Release the slot saved across a synchronous program transfer. No command
+ * dispatch or allocation occurs between the grant and this release.
+ * @in Y - Slot offset returned by ALLOC_MAIN.
+ * @out A,X,C - Transfer result preserved.
+ */
+END_TRANSFER:
+				pha
+				lda		#MemorySpace::Unused
+				sta		REGIONS+MemoryRegion.Space,y
+				pla
 				rts
 
 /**
