@@ -34,7 +34,13 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 | ReserveBank | Leases one specified nonzero physical selector. |
 | FreeBank | Releases a live lease using its opaque 16-bit handle; only the invoking owner can release it. |
 
-The resident reservation table has 32 eight-byte records (256 bytes). Twelve entries are initialized
+The [bootstrap](../system/relocator.asm) dedicates the MAIN page immediately below SHELL to the
+reservation table. Its address doubles as initial HIMEM. This lets the kernel use absolute indexed
+access before any allocation service is available. INIT_REGIONS copies 96 bytes of fixed records
+from the installer and clears the remaining 160 bytes on every boot. The high MAIN system reservation
+covers the table itself. Commands obtain its address and capacity through GetRegions.
+
+The table has 32 eight-byte records (256 bytes). Twelve entries are initialized
 with conservative fixed reservations, including each LC window and shared upper LC separately. The
 remaining 20 slots cover command images, workspaces, transfers and expansion bank leases.
 Space identifies an unused slot (zero),
@@ -334,8 +340,8 @@ rows show a system reservation, MEM at the shell prompt and a whole expansion le
 
 ```text
 SPACE    SEL PAGES   BYTES OWNER
-MAIN     $00 $A6-$BF  6656 SYSTEM
-MAIN     $00 $A0-$A5  1536 $01 MEM
+MAIN     $00 $A5-$BF  6912 SYSTEM
+MAIN     $00 $9F-$A4  1536 $01 MEM
 AUX BANK $FF ALL     65536 $07
 ```
 
@@ -390,7 +396,8 @@ whole expansion bank leases, disk command images and command workspaces. MAIN an
 | [#438](https://github.com/kktos/65c02-virtual-machine/pull/438) | Check BLOAD and BRUN destinations and guard running binaries | Merged |
 | [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) | Reserve program transfers for BASIC and EDIT | Merged |
 | [#440](https://github.com/kktos/65c02-virtual-machine/pull/440) | Protect EDIT compilation against live MAIN reservations | Merged |
-| AllocMem | Allocate contiguous MAIN pages for BASIC’s workspace and stacks | Implemented |
+| [#442](https://github.com/kktos/65c02-virtual-machine/pull/442) | Allocate contiguous MAIN pages for BASIC’s workspace and stacks | Merged |
+| Bootstrap | Initialize the region table below SHELL | Implemented |
 | Next PR | AllocLargest for the BASIC heap and temporary loans to child commands | Planned |
 | Follow-up | FreeMem for early release of command allocations by handle | Planned |
 | Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
@@ -473,10 +480,11 @@ before the argument page and directory buffer. Sharing the reader with BLOAD/BRU
 SHELLEND to $ACF8, RESIDENTEND to $B5FC and the stub helper end to $BCF3. This leaves 8, 4
 and 13 bytes respectively. Sharing the program transfer removes the old bounded reader.
 Sharing the service scan in [#441](https://github.com/kktos/65c02-virtual-machine/pull/441)
-moves RESIDENTEND from $B5EA to $B5E2. AllocMem uses the remaining 30 bytes. RESIDENTEND
-now meets DIRBUF at $B600. SHELLEND remains $ACE0 with 32 bytes free, and the stub helper has
-13 bytes free. Both binary loader commands still fit in one ProDOS block. The largest
-ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
+moves RESIDENTEND from $B5EA to $B5E2. AllocMem used the remaining 30 bytes up to DIRBUF.
+Moving the table to $A500–$A5FF brings RESIDENTEND back to $B500, leaving 256 bytes for kernel
+growth. The instrumented system file shrinks from 6,912 to 6,656 bytes. SHELLEND remains $ACE0
+with 32 bytes free, and the stub helper has 13 bytes free. The largest ordinary MAIN interval
+between fixed claims is now [$0800, $A500), 157 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 
 ### Following milestones

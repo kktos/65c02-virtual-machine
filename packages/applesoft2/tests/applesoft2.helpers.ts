@@ -138,6 +138,7 @@ export let BASIC_ESTK: number;
 export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
 const PAGE = 0x100;
+export const INITIAL_HIMEM = SHELL_ORG - PAGE;
 
 /** Symbols by namespace. Labels in the BASIC command are offsets within its code segment. */
 const symbolSections = (text: string): Record<string, Record<string, number>> => {
@@ -217,7 +218,7 @@ export const buildRuntime = (): Uint8Array => {
 		rmSync(scratch, { recursive: true });
 	}
 	const { RUNTIME, LISTER: lister } = basicSymbols;
-	BASIC_ORG = SHELL_ORG - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
+	BASIC_ORG = INITIAL_HIMEM - saplingBlocks(shellBasic.length) * PRODOS_BLOCK_SIZE;
 	BASIC_HEAP_TOP = BASIC_ORG - basicSymbols.global!.WORKSPACE_PAGES! * PAGE;
 	BASIC_ESTK = BASIC_HEAP_TOP + PAGE;
 	BASIC_WORKSPACE_SIZE = basicSymbols.global!.WORKSPACE_SIZE!;
@@ -326,6 +327,11 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB_BASE + i, byte));
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
+	// Direct runtime fixtures bypass the installer. Seed its table from the same boot records.
+	const start = symbols.SYSTEM!.FIXED_REGIONS! - SYSTEM_ORG;
+	const table = new Uint8Array(PAGE);
+	table.set(systemFile.subarray(start, start + symbols.SYSTEM!.FIXED_BYTES!));
+	table.forEach((byte, i) => m.bus.write(INITIAL_HIMEM + i, byte));
 	m.bus.write(symbols.RESIDENT!.HIMEMPAGE!, BASIC_HEAP_TOP >> 8);
 	installBasicServices(m);
 };

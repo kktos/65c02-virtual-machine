@@ -4,6 +4,7 @@
 				.segment	RESIDENT
 				.namespace	memory
 
+REGIONS			.equ	.segment("SHELL").start-PAGE_SIZE	; bootstrap owns the page below the shell
 REGION_COUNT	.equ	32
 REGION_BYTES	.equ	REGION_COUNT*.size(MemoryRegion)
 BIT_MASK		.equ	7
@@ -287,7 +288,7 @@ ALLOC_MAIN:
 				beq		:noRoom
 				sta		REQUEST_PAGES
 				lda		resident::LIMITPAGE
-				cmp		#>.segment("SHELL").start+1
+				cmp		#>REGIONS+1
 				bcs		:noRoom
 				cpx		#0
 				bne		:fixed
@@ -478,42 +479,6 @@ GET_REGIONS:
 				ldy		#REGION_COUNT
 				clc
 				rts
-
-/* Protect these ranges from future general allocation. The language-card windows are
-   split physically; the common upper eight KiB is counted once per bank.
-   The rest of MAIN/AUX0 is unclassified, not necessarily available. */
-TEXT_FIRST		.equ	$04
-TEXT_END		.equ	$08
-IO_FIRST		.equ	$C0
-LC_FIRST		.equ	$D0
-LC_SHARED		.equ	$E0
-ADDRESS_END		.equ	$100
-
-/**
- * Emits a fixed reservation in physical pages (exclusive end).
- * @param space - MemorySpace.
- * @param first - First page.
- * @param end - Exclusive end page.
- */
-				.macro	fixedRegion space, first, end
-					.res	MemoryRegion { Space: space, FirstPage: first, PageCount: end-first, Flags: MemoryRegionFlag::Fixed }
-				.end
-
-REGIONS:
-				fixedRegion	MemorySpace::Main, 0, >resident::BINFIRST
-				fixedRegion	MemorySpace::Main, TEXT_FIRST, TEXT_END
-				fixedRegion	MemorySpace::Main, >.segment("SHELL").start, IO_FIRST
-				fixedRegion	MemorySpace::Aux, 0, >sys::IBUF
-				fixedRegion	MemorySpace::Aux, TEXT_FIRST, TEXT_END
-				fixedRegion	MemorySpace::Aux, >STUB_FIRST_PAGE, >STUB_FIRST_PAGE+system::STUBPAGES
-				fixedRegion	MemorySpace::MainLC1, LC_FIRST, LC_SHARED
-				fixedRegion	MemorySpace::MainLC2, LC_FIRST, LC_SHARED
-				fixedRegion	MemorySpace::MainLCShared, LC_SHARED, ADDRESS_END
-				fixedRegion	MemorySpace::AuxLC1, LC_FIRST, LC_SHARED
-				fixedRegion	MemorySpace::AuxLC2, LC_FIRST, LC_SHARED
-				fixedRegion	MemorySpace::AuxLCShared, LC_SHARED, ADDRESS_END
-				.assert	.pc-REGIONS <= REGION_BYTES, "fixed reservations exceed capacity"
-				.ds		REGION_BYTES-(.pc-REGIONS)
 
 BITS:			.db		%00000001, %00000010, %00000100, %00001000, %00010000, %00100000, %01000000, %10000000
 REQUEST_BANK:	.db		0
