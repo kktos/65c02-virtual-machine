@@ -56,6 +56,7 @@ import {
 	shellMem,
 	shellType,
 	shellMon,
+	INITIAL_HIMEM,
 	SHELL_ORG,
 	RESIDENT_ORG,
 	shellEdit,
@@ -116,7 +117,7 @@ const TYPE_AS2 = 0xf1;
 const RELOCATABLE = 0x0000; // the aux type of a command that goes where it fits
 const RELOC_VERSION = 1; // as src/includes/abi.asm
 const BLOCK_SIZE = PRODOS_BLOCK_SIZE;
-const ECHO_AT = SHELL_ORG - BLOCK_SIZE;
+const ECHO_AT = INITIAL_HIMEM - BLOCK_SIZE;
 const HIMEM_MARKER = "HIMEM";
 const isHimemMarker = (call: { cmd: number; region?: { name: string } }) =>
 	call.cmd === HC_ADD_REGION && call.region?.name === HIMEM_MARKER;
@@ -679,6 +680,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		}
 		const [helpers, stub, data] = stubRegions;
 		expect(regions.filter((r) => r.name !== HIMEM_MARKER)).toEqual([
+			{ name: "Asoft2 Regions", start: INITIAL_HIMEM, size: 0x100, bank: 0 },
 			{ name: "Asoft2 Shell", start: SHELL_ORG, size: 0x700, bank: 0 },
 			{ name: "Asoft2 Kernel", start: RESIDENT_ORG, size: residentBytes.length - (RESIDENT_ORG - SHELL_ORG), bank: 0 },
 			{ name: "Asoft2 Stub Helpers", start: STUB_BASE, size: helpers!.size, bank: 0 },
@@ -739,12 +741,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = bootSystem(files);
 		const table = memorySymbols().REGIONS!;
 		const { memorySpaces } = dispatcherSymbols();
-		// Put a lease beyond empty slots, across the table's page boundary.
+		// Put a lease in the last slot beyond empty records.
 		const last = table + 31 * 8;
 		const lease = Uint8Array.of(memorySpaces.AUXBANK!, 0xff, 0, 0, 7, 0, 42, 0);
 		m.bus.load(last, lease);
 		const pages = saplingBlocks(shellMem.length) * 2;
-		const top = SHELL_ORG >> 8;
+		const top = INITIAL_HIMEM >> 8;
 		const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
 		const self = `MAIN     $00 $${hex(top - pages)}-$${hex(top - 1)}${String(pages * 256).padStart(6)} $01 MEM`;
 		const lines = type(m, files, "mem map   ").split("\n").slice(-16);
@@ -752,7 +754,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			"SPACE    SEL PAGES   BYTES OWNER",
 			"MAIN     $00 $00-$02   768 SYSTEM",
 			"MAIN     $00 $04-$07  1024 SYSTEM",
-			"MAIN     $00 $A6-$BF  6656 SYSTEM",
+			"MAIN     $00 $A5-$BF  6912 SYSTEM",
 			"AUX      $00 $00-$01   512 SYSTEM",
 			"AUX      $00 $04-$07  1024 SYSTEM",
 			"AUX      $00 $BC-$BE   768 SYSTEM",
@@ -784,7 +786,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		};
 		expect(type(m, files, "BASIC")).toContain("?PROGRAM TOO BIG");
 		expect(m.bus.read(table + 12 * 8)).toBe(0);
-		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(INITIAL_HIMEM >> 8);
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 	});
 
@@ -829,7 +831,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "EXIT");
 		expect(m.bus.readPhysical(parent)).toBe(0);
 		expect(m.bus.readPhysical(workspace)).toBe(0);
-		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(INITIAL_HIMEM >> 8);
 	});
 
 	it("wraps MEM output between ranges on a 40-column screen", () => {
@@ -884,7 +886,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	});
 
 	it("exposes the unified reservation table and allocates contiguous MAIN pages within child bounds", () => {
-		const m = bootSystem(newFiles());
+		const m = bootSystem(newFiles(), 0, ({ bus }) => {
+			bus.load(INITIAL_HIMEM, new Uint8Array(0x100).fill(0xff));
+		});
 		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces, memoryRegionFlags } = dispatcherSymbols();
 		const call = (op: number, arg = 0, space = 0) => {
 			const code = assembleListing(
@@ -905,6 +909,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const pointer = table.a | (table.x << 8);
 		const count = m.regs.getUint8(REG_Y_OFFSET);
 		const recordSize = 8;
+		expect(pointer).toBe(INITIAL_HIMEM);
 		expect(count).toBe(32);
 		const records = Array.from({ length: count }, (_, index) =>
 			Array.from(m.bus.readPhysicalRange(pointer + index * recordSize, recordSize)),
@@ -912,7 +917,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const fixed = [
 			[memorySpaces.MAIN, 0, 0, 3],
 			[memorySpaces.MAIN, 0, 4, 4],
-			[memorySpaces.MAIN, 0, SHELL_ORG >> 8, 0xc0 - (SHELL_ORG >> 8)],
+			[memorySpaces.MAIN, 0, INITIAL_HIMEM >> 8, 0xc0 - (INITIAL_HIMEM >> 8)],
 			[memorySpaces.AUX, 0, 0, 2],
 			[memorySpaces.AUX, 0, 4, 4],
 			[memorySpaces.AUX, 0, STUB_BASE >> 8, 3],
@@ -927,7 +932,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(records.slice(fixed.length)).toEqual(
 			Array.from({ length: count - fixed.length }, () => Array(recordSize).fill(0)),
 		);
-		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 3, x: SHELL_ORG >> 8, carry: 0 });
+		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 3, x: INITIAL_HIMEM >> 8, carry: 0 });
 		const { LOADMODE, LOADBASE, LOADTOP, HIMEMPAGE } = residentSymbols();
 		m.bus.write(LOADMODE!, 0x80);
 		m.bus.write(LOADBASE!, 0x40);
@@ -1031,7 +1036,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		};
 		const data = new Uint8Array(0x100);
 		data.set([0xa9, 0, 0x60]);
-		const file = { type: TYPE_BIN, aux: SHELL_ORG - data.length, data };
+		const file = { type: TYPE_BIN, aux: INITIAL_HIMEM - data.length, data };
 		const main = memorySpaces.MAIN!;
 		check(file, [main, 0, file.aux >> 8, 1, 1, 0]);
 		check({ ...file, readErrorAt: 0 }, [main, 0, file.aux >> 8, 1, 1, 0]);
@@ -1040,6 +1045,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		// Alias lookup has warmed the empty cache. A rejected image must never reach READ.
 		const scratch = new Uint8Array(BLOCK_SIZE).fill(0x55);
 		m.bus.load(0xb600, scratch);
+		check({ ...file, aux: INITIAL_HIMEM }, []);
 		check({ ...file, aux: 0xb600 }, []);
 		expect(Array.from(m.bus.readPhysicalRange(0xb600, BLOCK_SIZE))).toEqual(Array.from(scratch));
 		m.bus.write(file.aux, 0x55);
@@ -1945,12 +1951,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			m.hypercalls
 				.filter((call) => isHimemMarker(call))
 				.map((call) => (call as { region: { start: number } }).region.start);
-		expect(marks()).toEqual([SHELL_ORG]);
+		expect(marks()).toEqual([INITIAL_HIMEM]);
 		type(m, files, "BASIC");
 		expect(marks()).toContain(BASIC_ORG);
 		expect(marks()).toContain(BASIC_HEAP_TOP);
 		type(m, files, "EXIT");
-		expect(marks().at(-1)).toBe(SHELL_ORG);
+		expect(marks().at(-1)).toBe(INITIAL_HIMEM);
 	});
 
 	it("refuses when the stub's pages are taken", () => {
@@ -2078,7 +2084,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		let lines = type(m, files, "BASIC").split("\n");
 		expect(lines.filter((line) => line === "?FILE NOT FOUND")).toHaveLength(1);
 		expect(m.bus.read(memorySymbols().REGIONS! + 13 * 8)).toBe(0);
-		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(INITIAL_HIMEM >> 8);
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 
 		files.files.set(path, { ...image, readErrorAt: BLOCK_SIZE });
@@ -2360,7 +2366,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		type(m, files, "EXIT");
 
 		const himem = residentSymbols().HIMEMPAGE!;
-		const lowerLimit = SHELL_ORG - BLOCK_SIZE;
+		const lowerLimit = INITIAL_HIMEM - BLOCK_SIZE;
 		m.bus.write(himem, lowerLimit >> 8);
 		expect(type(m, files, "BASIC HELP")).toContain("SHELL COMMAND");
 		expect(m.bus.read(himem) << 8).toBe(BASIC_HEAP_TOP - BLOCK_SIZE);
@@ -2936,9 +2942,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("DEMO", { type: TYPE_BIN, aux: PROGRAM, data: bytes });
 		const command = { type: TYPE_BIN, aux: RELOCATABLE, data: shellEcho };
 		files.files.set("/VOL/BIN/ECHO", command);
-		const fixed = { ...command, aux: SHELL_ORG - BLOCK_SIZE };
+		const fixed = { ...command, aux: INITIAL_HIMEM - BLOCK_SIZE };
 		files.files.set("/VOL/BIN/WRONG", { ...command, aux: PROGRAM + 1 });
-		files.files.set("/VOL/BIN/HIGH", { ...command, aux: SHELL_ORG });
+		files.files.set("/VOL/BIN/HIGH", { ...command, aux: INITIAL_HIMEM });
 		files.files.set("/VOL/BIN/EMPTY", { ...command, data: new Uint8Array() });
 		files.files.set("/VOL/BIN/LARGE", { ...fixed, data: new Uint8Array(0x201) });
 		files.files.set("/VOL/BIN/TEXT", { ...command, type: TYPE_TXT });
@@ -3073,7 +3079,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const m = bootSystem(files);
 		const first = memorySymbols().REGIONS! + 12 * 8;
 		const { entry, shellSelectors, memorySpaces } = dispatcherSymbols();
-		const at = SHELL_ORG - BLOCK_SIZE;
+		const at = INITIAL_HIMEM - BLOCK_SIZE;
 		const line = 0x6200;
 		const marker = 0x6300;
 		const code = assembleListing(
@@ -3128,7 +3134,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(marker)).toBe(42);
 		expect(m.bus.read(first)).toBe(0);
 		expect(m.bus.read(first + 8)).toBe(0);
-		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(SHELL_ORG >> 8);
+		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe(INITIAL_HIMEM >> 8);
 	});
 
 	it("loads and runs binary files from the shell", () => {
@@ -3165,10 +3171,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, `BLOAD CODE,A=${0x10000 + OTHER}`)).toContain("?SYNTAX ERROR");
 		expect(type(m, files, "BLOAD TEXT")).toContain("?NOT A BINARY FILE");
 		expect(type(m, files, "BLOAD LOW")).toContain("LOADS OUTSIDE");
-		const lastPage = SHELL_ORG - 0x100;
+		const lastPage = INITIAL_HIMEM - 0x100;
 		type(m, files, `BLOAD CODE,A=${lastPage}`);
 		expect(loaded(lastPage)).toBe(true);
-		const commandAt = SHELL_ORG - BLOCK_SIZE; // Both command files occupy one ProDOS block.
+		const commandAt = INITIAL_HIMEM - BLOCK_SIZE; // Both command files occupy one ProDOS block.
 		type(m, files, `BLOAD CODE,A=${commandAt}`);
 		expect(loaded(commandAt)).toBe(true);
 		expect(type(m, files, `BLOAD CODE,A$${BASIC_ORG.toString(16)}`)).toContain("LOADS OUTSIDE");
@@ -3202,13 +3208,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		files.files.set("CODE", { type: TYPE_BIN, aux: BASIC_ORG, data: code });
 		const m = bootSystem(files);
 		const limit = () => m.bus.read(residentSymbols().HIMEMPAGE!);
-		expect(limit()).toBe(SHELL_ORG >> 8);
+		expect(limit()).toBe(INITIAL_HIMEM >> 8);
 		type(m, files, "BLOAD CODE");
 		expect(code.every((b, i) => m.bus.read(BASIC_ORG + i) === b)).toBe(true);
 		type(m, files, "BASIC");
 		expect(limit()).toBe(BASIC_HEAP_TOP >> 8);
 		type(m, files, "EXIT");
-		expect(limit()).toBe(SHELL_ORG >> 8);
+		expect(limit()).toBe(INITIAL_HIMEM >> 8);
 	});
 
 	it("reinitializes BASIC after a shell binary load overwrites its workspace", () => {
@@ -3357,7 +3363,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, 'CATALOG -l   "/VOL/Mixed   " ignored')).toContain("MIXED");
 		expect(files.fileInfoPaths).toContain("/VOL/Mixed");
 		expect(m.bus.read(himem)).toBe(BASIC_HEAP_TOP >> 8);
-		m.bus.write(himem, SHELL_ORG >> 8);
+		m.bus.write(himem, INITIAL_HIMEM >> 8);
 		expect(type(m, files, "PREFIX")).toContain("/VOL/");
 		expect(type(m, files, "PREFIX /OTHER")).not.toContain("ERROR");
 		expect(type(m, files, "PREFIX")).toContain("/OTHER/");

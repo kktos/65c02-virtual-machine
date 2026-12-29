@@ -494,7 +494,7 @@ HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
 LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: BASIC's runtime, unless another one puts its own here
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 LOWPAGE:		.db		0				; the first page a file may take
-HIMEMPAGE:		.db		>.segment("SHELL").start	; the first page BLOAD and the heap may not take
+HIMEMPAGE:		.db		>memory::REGIONS	; the first page BLOAD and the heap may not take
 LIMITPAGE:		.db		0				; the first page beyond the load range
 AFTER:			.db		0				; where GETPATH stopped in IBUF
 READERR:		.db		0

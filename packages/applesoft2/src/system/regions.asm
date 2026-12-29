@@ -7,6 +7,7 @@
 
 				.if		VM_MEMORY_MAP
 MAP_PREFIX:			.cstr	"Asoft2 "	; what every name below starts with: the VM deletes the regions by prefix
+MAP_REGIONS:		.cstr	"Asoft2 Regions"
 MAP_SHELL:			.cstr	"Asoft2 Shell"
 MAP_KERNEL:			.cstr	"Asoft2 Kernel"
 MAP_STUBHELPERS:	.cstr	"Asoft2 Stub Helpers"

@@ -142,12 +142,14 @@ SYSTEM:
 
     /* the resident shell, moved out of the way: $2000 is the hi-res page 1 */
 				copypages	t_resident+1, .segment("SHELL").start, RESIDENTPAGES
+				jsr		INIT_REGIONS
 
 				.if		VM_MEMORY_MAP
 					php
 					sei
 					io::useAuxZPLC
 					io::useLCBank2
+					addMemRegion	regions::MAP_REGIONS, memory::REGIONS, memory::REGION_BYTES, VM_MAIN_BANK
 					addMemRegion	regions::MAP_SHELL, .segment("SHELL").start, SHELLPAGES<<8, VM_MAIN_BANK
 					addMemRegion	regions::MAP_KERNEL, .segment("RESIDENT").start, KERNELPAGES<<8, VM_MAIN_BANK
 					addMemRegion	regions::MAP_STUBHELPERS, .segment("STUBHELPERS").start, .segment("STUBHELPERS").size, VM_MAIN_BANK
@@ -176,6 +178,62 @@ SYSTEM:
 				printmsg	MSGRAM
 				jmp		shell::SHELL
 
+
+/**
+ * Seed the kernel table before the first allocation. The fixed MAIN range
+ * includes the table itself. Clear all unused records even on a warm boot.
+ * @out A,X - Clobbered.
+ */
+INIT_REGIONS:
+				ldx		#0
+:copy
+				lda		FIXED_REGIONS,x
+				sta		memory::REGIONS,x
+				inx
+				cpx		#FIXED_BYTES
+				bne		:copy
+:clear
+				stz		memory::REGIONS,x
+				inx
+				bne		:clear
+				rts
+
+/* Protect these ranges from future general allocation. The language-card windows are
+   split physically; the common upper eight KiB is counted once per bank.
+   The rest of MAIN/AUX0 is unclassified, not necessarily available. */
+TEXT_FIRST		.equ	$04
+TEXT_END		.equ	$08
+IO_FIRST		.equ	$C0
+LC_FIRST		.equ	$D0
+LC_SHARED		.equ	$E0
+ADDRESS_END		.equ	$100
+
+/**
+ * Emits a fixed reservation in physical pages (exclusive end).
+ * @param space - MemorySpace.
+ * @param first - First page.
+ * @param end - Exclusive end page.
+ */
+				.macro	fixedRegion space, first, end
+					.res	MemoryRegion { Space: space, FirstPage: first, PageCount: end-first, Flags: MemoryRegionFlag::Fixed }
+				.end
+
+FIXED_REGIONS:
+				fixedRegion	MemorySpace::Main, 0, >resident::BINFIRST
+				fixedRegion	MemorySpace::Main, TEXT_FIRST, TEXT_END
+				fixedRegion	MemorySpace::Main, >memory::REGIONS, IO_FIRST
+				fixedRegion	MemorySpace::Aux, 0, >sys::IBUF
+				fixedRegion	MemorySpace::Aux, TEXT_FIRST, TEXT_END
+				fixedRegion	MemorySpace::Aux, >STUB_FIRST_PAGE, >STUB_FIRST_PAGE+system::STUBPAGES
+				fixedRegion	MemorySpace::MainLC1, LC_FIRST, LC_SHARED
+				fixedRegion	MemorySpace::MainLC2, LC_FIRST, LC_SHARED
+				fixedRegion	MemorySpace::MainLCShared, LC_SHARED, ADDRESS_END
+				fixedRegion	MemorySpace::AuxLC1, LC_FIRST, LC_SHARED
+				fixedRegion	MemorySpace::AuxLC2, LC_FIRST, LC_SHARED
+				fixedRegion	MemorySpace::AuxLCShared, LC_SHARED, ADDRESS_END
+FIXED_BYTES		.equ	.pc-FIXED_REGIONS
+				.assert	FIXED_BYTES < memory::REGION_BYTES, "keep at least one free slot"
+				.assert	<memory::REGIONS == 0, "the table must start on a page boundary"
 
 /**
  * Checks the machine: an enhanced //e or a //c, with the aux 64K. Any other one is told so and back to ProDOS.
