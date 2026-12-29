@@ -18,11 +18,13 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 				}
 
 /*
- * LoadProgram loads a ProDOS BIN at its file address in the BASIC program area.
+ * LoadProgram reserves the destination for a synchronous transfer in the active command.
+ * The file must fit within $0801-$7FFF. The reservation ends after CLOSE.
  * A/X = low/high address of a length-prefixed pathname in main RAM.
  * C clear: A/X = low/high address of the loaded file.
  * C set: A = error code (ProDOS MLI or LoadError), X = LoadErrorSource. No diagnostic is printed.
- * C and V set: the file was opened, so the read may have overwritten the program area (the caller invalidates its program).
+ * C set, V clear: READ never started. The caller can keep its program.
+ * C and V set: the transfer may have overwritten the program area. Invalidate the program.
  * Call with main zero page and stack selected and the monitor ROM mapped.
  *
  * MarkCommandFailed records a command failure for the active SHELL statement.

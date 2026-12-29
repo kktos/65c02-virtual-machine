@@ -47,7 +47,7 @@ Clients must restore selector zero and the MAIN mapping before calling the servi
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
 Public MAIN and AUX0 page allocations, BASIC workspace loans and the
-module loader are **not implemented yet**. LoadProgram and BASIC still use legacy bounds.
+module loader are **not implemented yet**. BASIC workspace changes and EDIT compilation still use legacy bounds.
 Granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
 move down three pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
@@ -393,9 +393,9 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | MEM MAP | Display the live reservation table | Implemented |
 | [#436](https://github.com/kktos/65c02-virtual-machine/pull/436) | Keep commands out of shared scratch | Merged |
 | [#437](https://github.com/kktos/65c02-virtual-machine/pull/437) | Kernel placement for fixed and relocatable commands | Merged |
-| Binary loads | Check BLOAD and BRUN destinations and guard running binaries | Implemented |
-| Next PR | Migrate LoadProgram to reservation-aware writes | Planned |
-| Then | Migrate remaining writers before public MAIN allocation | Planned |
+| [#438](https://github.com/kktos/65c02-virtual-machine/pull/438) | Check BLOAD and BRUN destinations and guard running binaries | Merged |
+| LoadProgram | Reserve program transfers for BASIC and EDIT | Implemented |
+| Next PR | Protect EDIT compilation against live MAIN reservations | Planned |
 | Then | BASIC arena allocation and temporary loans | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
@@ -438,10 +438,20 @@ Nested commands see the running binary in the table. Cleanup drops the reservati
 the output. As before, later loads may reuse those bytes. A read error can leave a partial transfer,
 but BRUN will not execute it.
 
+[LoadProgram](../system/resident/resident.asm) shares PREPARE_IMAGE and TRANSFER_IMAGE with the
+command and binary loaders. It requires a fixed byte address in [$0801, $8000). GET_EOF determines
+the exact transfer length. Every page touched must fit and be available. The kernel keeps the
+granted slot offset on the stack through READ and CLOSE, then releases only that slot on either
+success or failure. BASIC and EDIT keep their own command images and any other claims. The bytes
+remain in RAM after the transfer. Persistent program ownership awaits the BASIC arena.
+
+On failure the kernel returns the error and source in A and X without printing. V is clear if READ
+never started, so a failed preflight preserves BASIC's loaded program and continuation. A read,
+short transfer or subsequent close error sets V because the destination may have changed.
+BASIC still checks the fast-form header after a successful transfer.
+
 Legacy writers still limit what can safely be allocated.
 
-- [LoadProgram](../system/resident/resident.asm) checks the program start page and LIMIT ($8000).
-  It does not consult the region table.
 - [BASIC](commands/basic/cli/basic.asm) derives child bounds from the program end, STREND and FRETOP
   once initialized. Its workspace and persistent program remain outside command accounting.
 - [EDIT](commands/edit/edit.asm) uses its own AUX buffer and caps compilation at the lower of the
@@ -454,14 +464,16 @@ The allocator and message redistribution move SHELLEND from $ACCE to $ACEC (+30 
 and RESIDENTEND from $B5F1 to $B5FD (+12 bytes), leaving 20 and 3 bytes respectively
 before the argument page and directory buffer. Sharing the reader with BLOAD/BRUN moves
 SHELLEND to $ACF8, RESIDENTEND to $B5FC and the stub helper end to $BCF3. This leaves 8, 4
-and 13 bytes respectively. Both binary loader commands still fit in one ProDOS block. The largest
+and 13 bytes respectively. Sharing the program transfer removes the old bounded reader.
+SHELLEND is now $ACE0 and RESIDENTEND is $B5EA, leaving 32 shell bytes, 22 resident bytes
+and 13 stub helper bytes. Both binary loader commands still fit in one ProDOS block. The largest
 ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 
 ### Following milestones
 
-1. **Writer migration and public MAIN allocation.** Migrate LoadProgram
-   and other MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
+1. **Writer migration and public MAIN allocation.** Migrate EDIT compilation
+   and remaining MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
    Extend ALLOC_MAIN for ReservePages, AllocPages, AllocLargest, FreeMemory and ResizeMemory
    as needed (see [Kernel interface](#kernel-interface)).
    Do not expose arbitrary MAIN allocation to clients or enable interior-gap placement until legacy

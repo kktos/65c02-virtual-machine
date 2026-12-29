@@ -445,7 +445,10 @@ Both prompts use the monitor's `GETLN` and share the ProDOS file I/O buffer at `
 - `RUN` loads a **fast-form file** at the address in its ProDOS auxiliary type, checks the magic and version (`$A2 $08`), and calls
   the stub. `pnpm bas2tok --fast` defaults to `NAME.fast#f10801` (ProDOS type `$F1`, auxiliary type `$0801`).
   Use `--fast-address` to set a different address. A program lives in
-  `$0801-$7FFF` (the banks are at `$8000`); a file that does not end before `$8000` is `PROGRAM TOO BIG`. Back at the
+  `$0801-$7FFF`. A file ending exactly at `$7FFF` fits. The kernel reserves every page touched before
+  reading. An oversized file, a reservation conflict or a full table produces `PROGRAM TOO BIG`.
+  If the load fails before READ, the previous program and its `CONT` state survive. A failed transfer,
+  a close error after READ or an invalid fast-form header invalidates that program. Back at the
   prompt the text mode is restored.
 - Also `LOAD "path"` (a fast-form file into memory), `RUN` alone (the loaded program), `LIST [range]` (the loaded program, listed
   back from the fast form by the runtime's own `LIST`, implemented in `src/shell/commands/basic/runtime/lister/lister.asm`).
