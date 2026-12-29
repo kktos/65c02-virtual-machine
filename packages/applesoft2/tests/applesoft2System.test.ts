@@ -1667,6 +1667,45 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const memory = (m: Machine, from: number, length: number) =>
 			Uint8Array.from({ length }, (_, i) => m.bus.readPhysical(from + i)); // main RAM, whatever RAMRD says
 
+		it.each([
+			{ first: 0x3f, count: 2, extra: 0, saved: false },
+			{ first: 0x41, count: 1, extra: 1, saved: false },
+			{ first: 0x41, count: 1, extra: 0, saved: true },
+		])("checks MAIN reservations before EDIT writes the program ($first, $extra extra bytes)", (test) => {
+			const { first, count, extra, saved } = test;
+			const files = editFiles();
+			const prefix = "10 END\n20 REM " + "A".repeat(100) + "\n30 REM B";
+			const addition = "40 PRINT 1";
+			const padding = 256 + extra - hostFast(prefix + "\n" + addition).length;
+			const source = prefix + "B".repeat(padding);
+			const program = installProgram(files, "PROG", source);
+			const fast = hostFast(source + "\n" + addition);
+			expect(fast.length).toBe(256 + extra);
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			type(m, files, "LOAD PROG");
+			m.bus.write(PROGRAM + 256, 0xa5);
+			// Inject after placement so the shell still loads EDIT above the test reservation.
+			const { MAIN, AUX } = dispatcherSymbols().memorySpaces;
+			const last = memorySymbols().REGIONS! + 31 * 8;
+			const image = files.files.get("/VOL/BIN/EDIT")!;
+			image.beforeRead = () => {
+				delete image.beforeRead;
+				m.bus.load(last - 8, Uint8Array.of(AUX!, 0, 0x40, 1, 7, 0, 41, 0));
+				m.bus.load(last, Uint8Array.of(MAIN!, 0, first, count, 7, 0, 42, 0));
+			};
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			openApple(m, files, ">");
+			keys(m, files, "\n" + addition);
+			openApple(m, files, "S");
+			expect(rows(m)[23]).toBe(saved ? "SAVED" : "OUT OF MEMORY");
+			const expected = saved ? fast : program;
+			expect(memory(m, PROGRAM, expected.length)).toEqual(expected);
+			expect(m.bus.readPhysical(PROGRAM + 256)).toBe(0xa5);
+		});
+
 		it("saves into BASIC's program with Open-Apple S: RUN runs it, CONT is refused", () => {
 			const files = editFiles();
 			const source = `10 FOR I = 1 TO 3: PRINT I * 1.5;: NEXT\n20 GOSUB 100: END\n100 PRINT " SUB": RETURN`;
