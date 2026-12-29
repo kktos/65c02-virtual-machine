@@ -46,7 +46,7 @@ Owner zero may query but cannot acquire leases. Neither reservation nor release 
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
-General MAIN and AUX0 page allocations, BASIC workspace loans, MEM map reporting and the
+General MAIN and AUX0 page allocations, BASIC workspace loans and the
 module loader are **not implemented yet**. In particular BLOAD/BRUN and LoadProgram still use legacy bounds;
 granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
@@ -80,7 +80,7 @@ Rebuild the system and all disk commands together, since some existing commands 
 | --- | --- |
 | [PROBERAM](../system/relocator.asm) | Total installed RAM and one selector per distinct auxiliary bank, accounting for mirrored selectors |
 | [GetRamInfo](../includes/kernel.intf.asm) | Read-only startup inventory, including main RAM in TotalKiB and auxiliary bank zero in AuxBanks |
-| [MEM](commands/mem/mem.asm) | Total KiB and expansion selector ranges, skipping bank zero |
+| [MEM](commands/mem/mem.asm) | RAM inventory and expansion ranges, plus live reservations via MEM MAP |
 | [HIMEMPAGE and the command loader](shell.asm) | Current upper limit for top-down placement and the ceiling saved across command calls |
 | [BASIC child bounds](commands/basic/cli/basic.asm) | The whole pages a child can use without overwriting BASIC's program, variables, arrays or strings |
 | [CURRENT_OWNER](../system/stub/stub.helpers.asm) | Active command invocation and the service registrations to remove on return |
@@ -333,15 +333,32 @@ disk. Cached executable images still need a valid execution mapping and relocati
 
 ## MEM and the VM map
 
-Keep today's installed RAM and expansion ranges. Add per-space totals for reserved pages, immediately
-allocatable pages and largest contiguous allocation. Report expansion availability in banks. Distinguish
-hardware capacity from the current allocation window and show withheld space separately where useful.
-Twelve KiB free in two six-KiB gaps cannot satisfy a ten-KiB contiguous request.
+Plain `MEM` reports installed RAM and expansion selector ranges. `MEM MAP` calls GetRegions once
+and prints occupied slots in table order. It makes no allocations or nested command calls during the
+walk. The command identifies its own MAIN record by its relocated entry page. For example, these
+rows show a system reservation, MEM at the shell prompt and a whole expansion lease.
+
+```text
+SPACE    SEL PAGES   BYTES OWNER
+MAIN     $00 $A6-$BF  6656 SYSTEM
+MAIN     $00 $A0-$A5  1536 $01 MEM
+AUX BANK $FF ALL     65536 $07
+```
+
+Selectors, inclusive page numbers and invocation owners are hexadecimal. SYSTEM means owner zero.
+LC1 and LC2 distinguish the language-card windows and LC* denotes shared upper memory.
+Unlisted memory is unclassified. The table cannot yet support free-space totals.
+
+The disk command grew from 376 to 821 bytes. With a ProDOS sapling index block and two data blocks,
+the loader reserves six pages. The resident image is unchanged. At the shell prompt the map normally
+shows 13 records (12 fixed and MEM). Running under BASIC adds the parent image.
+
+Future views can distinguish hardware capacity from the current allocation window and report
+the largest contiguous allocation alongside totals.
 
 | Proposed command | View |
 | --- | --- |
-| MEM | Installed RAM, per-space totals and largest available extents |
-| MEM MAP | First extension: enumerate occupied records from GetRegions, including the MEM command itself |
+| MEM | Extend the inventory with per-space totals and largest available extents |
 | MEM MAIN | Main RAM ranges with start, inclusive end, size, owner and name |
 | MEM AUX | Auxiliary bank zero and its mapped regions |
 | MEM BANK 3 | Physical selector 3, its availability and owner |
@@ -359,8 +376,7 @@ $9600 $99FF  1024 EDIT   SERIAL MODULE
 $9A00 $A1FF  2048 EDIT   COMMAND
 ```
 
-MEM itself is a loaded command. Show its own footprint explicitly if reporting the live map. Avoid allocating
-during enumeration or detect map changes and restart. Generate VM region updates from the same committed
+Generate VM region updates from the same committed
 changes, retaining descriptive labels and markers. With VM instrumentation disabled the kernel must make
 identical placement decisions.
 
@@ -373,9 +389,9 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | [#431](https://github.com/kktos/65c02-virtual-machine/pull/431) | Kernel foundation: physical inventory, unified reservations, bank leases, GetRegions | Merged |
-| Command loader | Shell command reservations and owner lifecycle | Implemented |
-| Next PR | MEM MAP: display the reservation table | Planned |
-| Then | General MAIN page allocator and migration of legacy writers | Planned |
+| [#433](https://github.com/kktos/65c02-virtual-machine/pull/433) | Shell command reservations and owner lifecycle | Merged |
+| MEM MAP | Display the live reservation table | Implemented |
+| Next PR | General MAIN page allocator and migration of legacy writers | Planned |
 | Then | BASIC arena allocation and temporary loans | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
@@ -416,14 +432,7 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
 
 ### Following milestones
 
-1. **MEM MAP.** Extend [MEM](commands/mem/mem.asm) to call GetRegions once and enumerate the returned
-   read-only table (A/X pointer, Y slot count), skipping Space = Unused. Display fixed and dynamic
-   reservations with space, selector, page range or whole-bank extent, size and owner. Keep the current
-   MEM inventory output. Sorting, grouping, totals and formatting belong in the transient MEM command,
-   not in the resident kernel. Include MEM's own reservation; call unclassified areas unclassified,
-   not free. Avoid allocations or nested commands while reading the live table. Add more views only
-   when justified by the available accounting.
-2. **General MAIN allocation and writer migration.** Implement ReservePages, AllocPages, AllocLargest,
+1. **General MAIN allocation and writer migration.** Implement ReservePages, AllocPages, AllocLargest,
    FreeMemory and ResizeMemory as needed (see [Kernel interface](#kernel-interface)). Generalize the
    loader's internal reservation primitive rather than creating a second table or independent allocator.
    Start with the existing safe high-to-low window. Migrate the command loader, BLOAD/BRUN, LoadProgram
@@ -432,7 +441,7 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
    writers and the BASIC arena are accounted for. Derive compatible bounds from the reservations as
    placement moves to the kernel. Test exact fits, fragmentation, overflow, in-place resize, table
    exhaustion, stale handles, foreign frees, out-of-order frees and rollback.
-3. **BASIC arena and loans.** Have BASIC request a contiguous MAIN arena compatible with its program's
+2. **BASIC arena and loans.** Have BASIC request a contiguous MAIN arena compatible with its program's
    actual fixed address and runtime workspace, ideally as large as possible. BASIC owns and manages
    its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.
    When BASIC is suspended, use LOADBASE/LOADTOP as the starting point for explicitly lending unused
@@ -440,12 +449,12 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
    child claims without double counting, and revoke loans before BASIC resumes. Do not allow heap
    growth or persistent child allocations to invalidate a loan. Test workspace initialization,
    LOMEM/HIMEM, program replacement, nested commands and error unwinding.
-4. **AUX allocations and transfers.** Keep whole expansion leases working. Add page allocations in
+3. **AUX allocations and transfers.** Keep whole expansion leases working. Add page allocations in
    supported AUX mappings when required, respecting AUX0's fixed reservations and whole-bank claims.
    Introduce bank-aware access helpers with explicit mapping, zero-page, stack and interrupt restoration.
    Test stock 128 KiB and sparse/mirrored expansion hardware, overlaps, failed transfers and nested calls.
    Measure resident size and bank-switching cost before adding more allocation policies.
-5. **Modules, streams and alternative execution mappings.** Use the manager for
+4. **Modules, streams and alternative execution mappings.** Use the manager for
    [module placement](MODULES.md#memory-placement), rollback and buffer reuse. Verify child borrowing,
    strict BASIC bounds and a live file during another load. Continue with
    [streams](STREAMS.md#delivery-and-verification), EDIT and other commands. Executing code from an AUX
