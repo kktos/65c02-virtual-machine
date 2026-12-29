@@ -32,7 +32,11 @@ RELOCATE:
 				/* Leave room for BASIC's default variable banks below the workspace. */
 				lda		resident::HIMEMPAGE
 				cmp		#(>resident::LIMIT)+WORKSPACE_PAGES+1
-				bcs		:start
+				bcc		:tooBig
+				ldx		#WORKSPACE_PAGES
+				memoryService	MemoryOp::ClaimWorkspace
+				bcc		:start
+:tooBig
 				lda		#LoadError::TooLarge
 				ldx		#LoadErrorSource::Kernel
 :report
@@ -53,10 +57,6 @@ RELOCATE:
 				plp
 				jsr		INSTALL
 				bcs		:report
-				sec
-				lda		resident::HIMEMPAGE
-				sbc		#WORKSPACE_PAGES
-				sta		resident::HIMEMPAGE
 				jsr		BINDWORKSPACE
 				.if		VM_MEMORY_MAP
 					lda		resident::HIMEMPAGE

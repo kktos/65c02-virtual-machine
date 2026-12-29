@@ -27,6 +27,7 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 | Operation | Current behavior |
 | --- | --- |
 | MainBounds | Returns the legacy candidate MAIN page interval, clamping strict BASIC bounds to HIMEM. It is not a grant or a free-space report. |
+| ClaimWorkspace | X requests contiguous MAIN pages immediately below HIMEM. A returns the first page, which becomes HIMEM until the command exits or claims more pages. |
 | GetRegions | Returns a read-only MAIN pointer (A/X) and slot count (Y) for the unified reservation table. Skip slots whose Space is Unused. |
 | BankState | Queries an actual AUX selector: absent (including mirrors), system (0), available or leased, with the lease owner. |
 | AllocBank | Leases the lowest available nonzero physical AUX selector. |
@@ -35,7 +36,8 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 
 The resident reservation table has 32 eight-byte records (256 bytes). Twelve entries are initialized
 with conservative fixed reservations, including each LC window and shared upper LC separately. The
-remaining 20 slots are shared by command images in MAIN and whole expansion bank leases. Space identifies an unused slot (zero),
+remaining 20 slots cover command images, workspaces, transfers and expansion bank leases.
+Space identifies an unused slot (zero),
 a paged physical region, or AuxBank (a whole physical expansion bank, with both page fields zero).
 Fixed reservations have owner and handle zero and the Fixed flag; a dynamic lease has a nonzero owner
 and handle. Unused slots have no meaningful fields except Space. Other pages are unclassified, not free.
@@ -46,9 +48,8 @@ Owner zero may query but cannot acquire leases. Neither reservation nor release 
 Clients must restore selector zero and the MAIN mapping before calling the service or returning. A bank lease
 is storage ownership, not a flat pointer or permission to run arbitrary code from the bank.
 
-Public MAIN and AUX0 page allocations, BASIC workspace loans and the
-module loader are **not implemented yet**. BASIC workspace changes and EDIT compilation still use legacy bounds.
-Granting arbitrary MAIN allocations now could allow one of those writers to overwrite an allocation. The
+General MAIN and AUX0 page allocations, BASIC heap loans and the module loader remain planned.
+BASIC manages its program and growing heap outside the table, so arbitrary MAIN grants are unsafe. The
 fixed portion of the reservation table is conservative, not a byte-accurate occupancy map. The shell and resident kernel
 move down three pages to make room for this service, keeping fixed scratch and stub addresses unchanged.
 Rebuild the system and all disk commands together, since some existing commands import resident addresses.
@@ -277,8 +278,8 @@ lifetime rules before exposing it. Installed components surviving a command must
 
 ## BASIC and EDIT
 
-BASIC requests a contiguous, address-constrained MAIN arena from the kernel (ideally the largest usable range
-compatible with its fixed program load address and workspace). The fixed-address request is a normal memory
+Next, BASIC should request a contiguous MAIN arena from the kernel, ideally the largest usable range
+compatible with its fixed program load address and workspace. The fixed-address request is a normal memory
 manager operation, not a special BASIC placement algorithm in the kernel. BASIC alone manages the contents
 and growth of its heap. While it runs, the arena is reserved to BASIC; it may temporarily lend the unused
 whole-page interval to a child on suspension. The kernel must grant and track those loans explicitly, not
@@ -384,7 +385,7 @@ identical placement decisions.
 
 Deliver the changes in small PRs, keeping the merged kernel foundation usable on a stock //e and preserving
 existing shell and BASIC behavior during the transition. The unified table is already the authority for
-whole expansion bank leases and disk command images. MAIN and AUX0 coverage remains partial.
+whole expansion bank leases, disk command images and command workspaces. MAIN and AUX0 coverage remains partial.
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
@@ -395,7 +396,8 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | [#437](https://github.com/kktos/65c02-virtual-machine/pull/437) | Kernel placement for fixed and relocatable commands | Merged |
 | [#438](https://github.com/kktos/65c02-virtual-machine/pull/438) | Check BLOAD and BRUN destinations and guard running binaries | Merged |
 | [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) | Reserve program transfers for BASIC and EDIT | Merged |
-| EDIT | Protect compilation against live MAIN reservations | Implemented |
+| [#440](https://github.com/kktos/65c02-virtual-machine/pull/440) | Protect EDIT compilation against live MAIN reservations | Merged |
+| ClaimWorkspace | Reserve BASIC’s fixed workspace and stacks for the command lifetime | Implemented |
 | Next PR | BASIC arena allocation and temporary loans | Planned |
 | Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
 | Follow-up | Replace `KernelService::LoadProgram` with a generic `LoadImage` service that accepts caller-supplied bounds | Planned |
@@ -459,8 +461,15 @@ writing the header, so an exact fit succeeds and an overlap leaves the previous 
 The table stays stable because the AUX editor makes no allocation or release calls. Recheck the
 limit before saving if the editor gains such calls.
 
-[BASIC](commands/basic/cli/basic.asm) derives child bounds from the program end, STREND and FRETOP
-once initialized. Its workspace and persistent program remain outside command accounting.
+[BASIC](commands/basic/cli/relocator.asm) calls ClaimWorkspace before installing BASIC.LC. One
+owner-scoped record covers the runtime workspace, expression stack and control stack. The kernel
+requires a nonzero count and a current owner. The entire range must fit the current MAIN bounds
+and end exactly at HIMEM. An overlap fails even if there is space farther down. The kernel lowers
+HIMEM only after publishing the claim. Command return releases the claim and restores the previous
+HIMEM, including on installation failure.
+
+[BASIC](commands/basic/cli/basic.asm) still derives child bounds from the program end, STREND and
+FRETOP once initialized. The persistent program, variables and strings still need arena accounting.
 
 The instrumented build leaves SHELL at $A600 and RESIDENT at $AE00. Compared with 4269629,
 SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB (+154 bytes).
@@ -470,8 +479,10 @@ and RESIDENTEND from $B5F1 to $B5FD (+12 bytes), leaving 20 and 3 bytes respecti
 before the argument page and directory buffer. Sharing the reader with BLOAD/BRUN moves
 SHELLEND to $ACF8, RESIDENTEND to $B5FC and the stub helper end to $BCF3. This leaves 8, 4
 and 13 bytes respectively. Sharing the program transfer removes the old bounded reader.
-SHELLEND is now $ACE0 and RESIDENTEND is $B5EA, leaving 32 shell bytes, 22 resident bytes
-and 13 stub helper bytes. Both binary loader commands still fit in one ProDOS block. The largest
+Sharing the service scan in [#441](https://github.com/kktos/65c02-virtual-machine/pull/441)
+moves RESIDENTEND from $B5EA to $B5E2. ClaimWorkspace uses the remaining 30 bytes. RESIDENTEND
+now meets DIRBUF at $B600. SHELLEND remains $ACE0 with 32 bytes free, and the stub helper has
+13 bytes free. Both binary loader commands still fit in one ProDOS block. The largest
 ordinary MAIN interval between fixed claims remains [$0800, $A600), 158 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
 

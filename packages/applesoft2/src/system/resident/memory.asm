@@ -1,4 +1,4 @@
-/* Kernel-owned memory service. Command images and whole expansion banks share the same slots.
+/* Kernel-owned memory service. Command images, workspaces and whole expansion banks share the same slots.
    Legacy writers still use independent bounds; never advertise its candidate
    window as unconditionally free. No code in this service switches the MMU. */
 				.segment	RESIDENT
@@ -48,7 +48,7 @@ SERVICE:
 				rts
 
 TABLE:
-				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS
+				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, CLAIM_WORKSPACE
 				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
 				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
@@ -250,6 +250,32 @@ NEW_REGION:
 				rts
 
 /**
+ * Claims the pages immediately below HIMEM until the command returns.
+ * @in A - Page count from SERVICE.
+ * @out A - New HIMEM page on success, MemoryError on failure.
+ * @out C - Set on failure.
+ */
+CLAIM_WORKSPACE:
+				cmp		#0
+				beq		NO_ROOM
+				sta		REQUEST_PAGES
+				jsr		MAIN_BOUNDS
+				sta		resident::LOWPAGE
+				txa
+				cmp		resident::HIMEMPAGE
+				bne		NO_ROOM
+				jsr		PLACE_MAIN		; X is nonzero for a usable window, so never retry below a conflict
+				bcs		:done
+				sta		resident::HIMEMPAGE
+:done
+				rts
+
+NO_ROOM:
+				lda		#MemoryError::NoMemory
+				sec
+				rts
+
+/**
  * Reserve a contiguous MAIN range in the LOWPAGE..LIMITPAGE load window.
  * Automatic placement takes the top of the window. Never search interior gaps
  * while legacy writers can still use them. Publish only after all checks pass.
@@ -259,41 +285,43 @@ NEW_REGION:
  */
 ALLOC_MAIN:
 				cmp		#0
-				beq		:noRoom
+				beq		NO_ROOM
 				sta		REQUEST_PAGES
 				lda		resident::LIMITPAGE
 				cmp		#>.segment("SHELL").start+1
-				bcs		:noRoom
+				bcs		NO_ROOM
 				cpx		#0
-				bne		:fixed
-:place
+				bne		FIXED_MAIN
+/**
+ * Try the range ending just below the supplied ceiling.
+ * @in A - Exclusive upper page.
+ * @in X - Zero permits downward retry. Nonzero requires an exact fit.
+ * @in REQUEST_PAGES - Nonzero page count.
+ * @out C - Clear with first page in A and slot offset in Y, set with MemoryError in A.
+ */
+PLACE_MAIN:
 				sta		BOUND_TOP
 				sec
 				sbc		REQUEST_PAGES
-				bcc		:noRoom
+				bcc		NO_ROOM
 				cmp		resident::LOWPAGE
-				bcc		:noRoom
+				bcc		NO_ROOM
 				sta		REQUEST_FIRST
-				bra		:check
-:noRoom
-				lda		#MemoryError::NoMemory
-				sec
-				rts
-
-:fixed
+				bra		CHECK_MAIN
+FIXED_MAIN:
 				cpx		resident::LOWPAGE
-				bcc		:noRoom
+				bcc		NO_ROOM
 				stx		REQUEST_FIRST
 				txa
 				clc
 				adc		REQUEST_PAGES
-				bcs		:noRoom
+				bcs		NO_ROOM
 				cmp		resident::LIMITPAGE
 				beq		:fits
-				bcs		:noRoom
+				bcs		NO_ROOM
 :fits
 				sta		BOUND_TOP
-:check
+CHECK_MAIN:
 				ldy		#0
 :scan
 				lda		REGIONS+MemoryRegion.Space,y
@@ -314,7 +342,7 @@ ALLOC_MAIN:
 				beq		:overlap
 				ldx		#0
 				lda		REGIONS+MemoryRegion.FirstPage,y
-				bra		:place
+				bra		PLACE_MAIN
 :overlap
 				cmp		REQUEST_FIRST
 				beq		:next
