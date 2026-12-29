@@ -397,6 +397,7 @@ whole expansion bank leases and disk command images. MAIN and AUX0 coverage rema
 | [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) | Reserve program transfers for BASIC and EDIT | Merged |
 | EDIT | Protect compilation against live MAIN reservations | Implemented |
 | Next PR | BASIC arena allocation and temporary loans | Planned |
+| Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
 | Then | AUX page allocation and bank-aware access | Planned |
 | Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
 
@@ -483,6 +484,10 @@ uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 
    writers and the BASIC arena are accounted for. Derive compatible bounds from the reservations as
    placement moves to the kernel. Test exact fits, fragmentation, overflow, in-place resize, table
    exhaustion, stale handles, foreign frees, out-of-order frees and rollback.
+   Add a read-only kernel query that takes a start address and an exclusive ceiling and returns the
+   contiguous MAIN range available from that address. Stop at the first reservation and return an empty
+   range if the start is occupied. Replace EDIT’s `SAVELIMIT` table scan with this query. The query grants
+   no pages. If reservations can change while editing, repeat the query immediately before compilation.
 2. **BASIC arena and loans.** Have BASIC request a contiguous MAIN arena compatible with its program's
    actual fixed address and runtime workspace, ideally as large as possible. BASIC owns and manages
    its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.
