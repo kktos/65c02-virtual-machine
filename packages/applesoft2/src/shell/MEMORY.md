@@ -426,9 +426,10 @@ on a stock //e and preserve existing shell and BASIC behavior.
 | AllocLargest | Grant the largest eligible contiguous MAIN range | [#444](https://github.com/kktos/65c02-virtual-machine/pull/444) |
 | Persistent program | Retain the loaded BASIC program at its actual MAIN address | [#445](https://github.com/kktos/65c02-virtual-machine/pull/445) |
 | Resident space | Track the program slot in BASIC and recover 113 resident bytes | [#446](https://github.com/kktos/65c02-virtual-machine/pull/446) |
+| BASIC session | Move the session into BASIC’s workspace and recover 16 resident bytes | [#448](https://github.com/kktos/65c02-virtual-machine/pull/448) |
 
-Next, [remove BASIC dependencies from the kernel](#removing-basic-dependencies-from-the-kernel)
-before adding [FreeMem and the remaining allocation services](#following-milestones).
+Next, generalize output hooks as part of [removing BASIC dependencies from the kernel](#removing-basic-dependencies-from-the-kernel).
+Finish that work before adding [FreeMem and the remaining allocation services](#following-milestones).
 
 ### Command loader reservations
 
@@ -544,7 +545,10 @@ status, memory ownership and cleanup in the kernel. Track remaining private call
 1. **Move the session into BASIC’s workspace (complete).** The 16-byte session follows
    the command path at offset $AB. The workspace uses 187 bytes, leaving 69 free before
    the expression stack. On entry BASIC clears the session, binds CLI operands to the
-   allocated page and rebases cached language-card operands by the change in page number.
+   allocated page and rebases cached bank 1 operands by the change in page number.
+   The [bank 2 lister](commands/basic/runtime/statements/list.statement.asm) reads the
+   mode and LIST range through `WORKPTR`. Rebuild BASIC, BASIC.LC and EDIT together
+   for [runtime ABI version 4](../includes/basic.abi.asm).
    EXIT releases the existing three-page lease. RESIDENTEND moves from $B589 to $B579
    (135 bytes free). Instrumented BASIC grows from 3,188 to 3,354 bytes, still seven data
    blocks. The 157-page MAIN interval and 15 records with a loaded program are unchanged.
