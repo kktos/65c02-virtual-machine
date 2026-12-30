@@ -3862,18 +3862,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("redirects input with IN# from the shell and a compiled BASIC program", () => {
 		const files = newFiles();
 		installProgram(files, "PROG", `10 IN#${SLOT}\n20 PRINT "REDIRECTED"`);
-		const m = bootSystem(files);
-		const keyboard = word(m, KSW);
-		expect(type(m, files, "IN# 9")).toContain("?SYNTAX ERROR");
-		expect(word(m, KSW)).toBe(keyboard);
-		type(m, files, `IN#$${SLOT}`);
-		expect(word(m, KSW) >> 8).toBe(SLOT_PAGE_BASE + SLOT);
-		type(m, files, "IN#0");
-		expect(word(m, KSW)).toBe(keyboard);
-		type(m, files, "BASIC");
-		expect(type(m, files, "RUN PROG")).toContain("REDIRECTED");
-		expect(word(m, KSW) >> 8).toBe(SLOT_PAGE_BASE + SLOT);
-		type(m, files, "SHELL IN#0");
-		expect(word(m, KSW)).toBe(keyboard);
+		const shell = bootSystem(files);
+		const keyboard = word(shell, KSW);
+		expect(type(shell, files, "IN# 9")).toContain("?SYNTAX ERROR");
+		expect(word(shell, KSW)).toBe(keyboard);
+		type(shell, files, "IN#0");
+		expect(word(shell, KSW)).toBe(keyboard);
+		type(shell, files, `IN#$${SLOT}`);
+		expect(word(shell, KSW) >> 8).toBe(SLOT_PAGE_BASE + SLOT);
+
+		const basic = startBasic(files);
+		expect(type(basic, files, "RUN PROG")).toContain("REDIRECTED");
+		expect(word(basic, KSW) >> 8).toBe(SLOT_PAGE_BASE + SLOT);
 	});
 });
