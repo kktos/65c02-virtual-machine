@@ -47,11 +47,21 @@ READ_PROGRAM_PATH:
 :done
 				rts
 
-LOADNAMED:								; BASIC's workspace contains the pathname
+/* The slot stays with this invocation, even when EDIT calls back as a child. */
+PROGRAM_SLOT:	.db		memory::NO_SLOT
+PROGRAM_OWNER:	.db		0
+
+/**
+ * Load from BASIC's workspace path and keep the granted slot through validation.
+ * @out C - Clear on success, set with the error and source in A,X.
+ */
+LOADNAMED:
 				lda		#RuntimeWorkspace.COMMAND_PATH
 				ldx		WORKSPACE_PAGE
-				dispatch	KernelService::LoadProgram
+				ldy		PROGRAM_SLOT
+				jsr		resident::LOAD_CLAIMED
 				bcs		:failed
+				sty		PROGRAM_SLOT
 
 				sta		CMD_PTR
 				stx		CMD_PTR+1
@@ -95,20 +105,19 @@ LOADNAMED:								; BASIC's workspace contains the pathname
 				bra		INVALID_PROGRAM
 :failed
 				bvc		LOAD_OUT		; READ never started, so the program stays
-				bra		INVALIDATE
+				bra		FORGET_PROGRAM	; the loader already released the failed transfer
 INVALID_PROGRAM:
+				ldy		PROGRAM_SLOT
+				cpy		#memory::NO_SLOT
+				beq		:error
+				jsr		memory::END_TRANSFER
+:error
 				lda		#BasicError::InvalidProgram
 				ldx		#errors::BASIC_SOURCE
 				sec
-INVALIDATE:
-				pha
-				phx
-				lda		#0
-				ldy		#0
-				jsr		memory::SET_PROGRAM
-				plx
-				pla
-				sec
+FORGET_PROGRAM:
+				ldy		#memory::NO_SLOT
+				sty		PROGRAM_SLOT
 				stz		session::LOADED
 				stz		session::READY
 LOAD_OUT:
@@ -134,8 +143,7 @@ PROGRAMCHANGED:
 				clc
 				rts
 :default
-				lda		#0
-				jsr		memory::SET_PROGRAM
+				jsr		memory::CHECK_SLOT
 				bcs		:done
 				ldy		#>resident::LIMIT
 				lda		#<sys::PROGSTART
@@ -164,10 +172,15 @@ PUBLISH_PROGRAM:
 				bcs		:invalid
 				cmp		#>resident::LIMIT+1
 				bcs		:invalid
-				tay
+				sta		resident::LIMITPAGE
 				lda		CMD_PTR+1
-				jsr		memory::SET_PROGRAM
+				sta		resident::LOWPAGE
+				ldy		PROGRAM_SLOT
+				ldx		PROGRAM_OWNER
+				lda		#MemoryRegionFlag::Program
+				jsr		memory::CLAIM_FIXED
 				bcs		:invalid
+				sty		PROGRAM_SLOT
 				lda		CMD_PTR
 				ldx		CMD_PTR+1
 				sta		session::LOADAT

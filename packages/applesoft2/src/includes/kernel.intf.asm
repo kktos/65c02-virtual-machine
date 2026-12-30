@@ -19,8 +19,8 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 
 /*
  * LoadProgram reserves the destination for a synchronous transfer in the active command.
- * The file must fit within $0801-$7FFF. BASIC retains the claim until replacement, invalidation or exit.
- * Other callers release it after CLOSE.
+ * The file must fit within $0801-$7FFF. The service releases its reservation after CLOSE.
+ * BASIC uses the internal LOAD_CLAIMED entry to retain the same loader’s grant.
  * A/X = low/high address of a length-prefixed pathname in main RAM.
  * C clear: A/X = low/high address of the loaded file.
  * C set: A = error code (ProDOS MLI or LoadError), X = LoadErrorSource. No diagnostic is printed.

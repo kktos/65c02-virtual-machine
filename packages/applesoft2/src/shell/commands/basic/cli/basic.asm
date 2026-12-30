@@ -19,6 +19,10 @@ BASICENTRY:
 
 :registered
 
+				lda		stub::CURRENT_OWNER
+				sta		PROGRAM_OWNER
+				lda		#memory::NO_SLOT
+				sta		PROGRAM_SLOT
 				lda		#<HOOK
 				sta		resident::HOOKVEC
 				lda		#>HOOK
