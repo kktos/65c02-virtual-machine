@@ -86,23 +86,6 @@ MAX_DIMS		.equ	16
 WORKSPACE_PAGES	.equ	3				; workspace, expression stack, control stack
 PROMPT_Q		.equ	$BF				; '?'
 
-; Fast-form program header (see docs/APPLESOFT2.md).
-				.struct	FastHeader {
-					Magic			.byte	MAGIC0
-					Version			.byte	MAGIC1
-					FirstLine		.word	0
-					DataTable		.word
-					NameTable		.word
-					RealSlots		.byte
-					IntSlots		.byte
-					StrSlots		.byte
-					RealArraySlots	.byte
-					IntArraySlots	.byte
-					StrArraySlots	.byte
-					FnSlots			.byte
-					End				.word	sys::PROGSTART
-				}
-
 				.include	"../../../../../lib/fast-form/fast-markers.asm"
 
 ; Tags at the end of each control-stack frame (see statements/cstack.asm).

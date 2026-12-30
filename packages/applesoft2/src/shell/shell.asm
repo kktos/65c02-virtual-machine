@@ -280,6 +280,33 @@ READIMAGE:
  * @out C - Set with error and source in A,X on failure. Empty images return NotBinary.
  */
 PREPARE_IMAGE:
+				jsr		OPEN_IMAGE
+				bcs		:done
+				/* Round (offset + EOF) up to whole pages without wrapping. */
+				lda		resident::READPARMS.request
+				clc
+				adc		resident::INFOPARMS.auxType
+				tax
+				lda		resident::READPARMS.request+1
+				adc		#0
+				bcs		IMAGE_TOO_LARGE
+				cpx		#1
+				adc		#0
+				bcs		IMAGE_TOO_LARGE
+				ldx		resident::INFOPARMS.auxType+1
+				bne		:claim
+				cmp		RELOC_PAGES
+				beq		:claim
+				bcs		IMAGE_TOO_LARGE
+				lda		RELOC_PAGES
+:claim
+				jsr		memory::ALLOC_MAIN
+				bcs		IMAGE_TOO_LARGE
+:done
+				rts
+
+/* Open the checked file and take its nonzero 16-bit length from the same reference. */
+OPEN_IMAGE:
 				prodos::OPEN	resident::OPENPARMS
 				bcc		:opened
 				jmp		resident::PRODOS_LOAD_ERROR
@@ -291,44 +318,26 @@ PREPARE_IMAGE:
 				prodos::GET_EOF	EOFINFO
 				bcs		:closeFail
 				lda		EOFINFO.high
-				bne		:large
+				bne		IMAGE_TOO_LARGE
 				lda		EOFINFO.length
 				sta		resident::READPARMS.request
-				ora		EOFINFO.length+1
-				beq		:empty
-				/* Round (offset + EOF) up to whole pages without wrapping. */
-				lda		EOFINFO.length
-				clc
-				adc		resident::INFOPARMS.auxType
-				tax
 				lda		EOFINFO.length+1
 				sta		resident::READPARMS.request+1
-				adc		#0
-				bcs		:large
-				cpx		#1
-				adc		#0
-				bcs		:large
-				ldx		resident::INFOPARMS.auxType+1
-				bne		:claim
-				cmp		RELOC_PAGES
-				beq		:claim
-				bcs		:large
-				lda		RELOC_PAGES
-:claim
-				jsr		memory::ALLOC_MAIN
-				bcs		:large
+				ora		resident::READPARMS.request
+				beq		:empty
 				rts
 :closeFail
 				pha
 				jsr		CLOSEIMAGE
 				pla
 				jmp		resident::PRODOS_LOAD_ERROR
-:large
-				lda		#LoadError::TooLarge
-				bra		:reject
 :empty
 				lda		#LoadError::NotBinary
-:reject
+				bra		REJECT_IMAGE
+
+IMAGE_TOO_LARGE:
+				lda		#LoadError::TooLarge
+REJECT_IMAGE:
 				pha
 				jsr		CLOSEIMAGE
 				pla

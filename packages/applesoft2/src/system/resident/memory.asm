@@ -49,7 +49,7 @@ SERVICE:
 				rts
 
 TABLE:
-				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, ALLOC_MEM, ALLOC_LARGEST
+				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, ALLOC_MEM, ALLOC_LARGEST, CHECK_SLOT
 				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
 				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
@@ -438,26 +438,35 @@ PLACE_MAIN:
  * @out C - Set on failure, A = MemoryError.
  */
 FREE_BANK:
-				sta		REQUEST_HANDLE
 				phy
 				plx
+				ldy		#MemorySpace::AuxBank
+				jsr		FIND_OWNED_HANDLE
+				bcs		:done
+				lda		#0
+				jmp		END_TRANSFER
+:done
+				rts
+
+/* A/X = globally unique handle, Y = required space. Find the active owner's live slot. */
+FIND_OWNED_HANDLE:
+				sty		BOUND_TOP
+				sta		REQUEST_HANDLE
 				ldy		#0
 :scan
-				lda		REGIONS+MemoryRegion.Space,y
-				cmp		#MemorySpace::AuxBank
-				bne		:next
 				lda		REQUEST_HANDLE
 				cmp		REGIONS+MemoryRegion.Handle,y
 				bne		:next
 				txa
 				cmp		REGIONS+MemoryRegion.Handle+1,y
 				bne		:next
+				lda		REGIONS+MemoryRegion.Space,y
+				cmp		BOUND_TOP
+				bne		:invalid
 				lda		REGIONS+MemoryRegion.Owner,y
 				beq		:invalid
 				cmp		stub::CURRENT_OWNER
 				bne		:foreign
-				lda		#MemorySpace::Unused
-				sta		REGIONS+MemoryRegion.Space,y
 				clc
 				rts
 :next
@@ -465,10 +474,10 @@ FREE_BANK:
 				bne		:scan
 :invalid
 				lda		#MemoryError::InvalidHandle
-				bra		:failed
+				bra		:error
 :foreign
 				lda		#MemoryError::NotOwner
-:failed
+:error
 				sec
 				rts
 
@@ -477,34 +486,6 @@ FREE_BANK:
 NO_SLOT			.equ	$FF				; not a record offset
 REPLACE:		.db		NO_SLOT
 
-/**
- * Place a fixed MAIN claim on behalf of a suspended owner. The caller supplies
- * LOWPAGE and LIMITPAGE and retains the returned slot until release or exit.
- * @in A - Region flags.
- * @in X - Owning invocation.
- * @in Y - Its previous slot or NO_SLOT for a new claim.
- * @out C - Clear with slot in Y, set on failure with the old claim intact.
- */
-CLAIM_FIXED:
-				pha
-				phx
-				sty		REPLACE
-				ldx		resident::LOWPAGE
-				lda		resident::LIMITPAGE
-				sec
-				sbc		resident::LOWPAGE
-				bcc		:invalid
-				jsr		ALLOC_MAIN
-				bcs		:invalid
-				pla						; owner saved by PHX
-				sta		REGIONS+MemoryRegion.Owner,y
-				pla
-				sta		REGIONS+MemoryRegion.Flags,y
-				bra		CLEAR_REPLACE
-:invalid
-				plx
-				pla
-				sec
 /**
  * Restore ordinary placement after a synchronous replacement attempt.
  * @out A,X,Y,C,V - Preserved.

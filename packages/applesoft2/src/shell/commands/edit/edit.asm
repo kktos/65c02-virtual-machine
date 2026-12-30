@@ -11,7 +11,6 @@
 IOBUF			.equ	SHELL_COMMAND_ORG+prodos::BLOCK_SIZE	; the ProDOS buffer shared by shell commands
 DEST			.equ	CMD_PTR			; the aux page or the program address
 AUX_STACK_TOP	.equ	PAGE_SIZE-1
-PROGRAM_VERSION_OFFSET	.equ	1
 				.const	IMAGE_NAME = "EDIT.AUX"
 				.const	AUX_START = .segment("EDITAUX").start
 				.const	AUX_END_PAGE = .ceil(editor::EDITOREND/PAGE_SIZE)	; the page after the image's last
@@ -199,6 +198,10 @@ SAVETARGET:
  */
 SAVELIMIT:
 				sty		CEILING
+				lda		CMD_PTR
+				sta		SAVE_HANDLE
+				lda		CMD_PTR+1
+				sta		SAVE_HANDLE+1
 				memoryService	MemoryOp::GetRegions
 				bcs		:done
 				sta		CMD_PTR
@@ -210,10 +213,18 @@ SAVELIMIT:
 				lda		(CMD_PTR),y
 				cmp		#MemorySpace::Main
 				bne		:next
-				ldy		#MemoryRegion.Flags
+				lda		SAVE_HANDLE
+				ora		SAVE_HANDLE+1
+				beq		:check
+				ldy		#MemoryRegion.Handle
 				lda		(CMD_PTR),y
-				cmp		#MemoryRegionFlag::Program
+				cmp		SAVE_HANDLE
+				bne		:check
+				iny
+				lda		(CMD_PTR),y
+				cmp		SAVE_HANDLE+1
 				beq		:next
+:check
 				ldy		#MemoryRegion.FirstPage
 				lda		(CMD_PTR),y
 				cmp		CEILING
@@ -245,6 +256,7 @@ SAVELIMIT:
 				rts
 
 CEILING:		.db		0
+SAVE_HANDLE:	.dw		0
 
 /** Restores the display after the loading view or the editor. */
 RESTOREDISPLAY:
@@ -313,14 +325,18 @@ FILLBUFFER:
 				sec
 				rts
 
+IMAGE:			.res	ImageRequest { Path: PROGRAM_PATH, Types: AS2_TYPES, First: AS2_FIRST, Limit: AS2_LIMIT }
+AS2_TYPES:		as2FileTypes
+
 /**
- * Loads the named AS2 program into the kernel's program area and checks its format signature.
+ * Loads and validates a named AS2 image while EDIT owns the shell.
  * @out C - Set on failure, with a ProDOS error in A or zero and the diagnostic offset in Y.
  */
 LOADNAMED:
-				lda		#<PROGRAM_PATH
-				ldx		#>PROGRAM_PATH
-				dispatch	KernelService::LoadProgram
+				lda		#<IMAGE
+				ldx		#>IMAGE
+				ldy		#ImageOp::Temporary
+				dispatch	KernelService::LoadImage
 				bcc		:loaded
 				cpx		#LoadErrorSource::ProDOS
 				beq		:done
@@ -329,24 +345,17 @@ LOADNAMED:
 				beq		:diagnostic
 				bra		:invalid
 :loaded
-				sta		DEST
-				stx		DEST+1
-				lda		(DEST)
-				cmp		#MAGIC0
-				bne		:invalid
-				ldy		#PROGRAM_VERSION_OFFSET
-				lda		(DEST),y
-				cmp		#MAGIC1
-				bne		:invalid
-				clc
-:done
-				rts
+				jsr		VALIDATE_AS2
+				bcc		:done			; validation leaves the image address in DEST
 :invalid
 				ldy		#MSGINVALID-MESSAGES
 :diagnostic
 				lda		#0
 				sec
+:done
 				rts
+
+				.include	"../../../includes/basic.image.validate.asm"
 
 /**
  * Runs the installed lister with the program at DEST and the editor's sink.

@@ -15,6 +15,7 @@
 				.include	"../../includes/stub.calls.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../includes/kernel.intf.asm"
+				.include	"../../../includes/basic.image.asm"
 
 				.include	"edit.segments.asm"
 				.include	"edit.defs.asm"

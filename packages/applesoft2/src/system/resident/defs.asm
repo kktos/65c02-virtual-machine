@@ -3,9 +3,7 @@
 
 /* Scratch memory: pending input in the stub workspace, file and directory buffers below the stub. */
 DIRBUF			.equ	IOBUF-prodos::BLOCK_SIZE	; one directory block, 512 bytes
-LIMIT			.equ	$8000			; a program ends below the variable banks
 
-				.assert	.lobyte(LIMIT) == 0, "the program limit must be page-aligned"
 
 BINFIRST		.equ	$0300			; BLOAD: above the zero page, the stack and the input line
 SLOT_MAX		.equ	7
