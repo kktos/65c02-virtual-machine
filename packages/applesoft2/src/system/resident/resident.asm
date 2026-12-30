@@ -364,7 +364,7 @@ LOADMSG:
 				.include	"register-service.asm"
 
 /**
- * Load a BASIC program under a transfer-only reservation.
+ * Load a program, retaining BASIC's reservation across calls.
  * @in A,X - Caller-owned length-prefixed pathname.
  * @out A,X - Destination on success, error and source on failure.
  * @out C - Set on failure.
@@ -401,13 +401,34 @@ LOADPROGRAM:
 				cmp		LIMITPAGE
 				bcs		:address
 :prepare
+				jsr		memory::FIND_PROGRAM
+				cmp		stub::CURRENT_OWNER
+				bne		:transfer
+				sty		memory::REPLACE
+:transfer
 				jsr		shell::PREPARE_IMAGE
+				phx
+				ldx		#memory::NO_SLOT
+				stx		memory::REPLACE
+				plx
 				bcs		:failed
 				phy
 				jsr		TRANSFER_IMAGE
 				ply
+				bcs		:release
+				lda		memory::PROGRAM_OWNER
+				cmp		stub::CURRENT_OWNER
+				bne		:temporary
+				lda		#MemoryRegionFlag::Program
+				sta		memory::REGIONS+MemoryRegion.Flags,y
+				clc
+				bra		:loaded
+:temporary
+				clc
+:release
 				jsr		memory::END_TRANSFER
 				bcs		:changed
+:loaded
 				lda		DEST
 				ldx		DEST+1
 				rts

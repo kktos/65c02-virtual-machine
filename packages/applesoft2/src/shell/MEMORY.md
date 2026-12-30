@@ -298,8 +298,8 @@ lifetime rules before exposing it. Installed components surviving a command must
 ## BASIC and EDIT
 
 BASIC requests three MAIN pages with AllocMem and binds the runtime to the returned page.
-The next step is to use AllocLargest for the BASIC heap. Account for the persistent program
-at its actual load address before granting heap space. BASIC manages growth within the arena.
+BASIC retains the program at its actual load address. The next step is to use AllocLargest
+for the BASIC heap above the program. BASIC manages growth within the arena.
 While it runs, the arena is reserved to BASIC; it may temporarily lend the unused
 whole-page interval to a child on suspension. The kernel must grant and track those loans explicitly, not
 infer that unsynchronized private workspace is free. Persistent modules and callbacks that can grow the heap
@@ -422,7 +422,7 @@ whole expansion bank leases, disk command images and command workspaces. MAIN an
 | [#442](https://github.com/kktos/65c02-virtual-machine/pull/442) | Allocate contiguous MAIN pages for BASIC’s workspace and stacks | Merged |
 | [#443](https://github.com/kktos/65c02-virtual-machine/pull/443) | Initialize the region table below SHELL | Merged |
 | AllocLargest | Grant the largest eligible contiguous MAIN range | Implemented |
-| Next PR | Account for the persistent BASIC program before heap allocation and child loans | Planned |
+| BASIC program | Retain the loaded program at its actual MAIN address | Implemented |
 | Follow-up | FreeMem for early release of command allocations by handle | Planned |
 | Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
 | Follow-up | Replace `KernelService::LoadProgram` with a generic `LoadImage` service that accepts caller-supplied bounds | Planned |
@@ -469,18 +469,26 @@ but BRUN will not execute it.
 
 [LoadProgram](../system/resident/resident.asm) shares PREPARE_IMAGE and TRANSFER_IMAGE with the
 command and binary loaders. It requires a fixed byte address in [$0801, $8000). GET_EOF determines
-the exact transfer length. Every page touched must fit and be available. The kernel keeps the
-granted slot offset on the stack through READ and CLOSE, then releases only that slot on either
-success or failure. BASIC and EDIT keep their own command images and any other claims. The bytes
-remain in RAM after the transfer. Persistent program ownership awaits the BASIC arena.
+the exact transfer length. The kernel reserves every page touched through READ and CLOSE.
+Standalone EDIT loads release this temporary claim. For BASIC, the kernel identifies the owner
+of ProgramChanged and reuses only that owner's MAIN record flagged Program. The placement
+scan checks every other record before changing the old extent. Replacing a program needs
+neither another slot nor a new handle, even when the table is full.
+
+After CLOSE, [BASIC](commands/basic/cli/load.asm) checks the signature, header length and
+exclusive FastHeader.End against the transferred bytes. It retains the whole pages from
+floor(LOADAT) through ceil(End) exclusive, so padding cannot inflate the claim. EXIT releases
+the record together with BASIC's command image and workspace.
 
 On failure the kernel returns the error and source in A and X without printing. V is clear if READ
 never started, so a failed preflight preserves BASIC's loaded program and continuation. A read,
 short transfer or subsequent close error sets V because the destination may have changed.
-BASIC still checks the fast-form header after a successful transfer.
+These failures and invalid headers clear BASIC's claim and continuation.
 
 [EDIT](commands/edit/edit.asm) reads GetRegions before entering AUX. Its output ends at or below
 BASIC's limit and the first live MAIN reservation at or above the target, including EDIT itself.
+Only the Program record is replaceable. With no program, BASIC checks for a free slot and
+handle before enabling save. On return, ProgramChanged commits the new extent to BASIC.
 A reservation spanning the target leaves no room. The compiler checks the complete layout before
 writing the header, so an exact fit succeeds and an overlap leaves the previous program intact.
 The table stays stable because the AUX editor makes no allocation or release calls. Recheck the
@@ -493,7 +501,7 @@ place the allocation below existing claims and lowers HIMEM only after success. 
 releases the allocation and restores the previous HIMEM, including on installation failure.
 
 [BASIC](commands/basic/cli/basic.asm) still derives child bounds from the program end, STREND and
-FRETOP once initialized. The persistent program, variables and strings still need arena accounting.
+FRETOP once initialized. Variables and strings still need arena accounting.
 
 The instrumented build leaves SHELL at $A600 and RESIDENT at $AE00. Compared with 4269629,
 SHELLEND moves from $AC65 to $ACE9 (+132 bytes), RESIDENTEND from $B561 to $B5FB (+154 bytes).
@@ -511,6 +519,11 @@ copied again, bringing the instrumented system file back to 6,912 bytes. SHELLEN
 with 32 bytes free, and the stub helper has 13 bytes free. The largest ordinary MAIN interval
 between fixed claims is now [$0800, $A500), 157 pages. The nested lease test
 uses 16 of 32 records at peak (12 fixed, two images, two leases) and returns to 12 after both calls.
+
+Persistent program accounting moves RESIDENTEND from $B54B to $B5FA (+175 bytes), leaving
+six bytes before DIRBUF. SHELLEND and the system file size are unchanged. A BASIC session
+with a loaded program uses 15 records (12 fixed, image, workspace and program). A replacement
+uses the same 15. Child bounds and the ordinary MAIN interval at the shell are unchanged.
 
 ### Following milestones
 

@@ -16,7 +16,8 @@
  *   - Where: A/X = where the program goes (the loaded one's address, or the default one with none), Y = the page its
  *     end must stay at or below (the variable banks' default base);
  *   - Commit: a program was written at A/X: it is the loaded one, its variables to be made again (no CONT).
- * On return C is clear, or set for another Y. The dispatcher sets C if BASIC is inactive.
+ * Where checks slot and handle capacity for a first save. Commit updates the BASIC-owned MAIN claim.
+ * Carry is set for an unsupported request, unavailable capacity, invalid extent or inactive BASIC.
  */
 
 /* The installed runtime, lister and system region names in auxiliary language-card RAM. */

@@ -1853,6 +1853,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ first: 0x3f, count: 2, extra: 0, saved: false },
 			{ first: 0x41, count: 1, extra: 1, saved: false },
 			{ first: 0x41, count: 1, extra: 0, saved: true },
+			{ first: 0x42, count: 1, extra: 1, saved: true },
 		])("checks MAIN reservations before EDIT writes the program ($first, $extra extra bytes)", (test) => {
 			const { first, count, extra, saved } = test;
 			const files = editFiles();
@@ -1866,7 +1867,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			const m = startBasic(files);
 			type(m, files, "SHELL COLS 80");
 			type(m, files, "LOAD PROG");
-			m.bus.write(PROGRAM + 256, 0xa5);
+			const guard = PROGRAM + (saved ? fast.length : 256);
+			m.bus.write(guard, 0xa5);
 			// Inject after placement so the shell still loads EDIT above the test reservation.
 			const { MAIN, AUX } = dispatcherSymbols().memorySpaces;
 			const last = memorySymbols().REGIONS! + 31 * 8;
@@ -1885,7 +1887,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(rows(m)[23]).toBe(saved ? "SAVED" : "OUT OF MEMORY");
 			const expected = saved ? fast : program;
 			expect(memory(m, PROGRAM, expected.length)).toEqual(expected);
-			expect(m.bus.readPhysical(PROGRAM + 256)).toBe(0xa5);
+			expect(m.bus.readPhysical(guard)).toBe(0xa5);
+			if (saved) {
+				m.bus.keyboard!.type([ESC]);
+				go(m, files, () => pc(m) === GETLN);
+				const slot = memorySymbols().REGIONS! + 14 * 8;
+				expect(m.bus.read(slot + 3)).toBe(Math.ceil(fast.length / 256));
+				expect(m.bus.read(slot + 4)).toBe(1);
+			}
 		});
 
 		it("saves into BASIC's program with Open-Apple S: RUN runs it, CONT is refused", () => {
@@ -1966,6 +1975,12 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(memory(m, PROGSTART, fast.length)).toEqual(fast);
 			m.bus.keyboard!.type([ESC]);
 			go(m, files, () => pc(m) === GETLN);
+			const { memorySpaces, memoryRegionFlags } = dispatcherSymbols();
+			const table = memorySymbols().REGIONS!;
+			const claims = Array.from({ length: 32 }, (_, i) => Array.from(m.bus.readPhysicalRange(table + i * 8, 6)));
+			expect(claims.filter((r) => r[0] === memorySpaces.MAIN && r[5] === memoryRegionFlags.PROGRAM)).toEqual([
+				[memorySpaces.MAIN, 0, PROGSTART >> 8, 1, 1, memoryRegionFlags.PROGRAM],
+			]);
 			expect(type(m, files, "RUN")).toContain("NEW");
 		});
 
@@ -2509,7 +2524,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUN OLD")).toContain("BREAK IN 10");
 		const { REGIONS, NEXT_HANDLE } = memorySymbols();
 		const { memorySpaces } = dispatcherSymbols();
-		const guard = REGIONS! + 14 * 8;
+		const guard = REGIONS! + 15 * 8;
 		m.bus.load(guard, Uint8Array.of(memorySpaces.MAIN!, 0, (PROGRAM >> 8) + 1, 1, 7, 0, 42, 0));
 		const table = Array.from(m.bus.readPhysicalRange(REGIONS!, 256));
 		const handle = word(m, NEXT_HANDLE!);
@@ -2572,10 +2587,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		m.bus.write(table + 31 * 8, 0);
 		expect(type(m, files, "RUN DEMO")).toMatch(/\nRECOVERED$/);
 		expect(reads).toBe(1);
-		expect(m.bus.read(table + 31 * 8)).toBe(0);
+		expect(m.bus.read(table + 31 * 8)).toBe(memorySpaces.MAIN);
 	});
 
-	it("reserves the full unaligned BASIC transfer through CLOSE and releases only that slot", () => {
+	it("reserves through CLOSE then retains only the unaligned BASIC program", () => {
 		const files = newFiles();
 		const m = startBasic(files);
 		const { memorySpaces } = dispatcherSymbols();
@@ -2583,7 +2598,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const basic = Array.from(m.bus.readPhysicalRange(first, 16));
 		const slot = first + 16;
 		const record = () => Array.from(m.bus.readPhysicalRange(slot, 5));
-		const start = 0x7eff;
+		const start = 0x7dff;
 		const std = tokenizeApplesoft('10 PRINT "EXACT"');
 		const { bytes } = compileApplesoft(std.bytes, std.address, start);
 		const data = new Uint8Array(0x8000 - start);
@@ -2603,11 +2618,58 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			m.bus.write(0x8000, 0x55);
 			type(m, files, "LOAD EXACT");
 			expect(m.bus.read(0x8000)).toBe(0x55);
-			expect(m.bus.read(slot)).toBe(0);
+			expect(record()).toEqual([memorySpaces.MAIN, 0, 0x7d, Math.ceil((0xff + bytes.length) / 256), 1]);
 			expect(Array.from(m.bus.readPhysicalRange(first, 16))).toEqual(basic);
 		}
-		expect(live).toEqual(Array(4).fill([memorySpaces.MAIN, 0, 0x7e, 2, 1]));
+		expect(live).toEqual(Array(4).fill([memorySpaces.MAIN, 0, 0x7d, 3, 1]));
 		expect(type(m, files, "RUN")).toMatch(/\nEXACT$/);
+	});
+
+	it("moves the same BASIC claim with a full table and releases it on EXIT", () => {
+		const files = newFiles();
+		installProgram(files, "OLD", "10 END");
+		const start = 0x3201;
+		const std = tokenizeApplesoft("10 PRINT 123");
+		const { bytes } = compileApplesoft(std.bytes, std.address, start);
+		files.files.set("NEWPROG", { type: TYPE_BIN, aux: start, data: bytes });
+		const m = startBasic(files);
+		const { memorySpaces, memoryRegionFlags } = dispatcherSymbols();
+		const table = memorySymbols().REGIONS!;
+		const slot = table + 14 * 8;
+		type(m, files, "LOAD OLD");
+		const handle = word(m, slot + 6);
+		expect(handle).not.toBe(0);
+		for (let i = 15; i < 32; i++) m.bus.write(table + i * 8, memorySpaces.AUXBANK!);
+		for (const [file, page] of [
+			["NEWPROG", start >> 8],
+			["OLD", PROGRAM >> 8],
+		] as const) {
+			type(m, files, "LOAD " + file);
+			expect(Array.from(m.bus.readPhysicalRange(slot, 6))).toEqual([
+				memorySpaces.MAIN,
+				0,
+				page,
+				1,
+				1,
+				memoryRegionFlags.PROGRAM,
+			]);
+			expect(word(m, slot + 6)).toBe(handle);
+		}
+		type(m, files, "EXIT");
+		expect(m.bus.read(slot)).toBe(0);
+	});
+
+	it("drops the old claim for a truncated header or an end past EOF", () => {
+		const files = newFiles();
+		const data = installProgram(files, "OLD", "10 PRINT 123");
+		const m = startBasic(files);
+		for (const length of [2, data.length - 1]) {
+			type(m, files, "LOAD OLD");
+			files.files.set("SHORT", { type: TYPE_BIN, aux: PROGRAM, data: data.slice(0, length) });
+			expect(type(m, files, "LOAD SHORT")).toContain("NOT AN APPLESOFT2 PROGRAM");
+			expect(m.bus.read(memorySymbols().REGIONS! + 14 * 8)).toBe(0);
+			expect(type(m, files, "LIST")).toContain("NO PROGRAM");
+		}
 	});
 
 	it("invalidates BASIC after transfer errors and releases the program reservation", () => {
