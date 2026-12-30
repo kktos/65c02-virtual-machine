@@ -29,13 +29,9 @@ BASICENTRY:
 				sta		resident::HOOKVEC+1
 
 				stz		BASICEXIT
-				/* A fresh session: forget the program a previous BASIC left (the workspace outlives the command). */
-				stz		session::LOADED
-				stz		session::READY
 				stz		resident::HOOKSTATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
-				stz		session::CHAIN
 
 				/* The command's arguments are the first line, as if typed at the prompt: BASIC RUN DEMO. */
 				ldy		relocator::ENTRY_ARG_LEN

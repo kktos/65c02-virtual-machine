@@ -527,8 +527,6 @@ NUM:			.dw		0				; a number read from the line
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
 COMPONENTS:		.ds		.size(KernelComponent)
-/* BASIC's session state, which outlives its command image: the resident only reserves the room, its layout is BASIC's (basic/session.asm). */
-SESSION:		.ds		SESSION_SIZE
 RAM_INFO:		.res	RamInfo
 
 				.end	namespace

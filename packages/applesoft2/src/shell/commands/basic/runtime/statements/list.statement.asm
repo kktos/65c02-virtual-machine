@@ -6,20 +6,25 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 
 				.proc	LISTSTMT
 					stz		EDITMODE
-					lda		session::DIRECT		; the command line's LIST: the range it was given, no arguments
+					ldy		#RuntimeWorkspace.SESSION+BasicSession.DIRECT
+					lda		(WORKPTR),y		; the command line's LIST: the range it was given, no arguments
 					bpl		rangeMode
 					jmp		LISTRAW
 rangeMode
 					cmp		#MODE_LIST
 					bne		args0
 
-					lda		session::DIRECT_FIRST
+					iny
+					lda		(WORKPTR),y
 					sta		LSTART
-					lda		session::DIRECT_FIRST+1
+					iny
+					lda		(WORKPTR),y
 					sta		LSTART+1
-					lda		session::DIRECT_LAST
+					iny
+					lda		(WORKPTR),y
 					sta		LEND
-					lda		session::DIRECT_LAST+1
+					iny
+					lda		(WORKPTR),y
 					sta		LEND+1
 					bra		go
 args0:

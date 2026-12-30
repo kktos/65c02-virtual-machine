@@ -1,38 +1,21 @@
-/* BASIC's session state. It outlives the command image (BIN/BASIC is loaded again and again), so it lives in the room the
-   resident reserves (resident::SESSION, resident::SESSION_SIZE bytes): the resident knows its size, this file knows its layout. */
+/* Shared by the command and cached runtime for one BASIC invocation. */
 				.once
 				.namespace	session
 
 CH_NONE			.equ	0				; CHAIN: a program gave no RUN
 CH_RUN			.equ	1				; a program gave RUN: the runtime is left, the program loaded runs next
 
-				.struct	BasicSession
-					CMDLEN			.res	1	; the command taken so far (in IBUF)
-					HOOKA			.res	1	; the character being printed
-					DIRECT			.res	1	; the mode the caller sets before LCENTERADDR (zero for RUN)
-					DIRECT_FIRST	.res	2	; the first line number in the LIST range
-					DIRECT_LAST		.res	2	; the last line number in the LIST range
-					CALLVEC			.res	2	; the routine CALLMAIN calls
-					LOADAT			.res	2	; the program's address (LOAD)
-					CHAIN			.res	1	; a program's RUN, seen by HOOK and RUN
-					Reserved		.res	1	; former runtime-ready byte, kept for the session layout
-					SHELLLINE		.res	1	; an explicit SHELL statement is sending the line
-					LOADED			.res	1	; a program is loaded (at LOADAT)
-					READY			.res	1	; variable banks initialized for the current program
-				.end
-
-				.assert	.size(BasicSession) == resident::SESSION_SIZE, "BASIC's session state must fill exactly the room the resident reserves (SESSION_SIZE)"
-
-CMDLEN			.equ	resident::SESSION+BasicSession.CMDLEN
-HOOKA			.equ	resident::SESSION+BasicSession.HOOKA
-DIRECT			.equ	resident::SESSION+BasicSession.DIRECT
-DIRECT_FIRST	.equ	resident::SESSION+BasicSession.DIRECT_FIRST
-DIRECT_LAST		.equ	resident::SESSION+BasicSession.DIRECT_LAST
-CALLVEC			.equ	resident::SESSION+BasicSession.CALLVEC
-LOADAT			.equ	resident::SESSION+BasicSession.LOADAT
-CHAIN			.equ	resident::SESSION+BasicSession.CHAIN
-SHELLLINE		.equ	resident::SESSION+BasicSession.SHELLLINE
-LOADED			.equ	resident::SESSION+BasicSession.LOADED
-READY			.equ	resident::SESSION+BasicSession.READY
+BASE			.equ	BASIC_WORKSPACE+RuntimeWorkspace.SESSION
+CMDLEN			.equ	BASE+BasicSession.CMDLEN
+HOOKA			.equ	BASE+BasicSession.HOOKA
+DIRECT			.equ	BASE+BasicSession.DIRECT
+DIRECT_FIRST	.equ	BASE+BasicSession.DIRECT_FIRST
+DIRECT_LAST		.equ	BASE+BasicSession.DIRECT_LAST
+CALLVEC			.equ	BASE+BasicSession.CALLVEC
+LOADAT			.equ	BASE+BasicSession.LOADAT
+CHAIN			.equ	BASE+BasicSession.CHAIN
+SHELLLINE		.equ	BASE+BasicSession.SHELLLINE
+LOADED			.equ	BASE+BasicSession.LOADED
+READY			.equ	BASE+BasicSession.READY
 
 				.end	namespace

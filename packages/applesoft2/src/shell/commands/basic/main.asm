@@ -29,8 +29,7 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"runtime/core/workspace.asm"
 				.include	"../../../lib/fast-form/tokens.asm"
 				.include	"../../../../build/asoft2.imports.asm"
-				.include	"session.asm"
-
 				.include	"runtime/runtime.segments.asm"
+				.include	"session.asm"
 				.include	"cli/cli.asm"
 				.include	"runtime/runtime.asm"

@@ -24,7 +24,7 @@
 RUNTIME_ORG		.equ	$D000			; bank 1
 LISTER_ORG		.equ	$D000			; bank 2, starting with BASIC_RUNTIME_VERSION
 MAPNAMES_ORG	.equ	$DF00			; bank 2
-BASIC_RUNTIME_VERSION	.equ	3		; installed AUX LC image ABI
+BASIC_RUNTIME_VERSION	.equ	4		; installed AUX LC image ABI
 
 /* The public entry is in the shared part of the auxiliary language card. */
 BASIC_RUNTIME_MLI	.equ	$F7F3
