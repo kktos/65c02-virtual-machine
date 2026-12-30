@@ -15,15 +15,6 @@ QUOTE			.equ	'"'
 COMMA			.equ	','
 LOWER_A			.equ	'a'
 LOWER_Z			.equ	'z'
-CTRL_D			.equ	$04				; PRINT CHR$(4);"BLOAD X": the DOS way to give a command from a program
-
-CMDMAX			.equ	$7F				; the longest command taken (what is left over is dropped)
-
-/* the hook's states, chosen so that a LDA HOOKSTATE tells them by its flags alone, no CMP: Z = IDLE, N = EXEC, else COLLECT */
-HOOK_IDLE		.equ	0				; output goes through (Z)
-HOOK_COLLECT	.equ	1				; after a CTRL-D: the command's characters are taken, not printed
-HOOK_EXEC		.equ	$80				; the command runs: its own output goes through (N)
-
 /* LOADMODE: what limits the memory a disk command may load into, tested with BIT (N = strict, V = bounded) */
 LM_NONE			.equ	0				; no limit: the shell's own range
 LM_BOUNDED		.equ	$40				; LOADBASE..LOADTOP is valid: a relocatable command goes inside (V)

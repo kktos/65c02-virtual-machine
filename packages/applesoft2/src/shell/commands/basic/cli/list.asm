@@ -61,7 +61,7 @@ LIST:
 LISTFOREDIT:
 				ldy		session::LOADED
 				beq		:ready
-				bit		resident::HOOKSTATE
+				bit		session::HOOK_STATE
 				bmi		:busy			; a running program already owns the aux stack
 
 				ldy		sys::CSW

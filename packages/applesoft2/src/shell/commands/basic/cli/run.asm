@@ -18,7 +18,7 @@ haveProgram:
 					lda		#BasicError::NoProgram
 					jmp		errors::REPORT_BASIC
 start:
-					lda		resident::HOOKSTATE
+					lda		session::HOOK_STATE
 					bpl		RUNLOADED
 
 					lda		#session::CH_RUN
@@ -67,15 +67,24 @@ RUNLOOP:
 				rts
 
 ENTERBASIC:
-				stz		resident::HOOKSTATE
+				stz		session::HOOK_STATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
 				stz		session::CHAIN
-				jsr		resident::HOOKON
+				stz		resident::PENDLEN	; discard pending input from the previous run
+				lda		#<RUN_RUNTIME
+				sta		CMD_PTR
+				lda		#>RUN_RUNTIME
+				sta		CMD_PTR+1
+				lda		#<HOOK
+				ldx		#>HOOK
+				jmp		shell::WITH_OUTPUT_HOOK
+
+RUN_RUNTIME:
 				lda		session::LOADAT
 				ldx		session::LOADAT+1
 
 				callstub
-				jmp		HOOKOFF
+				rts
 
 

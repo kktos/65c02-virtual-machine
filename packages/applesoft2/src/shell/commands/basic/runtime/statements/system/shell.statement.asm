@@ -9,7 +9,7 @@ S_SHELL:
 				jmp		E_TYPE
 :string
 				stz		resident::CMDFAIL
-				lda		#resident::CTRL_D
+				lda		#session::CTRL_D
 				jsr		sys::COUT
 				inc		session::SHELLLINE
 				ldy		#0

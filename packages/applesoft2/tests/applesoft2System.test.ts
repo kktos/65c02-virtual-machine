@@ -128,6 +128,7 @@ const STORAGE_SAPLING = 0x02;
 const STORAGE_SUBDIRECTORY = 0x0d;
 const STORAGE_VOLUME = 0x0f;
 const CSW = 0x36;
+const KSW = 0x38;
 const SLOT_PAGE_BASE = 0xc0;
 const SLOT = 3;
 const ENTRY_SIZE = 0x27;
@@ -3556,6 +3557,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				"CD [PATH]",
 				"PREFIX [PATH]",
 				"PR# SLOT",
+				"IN# SLOT",
 				"CLS",
 				"HOME",
 				"HELP",
@@ -3786,6 +3788,61 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(last("RUN")).not.toContain("NO PROGRAM");
 	});
 
+	it.each([`PRINT CHR$(4);"PR#${SLOT}"`, `PR#${SLOT}`])(
+		"keeps the BASIC hook and pending INPUT across %s and restores CSW on return",
+		(redirect) => {
+			const files = newFiles();
+			const { entry, shellSelectors } = dispatcherSymbols();
+			const commandAddress = 0x9000;
+			const line = 0x6200;
+			files.files.set("/VOL/BIN/NESTED", {
+				type: TYPE_BIN,
+				aux: commandAddress,
+				data: assembleListing(
+					commandAddress,
+					[
+						`LDA #${line & 0xff}`,
+						`LDX #${line >> 8}`,
+						`JSR ${entry}`,
+						`.DB ${shellSelectors.EXECUTE}`,
+						"LDA #0",
+						"RTS",
+					].join("\n"),
+				),
+			});
+			installProgram(
+				files,
+				"PROG",
+				[
+					'10 PRINT "BEFORE": PRINT CHR$(4);"PREFIX"',
+					`20 ${redirect}`,
+					'30 INPUT P$: PRINT "[";P$;"]"',
+					"40 ONERR GOTO 70",
+					'50 SHELL "NESTED"',
+					'60 PRINT "NOT HERE": END',
+					'70 PRINT "CAUGHT";PEEK(222)',
+				].join("\n"),
+			);
+			const m = startBasic(files);
+			m.bus.load(
+				line,
+				Uint8Array.from("MISSING\r", (char) => char.charCodeAt(0)),
+			);
+			const screen = word(m, CSW);
+			const output = type(m, files, "RUN PROG");
+			expect(output).toContain("[/VOL/]");
+			expect(output.split("\n").filter((line) => line === "?FILE NOT FOUND")).toHaveLength(1);
+			expect(output).toContain("CAUGHT253");
+			expect(output).not.toContain("NOT HERE");
+			const slotSink = word(m, CSW);
+			expect(slotSink >> 8).toBe(SLOT_PAGE_BASE + SLOT);
+			type(m, files, "EXIT");
+			expect(word(m, CSW)).toBe(slotSink);
+			type(m, files, "PR#0");
+			expect(word(m, CSW)).toBe(screen);
+		},
+	);
+
 	it("redirects shell output with PR#", () => {
 		const files = newFiles();
 		const m = bootSystem(files);
@@ -3800,5 +3857,23 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(CSW + 1)).toBe(SLOT_PAGE_BASE + SLOT);
 		type(m, files, "PR# 0");
 		expect(m.bus.read(CSW + 1)).not.toBe(SLOT_PAGE_BASE + SLOT);
+	});
+
+	it("redirects input with IN# from the shell and a compiled BASIC program", () => {
+		const files = newFiles();
+		installProgram(files, "PROG", `10 IN#${SLOT}\n20 PRINT "REDIRECTED"`);
+		const m = bootSystem(files);
+		const keyboard = word(m, KSW);
+		expect(type(m, files, "IN# 9")).toContain("?SYNTAX ERROR");
+		expect(word(m, KSW)).toBe(keyboard);
+		type(m, files, `IN#$${SLOT}`);
+		expect(word(m, KSW) >> 8).toBe(SLOT_PAGE_BASE + SLOT);
+		type(m, files, "IN#0");
+		expect(word(m, KSW)).toBe(keyboard);
+		type(m, files, "BASIC");
+		expect(type(m, files, "RUN PROG")).toContain("REDIRECTED");
+		expect(word(m, KSW) >> 8).toBe(SLOT_PAGE_BASE + SLOT);
+		type(m, files, "SHELL IN#0");
+		expect(word(m, KSW)).toBe(keyboard);
 	});
 });

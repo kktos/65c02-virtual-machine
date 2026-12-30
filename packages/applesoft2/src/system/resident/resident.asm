@@ -251,19 +251,6 @@ CALLDISKCOMMAND:
 BINCALL:
 				jmp		(DEST)
 
-/* the output through HOOK (what it passes on: the output as it is now) */
-HOOKON:
-				stz		PENDLEN			; (nothing left over from an earlier run)
-				lda		sys::CSW
-				sta		ORIGCSW
-				lda		sys::CSW+1
-				sta		ORIGCSW+1
-				lda		HOOKVEC
-				sta		sys::CSW
-				lda		HOOKVEC+1
-				sta		sys::CSW+1
-				rts
-
 /* Get PATHBUF's file info into INFOPARMS (its aux type is the file's own load address) and check it is a loadable file: BIN, CMD or A2B.
    Return with C clear on success. On failure, print the message and return with C set. */
 FILEINFO:
@@ -513,9 +500,6 @@ LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not
 LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays
 LOADMODE:		.db		LM_NONE			; how those two limit a disk command (LM_xxx)
 CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
-HOOKSTATE:		.db		HOOK_IDLE		; the hook's
-ORIGCSW:		.dw		0				; the output the hook passes to
-HOOKVEC:		.dw		0				; BASIC's output hook while its command image is loaded
 LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: BASIC's runtime, unless another one puts its own here
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 LOWPAGE:		.db		0				; the first page a file may take

@@ -411,6 +411,7 @@ SHELLHELP:
 /* The program's DOS hook can call the commands before SHELLONLY. */
 SHELLCOMMANDS:
 SC_PRNUM:		command	"PR#", PRNUM
+SC_INNUM:		command	"IN#", INNUM
 SC_PREFIX:		command	"PREFIX", SHELLCD
 SC_CD:			command	"CD", SHELLCD
 SC_CLS:			command	"CLS", sys::HOME
@@ -431,6 +432,7 @@ SHELLCOMMANDS_END:
 MSGSHELLHELP:	helpentry	SC_CD-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_PREFIX-SHELLCOMMANDS, " [PATH]"
 				helpentry	SC_PRNUM-SHELLCOMMANDS, " SLOT"
+				helpentry	SC_INNUM-SHELLCOMMANDS, " SLOT"
 				helpentry	SC_CLS-SHELLCOMMANDS, ""
 				helpentry	SC_HOME-SHELLCOMMANDS, ""
 				helpentry	SC_HELP-SHELLCOMMANDS, ""
@@ -521,8 +523,20 @@ MARKHIMEM:
 MAP_HIMEM:			.cstr	"HIMEM"
 				.end
 
-/* PR# slot at offset Y in IBUF: output to the card in that slot (0 is the screen). */
+/* PR# and IN# take a slot number at offset Y in IBUF. Slot 0 selects the monitor defaults. */
 PRNUM:
+				jsr		READ_SLOT
+				bcs		BAD_SLOT
+				jmp		SET_OUTPUT_PORT
+
+INNUM:
+				jsr		READ_SLOT
+				bcs		BAD_SLOT
+				jmp		SET_INPUT_PORT
+BAD_SLOT:
+				errorout	resident::MSGSYNTAX
+
+READ_SLOT:
 				lda		#<sys::IBUF
 				sta		PATH_ARGS
 				lda		#>sys::IBUF
@@ -534,17 +548,15 @@ PRNUM:
 				cpx		#resident::SLOT_MAX+1
 				bcs		:bad
 				jsr		AT_END
-				beq		:ok
-:bad
-				errorout	resident::MSGSYNTAX
-:ok
+				bne		:bad
 				txa
-				jsr		sys::OUTPORT
-				lda		resident::HOOKSTATE
-				bpl		:end
-				jmp		resident::HOOKON	; from a program: the hook stays, what it passes on is the new output
-:end
+				clc
 				rts
+:bad
+				sec
+				rts
+
+PREFIX_TO_INPUT:	.db		0
 
 /* PREFIX [path] */
 PREFIX:
@@ -582,8 +594,8 @@ PREFIX:
 :show
 				prodos::GET_PREFIX	PREFIXPARMS
 				bcs		:fail
-				lda		resident::HOOKSTATE
-				bmi		:pend			; from a program: not shown, the next INPUT gets it (as BASIC.SYSTEM does)
+				lda		PREFIX_TO_INPUT
+				bne		:pend			; the caller wants the result queued for INPUT
 				ldy		#0
 :char
 				cpy		resident::PATHBUF
@@ -624,3 +636,4 @@ SHELLARGS		.equ	.segment("RESIDENT").start-PAGE_SIZE	; the arguments handed to a
 				.end	namespace
 
 				.include	"execute.asm"
+				.include	"ports.asm"
