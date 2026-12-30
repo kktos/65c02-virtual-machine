@@ -11,10 +11,18 @@ EXECUTE_LINE:
 				ora		#HIGHBIT
 				sta		sys::IBUF,y
 				cmp		#sys::CR
-				beq		SHELLEXEC
+				beq		:execute
 				iny
 				bne		:copy
 				errorout	resident::MSGSYNTAX
+:execute
+				jsr		SHELLEXEC
+				php
+				pha
+				jsr		SYNC_OUTPUT
+				pla
+				plp
+				rts
 
 SHELLEXEC:
 				jsr		resident::NORMALIZE

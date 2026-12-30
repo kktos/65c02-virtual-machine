@@ -86,7 +86,7 @@ reloads its runtime and lister into the auxiliary language card.
 `MD path` creates one directory under an existing parent. For example, use `MD WORK` under the current prefix or
 `MD /OTHER.VOL/BIN` to prepare a second volume for the shell commands.
 `LOAD`, `RUN`, and `LIST` work at the BASIC prompt. Use the shell
-for `BLOAD`, `BRUN`, `CD`/`PREFIX`, `PR#` output routing, and `QUIT`.
+for `BLOAD`, `BRUN`, `CD`/`PREFIX`, `PR#` output routing, `IN#` input routing, and `QUIT`.
 
 Use `CD /` or `PREFIX /` to go to the root of the current working volume.
 

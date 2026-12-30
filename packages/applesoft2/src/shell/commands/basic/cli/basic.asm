@@ -23,13 +23,7 @@ BASICENTRY:
 				sta		PROGRAM_OWNER
 				lda		#memory::NO_SLOT
 				sta		PROGRAM_SLOT
-				lda		#<HOOK
-				sta		resident::HOOKVEC
-				lda		#>HOOK
-				sta		resident::HOOKVEC+1
-
 				stz		BASICEXIT
-				stz		resident::HOOKSTATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
 

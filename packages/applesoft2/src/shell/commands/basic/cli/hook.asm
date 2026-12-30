@@ -1,53 +1,30 @@
 
 
-/* The output hook while a program runs (CSW points here): what is printed goes to ORIGCSW, except a CTRL-D and what follows it up
+/* The output hook while a program runs (CSW points here): output goes to the shell's current sink, except a CTRL-D and what follows it up
    to the CR. The command runs in the main world through CALLMAIN. Called from the runtime's world, so: absolute
    variables only (the zero page is the aux one), X and Y kept. */
 HOOK:
 				sta		session::HOOKA
-				lda		resident::HOOKSTATE
+				lda		session::HOOK_STATE
 				bne		:busy
 
 				lda		session::HOOKA
 				and		#resident::ASCII_MASK
-				cmp		#resident::CTRL_D
+				cmp		#session::CTRL_D
 				beq		:begin
 :pass
 				lda		session::HOOKA
-				jsr		:out
-				pha
-				lda		sys::CSW		; the output routine may point CSW elsewhere: PR#n's first character goes to $Cn00, which sets CSW to $Cn07
-				cmp		#<HOOK			; (as DOS does, it is taken as the new output and the hook comes back)
-				bne		:moved
-
-				lda		sys::CSW+1
-				cmp		#>HOOK
-				beq		:same
-:moved
-				lda		sys::CSW
-				sta		resident::ORIGCSW
-				lda		sys::CSW+1
-				sta		resident::ORIGCSW+1
-				lda		#<HOOK
-				sta		sys::CSW
-				lda		#>HOOK
-				sta		sys::CSW+1
-:same
-				pla
-				rts
-
-:out
-				jmp		(resident::ORIGCSW)		; (returns to :pass)
+				jmp		shell::FORWARD_OUTPUT
 
 :begin
-				lda		#resident::HOOK_COLLECT
-				sta		resident::HOOKSTATE
+				lda		#session::HOOK_COLLECT
+				sta		session::HOOK_STATE
 				stz		session::CMDLEN
 				stz		session::SHELLLINE
 				lda		session::HOOKA
 				rts
 
-:busy									; (the flags are still HOOKSTATE's)
+:busy									; (N is set while executing the command)
 				bmi		:pass
 				lda		session::HOOKA
 				ora		#HIGHBIT
@@ -55,7 +32,7 @@ HOOK:
 				beq		:run
 
 				ldx		session::CMDLEN
-				cpx		#resident::CMDMAX
+				cpx		#session::CMDMAX
 				bcs		:taken
 
 				cmp		#resident::LOWER_A
@@ -78,8 +55,8 @@ HOOK:
 				ldx		session::CMDLEN
 				lda		#sys::CR
 				sta		sys::IBUF,x
-				lda		#resident::HOOK_EXEC
-				sta		resident::HOOKSTATE
+				lda		#session::HOOK_EXEC
+				sta		session::HOOK_STATE
 				lda		#resident::LM_STRICT|resident::LM_BOUNDED
 				tsb		resident::LOADMODE
 
@@ -95,8 +72,10 @@ HOOK:
 				lda		#<EXEC
 				ldx		#>EXEC
 :execute
+				inc		shell::PREFIX_TO_INPUT
 				jsr		CALLMAIN
-				stz		resident::HOOKSTATE
+				dec		shell::PREFIX_TO_INPUT
+				stz		session::HOOK_STATE
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
 				lda		session::CHAIN
@@ -125,7 +104,7 @@ CALLMAIN_SERVICE:
 				rts
 
 /* Switch to the main zero page, stack and ROM, then restore the aux runtime on return.
-   The monitor's zero page goes both ways ($20-$39: a PR# changes CSW). */
+   The monitor's zero page goes both ways ($20-$39, including CSW and KSW). */
 CALLMAIN:
 				sta		session::CALLVEC
 				stx		session::CALLVEC+1
@@ -168,21 +147,3 @@ CALLMAIN:
 				rts
 :call
 				jmp		(session::CALLVEC)
-
-/* the output as it was, unless the program changed it */
-HOOKOFF:
-				lda		sys::CSW
-				cmp		#<HOOK
-				bne		:out
-
-				lda		sys::CSW+1
-				cmp		#>HOOK
-				bne		:out
-
-				lda		resident::ORIGCSW
-				sta		sys::CSW
-				lda		resident::ORIGCSW+1
-				sta		sys::CSW+1
-:out
-				rts
-

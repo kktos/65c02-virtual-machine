@@ -552,10 +552,13 @@ status, memory ownership and cleanup in the kernel. Track remaining private call
    EXIT releases the existing three-page lease. RESIDENTEND moves from $B589 to $B579
    (135 bytes free). Instrumented BASIC grows from 3,188 to 3,354 bytes, still seven data
    blocks. The 157-page MAIN interval and 15 records with a loaded program are unchanged.
-2. **Generalize output hooks.** Move `HOOKON` and Ctrl-D state into BASIC. Give the shell a
-   generic way to redirect output while a hook is active. Test ordinary output, Ctrl-D commands,
-   PR# redirection, pending INPUT and nested command errors. Verify that EXIT restores the
-   output vector before BASIC’s image is released.
+2. **Generalize output hooks (complete).** BASIC provides the legacy Ctrl-D handler
+   and keeps its parser state in its workspace. The [shell](ports.asm) installs the
+   hook for the runtime call, forwards output to the current sink, and restores CSW
+   before BASIC can exit. Compiled `PR#` and `IN#` use the same port routines as the
+   shell commands. A running program's `PREFIX` queues a line for its next `INPUT`,
+   including across output redirection. Rebuild ASOFT2.SYSTEM, BASIC, BASIC.LC and EDIT
+   together for [runtime ABI version 5](../includes/basic.abi.asm).
 3. **Replace LoadProgram with LoadImage.** BASIC and EDIT supply the AS2 address range
    `[$0801, $8000)`, file type policy and header validation. The kernel checks the full image
    against caller bounds and live claims, reserves it through READ and CLOSE, and reports

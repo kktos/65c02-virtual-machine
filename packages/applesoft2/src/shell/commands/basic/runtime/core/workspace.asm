@@ -9,7 +9,7 @@
 					CALLVEC			.res	2	; the routine CALLMAIN calls
 					LOADAT			.res	2	; the program's address (LOAD)
 					CHAIN			.res	1	; a program's RUN, seen by HOOK and RUN
-					Reserved		.res	1	; former runtime-ready byte, kept for the session layout
+					HOOK_STATE		.res	1	; Ctrl-D parser state
 					SHELLLINE		.res	1	; an explicit SHELL statement is sending the line
 					LOADED			.res	1	; a program is loaded (at LOADAT)
 					READY			.res	1	; variable banks initialized for the current program
