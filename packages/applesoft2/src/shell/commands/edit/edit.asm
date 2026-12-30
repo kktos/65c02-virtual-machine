@@ -210,6 +210,10 @@ SAVELIMIT:
 				lda		(CMD_PTR),y
 				cmp		#MemorySpace::Main
 				bne		:next
+				ldy		#MemoryRegion.Flags
+				lda		(CMD_PTR),y
+				cmp		#MemoryRegionFlag::Program
+				beq		:next
 				ldy		#MemoryRegion.FirstPage
 				lda		(CMD_PTR),y
 				cmp		CEILING

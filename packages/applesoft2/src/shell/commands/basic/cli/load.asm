@@ -58,32 +58,60 @@ LOADNAMED:								; BASIC's workspace contains the pathname
 
 				lda		(CMD_PTR)
 				cmp		#MAGIC0
-				bne		:notprog
+				bne		INVALID_PROGRAM
 
 				ldy		#FastHeader.Version
 				lda		(CMD_PTR),y
 				cmp		#MAGIC1
-				bne		:notprog
+				bne		INVALID_PROGRAM
 
-				lda		CMD_PTR			; the program's address, for RUN and LIST
-				sta		session::LOADAT
-				stx		session::LOADAT+1
-				stz		session::READY
-				lda		#1
-				sta		session::LOADED
-				clc
-				rts
+				/* Reject a truncated header or end outside the transferred bytes.
+				   Subtract the actual load address before comparing lengths. */
+				lda		resident::READPARMS+prodos::ReadParams.transferred+1
+				bne		:length
+				lda		resident::READPARMS+prodos::ReadParams.transferred
+				cmp		#.size(FastHeader)
+				bcc		INVALID_PROGRAM
+:length
+				ldy		#FastHeader.End
+				lda		(CMD_PTR),y
+				sec
+				sbc		CMD_PTR
+				tax
+				iny
+				lda		(CMD_PTR),y
+				sbc		CMD_PTR+1
+				bcc		INVALID_PROGRAM
+				bne		:upper
+				cpx		#.size(FastHeader)
+				bcc		INVALID_PROGRAM
+:upper
+				cmp		resident::READPARMS+prodos::ReadParams.transferred+1
+				bcc		PUBLISH_PROGRAM
+				bne		INVALID_PROGRAM
+				cpx		resident::READPARMS+prodos::ReadParams.transferred
+				bcc		PUBLISH_PROGRAM
+				beq		PUBLISH_PROGRAM
+				bra		INVALID_PROGRAM
 :failed
-				bvc		:out			; READ never started, so the program stays
-				bra		:invalidate
-:notprog
+				bvc		LOAD_OUT		; READ never started, so the program stays
+				bra		INVALIDATE
+INVALID_PROGRAM:
 				lda		#BasicError::InvalidProgram
 				ldx		#errors::BASIC_SOURCE
 				sec
-:invalidate								; the read overwrote the program area (STZ keeps A, X and C)
+INVALIDATE:
+				pha
+				phx
+				lda		#0
+				ldy		#0
+				jsr		memory::SET_PROGRAM
+				plx
+				pla
+				sec
 				stz		session::LOADED
 				stz		session::READY
-:out
+LOAD_OUT:
 				rts
 
 /**
@@ -92,7 +120,7 @@ LOADNAMED:								; BASIC's workspace contains the pathname
  * @in A,X - Commit: the program's address, low/high.
  * @out A,X - Where: the program's address, low/high.
  * @out Y - Where: the page the program's end stays at or below.
- * @out C - Set for another Y.
+ * @out C - Set for another Y, missing capacity or an invalid extent.
  */
 PROGRAMCHANGED:
 				cpy		#ProgramChange::Commit
@@ -106,16 +134,48 @@ PROGRAMCHANGED:
 				clc
 				rts
 :default
+				lda		#0
+				jsr		memory::SET_PROGRAM
+				bcs		:done
+				ldy		#>resident::LIMIT
 				lda		#<sys::PROGSTART
 				ldx		#>sys::PROGSTART
 				clc
 				rts
 :commit
+				sta		CMD_PTR
+				stx		CMD_PTR+1
+				bra		PUBLISH_PROGRAM
+:done
+				rts
+
+/**
+ * Publish only pages through the exclusive fast-form end, excluding file padding.
+ * @in CMD_PTR - Address of the loaded or compiled header.
+ * @out C - Clear on success, set with a BASIC error in A/X otherwise.
+ */
+PUBLISH_PROGRAM:
+				ldy		#FastHeader.End
+				lda		(CMD_PTR),y
+				cmp		#1
+				iny
+				lda		(CMD_PTR),y
+				adc		#0
+				bcs		:invalid
+				cmp		#>resident::LIMIT+1
+				bcs		:invalid
+				tay
+				lda		CMD_PTR+1
+				jsr		memory::SET_PROGRAM
+				bcs		:invalid
+				lda		CMD_PTR
+				ldx		CMD_PTR+1
 				sta		session::LOADAT
 				stx		session::LOADAT+1
 				stz		session::READY
 				lda		#1
 				sta		session::LOADED
 				clc
-:done
 				rts
+:invalid
+				jmp		INVALID_PROGRAM

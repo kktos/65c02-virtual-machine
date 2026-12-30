@@ -19,7 +19,8 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 
 /*
  * LoadProgram reserves the destination for a synchronous transfer in the active command.
- * The file must fit within $0801-$7FFF. The reservation ends after CLOSE.
+ * The file must fit within $0801-$7FFF. BASIC retains the claim until replacement, invalidation or exit.
+ * Other callers release it after CLOSE.
  * A/X = low/high address of a length-prefixed pathname in main RAM.
  * C clear: A/X = low/high address of the loaded file.
  * C set: A = error code (ProDOS MLI or LoadError), X = LoadErrorSource. No diagnostic is printed.
@@ -60,7 +61,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 /* Unused slots have Space = Unused; their other fields are unspecified. Bank is zero for MAIN
    and base AUX. AuxBank reserves a whole physical expansion bank; FirstPage and PageCount are zero.
    Fixed reservations have owner and handle zero. */
-				.enum	MemoryRegionFlag { Fixed = 1 }
+				.enum	MemoryRegionFlag { Fixed = 1, Program }
 				.struct	MemoryRegion {
 					Space			.byte
 					Bank			.byte

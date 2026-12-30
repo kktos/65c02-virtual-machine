@@ -258,6 +258,30 @@ ALLOC_LARGEST:
  * @out C - Clear with slot in Y, set with MemoryError in A.
  */
 NEW_REGION:
+				jsr		CHECK_SLOT
+				bcs		:done
+				inc		NEXT_HANDLE
+				bne		:commit
+				inc		NEXT_HANDLE+1
+:commit
+				lda		NEXT_HANDLE
+				sta		REGIONS+MemoryRegion.Handle,y
+				lda		NEXT_HANDLE+1
+				sta		REGIONS+MemoryRegion.Handle+1,y
+				lda		stub::CURRENT_OWNER
+				sta		REGIONS+MemoryRegion.Owner,y
+				lda		#0
+				sta		REGIONS+MemoryRegion.Flags,y
+				sta		REGIONS+MemoryRegion.Bank,y
+				clc
+:done
+				rts
+
+/**
+ * Check for a free slot and handle without consuming either.
+ * @out C - Clear with offset in Y, set with MemoryError in A.
+ */
+CHECK_SLOT:
 				lda		stub::CURRENT_OWNER
 				beq		:noOwner
 				ldy		#0
@@ -274,20 +298,6 @@ NEW_REGION:
 				and		NEXT_HANDLE+1
 				cmp		#HANDLE_BYTE_MAX
 				beq		:exhausted
-				inc		NEXT_HANDLE
-				bne		:commit
-				inc		NEXT_HANDLE+1
-:commit
-				lda		NEXT_HANDLE
-				sta		REGIONS+MemoryRegion.Handle,y
-				lda		NEXT_HANDLE+1
-				sta		REGIONS+MemoryRegion.Handle+1,y
-				lda		stub::CURRENT_OWNER
-				sta		REGIONS+MemoryRegion.Owner,y
-				lda		#0
-				sta		REGIONS+MemoryRegion.Flags,y
-				sta		REGIONS+MemoryRegion.Bank,y
-				clc
 				rts
 :noOwner
 				lda		#MemoryError::NoOwner
@@ -357,6 +367,8 @@ PLACE_MAIN:
 :check
 				ldy		#0
 :scan
+				cpy		REPLACE
+				beq		:next
 				lda		REGIONS+MemoryRegion.Space,y
 				cmp		#MemorySpace::Main
 				bne		:next
@@ -395,8 +407,13 @@ PLACE_MAIN:
 				beq		:empty
 				sta		REQUEST_PAGES
 :grant
+				ldy		REPLACE
+				cpy		#NO_SLOT
+				bne		:publish
 				jsr		NEW_REGION
 				bcs		:done
+:publish
+				clc
 				lda		REQUEST_FIRST
 				sta		REGIONS+MemoryRegion.FirstPage,y
 				lda		REQUEST_PAGES
@@ -452,9 +469,89 @@ FREE_BANK:
 				sec
 				rts
 
+/* Only synchronous fixed placement may replace a live slot. Leave it published
+   through preflight and reuse it only after every other claim has been checked. */
+NO_SLOT			.equ	$FF				; not a record offset
+REPLACE:		.db		NO_SLOT
+PROGRAM_OWNER:	.db		0
+
 /**
- * Release the slot saved across a synchronous program transfer. No command
- * dispatch or allocation occurs between the grant and this release.
+ * Locate the BASIC service owner and its single persistent MAIN record.
+ * @out Y - Record offset or NO_SLOT.
+ * @out A - BASIC owner or zero.
+ */
+FIND_PROGRAM:
+				lda		#Service::ProgramChanged
+				jsr		resident::FIND_SERVICE
+				ldy		#NO_SLOT
+				lda		#0
+				bcs		:done
+				lda		stub::DISPATCHTABLE+ServiceEntry.Owner,x
+				tax
+				ldy		#0
+:scan
+				lda		REGIONS+MemoryRegion.Flags,y
+				cmp		#MemoryRegionFlag::Program
+				bne		:next
+				lda		REGIONS+MemoryRegion.Space,y
+				cmp		#MemorySpace::Main
+				bne		:next
+				txa
+				cmp		REGIONS+MemoryRegion.Owner,y
+				beq		:found
+:next
+				nextRegion
+				bne		:scan
+				dey
+:found
+				txa
+:done
+				sta		PROGRAM_OWNER
+				rts
+
+/**
+ * Publish BASIC's checked program extent, including saves made by EDIT.
+ * @in A,Y - First and exclusive end pages. Zero first probes, both zero release.
+ * @out C - Set if BASIC is absent or capacity unavailable.
+ */
+SET_PROGRAM:
+				sta		resident::LOWPAGE
+				sty		resident::LIMITPAGE
+				jsr		FIND_PROGRAM
+				beq		:missing
+				lda		resident::LIMITPAGE
+				beq		:drop
+				ldx		resident::LOWPAGE
+				bne		:place
+				cpy		#NO_SLOT
+				bne		:ok
+				jmp		CHECK_SLOT
+:place
+				sec
+				sbc		resident::LOWPAGE
+				bcc		:missing
+				sty		REPLACE
+				jsr		ALLOC_MAIN
+				ldx		#NO_SLOT
+				stx		REPLACE
+				bcs		:done
+				lda		PROGRAM_OWNER
+				sta		REGIONS+MemoryRegion.Owner,y
+				lda		#MemoryRegionFlag::Program
+				sta		REGIONS+MemoryRegion.Flags,y
+:ok
+				clc
+:done
+				rts
+:missing
+				sec
+				rts
+:drop
+				cpy		#NO_SLOT
+				beq		:ok
+				clc
+/**
+ * Drop a failed or temporary transfer, or a program rejected by BASIC.
  * @in Y - Slot offset returned by ALLOC_MAIN.
  * @out A,X,C - Transfer result preserved.
  */
