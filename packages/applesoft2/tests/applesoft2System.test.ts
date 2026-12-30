@@ -790,10 +790,15 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 	});
 
-	it("binds BASIC to the pages AllocMem returns across a gap below its image", () => {
+	it("rebinds a fresh BASIC session and the cached runtime across a gap below the image", () => {
 		const files = newFiles();
-		installProgram(files, "DEMO", '10 FOR I=1 TO 2: PRINT I*3: NEXT');
-		const m = bootSystem(files);
+		installProgram(files, "DEMO", '10 FOR I=1 TO 2: PRINT I*3: NEXT\n20 STOP\n30 PRINT "RESUMED"');
+		const m = startBasic(files);
+		type(m, files, "RUN DEMO");
+		expect(type(m, files, "LIST 20")).toMatch(/\]LIST 20\n 20  STOP$/);
+		type(m, files, "EXIT");
+		// Poison the next workspace so a stale LOADED or READY byte is visible.
+		m.bus.load(BASIC_HEAP_TOP - 0x100, new Uint8Array(BASIC_WORKSPACE_SIZE).fill(0xff));
 		const guard = memorySymbols().REGIONS! + 31 * 8;
 		const page = (BASIC_ORG >> 8) - 1;
 		// Occupy the page after the loader has placed BASIC but before it requests its workspace.
@@ -803,7 +808,14 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		};
 		type(m, files, "BASIC");
 		expect(m.bus.read(residentSymbols().HIMEMPAGE!)).toBe((BASIC_HEAP_TOP >> 8) - 1);
-		expect(type(m, files, "RUN DEMO")).toMatch(/\n3\n6$/);
+		expect(type(m, files, "LIST")).toContain("NO PROGRAM");
+		expect(type(m, files, "CONT")).toContain("CAN'T CONTINUE");
+		expect(type(m, files, "RUN DEMO")).toMatch(/\n3\n6/);
+		const listing = type(m, files, "LIST 20-30").split("]LIST 20-30").at(-1)!;
+		expect(listing).toContain(" 20  STOP");
+		expect(listing).toContain("RESUMED");
+		expect(listing).not.toContain("FOR");
+		expect(type(m, files, "CONT")).toMatch(/\nRESUMED$/);
 		type(m, files, "EXIT");
 		expect(m.bus.read(page << 8)).toBe(0xa5);
 		expect(m.bus.read(guard)).toBe(dispatcherSymbols().memorySpaces.MAIN);

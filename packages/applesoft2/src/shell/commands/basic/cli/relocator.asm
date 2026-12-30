@@ -75,7 +75,7 @@ RELOCATE:
 				.end
 				jmp		basic::BASICENTRY
 
-/* BASICEND points at the shell's zero-terminated fixups. The runtime patch addresses follow them. */
+/* BASICEND points at the shell's zero-terminated fixups. CLI offsets and runtime addresses follow, each terminated by a zero word. */
 BINDWORKSPACE:
 				php
 				sei
@@ -84,10 +84,13 @@ BINDWORKSPACE:
 				stz		WORKPTR
 				lda		basic::WORKSPACE_PAGE
 				sta		WORKPTR+1
-				sec
-				sbc		runtime::WORKPAGE	; rebase the already-patched runtime if this launch moved
-				beq		:done
-				sta		L				; temporary page delta in the aux zero page
+				ldy		#RuntimeWorkspace.SESSION+.size(BasicSession)-1
+				lda		#0
+:clear
+				sta		(WORKPTR),y
+				dey
+				cpy		#RuntimeWorkspace.SESSION-1
+				bne		:clear
 				lda		#<BASICEND
 				sta		TP
 				lda		#>BASICEND
@@ -97,6 +100,28 @@ BINDWORKSPACE:
 				jsr		:next
 				cmp		#0
 				bne		:skip
+:cli
+				lda		(TP)
+				sta		TMP
+				jsr		:next
+				lda		(TP)
+				sta		TMP+1
+				jsr		:next
+				ora		TMP
+				beq		:runtime
+				lda		TMP+1
+				clc
+				adc		#>RELOCATE		; file offsets relative to the page-aligned command
+				sta		TMP+1
+				lda		WORKPTR+1
+				sta		(TMP)
+				bra		:cli
+:runtime
+				lda		WORKPTR+1
+				sec
+				sbc		runtime::WORKPAGE	; only the cached runtime needs a delta
+				beq		:done
+				sta		L
 :patch
 				lda		(TP)
 				sta		TMP

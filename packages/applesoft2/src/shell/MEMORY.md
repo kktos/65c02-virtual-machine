@@ -541,11 +541,13 @@ BASIC should load as an ordinary disk command. Keep child execution bounds, HIME
 status, memory ownership and cleanup in the kernel. Track remaining private calls in the
 [BASIC access audit](commands/basic/AUDIT.md). Use one PR per step, in this order.
 
-1. **Move the session into BASIC’s workspace.** Move the 16 bytes reserved by
-   `resident::SESSION` into BASIC’s allocation. Bind both the CLI and language-card runtime
-   to the actual workspace address. Check that the session fits alongside existing data.
-   Test LIST ranges, RUN, STOP/CONT and a second invocation at a different workspace address.
-   Verify that EXIT releases the workspace and a fresh invocation inherits no session state.
+1. **Move the session into BASIC’s workspace (complete).** The 16-byte session follows
+   the command path at offset $AB. The workspace uses 187 bytes, leaving 69 free before
+   the expression stack. On entry BASIC clears the session, binds CLI operands to the
+   allocated page and rebases cached language-card operands by the change in page number.
+   EXIT releases the existing three-page lease. RESIDENTEND moves from $B589 to $B579
+   (135 bytes free). Instrumented BASIC grows from 3,188 to 3,354 bytes, still seven data
+   blocks. The 157-page MAIN interval and 15 records with a loaded program are unchanged.
 2. **Generalize output hooks.** Move `HOOKON` and Ctrl-D state into BASIC. Give the shell a
    generic way to redirect output while a hook is active. Test ordinary output, Ctrl-D commands,
    PR# redirection, pending INPUT and nested command errors. Verify that EXIT restores the

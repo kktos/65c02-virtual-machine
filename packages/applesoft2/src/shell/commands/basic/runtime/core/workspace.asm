@@ -1,5 +1,20 @@
 /* BASIC reserves one page for the workspace and one for each stack below its command image. */
 				.once
+				.struct	BasicSession
+					CMDLEN			.res	1	; the command taken so far (in IBUF)
+					HOOKA			.res	1	; the character being printed
+					DIRECT			.res	1	; the mode the caller sets before LCENTERADDR (zero for RUN)
+					DIRECT_FIRST	.res	2	; the first line number in the LIST range
+					DIRECT_LAST		.res	2	; the last line number in the LIST range
+					CALLVEC			.res	2	; the routine CALLMAIN calls
+					LOADAT			.res	2	; the program's address (LOAD)
+					CHAIN			.res	1	; a program's RUN, seen by HOOK and RUN
+					Reserved		.res	1	; former runtime-ready byte, kept for the session layout
+					SHELLLINE		.res	1	; an explicit SHELL statement is sending the line
+					LOADED			.res	1	; a program is loaded (at LOADAT)
+					READY			.res	1	; variable banks initialized for the current program
+				.end
+
 				.struct	RuntimeWorkspace
 					SUBB			.res	2*MAX_DIMS	; the subscripts of the element being found, 16 bits each
 					DIMB			.res	2*MAX_DIMS	; the dimensions DIM gives
@@ -31,6 +46,7 @@
 					HIMEMV			.res	2	; the heap's top, reset at each RUN
 					BANKS_VARS_BASE	.res	2	; the variable banks' base, reset at each RUN
 					COMMAND_PATH	.res	prodos::PATHMAX+1	; LOAD and RUN pathname, used at the CLI
+					SESSION			.res	.size(BasicSession)
 				.end
 
 WORKSPACE_SIZE	.equ	.size(RuntimeWorkspace)

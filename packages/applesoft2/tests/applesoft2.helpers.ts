@@ -235,14 +235,24 @@ export const buildRuntime = (): Uint8Array => {
 	return basicLc.slice(listerPages * PAGE, runtimeEndInFile);
 };
 
+/** Apply the CLI workspace offsets and return the start of the LC fixups. */
+const bindCliWorkspace = (command: DataView, at: number, workspace: number) => {
+	for (let offset = command.getUint16(at, true); offset !== 0; offset = command.getUint16(at, true)) {
+		command.setUint8(offset, workspace >> 8);
+		at += 2;
+	}
+	return at + 2;
+};
+
 /** Bind the language-card image for tests that install the runtime directly. */
 export const bindRuntime = (runtime: Uint8Array, workspace = BASIC_HEAP_TOP): Uint8Array => {
 	const bound = runtime.slice();
-	const command = new DataView(shellBasic.buffer, shellBasic.byteOffset, shellBasic.byteLength);
+	const command = new DataView(shellBasic.slice().buffer);
 	let at = command.getUint16(2, true);
 	while (command.getUint8(at++) !== 0) {
 		// Skip the shell's fixups for the main RAM command.
 	}
+	at = bindCliWorkspace(command, at, workspace);
 	for (let address = command.getUint16(at, true); address !== 0; address = command.getUint16(at, true)) {
 		bound[address - RUNTIME_ORG]! += workspace >> 8;
 		at += 2;
@@ -256,10 +266,12 @@ const installBasicServices = (m: Machine) => {
 	const command = shellBasic.slice();
 	const table = command[2]! | (command[3]! << 8);
 	let offset = 0;
-	for (let at = table; command[at] !== 0; at++) {
+	let at = table;
+	for (; command[at] !== 0; at++) {
 		offset += command[at]!;
 		command[offset]! += BASIC_ORG >> 8;
 	}
+	bindCliWorkspace(new DataView(command.buffer), at + 1, BASIC_HEAP_TOP);
 	command.subarray(0, table).forEach((byte, i) => m.bus.write(BASIC_ORG + i, byte));
 
 	const { WORKSPACE_PAGE, BASIC_SERVICES, BASIC_SERVICES_END } = basicSymbols.BASIC!;

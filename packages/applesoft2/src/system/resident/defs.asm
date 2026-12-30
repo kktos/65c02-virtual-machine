@@ -36,6 +36,3 @@ PROMPT_CH		.equ	$DD				; ']'
 PTR				.equ	$06				; main zero page scratch pointer
 HELPPTR			.equ	$08				; help offsets and argument suffixes
 LS				.equ	$0A				; where the arguments start in IBUF
-
-/* The room reserved for BASIC's session state (exactly BASIC's layout: BASIC asserts it) */
-SESSION_SIZE	.equ	$10
