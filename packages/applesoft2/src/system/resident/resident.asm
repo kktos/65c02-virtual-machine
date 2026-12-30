@@ -364,13 +364,38 @@ LOADMSG:
 				.include	"register-service.asm"
 
 /**
- * Load a program, retaining BASIC's reservation across calls.
+ * Load a program under a temporary reservation.
  * @in A,X - Caller-owned length-prefixed pathname.
  * @out A,X - Destination on success, error and source on failure.
  * @out C - Set on failure.
  * @out V - On failure, set only if READ may have changed the program.
  */
 LOADPROGRAM:
+				jsr		LOAD_FILE
+				bcs		:done
+				jmp		memory::END_TRANSFER
+:done
+				rts
+
+/**
+ * Internal loader for a client retaining the successful transfer claim.
+ * @in A,X - Pathname as for LOADPROGRAM.
+ * @in Y - Client's live MAIN slot or NO_SLOT.
+ * @out Y - Reserved slot on success.
+ * @out A,X,C,V - As for LOADPROGRAM.
+ */
+LOAD_CLAIMED:
+				sty		memory::REPLACE
+				jsr		LOAD_FILE
+				jmp		memory::CLEAR_REPLACE
+
+/**
+ * Load under a fixed claim. Keep the slot only after READ and CLOSE succeed.
+ * @in A,X - Length-prefixed pathname.
+ * @out A,X,C,V - As for LOADPROGRAM.
+ * @out Y - Granted slot on success.
+ */
+LOAD_FILE:
 				sta		PTR
 				stx		PTR+1
 				lda		(PTR)
@@ -401,39 +426,18 @@ LOADPROGRAM:
 				cmp		LIMITPAGE
 				bcs		:address
 :prepare
-				jsr		memory::FIND_PROGRAM
-				cmp		stub::CURRENT_OWNER
-				bne		:transfer
-				sty		memory::REPLACE
-:transfer
 				jsr		shell::PREPARE_IMAGE
-				phx
-				ldx		#memory::NO_SLOT
-				stx		memory::REPLACE
-				plx
 				bcs		:failed
 				phy
 				jsr		TRANSFER_IMAGE
 				ply
-				bcs		:release
-				lda		memory::PROGRAM_OWNER
-				cmp		stub::CURRENT_OWNER
-				bne		:temporary
-				lda		#MemoryRegionFlag::Program
-				sta		memory::REGIONS+MemoryRegion.Flags,y
-				clc
-				bra		:loaded
-:temporary
-				clc
-:release
+				bcc		:loaded
 				jsr		memory::END_TRANSFER
-				bcs		:changed
+				bit		:done			; RTS ($60) sets V without touching carry or A,X
+				rts
 :loaded
 				lda		DEST
 				ldx		DEST+1
-				rts
-:changed
-				bit		:done			; RTS ($60) sets V without touching carry or A,X
 :done
 				rts
 :address

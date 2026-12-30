@@ -2517,7 +2517,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "RUN HELLO  , ignored")).toContain("1A2A3A1.414213562");
 	});
 
-	it("keeps a stopped program when LoadProgram rejects a destination before READ", () => {
+	it("keeps a stopped program and isolates the next child allocation after failed preflight", () => {
 		const files = newFiles();
 		const original = installProgram(files, "OLD", '10 STOP\n20 PRINT "STILL HERE"');
 		const m = startBasic(files);
@@ -2557,6 +2557,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(Array.from(m.bus.readPhysicalRange(REGIONS!, 256))).toEqual(table);
 		expect(word(m, NEXT_HANDLE!)).toBe(handle);
 		expect(Array.from(m.bus.readPhysicalRange(PROGRAM, original.length))).toEqual(Array.from(original));
+		// A stale replacement slot would let this child overwrite the program record.
+		const at = 0x9000;
+		files.files.set("/VOL/BIN/PROBE", { type: TYPE_BIN, aux: at, data: assembleListing(at, "LDA #7\nRTS") });
+		expect(type(m, files, "SHELL PROBE")).toContain("COMMAND EXIT $07");
+		expect(Array.from(m.bus.readPhysicalRange(REGIONS!, 15 * 8))).toEqual(table.slice(0, 15 * 8));
 		expect(type(m, files, "CONT")).toMatch(/\nSTILL HERE$/);
 	});
 

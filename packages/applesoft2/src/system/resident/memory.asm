@@ -140,7 +140,7 @@ FIND_BANK:
 :next
 				nextRegion
 				bne		:scan
-				lda		#MemoryBankState::Available
+				tya						; scan wrapped to zero (Available)
 				rts
 :leased
 				lda		#MemoryBankState::Leased
@@ -193,11 +193,10 @@ BANK_FAILED:
 CLAIM_BANK:
 				jsr		NEW_REGION
 				bcs		ALLOC_DONE
-				lda		REQUEST_BANK
-				sta		REGIONS+MemoryRegion.Bank,y
-				lda		#0
 				sta		REGIONS+MemoryRegion.FirstPage,y
 				sta		REGIONS+MemoryRegion.PageCount,y
+				lda		REQUEST_BANK
+				sta		REGIONS+MemoryRegion.Bank,y
 				lda		#MemorySpace::AuxBank
 				sta		REGIONS+MemoryRegion.Space,y
 				ldy		REQUEST_BANK
@@ -218,17 +217,9 @@ ALLOC_DONE:
 ALLOC_MEM:
 				cpy		#MemorySpace::Main
 				bne		INVALID_BANK
-				pha
-				jsr		MAIN_BOUNDS
-				sta		resident::LOWPAGE
-				stx		resident::LIMITPAGE
-				pla
-				ldx		#0
-				jsr		ALLOC_MAIN
-				bcs		ALLOC_DONE
-				sta		resident::HIMEMPAGE
-				tay
-				bra		RETURN_HANDLE
+				tax						; reject zero before it can mean largest
+				beq		NO_ROOM
+				bra		AUTO_MAIN
 
 /**
  * Grant the largest contiguous range eligible for automatic MAIN placement.
@@ -240,14 +231,27 @@ ALLOC_MEM:
 ALLOC_LARGEST:
 				cpy		#MemorySpace::Main
 				bne		INVALID_BANK
+				lda		#0				; internal largest request
+/**
+ * Allocate downward and update HIMEM only after placement succeeds.
+ * @in A - Page count or zero for the largest grant.
+ * @out A,X,Y,C - As for ALLOC_MEM or ALLOC_LARGEST.
+ */
+AUTO_MAIN:
+				sta		REQUEST_PAGES
+				pha
 				jsr		MAIN_BOUNDS
 				sta		resident::LOWPAGE
 				stx		resident::LIMITPAGE
-				stz		REQUEST_PAGES	; internal largest request, never used for AllocMem(0)
 				ldx		#0
 				jsr		PLACE_MAIN
+				plx						; restore request kind without changing carry
 				bcs		ALLOC_DONE
 				sta		resident::HIMEMPAGE
+				beq		:largest
+				tay
+				bra		RETURN_HANDLE
+:largest
 				tya						; REGIONS is page aligned
 				ldx		#>REGIONS
 				ldy		REQUEST_FIRST
@@ -255,7 +259,7 @@ ALLOC_LARGEST:
 
 /**
  * Allocate a session handle and owner. Caller publishes Space last.
- * @out C - Clear with slot in Y, set with MemoryError in A.
+ * @out C - Clear with slot in Y and zero in A, set with MemoryError in A.
  */
 NEW_REGION:
 				jsr		CHECK_SLOT
@@ -272,8 +276,7 @@ NEW_REGION:
 				sta		REGIONS+MemoryRegion.Owner,y
 				lda		#0
 				sta		REGIONS+MemoryRegion.Flags,y
-				sta		REGIONS+MemoryRegion.Bank,y
-				clc
+				sta		REGIONS+MemoryRegion.Bank,y	; carry still clear from CHECK_SLOT
 :done
 				rts
 
@@ -322,7 +325,7 @@ NO_ROOM:
  * @out C - Clear with first page in A and slot offset in Y, set with MemoryError in A.
  */
 ALLOC_MAIN:
-				cmp		#0
+				tay						; test the count without relying on incoming flags
 				beq		NO_ROOM
 				sta		REQUEST_PAGES
 /**
@@ -473,85 +476,48 @@ FREE_BANK:
    through preflight and reuse it only after every other claim has been checked. */
 NO_SLOT			.equ	$FF				; not a record offset
 REPLACE:		.db		NO_SLOT
-PROGRAM_OWNER:	.db		0
 
 /**
- * Locate the BASIC service owner and its single persistent MAIN record.
- * @out Y - Record offset or NO_SLOT.
- * @out A - BASIC owner or zero.
+ * Place a fixed MAIN claim on behalf of a suspended owner. The caller supplies
+ * LOWPAGE and LIMITPAGE and retains the returned slot until release or exit.
+ * @in A - Region flags.
+ * @in X - Owning invocation.
+ * @in Y - Its previous slot or NO_SLOT for a new claim.
+ * @out C - Clear with slot in Y, set on failure with the old claim intact.
  */
-FIND_PROGRAM:
-				lda		#Service::ProgramChanged
-				jsr		resident::FIND_SERVICE
-				ldy		#NO_SLOT
-				lda		#0
-				bcs		:done
-				lda		stub::DISPATCHTABLE+ServiceEntry.Owner,x
-				tax
-				ldy		#0
-:scan
-				lda		REGIONS+MemoryRegion.Flags,y
-				cmp		#MemoryRegionFlag::Program
-				bne		:next
-				lda		REGIONS+MemoryRegion.Space,y
-				cmp		#MemorySpace::Main
-				bne		:next
-				txa
-				cmp		REGIONS+MemoryRegion.Owner,y
-				beq		:found
-:next
-				nextRegion
-				bne		:scan
-				dey
-:found
-				txa
-:done
-				sta		PROGRAM_OWNER
-				rts
-
-/**
- * Publish BASIC's checked program extent, including saves made by EDIT.
- * @in A,Y - First and exclusive end pages. Zero first probes, both zero release.
- * @out C - Set if BASIC is absent or capacity unavailable.
- */
-SET_PROGRAM:
-				sta		resident::LOWPAGE
-				sty		resident::LIMITPAGE
-				jsr		FIND_PROGRAM
-				beq		:missing
-				lda		resident::LIMITPAGE
-				beq		:drop
+CLAIM_FIXED:
+				pha
+				phx
+				sty		REPLACE
 				ldx		resident::LOWPAGE
-				bne		:place
-				cpy		#NO_SLOT
-				bne		:ok
-				jmp		CHECK_SLOT
-:place
+				lda		resident::LIMITPAGE
 				sec
 				sbc		resident::LOWPAGE
-				bcc		:missing
-				sty		REPLACE
+				bcc		:invalid
 				jsr		ALLOC_MAIN
-				ldx		#NO_SLOT
-				stx		REPLACE
-				bcs		:done
-				lda		PROGRAM_OWNER
+				bcs		:invalid
+				pla						; owner saved by PHX
 				sta		REGIONS+MemoryRegion.Owner,y
-				lda		#MemoryRegionFlag::Program
+				pla
 				sta		REGIONS+MemoryRegion.Flags,y
-:ok
-				clc
-:done
-				rts
-:missing
+				bra		CLEAR_REPLACE
+:invalid
+				plx
+				pla
 				sec
-				rts
-:drop
-				cpy		#NO_SLOT
-				beq		:ok
-				clc
 /**
- * Drop a failed or temporary transfer, or a program rejected by BASIC.
+ * Restore ordinary placement after a synchronous replacement attempt.
+ * @out A,X,Y,C,V - Preserved.
+ */
+CLEAR_REPLACE:
+				pha
+				lda		#NO_SLOT
+				sta		REPLACE
+				pla
+				rts
+
+/**
+ * Release the specified MAIN slot after a transfer or at its owner’s request.
  * @in Y - Slot offset returned by ALLOC_MAIN.
  * @out A,X,C - Transfer result preserved.
  */
@@ -588,10 +554,8 @@ RETIRE_IMAGE:
 				sec
 				rts
 :found
-				lda		#MemorySpace::Unused
-				sta		REGIONS+MemoryRegion.Space,y
 				clc
-				rts
+				bra		END_TRANSFER
 
 /**
  * Releases all claims belonging to the departing invocation, before the owner id is reused.

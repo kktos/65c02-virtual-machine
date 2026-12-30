@@ -470,9 +470,12 @@ but BRUN will not execute it.
 [LoadProgram](../system/resident/resident.asm) shares PREPARE_IMAGE and TRANSFER_IMAGE with the
 command and binary loaders. It requires a fixed byte address in [$0801, $8000). GET_EOF determines
 the exact transfer length. The kernel reserves every page touched through READ and CLOSE.
-Standalone EDIT loads release this temporary claim. For BASIC, the kernel identifies the owner
-of ProgramChanged and reuses only that owner's MAIN record flagged Program. The placement
-scan checks every other record before changing the old extent. Replacing a program needs
+The public service releases the temporary claim after CLOSE. BASIC calls the same loader
+through the internal LOAD_CLAIMED entry, passing its previous slot or NO_SLOT. BASIC keeps
+the invocation owner and slot in its command image so it can also commit saves while EDIT is
+the active child. The kernel checks all other records before replacing the supplied slot.
+The slot offset is private to the synchronous loader and BASIC. It stays valid only until the
+claim is released. Ordinary allocations never accept a slot offset. Replacing a program needs
 neither another slot nor a new handle, even when the table is full.
 
 After CLOSE, [BASIC](commands/basic/cli/load.asm) checks the signature, header length and
@@ -524,6 +527,11 @@ Persistent program accounting moves RESIDENTEND from $B54B to $B5FA (+175 bytes)
 six bytes before DIRBUF. SHELLEND and the system file size are unchanged. A BASIC session
 with a loaded program uses 15 records (12 fixed, image, workspace and program). A replacement
 uses the same 15. Child bounds and the ordinary MAIN interval at the shell are unchanged.
+
+Moving program ownership tracking into BASIC and sharing the automatic MAIN allocation path
+moves RESIDENTEND from $B5FA to $B589 (113 bytes recovered, 119 free). The instrumented BASIC
+command grows from 3,144 to 3,188 bytes, still seven data blocks. The shell, region table,
+largest ordinary MAIN interval and peak program record count are unchanged.
 
 ### Following milestones
 
