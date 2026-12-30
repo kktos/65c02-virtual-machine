@@ -3924,7 +3924,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		(redirect) => {
 			const files = newFiles();
 			const { entry, shellSelectors } = dispatcherSymbols();
-			const commandAddress = 0x9000;
+			// Leave room above the command for the string allocated by INPUT.
+			const commandAddress = BASIC_HEAP_TOP - BLOCK_SIZE;
 			const line = 0x6200;
 			files.files.set("/VOL/BIN/NESTED", {
 				type: TYPE_BIN,
