@@ -47,148 +47,118 @@ READ_PROGRAM_PATH:
 :done
 				rts
 
-/* The slot stays with this invocation, even when EDIT calls back as a child. */
-PROGRAM_SLOT:	.db		memory::NO_SLOT
+IMAGE:			.res	ImageRequest { Types: AS2_TYPES, First: AS2_FIRST, Limit: AS2_LIMIT, Flags: MemoryRegionFlag::Program }
+AS2_TYPES:		as2FileTypes
 PROGRAM_OWNER:	.db		0
 
-/**
- * Load from BASIC's workspace path and keep the granted slot through validation.
- * @out C - Clear on success, set with the error and source in A,X.
- */
+/* Load from BASIC's workspace path, then keep only the program's declared extent. */
 LOADNAMED:
 				lda		#RuntimeWorkspace.COMMAND_PATH
-				ldx		WORKSPACE_PAGE
-				ldy		PROGRAM_SLOT
-				jsr		resident::LOAD_CLAIMED
+				sta		IMAGE.Path
+				lda		WORKSPACE_PAGE
+				sta		IMAGE.Path+1
+				ldy		#ImageOp::Retain
+				jsr		IMAGE_CALL
 				bcs		:failed
-				sty		PROGRAM_SLOT
-
-				sta		CMD_PTR
-				stx		CMD_PTR+1
-
-				lda		(CMD_PTR)
-				cmp		#MAGIC0
-				bne		INVALID_PROGRAM
-
-				ldy		#FastHeader.Version
-				lda		(CMD_PTR),y
-				cmp		#MAGIC1
-				bne		INVALID_PROGRAM
-
-				/* Reject a truncated header or end outside the transferred bytes.
-				   Subtract the actual load address before comparing lengths. */
-				lda		resident::READPARMS+prodos::ReadParams.transferred+1
-				bne		:length
-				lda		resident::READPARMS+prodos::ReadParams.transferred
-				cmp		#.size(FastHeader)
-				bcc		INVALID_PROGRAM
-:length
-				ldy		#FastHeader.End
-				lda		(CMD_PTR),y
-				sec
-				sbc		CMD_PTR
-				tax
-				iny
-				lda		(CMD_PTR),y
-				sbc		CMD_PTR+1
-				bcc		INVALID_PROGRAM
-				bne		:upper
-				cpx		#.size(FastHeader)
-				bcc		INVALID_PROGRAM
-:upper
-				cmp		resident::READPARMS+prodos::ReadParams.transferred+1
-				bcc		PUBLISH_PROGRAM
-				bne		INVALID_PROGRAM
-				cpx		resident::READPARMS+prodos::ReadParams.transferred
-				bcc		PUBLISH_PROGRAM
-				beq		PUBLISH_PROGRAM
-				bra		INVALID_PROGRAM
+				jsr		VALIDATE_AS2
+				bcs		INVALID_PROGRAM
+				ldy		#ImageOp::Claim
+				jsr		IMAGE_CALL
+				bcs		INVALID_PROGRAM
+				jmp		PUBLISH_PROGRAM
 :failed
-				bvc		LOAD_OUT		; READ never started, so the program stays
-				bra		FORGET_PROGRAM	; the loader already released the failed transfer
+				bvc		LOAD_OUT		; no READ, so preserve the program and CONT
+				bra		FORGET_PROGRAM
+
 INVALID_PROGRAM:
-				ldy		PROGRAM_SLOT
-				cpy		#memory::NO_SLOT
-				beq		:error
-				jsr		memory::END_TRANSFER
-:error
+				ldy		#ImageOp::Release
+				jsr		IMAGE_CALL
 				lda		#BasicError::InvalidProgram
 				ldx		#errors::BASIC_SOURCE
 				sec
 FORGET_PROGRAM:
-				ldy		#memory::NO_SLOT
-				sty		PROGRAM_SLOT
 				stz		session::LOADED
 				stz		session::READY
 LOAD_OUT:
 				rts
 
-/**
- * Service::ProgramChanged: where a command writes the program, then the program it wrote.
- * @in Y - A ProgramChange.
- * @in A,X - Commit: the program's address, low/high.
- * @out A,X - Where: the program's address, low/high.
- * @out Y - Where: the page the program's end stays at or below.
- * @out C - Set for another Y, missing capacity or an invalid extent.
- */
-PROGRAMCHANGED:
-				cpy		#ProgramChange::Commit
-				beq		:commit
-				bcs		:done
-				ldy		#>resident::LIMIT
-				lda		session::LOADED
-				beq		:default
-				lda		session::LOADAT
-				ldx		session::LOADAT+1
-				clc
-				rts
-:default
-				jsr		memory::CHECK_SLOT
-				bcs		:done
-				ldy		#>resident::LIMIT
-				lda		#<sys::PROGSTART
-				ldx		#>sys::PROGSTART
-				clc
-				rts
-:commit
-				sta		CMD_PTR
-				stx		CMD_PTR+1
-				bra		PUBLISH_PROGRAM
-:done
+				.include	"../../../../includes/basic.image.validate.asm"
+
+IMAGE_CALL:
+				lda		#<IMAGE
+				ldx		#>IMAGE
+				dispatch	KernelService::LoadImage
 				rts
 
 /**
- * Publish only pages through the exclusive fast-form end, excluding file padding.
- * @in CMD_PTR - Address of the loaded or compiled header.
- * @out C - Clear on success, set with a BASIC error in A/X otherwise.
+ * EDIT calls into BASIC while the editor owns the shell. Commit within this callback
+ * so the new extent is protected before any parent shell command resumes.
  */
+PROGRAMCHANGED:
+				bit		session::HOOK_STATE
+				bmi		:invalid
+				cpy		#ProgramChange::Commit
+				beq		:commit
+				bcs		:invalid
+				lda		session::LOADED
+				bne		:current
+				memoryService	MemoryOp::CheckRegionCapacity
+				bcs		:done
+				lda		#<AS2_FIRST
+				ldx		#>AS2_FIRST
+				bra		:bounds
+:current
+				lda		session::LOADAT
+				ldx		session::LOADAT+1
+:bounds
+				ldy		IMAGE.Handle
+				sty		CMD_PTR
+				ldy		IMAGE.Handle+1
+				sty		CMD_PTR+1
+				ldy		#>AS2_LIMIT
+				clc
+:done
+				rts
+:commit
+				sta		IMAGE.Start
+				stx		IMAGE.Start+1
+				lda		#$FF
+				sta		IMAGE.Length+1
+				jsr		VALIDATE_AS2
+				bcs		:done
+
+				/* Scope the no-I/O kernel call to the BASIC invocation whose service is running. */
+				php
+				sei
+				lda		stub::CURRENT_OWNER
+				pha
+				lda		PROGRAM_OWNER
+				sta		stub::CURRENT_OWNER
+				ldy		#ImageOp::Claim
+				jsr		IMAGE_CALL
+				bcs		:reject
+				jsr		PUBLISH_PROGRAM
+				pla
+				sta		stub::CURRENT_OWNER
+				plp
+				clc
+				rts
+:reject
+				jsr		INVALID_PROGRAM
+				pla
+				sta		stub::CURRENT_OWNER
+				plp
+:invalid
+				sec
+				rts
+
 PUBLISH_PROGRAM:
-				ldy		#FastHeader.End
-				lda		(CMD_PTR),y
-				cmp		#1
-				iny
-				lda		(CMD_PTR),y
-				adc		#0
-				bcs		:invalid
-				cmp		#>resident::LIMIT+1
-				bcs		:invalid
-				sta		resident::LIMITPAGE
-				lda		CMD_PTR+1
-				sta		resident::LOWPAGE
-				ldy		PROGRAM_SLOT
-				ldx		PROGRAM_OWNER
-				lda		#MemoryRegionFlag::Program
-				jsr		memory::CLAIM_FIXED
-				bcs		:invalid
-				sty		PROGRAM_SLOT
-				lda		CMD_PTR
-				ldx		CMD_PTR+1
+				lda		IMAGE.Start
 				sta		session::LOADAT
-				stx		session::LOADAT+1
+				lda		IMAGE.Start+1
+				sta		session::LOADAT+1
 				stz		session::READY
 				lda		#1
 				sta		session::LOADED
 				clc
 				rts
-:invalid
-				jmp		INVALID_PROGRAM

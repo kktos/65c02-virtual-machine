@@ -132,8 +132,8 @@ export let BASIC_ORG: number; // default placement of BIN/BASIC in the ProDOS fi
 export let BASIC_HEAP_TOP: number;
 export const PRODOS_BLOCK_SIZE = 0x200;
 export const saplingBlocks = (size: number) => 1 + Math.ceil(size / PRODOS_BLOCK_SIZE);
-export const SHELL_ORG = 0xa600;
-export const RESIDENT_ORG = 0xae00;
+export const SHELL_ORG = 0xa500;
+export const RESIDENT_ORG = 0xad00;
 export let BASIC_ESTK: number;
 export let BASIC_WORKSPACE_SIZE: number;
 const SYSTEM_ORG = 0x2000; // where ProDOS loads the system file: an image's address in the file, less this, is its offset
@@ -364,6 +364,8 @@ export const dispatcherSymbols = () => ({
 	selectors: basicSymbols.SERVICE!,
 	shellSelectors: symbols.SHELLSERVICE!,
 	kernelSelectors: symbols.KERNELSERVICE!,
+	imageOps: symbols.IMAGEOP!,
+	loadErrors: symbols.LOADERROR!,
 	memoryOps: symbols.MEMORYOP!,
 	memoryErrors: symbols.MEMORYERROR!,
 	memoryBankStates: symbols.MEMORYBANKSTATE!,

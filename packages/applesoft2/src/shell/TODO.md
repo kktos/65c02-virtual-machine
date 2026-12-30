@@ -46,10 +46,9 @@ The stub has a global service table. BASIC supplies its handlers and banking set
 Found by grepping the references outside `resident.asm`. Only the shell, `aliases.asm` and the shell commands use these, not BASIC.
 
 - [x] `QUITCMD`, `PRNUM`, `PREFIX` with `PATHPARMS`, `PREFIXPARMS` and `QUITPARMS`: moved into `shell.asm`; the SHELL segment now starts at `$AA00` to make room (`ReadInt` took one more page).
-- [ ] `FILEINFO`: only `shell.asm` calls it directly, and BASIC reaches it through `LOADFILE`. Check that `LOADFILE` is the other caller, then move it.
-- [ ] `READFILE`: used by `shell.asm` and `alias.asm`; BASIC reaches it only through `LOADFILE`.
+- [ ] `FILEINFO`: move the shell command file policy into the shell. BASIC and EDIT pass their own type lists to `LoadImage`.
 - [ ] `PRINTERRORCODE`: used by `shell.asm` and `aliases.asm` only.
 - [ ] `NEXT_NONSPACE` and `AFTER`: only `binload.asm` uses them (a shell command).
 - [ ] `INFOPARMS`, `OPENPARMS`, `READPARMS`, `CLOSEPARMS`: the shell commands may use their own copies (`catalog.asm`, `alias.asm`); check the references before moving.
 
-`LOADFILE` and `LOADFAIL` are candidates for BASIC's command image. The shell's `errorout` macro calls `ERRMSG`. `FILEINFO` and `READFILE` are shared with `LOADFILE`.
+The shell's `errorout` macro calls `ERRMSG`.

@@ -14,9 +14,9 @@
  *
  * ProgramChanged lets a command write the program in place of BASIC's (EDIT's save), Y = a ProgramChange:
  *   - Where: A/X = where the program goes (the loaded one's address, or the default one with none), Y = the page its
- *     end must stay at or below (the variable banks' default base);
- *   - Commit: a program was written at A/X: it is the loaded one, its variables to be made again (no CONT).
- * Where checks slot and handle capacity for a first save. Commit updates the BASIC-owned MAIN claim.
+ *     end must stay at or below (the variable banks' default base). CMD_PTR holds the existing image handle or zero;
+ *   - Commit: a program was written at A/X: it is the loaded one and its variables must be made again (no CONT).
+ * Where checks slot and handle capacity for a first save. BASIC commits the extent under the owner of the BASIC invocation.
  * Carry is set for an unsupported request, unavailable capacity, invalid extent or inactive BASIC.
  */
 
@@ -24,7 +24,7 @@
 RUNTIME_ORG		.equ	$D000			; bank 1
 LISTER_ORG		.equ	$D000			; bank 2, starting with BASIC_RUNTIME_VERSION
 MAPNAMES_ORG	.equ	$DF00			; bank 2
-BASIC_RUNTIME_VERSION	.equ	5		; installed AUX LC image ABI
+BASIC_RUNTIME_VERSION	.equ	6		; installed AUX LC image ABI
 
 /* The public entry is in the shared part of the auxiliary language card. */
 BASIC_RUNTIME_MLI	.equ	$F7F3

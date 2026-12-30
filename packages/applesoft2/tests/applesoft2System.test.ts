@@ -755,7 +755,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			"SPACE    SEL PAGES   BYTES OWNER",
 			"MAIN     $00 $00-$02   768 SYSTEM",
 			"MAIN     $00 $04-$07  1024 SYSTEM",
-			"MAIN     $00 $A5-$BF  6912 SYSTEM",
+			`MAIN     $00 $${hex(top)}-$BF${String(0xc000 - INITIAL_HIMEM).padStart(6)} SYSTEM`,
 			"AUX      $00 $00-$01   512 SYSTEM",
 			"AUX      $00 $04-$07  1024 SYSTEM",
 			"AUX      $00 $BC-$BE   768 SYSTEM",
@@ -956,7 +956,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
-		expect(call(memoryOps.ALLOCLARGEST! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		expect(call(memoryOps.CHECKREGIONCAPACITY! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		const alloc = (pages: number) => call(memoryOps.ALLOCMEM!, pages, memorySpaces.MAIN!);
 		m.bus.write(LOADBASE!, 0x7d);
@@ -1046,7 +1046,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("returns the largest MAIN allocation to the shell even on command error", () => {
 		const files = newFiles();
 		const { entry, kernelSelectors, memoryOps, memorySpaces } = dispatcherSymbols();
-		const at = 0x9000;
+		const at = 0x8f00;
 		const marker = 0x6100;
 		const data = assembleListing(
 			at,
@@ -1620,6 +1620,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			const source = tokenizeApplesoft("10 A=1.25\n20 PRINT A\n30 GOTO 20");
 			const { bytes } = compileApplesoft(source.bytes, source.address, loadAddress);
 			files.files.set("/VOL/DEMO", { type: TYPE_AS2, aux: loadAddress, data: bytes });
+			files.files.set("SHORT", { type: TYPE_AS2, aux: loadAddress, data: bytes.slice(0, -1) });
 			files.files.set("WRONG", { type: TYPE_BIN, aux: PROGRAM, data: Uint8Array.of(0x60) });
 			const m = startBasic(files);
 			type(m, files, "EXIT");
@@ -1637,6 +1638,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(m.bus.altZp || m.bus.ramRdAux || m.bus.ramWrAux).toBe(false);
 			expect(type(m, files, "EDIT MISSING")).toMatch(/\?COMMAND EXIT \$46$/);
 			expect(type(m, files, "EDIT WRONG")).toContain("NOT AN AS2 PROGRAM");
+			expect(type(m, files, "EDIT SHORT")).toContain("NOT AN AS2 PROGRAM");
 		});
 
 		it("rejects a named file while BASIC owns the program area", () => {
@@ -1866,9 +1868,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ first: 0x3f, count: 2, extra: 0, saved: false },
 			{ first: 0x41, count: 1, extra: 1, saved: false },
 			{ first: 0x41, count: 1, extra: 0, saved: true },
-			{ first: 0x42, count: 1, extra: 1, saved: true },
+			{ first: 0x42, count: 1, extra: 1, saved: true, nested: true },
 		])("checks MAIN reservations before EDIT writes the program ($first, $extra extra bytes)", (test) => {
-			const { first, count, extra, saved } = test;
+			const { first, count, extra, saved, nested } = test;
 			const files = editFiles();
 			const prefix = "10 END\n20 REM " + "A".repeat(100) + "\n30 REM B";
 			const addition = "40 PRINT 1";
@@ -1877,7 +1879,34 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			const program = installProgram(files, "PROG", source);
 			const fast = hostFast(source + "\n" + addition);
 			expect(fast.length).toBe(256 + extra);
+			const slot = memorySymbols().REGIONS! + 14 * 8;
+			const result = 0x6200;
+			if (nested) {
+				const at = 0x9000;
+				const line = result + 2;
+				const { entry, shellSelectors } = dispatcherSymbols();
+				files.files.set("/VOL/BIN/NESTEDIT", {
+					type: TYPE_BIN,
+					aux: at,
+					data: assembleListing(
+						at,
+						[
+							`LDA #${line & 0xff}`,
+							`LDX #${line >> 8}`,
+							`JSR ${entry}`,
+							`.DB ${shellSelectors.EXECUTE!}`,
+							`LDA ${slot + 3}`,
+							`STA ${result}`,
+							`LDA ${stubSymbols().CURRENT_OWNER!}`,
+							`STA ${result + 1}`,
+							"LDA #0",
+							"RTS",
+						].join("\n"),
+					),
+				});
+			}
 			const m = startBasic(files);
+			if (nested) m.bus.load(result + 2, Uint8Array.from("EDIT\r", (char) => char.charCodeAt(0)));
 			type(m, files, "SHELL COLS 80");
 			type(m, files, "LOAD PROG");
 			const guard = PROGRAM + (saved ? fast.length : 256);
@@ -1891,7 +1920,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				m.bus.load(last - 8, Uint8Array.of(AUX!, 0, 0x40, 1, 7, 0, 41, 0));
 				m.bus.load(last, Uint8Array.of(MAIN!, 0, first, count, 7, 0, 42, 0));
 			};
-			typeKeys(m, "EDIT\n");
+			typeKeys(m, nested ? "SHELL NESTEDIT\n" : "EDIT\n");
 			runUntil(m, () => pc(m) !== GETLN);
 			go(m, files, () => waiting(m));
 			openApple(m, files, ">");
@@ -1904,9 +1933,13 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			if (saved) {
 				m.bus.keyboard!.type([ESC]);
 				go(m, files, () => pc(m) === GETLN);
-				const slot = memorySymbols().REGIONS! + 14 * 8;
-				expect(m.bus.read(slot + 3)).toBe(Math.ceil(fast.length / 256));
+				const pages = Math.ceil(fast.length / 256);
+				expect(m.bus.read(slot + 3)).toBe(pages);
 				expect(m.bus.read(slot + 4)).toBe(1);
+				if (nested) {
+					expect(m.bus.read(result)).toBe(pages);
+					expect(m.bus.read(result + 1)).toBe(2);
+				}
 			}
 		});
 
@@ -1991,8 +2024,9 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			const { memorySpaces, memoryRegionFlags } = dispatcherSymbols();
 			const table = memorySymbols().REGIONS!;
 			const claims = Array.from({ length: 32 }, (_, i) => Array.from(m.bus.readPhysicalRange(table + i * 8, 6)));
-			expect(claims.filter((r) => r[0] === memorySpaces.MAIN && r[5] === memoryRegionFlags.PROGRAM)).toEqual([
-				[memorySpaces.MAIN, 0, PROGSTART >> 8, 1, 1, memoryRegionFlags.PROGRAM],
+			const flags = memoryRegionFlags.PROGRAM! | memoryRegionFlags.IMAGE!;
+			expect(claims.filter((r) => r[0] === memorySpaces.MAIN && r[5] === flags)).toEqual([
+				[memorySpaces.MAIN, 0, PROGSTART >> 8, 1, 1, flags],
 			]);
 			expect(type(m, files, "RUN")).toContain("NEW");
 		});
@@ -2578,6 +2612,103 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(type(m, files, "CONT")).toMatch(/\nSTILL HERE$/);
 	});
 
+	it("loads an image with caller-supplied byte bounds and type policy and rejects foreign replacement", () => {
+		const files = newFiles();
+		const data = Uint8Array.of(1, 2, 3, 4, 5, 6);
+		const start = 0x60fd;
+		const limit = start + data.length;
+		const at = 0x9000;
+		const request = 0x6200;
+		const path = 0x6220;
+		const types = 0x6240;
+		const result = 0x6250;
+		const { entry, kernelSelectors, loadErrors, imageOps, memorySpaces } = dispatcherSymbols();
+		const table = memorySymbols().REGIONS!;
+		const temporarySlot = table + 13 * 8;
+		const temporary = () => Array.from(m.bus.readPhysicalRange(temporarySlot, 5));
+		const probes = (op: number) => ({
+			type: TYPE_BIN,
+			aux: at,
+			data: assembleListing(
+				at,
+				[
+					`LDA #${request & 0xff}`,
+					`LDX #${request >> 8}`,
+					`LDY #${op}`,
+					`JSR ${entry}`,
+					`.DB ${kernelSelectors.LOADIMAGE!}`,
+					`STA ${result}`,
+					`STX ${result + 1}`,
+					"PHP",
+					"PLA",
+					`STA ${result + 2}`,
+					"LDA #0",
+					"RTS",
+				].join("\n"),
+			),
+		});
+		const live: number[][] = [];
+		files.files.set("/VOL/BIN/TEMP", probes(imageOps.TEMPORARY!));
+		files.files.set("/VOL/BIN/RETAIN", probes(imageOps.RETAIN!));
+		const file = {
+			type: TYPE_TXT,
+			aux: start,
+			data,
+			beforeRead: () => live.push(temporary()),
+			close: () => {
+				live.push(temporary());
+				return 0;
+			},
+		};
+		files.files.set("IMAGE", file);
+		installProgram(files, "BPROG", "10 END");
+		const m = bootSystem(files);
+		m.bus.load(path, Uint8Array.of(5, ...Buffer.from("IMAGE")));
+		m.bus.load(types, Uint8Array.of(1, TYPE_TXT));
+		const requestBytes = (last: number, handle = 0) => {
+			const bytes = new Uint8Array(15);
+			const view = new DataView(bytes.buffer);
+			for (const [offset, value] of [[0, path], [2, types], [4, start], [6, last], [12, handle]] as const) {
+				view.setUint16(offset, value, true);
+			}
+			return bytes;
+		};
+		const error = (code: number) => {
+			expect(m.bus.read(result)).toBe(code);
+			expect(m.bus.read(result + 2) & (CARRY | 0x40)).toBe(CARRY);
+		};
+		m.bus.load(request, requestBytes(limit));
+		type(m, files, "TEMP");
+		expect(m.bus.read(result + 2) & CARRY).toBe(0);
+		expect(word(m, request + 8)).toBe(start);
+		expect(word(m, request + 10)).toBe(data.length);
+		expect(m.bus.readPhysicalRange(start, data.length)).toEqual(data);
+		expect(live).toEqual(Array(2).fill([memorySpaces.MAIN, 0, start >> 8, 2, 1]));
+		expect(m.bus.read(temporarySlot)).toBe(0);
+
+		m.bus.load(request, requestBytes(limit - 1));
+		type(m, files, "TEMP");
+		error(loadErrors.TOOLARGE!);
+		expect(live).toHaveLength(3); // the rejected open closes without reaching READ
+		m.bus.write(types + 1, TYPE_BIN);
+		type(m, files, "TEMP");
+		error(loadErrors.NOTBINARY!);
+		expect(live).toHaveLength(3);
+
+		type(m, files, "BASIC");
+		type(m, files, "LOAD BPROG");
+		const basicSlot = table + 14 * 8;
+		const basicRecord = m.bus.readPhysicalRange(basicSlot, 8);
+		const handle = word(m, basicSlot + 6);
+		expect(handle).not.toBe(0);
+		m.bus.load(request, requestBytes(limit, handle));
+		m.bus.write(types + 1, TYPE_TXT);
+		type(m, files, "SHELL RETAIN");
+		error(loadErrors.INVALIDCLAIM!);
+		expect(m.bus.readPhysicalRange(basicSlot, 8)).toEqual(basicRecord);
+		expect(live).toHaveLength(3);
+	});
+
 	it("refuses a full table without writing and accepts the first legal program byte after recovery", () => {
 		const files = newFiles();
 		const m = startBasic(files);
@@ -2669,7 +2800,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				page,
 				1,
 				1,
-				memoryRegionFlags.PROGRAM,
+				memoryRegionFlags.PROGRAM! | memoryRegionFlags.IMAGE!,
 			]);
 			expect(word(m, slot + 6)).toBe(handle);
 		}
@@ -3793,7 +3924,8 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		(redirect) => {
 			const files = newFiles();
 			const { entry, shellSelectors } = dispatcherSymbols();
-			const commandAddress = 0x9000;
+			// Leave room above the command for the string allocated by INPUT.
+			const commandAddress = BASIC_HEAP_TOP - BLOCK_SIZE;
 			const line = 0x6200;
 			files.files.set("/VOL/BIN/NESTED", {
 				type: TYPE_BIN,

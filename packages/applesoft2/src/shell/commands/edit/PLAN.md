@@ -338,7 +338,7 @@ program, as many times as the user saves.
 | BASIC's program (`EDIT` at `]`)        | `Service::ListForEdit` (phase 2, unchanged)                           | BASIC at `]`       |
 | A text file, `TXT` (`$04`)             | `READ` a page at a time, each byte through the sink (Text in, below)  | -                  |
 | A new file (the path does not exist)   | an empty buffer, the path kept as the text's name                     | -                  |
-| An AS2 file, `AS2` (`$F1`)             | `KernelService::LoadProgram`, then the runtime's lister (unchanged)   | the runtime, at `>` |
+| An AS2 file, `AS2` (`$F1`)             | `KernelService::LoadImage`, then the runtime's lister (unchanged)   | the runtime, at `>` |
 
 | Target                    | Key            | How                                                                      | Needs            |
 | ------------------------- | -------------- | ------------------------------------------------------------------------ | ---------------- |
@@ -380,7 +380,7 @@ Any other file type is refused before the editor starts: `NOT A TEXT OR AS2 FILE
 
 **Where a text file can be opened**: anywhere, `>` or `]`: it goes straight to aux RAM and touches neither BASIC's
 program nor its workspace. An AS2 file still needs the `>` prompt and the installed runtime (`EXIT BASIC BEFORE
-EDITING A FILE`, `RUN BASIC ONCE BEFORE EDITING A FILE`, now said of an AS2 file only): `LoadProgram` loads it in
+EDITING A FILE`, `RUN BASIC ONCE BEFORE EDITING A FILE`, now said of an AS2 file only): `LoadImage` loads it in
 BASIC's program area, and the lister needs the aux stack.
 
 **The status bar** shows the document's name after `EDIT`: the last name of `TEXTPATH`, else of `PROGPATH`, else
@@ -510,7 +510,7 @@ checked in 1) leaves the text in `EDITSAVE.TMP` and says so. The ProDOS errors b
 Both write the same bytes, so **one compile** serves both: at `]` the program compiled into memory at `LOADAT` is the
 one written to the file, from `compiler::BASE` to `compiler::ENDAT` (`ENDAT` from `PLACELINES`, exported), its aux
 type `BASE`. At `>` there is no program in memory: the compiler writes at `$0801` (`sys::PROGSTART`), or at the
-address of the AS2 file EDIT opened (`LoadProgram`'s), with `LIMIT` respecting all live MAIN reservations.
+address of the AS2 file EDIT opened (`LoadImage`'s), with `LIMIT` respecting all live MAIN reservations.
 That area is free at `>`: the AS2 file opened there was already listed into aux. (verify) that nothing of an exited
 BASIC lives in `$0801-$7FFF`.
 
@@ -613,7 +613,7 @@ listing produced as it is read. Then EDIT's source at `]` is one more stream, an
   `Commit` (after it). Save writes main RAM only for now, from the BASIC prompt only.
 - A `REM` keeps CRs: an indented row with no number after a `REM` line continues it.
 - `REM` and its text are kept in the fast form (phase 0); long variable names come later; no warning on entry.
-- Loading a program from the `>` prompt: done (`EDIT PATH` on an AS2 file, through `LoadProgram` and the runtime's
+- Loading a program from the `>` prompt: done (`EDIT PATH` on an AS2 file, through `LoadImage` and the runtime's
   lister).
 - Phase 4: the text file is the program's source, the AS2 file is built from it. `NAME.BAS` (a `TXT`) and `NAME` (an
   `AS2`) in the same directory.

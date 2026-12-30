@@ -3,11 +3,11 @@
 
 /* Kernel services require binary mode (D clear) on entry. Callers must leave decimal mode
    before calling; the stub restores the caller's flags before entering the handler. */
-				.enum	KernelService { LoadProgram = SYSTEM_ID + $20, MarkCommandFailed, GetComponent, SetComponent, GetRamInfo, Memory }
+				.enum	KernelService { MarkCommandFailed = SYSTEM_ID + $21, GetComponent, SetComponent, GetRamInfo, Memory, LoadImage }
 				.enum	KernelComponent { BasicRuntime }
 COMPONENT_ABSENT	.equ	0
 				.enum	LoadErrorSource { ProDOS = 0, Kernel }
-				.enum	LoadError { InvalidPath = 0, NotBinary, AddressOutOfRange, TooLarge }
+				.enum	LoadError { InvalidPath = 0, NotBinary, AddressOutOfRange, TooLarge, InvalidClaim }
 
 RAM_AUX_SELECTORS	.equ	$100
 RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
@@ -17,16 +17,30 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 					AuxBanks		.res	RAM_AUX_BITMAP_BYTES
 				}
 
+				.enum	ImageOp { Temporary, Retain, Claim, Release }
+				.struct	ImageRequest {
+					Path			.word	0	; Pascal pathname
+					Types			.word	0	; count followed by the accepted ProDOS types
+					First			.word	0	; inclusive byte bound
+					Limit			.word	0	; exclusive byte bound
+					Start			.word	0
+					Length			.word	0
+					Handle			.word	0
+					Flags			.byte	0	; optional MemoryRegionFlag::Program
+				}
+
 /*
- * LoadProgram reserves the destination for a synchronous transfer in the active command.
- * The file must fit within $0801-$7FFF. The service releases its reservation after CLOSE.
- * BASIC uses the internal LOAD_CLAIMED entry to retain the same loader’s grant.
- * A/X = low/high address of a length-prefixed pathname in main RAM.
- * C clear: A/X = low/high address of the loaded file.
- * C set: A = error code (ProDOS MLI or LoadError), X = LoadErrorSource. No diagnostic is printed.
- * C set, V clear: READ never started. The caller can keep its program.
- * C and V set: the transfer may have overwritten the program area. Invalidate the program.
- * Call with main zero page and stack selected and the monitor ROM mapped.
+ * LoadImage (A/X = main-RAM ImageRequest, Y = ImageOp) is synchronous and non-reentrant.
+ * Temporary and Retain read a fixed image at the file's aux type, in [First, Limit).
+ * Both return its Start and Length. Temporary releases the reservation after CLOSE.
+ * Retain and Claim return an owned handle; a nonzero Handle replaces only that live
+ * image of the active command, preserving the handle. Claim reserves Start/Length
+ * without I/O. Release clears the owned Handle.
+ * Keep the request and its input buffers in the calling command, outside the image.
+ * C clear on success. C set returns a LoadError or ProDOS code in A and its source in X.
+ * V clear on failure preserves the previous claim. V set means READ may have changed
+ * memory, so the kernel has released the claim and cleared Handle for a retained load.
+ * Call with main reads, writes, zero page and stack selected and monitor ROM mapped.
  *
  * MarkCommandFailed records a command failure for the active SHELL statement.
  * It takes no arguments and preserves A, X, Y and carry.
@@ -56,12 +70,12 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
    The kernel places and reserves MAIN command images for the shell. MainBounds grants no pages.
    AUX selector zero is reserved to the system. Expansion leases do not change the mapping.
    Synchronous, non-reentrant service; do not call from interrupt handlers. */
-				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem, AllocLargest }
+				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem, AllocLargest, CheckRegionCapacity }
 				.enum	MemorySpace { Unused = 0, Main, Aux, MainLC1, MainLC2, MainLCShared, AuxLC1, AuxLC2, AuxLCShared, AuxBank }
 /* Unused slots have Space = Unused; their other fields are unspecified. Bank is zero for MAIN
    and base AUX. AuxBank reserves a whole physical expansion bank; FirstPage and PageCount are zero.
    Fixed reservations have owner and handle zero. */
-				.enum	MemoryRegionFlag { Fixed = 1, Program }
+				.enum	MemoryRegionFlag { Fixed = 1, Program, Image = 4 }
 				.struct	MemoryRegion {
 					Space			.byte
 					Bank			.byte
@@ -89,6 +103,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  * @out A,X,Y - AllocMem: opaque handle low/high and first page (address = Y * PAGE_SIZE).
  * @out A,X,Y - AllocLargest: read-only MemoryRegion pointer low/high and first page.
  * Read PageCount and Handle from this record while the allocation is live.
+ * @out C - CheckRegionCapacity: clear if a new slot and handle are available to the active command.
  * @out A,X - MainBounds: candidate lower and exclusive upper MAIN pages (not free-memory accounting).
  * @out A,X,Y - GetRegions: read-only MAIN pointer to the MemoryRegion table and its slot count.
  * Unused slots have Space = Unused. Entries can change on subsequent allocation/release calls.

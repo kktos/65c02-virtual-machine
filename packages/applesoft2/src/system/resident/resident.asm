@@ -323,8 +323,6 @@ REPORT_LOAD_ERROR:
 				beq		LOADFAIL
 				cmp		#LoadError::NotBinary
 				beq		NOTBIN
-				cmp		#LoadError::AddressOutOfRange
-				beq		BADADDR
 				bra		TOOBIG
 LOADFAIL:
 				jsr		FAIL
@@ -349,94 +347,6 @@ LOADMSG:
 				.include	"lookup-service.asm"
 
 				.include	"register-service.asm"
-
-/**
- * Load a program under a temporary reservation.
- * @in A,X - Caller-owned length-prefixed pathname.
- * @out A,X - Destination on success, error and source on failure.
- * @out C - Set on failure.
- * @out V - On failure, set only if READ may have changed the program.
- */
-LOADPROGRAM:
-				jsr		LOAD_FILE
-				bcs		:done
-				jmp		memory::END_TRANSFER
-:done
-				rts
-
-/**
- * Internal loader for a client retaining the successful transfer claim.
- * @in A,X - Pathname as for LOADPROGRAM.
- * @in Y - Client's live MAIN slot or NO_SLOT.
- * @out Y - Reserved slot on success.
- * @out A,X,C,V - As for LOADPROGRAM.
- */
-LOAD_CLAIMED:
-				sty		memory::REPLACE
-				jsr		LOAD_FILE
-				jmp		memory::CLEAR_REPLACE
-
-/**
- * Load under a fixed claim. Keep the slot only after READ and CLOSE succeed.
- * @in A,X - Length-prefixed pathname.
- * @out A,X,C,V - As for LOADPROGRAM.
- * @out Y - Granted slot on success.
- */
-LOAD_FILE:
-				sta		PTR
-				stx		PTR+1
-				lda		(PTR)
-				tay
-				beq		:syntax
-				cpy		#prodos::PATHMAX+1
-				bcs		:syntax
-:copy
-				lda		(PTR),y
-				sta		PATHBUF,y
-				dey
-				bpl		:copy
-				jsr		CHECK_FILE
-				bcs		:failed
-				lda		#>sys::PROGSTART
-				sta		LOWPAGE
-				lda		#>LIMIT
-				sta		LIMITPAGE
-				lda		INFOPARMS.auxType+1
-				cmp		LOWPAGE
-				bcc		:address
-				bne		:upper
-				lda		INFOPARMS.auxType
-				cmp		#<sys::PROGSTART
-				bcc		:address
-				bra		:prepare
-:upper
-				cmp		LIMITPAGE
-				bcs		:address
-:prepare
-				jsr		shell::PREPARE_IMAGE
-				bcs		:failed
-				phy
-				jsr		TRANSFER_IMAGE
-				ply
-				bcc		:loaded
-				jsr		memory::END_TRANSFER
-				bit		:done			; RTS ($60) sets V without touching carry or A,X
-				rts
-:loaded
-				lda		DEST
-				ldx		DEST+1
-:done
-				rts
-:address
-				lda		#LoadError::AddressOutOfRange
-				bra		:error
-:syntax
-				lda		#LoadError::InvalidPath
-:error
-				jsr		KERNEL_LOAD_ERROR
-:failed
-				clv
-				rts
 
 MARK_COMMAND_FAILED:
 				inc		CMDFAIL
@@ -488,8 +398,8 @@ MSGBADPATH:		cline	"BAD PATHNAME"
 MSGNOPATH:		cline	"PATH NOT FOUND"
 MSGNOFILE:		cline	"FILE NOT FOUND"
 MSGERROR:		.cstr	"ERROR $"
+MSGBADADDR:		cline	"LOADS OUTSIDE COMMAND MEMORY"
 MSGNOTBIN:		cline	"NOT A BINARY FILE"
-MSGBADADDR:		cline	"LOADS OUTSIDE ${.hex(sys::PROGSTART)}-${.hex(LIMIT-1)}"
 
 INFOPARMS:		.res	prodos::FileInfoParams { path: PATHBUF }
 OPENPARMS:		.res	prodos::OpenParams { path: PATHBUF, buffer: IOBUF }

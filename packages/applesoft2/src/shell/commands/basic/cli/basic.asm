@@ -18,11 +18,9 @@ BASICENTRY:
 				bra		LEAVE
 
 :registered
-
 				lda		stub::CURRENT_OWNER
 				sta		PROGRAM_OWNER
-				lda		#memory::NO_SLOT
-				sta		PROGRAM_SLOT
+
 				stz		BASICEXIT
 				lda		#resident::LM_STRICT
 				trb		resident::LOADMODE
@@ -94,7 +92,7 @@ LEAVEBASIC:
 SETLOADBOUNDS:
 				lda		resident::HIMEMPAGE
 				sta		resident::LOADTOP
-				lda		#>resident::LIMIT	; a loaded program without initialized variables ends here or below
+				lda		#>AS2_LIMIT	; a loaded program without initialized variables ends here or below
 				sta		resident::LOADBASE
 				lda		#resident::LM_BOUNDED
 				tsb		resident::LOADMODE

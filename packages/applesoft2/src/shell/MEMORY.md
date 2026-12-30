@@ -469,35 +469,29 @@ Nested commands see the running binary in the table. Cleanup drops the reservati
 the output. As before, later loads may reuse those bytes. A read error can leave a partial transfer,
 but BRUN will not execute it.
 
-[LoadProgram](../system/resident/resident.asm) shares PREPARE_IMAGE and TRANSFER_IMAGE with the
-command and binary loaders. It requires a fixed byte address in [$0801, $8000). GET_EOF determines
-the exact transfer length. The kernel reserves every page touched through READ and CLOSE.
-The public service releases the temporary claim after CLOSE. BASIC calls the same loader
-through the internal LOAD_CLAIMED entry, passing its previous slot or NO_SLOT. BASIC keeps
-the invocation owner and slot in its command image so it can also commit saves while EDIT is
-the active child. The kernel checks all other records before replacing the supplied slot.
-The slot offset is private to the synchronous loader and BASIC. It stays valid only until the
-claim is released. Ordinary allocations never accept a slot offset. Replacing a program needs
-neither another slot nor a new handle, even when the table is full.
+[LoadImage](../system/resident/image.asm) opens an image at the file's fixed address,
+checks its type and full byte extent against caller-supplied policy, and reserves every
+page touched through READ and CLOSE. Shell command loading shares the open, size, read
+and close routines. A temporary load releases its reservation on return. A retained
+image returns a handle. Only the active owner can replace or release its retained image.
+Replacing it needs neither another slot nor a new handle, even when the table is full.
 
-After CLOSE, [BASIC](commands/basic/cli/load.asm) checks the signature, header length and
-exclusive FastHeader.End against the transferred bytes. It retains the whole pages from
-floor(LOADAT) through ceil(End) exclusive, so padding cannot inflate the claim. EXIT releases
-the record together with BASIC's command image and workspace.
+After CLOSE, [BASIC](commands/basic/cli/load.asm) validates the AS2 signature, header
+length and exclusive `FastHeader.End` against the bytes read, then updates its claim
+to exclude file padding. [EDIT](commands/edit/edit.asm) uses the same validation for
+named temporary loads. BASIC's EXIT releases its program alongside its command image
+and workspace.
 
-On failure the kernel returns the error and source in A and X without printing. V is clear if READ
-never started, so a failed preflight preserves BASIC's loaded program and continuation. A read,
-short transfer or subsequent close error sets V because the destination may have changed.
-These failures and invalid headers clear BASIC's claim and continuation.
+The kernel returns errors without printing. V is clear if READ never started, so a
+failed preflight preserves BASIC's loaded program and continuation. A read, short
+transfer or close error after READ sets V and releases the transfer claim. BASIC
+also releases its claim and invalidates the program after header validation fails.
 
-[EDIT](commands/edit/edit.asm) reads GetRegions before entering AUX. Its output ends at or below
-BASIC's limit and the first live MAIN reservation at or above the target, including EDIT itself.
-Only the Program record is replaceable. With no program, BASIC checks for a free slot and
-handle before enabling save. On return, ProgramChanged commits the new extent to BASIC.
-A reservation spanning the target leaves no room. The compiler checks the complete layout before
-writing the header, so an exact fit succeeds and an overlap leaves the previous program intact.
-The table stays stable because the AUX editor makes no allocation or release calls. Recheck the
-limit before saving if the editor gains such calls.
+Before entering AUX, EDIT checks GetRegions and caps its output at the first occupied
+MAIN page or BASIC's limit. It skips only the existing image handle supplied by BASIC.
+A first save requires a free slot and handle. The compiler checks the complete layout
+before writing. EDIT reports the new extent through ProgramChanged. BASIC commits its
+claim before returning from that callback, with its own owner selected for the no-I/O call.
 
 [BASIC](commands/basic/cli/relocator.asm) calls AllocMem before installing BASIC.LC. One
 record covers the runtime workspace, expression stack and control stack. BASIC checks that
@@ -559,13 +553,13 @@ status, memory ownership and cleanup in the kernel. Track remaining private call
    shell commands. A running program's `PREFIX` queues a line for its next `INPUT`,
    including across output redirection. Rebuild ASOFT2.SYSTEM, BASIC, BASIC.LC and EDIT
    together for [runtime ABI version 5](../includes/basic.abi.asm).
-3. **Replace LoadProgram with LoadImage.** BASIC and EDIT supply the AS2 address range
-   `[$0801, $8000)`, file type policy and header validation. The kernel checks the full image
-   against caller bounds and live claims, reserves it through READ and CLOSE, and reports
-   whether a failed transfer may have changed memory. Support temporary loads and retained
-   claims with owner-checked replacement so BASIC can retire its private loader calls.
-   Test unaligned exact fits, overlaps, full-table replacement, preserved CONT after failed
-   preflight, invalidation after short reads and EDIT saves that cross a page boundary.
+3. **Replace LoadProgram with LoadImage (complete).** BASIC and EDIT supply the AS2
+   range `[$0801, $8000)`, file types and header validation. The kernel supports
+   temporary and retained images, owner-checked replacement and release, and reports
+   whether a failed transfer may have changed memory. BASIC commits EDIT saves before
+   child commands resume. Rebuild ASOFT2.SYSTEM, BASIC, BASIC.LC and EDIT together for
+   [runtime ABI version 6](../includes/basic.abi.asm). The candidate MAIN interval
+   is now `[$0800, $A400)` (156 pages). The instrumented kernel ends at $B5FF.
 4. **Remove runtime defaults.** Keep a generic language-card entry vector and component
    registry. Let clients supply the entry address and component identity. Remove the kernel’s
    `RUNTIME_ORG` default and `KernelComponent::BasicRuntime` dependency. Build without BASIC

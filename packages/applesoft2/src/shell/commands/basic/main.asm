@@ -21,6 +21,7 @@ LC_SHARED		.equ	$E000			; both banks share RAM from here on
 				.include	"../../../includes/basic.abi.asm"
 				.include	"../../../includes/shell.intf.asm"
 				.include	"../../../includes/kernel.intf.asm"
+				.include	"../../../includes/basic.image.asm"
 				.include	"../../includes/stub.calls.asm"
 				.include	"services.asm"
 				.include	"../../../lib/float/defs.asm"

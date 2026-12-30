@@ -34,7 +34,7 @@ RELOCATE:
 				memoryService	MemoryOp::AllocMem
 				bcs		:tooBig
 				sty		basic::WORKSPACE_PAGE
-				cpy		#(>resident::LIMIT)+1	; leave room for the default variable banks
+				cpy		#(>AS2_LIMIT)+1	; leave room for the default variable banks
 				bcs		:start
 :tooBig
 				lda		#LoadError::TooLarge
