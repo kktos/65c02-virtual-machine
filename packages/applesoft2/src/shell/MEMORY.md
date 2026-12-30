@@ -79,6 +79,7 @@ Rebuild the system and all disk commands together, since some existing commands 
 - [MEM and the VM map](#mem-and-the-vm-map)
 - [Roadmap and verification](#roadmap-and-verification)
   - [Command loader reservations](#command-loader-reservations)
+  - [Removing BASIC dependencies from the kernel](#removing-basic-dependencies-from-the-kernel)
   - [Following milestones](#following-milestones)
 - [Open decisions](#open-decisions)
 
@@ -298,8 +299,8 @@ lifetime rules before exposing it. Installed components surviving a command must
 ## BASIC and EDIT
 
 BASIC requests three MAIN pages with AllocMem and binds the runtime to the returned page.
-BASIC retains the program at its actual load address. The next step is to use AllocLargest
-for the BASIC heap above the program. BASIC manages growth within the arena.
+BASIC retains the program at its actual load address. The planned heap allocator will use AllocLargest
+above the program. BASIC manages growth within the arena.
 While it runs, the arena is reserved to BASIC; it may temporarily lend the unused
 whole-page interval to a child on suspension. The kernel must grant and track those loans explicitly, not
 infer that unsynchronized private workspace is free. Persistent modules and callbacks that can grow the heap
@@ -405,29 +406,29 @@ identical placement decisions.
 
 ## Roadmap and verification
 
-Deliver the changes in small PRs, keeping the merged kernel foundation usable on a stock //e and preserving
-existing shell and BASIC behavior during the transition. The unified table is already the authority for
-whole expansion bank leases, disk command images and command workspaces. MAIN and AUX0 coverage remains partial.
+The unified table tracks whole expansion bank leases, disk command images, command workspaces
+and the loaded BASIC program. MAIN and AUX0 coverage remains partial. Keep each change usable
+on a stock //e and preserve existing shell and BASIC behavior.
 
-| Milestone | Scope | Status |
+| Milestone | Scope | PR |
 | --- | --- | --- |
-| [#431](https://github.com/kktos/65c02-virtual-machine/pull/431) | Kernel foundation: physical inventory, unified reservations, bank leases, GetRegions | Merged |
-| [#433](https://github.com/kktos/65c02-virtual-machine/pull/433) | Shell command reservations and owner lifecycle | Merged |
-| MEM MAP | Display the live reservation table | Implemented |
-| [#436](https://github.com/kktos/65c02-virtual-machine/pull/436) | Keep commands out of shared scratch | Merged |
-| [#437](https://github.com/kktos/65c02-virtual-machine/pull/437) | Kernel placement for fixed and relocatable commands | Merged |
-| [#438](https://github.com/kktos/65c02-virtual-machine/pull/438) | Check BLOAD and BRUN destinations and guard running binaries | Merged |
-| [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) | Reserve program transfers for BASIC and EDIT | Merged |
-| [#440](https://github.com/kktos/65c02-virtual-machine/pull/440) | Protect EDIT compilation against live MAIN reservations | Merged |
-| [#442](https://github.com/kktos/65c02-virtual-machine/pull/442) | Allocate contiguous MAIN pages for BASIC’s workspace and stacks | Merged |
-| [#443](https://github.com/kktos/65c02-virtual-machine/pull/443) | Initialize the region table below SHELL | Merged |
-| AllocLargest | Grant the largest eligible contiguous MAIN range | Implemented |
-| BASIC program | Retain the loaded program at its actual MAIN address | Implemented |
-| Follow-up | FreeMem for early release of command allocations by handle | Planned |
-| Follow-up | Move EDIT’s `SAVELIMIT` calculation into a reusable kernel query for contiguous MAIN memory | Planned |
-| Follow-up | Replace `KernelService::LoadProgram` with a generic `LoadImage` service that accepts caller-supplied bounds | Planned |
-| Then | AUX page allocation, relocatable EDIT.AUX and a dynamically sized gap buffer | Planned |
-| Later | Module loader, stream providers, EDIT integration and alternative execution mappings | Planned |
+| Kernel foundation | Inventory physical memory and track reservations and bank leases through GetRegions | [#431](https://github.com/kktos/65c02-virtual-machine/pull/431) |
+| Command ownership | Reserve shell command images and release them on return | [#433](https://github.com/kktos/65c02-virtual-machine/pull/433) |
+| MEM MAP | Display the live reservation table | [#434](https://github.com/kktos/65c02-virtual-machine/pull/434) |
+| Shared scratch | Keep disk commands out of the scratch buffer | [#436](https://github.com/kktos/65c02-virtual-machine/pull/436) |
+| MAIN placement | Place fixed and relocatable commands in the kernel | [#437](https://github.com/kktos/65c02-virtual-machine/pull/437) |
+| BLOAD and BRUN | Check destinations and protect running binaries | [#438](https://github.com/kktos/65c02-virtual-machine/pull/438) |
+| LoadProgram | Reserve program transfers for BASIC and EDIT | [#439](https://github.com/kktos/65c02-virtual-machine/pull/439) |
+| EDIT compilation | Protect live MAIN reservations during compilation | [#440](https://github.com/kktos/65c02-virtual-machine/pull/440) |
+| Service lookup | Share the resident service scan and recover eight bytes | [#441](https://github.com/kktos/65c02-virtual-machine/pull/441) |
+| AllocMem | Allocate contiguous MAIN pages for BASIC’s workspace and stacks | [#442](https://github.com/kktos/65c02-virtual-machine/pull/442) |
+| Bootstrap | Initialize the region table below SHELL | [#443](https://github.com/kktos/65c02-virtual-machine/pull/443) |
+| AllocLargest | Grant the largest eligible contiguous MAIN range | [#444](https://github.com/kktos/65c02-virtual-machine/pull/444) |
+| Persistent program | Retain the loaded BASIC program at its actual MAIN address | [#445](https://github.com/kktos/65c02-virtual-machine/pull/445) |
+| Resident space | Track the program slot in BASIC and recover 113 resident bytes | [#446](https://github.com/kktos/65c02-virtual-machine/pull/446) |
+
+Next, [remove BASIC dependencies from the kernel](#removing-basic-dependencies-from-the-kernel)
+before adding [FreeMem and the remaining allocation services](#following-milestones).
 
 ### Command loader reservations
 
@@ -533,22 +534,48 @@ moves RESIDENTEND from $B5FA to $B589 (113 bytes recovered, 119 free). The instr
 command grows from 3,144 to 3,188 bytes, still seven data blocks. The shell, region table,
 largest ordinary MAIN interval and peak program record count are unchanged.
 
+### Removing BASIC dependencies from the kernel
+
+The goal is to build and boot ASOFT2.SYSTEM without BIN/BASIC or BASIC-specific definitions.
+BASIC should load as an ordinary disk command. Keep child execution bounds, HIMEM, command
+status, memory ownership and cleanup in the kernel. Track remaining private calls in the
+[BASIC access audit](commands/basic/AUDIT.md). Use one PR per step, in this order.
+
+1. **Move the session into BASIC’s workspace.** Move the 16 bytes reserved by
+   `resident::SESSION` into BASIC’s allocation. Bind both the CLI and language-card runtime
+   to the actual workspace address. Check that the session fits alongside existing data.
+   Test LIST ranges, RUN, STOP/CONT and a second invocation at a different workspace address.
+   Verify that EXIT releases the workspace and a fresh invocation inherits no session state.
+2. **Generalize output hooks.** Move `HOOKON` and Ctrl-D state into BASIC. Give the shell a
+   generic way to redirect output while a hook is active. Test ordinary output, Ctrl-D commands,
+   PR# redirection, pending INPUT and nested command errors. Verify that EXIT restores the
+   output vector before BASIC’s image is released.
+3. **Replace LoadProgram with LoadImage.** BASIC and EDIT supply the AS2 address range
+   `[$0801, $8000)`, file type policy and header validation. The kernel checks the full image
+   against caller bounds and live claims, reserves it through READ and CLOSE, and reports
+   whether a failed transfer may have changed memory. Support temporary loads and retained
+   claims with owner-checked replacement so BASIC can retire its private loader calls.
+   Test unaligned exact fits, overlaps, full-table replacement, preserved CONT after failed
+   preflight, invalidation after short reads and EDIT saves that cross a page boundary.
+4. **Remove runtime defaults.** Keep a generic language-card entry vector and component
+   registry. Let clients supply the entry address and component identity. Remove the kernel’s
+   `RUNTIME_ORG` default and `KernelComponent::BasicRuntime` dependency. Build without BASIC
+   headers, boot without BIN/BASIC and run a shell command. Then verify BASIC startup,
+   runtime reuse and EDIT behavior with an absent or incompatible runtime.
+
 ### Following milestones
 
-1. **BASIC arena and public MAIN allocation.** Migrate the BASIC arena
-   and remaining MAIN writers to the manager, modeling persistent destinations and checking all overlaps.
-   Extend the [kernel interface](#kernel-interface) with FreeMem. Keep interior
-   gaps unavailable until all writers respect the table. Test exact fits, fragmentation, overflow,
-   table exhaustion, stale handles, foreign frees, out-of-order frees and rollback.
-   Add a read-only kernel query that takes a start address and an exclusive ceiling and returns the
-   contiguous MAIN range available from that address. Stop at the first reservation and return an empty
-   range if the start is occupied. Replace EDIT’s `SAVELIMIT` table scan with this query. The query grants
-   no pages. If reservations can change while editing, repeat the query immediately before compilation.
+1. **FreeMem and MAIN queries.** Extend the [kernel interface](#kernel-interface) with
+   `FreeMem` for early release of command allocations by handle. Test stale handles, foreign
+   frees, out-of-order frees, rollback and automatic cleanup on command return. Migrate
+   remaining MAIN writers to the manager and keep interior gaps unavailable until all writers
+   respect the table. Test exact fits, fragmentation, overflow and table exhaustion.
 
-   Migrate BASIC and EDIT to `KernelService::LoadImage`. Both callers supply the AS2 destination range
-   `[$0801, $8000)` and validate the header and version. The kernel checks the entire image against
-   the supplied bounds and live reservations, holds a temporary claim through READ and CLOSE, and
-   reports on failure whether the transfer may have changed memory.
+   Add a read-only kernel query for the contiguous MAIN range from a start address to an
+   exclusive ceiling. Stop at the first reservation and return an empty range if the start is
+   occupied. Replace EDIT’s `SAVELIMIT` scan with this query and preserve its ability to replace
+   BASIC’s program. The query grants no pages. Repeat it immediately before compilation if
+   reservations can change while editing.
 2. **BASIC arena and loans.** Use AllocLargest for the heap after accounting for the
    program and runtime workspace. BASIC owns and manages
    its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.
@@ -559,6 +586,7 @@ largest ordinary MAIN interval and peak program record count are unchanged.
    LOMEM/HIMEM, program replacement, nested commands and error unwinding.
 3. **AUX allocations and transfers.** Keep whole expansion leases working. Add page allocations in
    supported AUX mappings when required, respecting AUX0's fixed reservations and whole-bank claims.
+   Use them to relocate EDIT.AUX and size its gap buffer dynamically.
    Introduce bank-aware access helpers with explicit mapping, zero-page, stack and interrupt restoration.
    Test stock 128 KiB and sparse/mirrored expansion hardware, overlaps, failed transfers and nested calls.
    Measure resident size and bank-switching cost before adding more allocation policies.
