@@ -4,7 +4,7 @@
 				.segment	RESIDENT
 				.namespace	memory
 
-REGIONS			.equ	.segment("SHELL").start-PAGE_SIZE	; bootstrap owns the page below the shell
+REGIONS			.equ	.segment("SHELL").start-PAGE_SIZE as MemoryRegion	; bootstrap owns the page below the shell
 REGION_COUNT	.equ	32
 REGION_BYTES	.equ	REGION_COUNT*.size(MemoryRegion)
 BIT_MASK		.equ	7
@@ -100,7 +100,7 @@ BANK_STATE:
 				ldx		#0
 				jsr		FIND_BANK
 				bpl		:done
-				ldx		REGIONS+MemoryRegion.Owner,y
+				ldx		REGIONS.Owner,y
 :done
 				clc
 				rts
@@ -132,9 +132,9 @@ FIND_BANK:
 				beq		:absent
 				ldy		#0
 :scan
-				lda		REGIONS+MemoryRegion.Space,y
+				lda		REGIONS.Space,y
 				beq		:next
-				lda		REGIONS+MemoryRegion.Bank,y
+				lda		REGIONS.Bank,y
 				cmp		REQUEST_BANK
 				beq		:leased
 :next
@@ -193,12 +193,12 @@ BANK_FAILED:
 CLAIM_BANK:
 				jsr		NEW_REGION
 				bcs		ALLOC_DONE
-				sta		REGIONS+MemoryRegion.FirstPage,y
-				sta		REGIONS+MemoryRegion.PageCount,y
+				sta		REGIONS.FirstPage,y
+				sta		REGIONS.PageCount,y
 				lda		REQUEST_BANK
-				sta		REGIONS+MemoryRegion.Bank,y
+				sta		REGIONS.Bank,y
 				lda		#MemorySpace::AuxBank
-				sta		REGIONS+MemoryRegion.Space,y
+				sta		REGIONS.Space,y
 				ldy		REQUEST_BANK
 RETURN_HANDLE:
 				lda		NEXT_HANDLE
@@ -269,14 +269,14 @@ NEW_REGION:
 				inc		NEXT_HANDLE+1
 :commit
 				lda		NEXT_HANDLE
-				sta		REGIONS+MemoryRegion.Handle,y
+				sta		REGIONS.Handle,y
 				lda		NEXT_HANDLE+1
-				sta		REGIONS+MemoryRegion.Handle+1,y
+				sta		REGIONS.Handle+1,y
 				lda		stub::CURRENT_OWNER
-				sta		REGIONS+MemoryRegion.Owner,y
+				sta		REGIONS.Owner,y
 				lda		#0
-				sta		REGIONS+MemoryRegion.Flags,y
-				sta		REGIONS+MemoryRegion.Bank,y	; carry still clear from CHECK_SLOT
+				sta		REGIONS.Flags,y
+				sta		REGIONS.Bank,y	; carry still clear from CHECK_SLOT
 :done
 				rts
 
@@ -289,7 +289,7 @@ CHECK_SLOT:
 				beq		:noOwner
 				ldy		#0
 :scan
-				lda		REGIONS+MemoryRegion.Space,y
+				lda		REGIONS.Space,y
 				beq		:slot
 				nextRegion
 				bne		:scan
@@ -372,13 +372,13 @@ PLACE_MAIN:
 :scan
 				cpy		REPLACE
 				beq		:next
-				lda		REGIONS+MemoryRegion.Space,y
+				lda		REGIONS.Space,y
 				cmp		#MemorySpace::Main
 				bne		:next
-				lda		REGIONS+MemoryRegion.FirstPage,y
+				lda		REGIONS.FirstPage,y
 				cmp		BOUND_TOP
 				bcs		:next
-				adc		REGIONS+MemoryRegion.PageCount,y
+				adc		REGIONS.PageCount,y
 				cpx		#0
 				bne		:overlap
 				/* Keep automatic allocations below every live dynamic MAIN claim.
@@ -386,10 +386,10 @@ PLACE_MAIN:
 				cmp		resident::LOWPAGE
 				bcc		:next
 				beq		:next
-				ldx		REGIONS+MemoryRegion.Owner,y
+				ldx		REGIONS.Owner,y
 				beq		:overlap
 				ldx		#0
-				lda		REGIONS+MemoryRegion.FirstPage,y
+				lda		REGIONS.FirstPage,y
 				bra		:place
 :overlap
 				cmp		REQUEST_FIRST
@@ -418,11 +418,11 @@ PLACE_MAIN:
 :publish
 				clc
 				lda		REQUEST_FIRST
-				sta		REGIONS+MemoryRegion.FirstPage,y
+				sta		REGIONS.FirstPage,y
 				lda		REQUEST_PAGES
-				sta		REGIONS+MemoryRegion.PageCount,y
+				sta		REGIONS.PageCount,y
 				lda		#MemorySpace::Main
-				sta		REGIONS+MemoryRegion.Space,y
+				sta		REGIONS.Space,y
 				lda		REQUEST_FIRST
 :done
 				rts
@@ -455,15 +455,15 @@ FIND_OWNED_HANDLE:
 				ldy		#0
 :scan
 				lda		REQUEST_HANDLE
-				cmp		REGIONS+MemoryRegion.Handle,y
+				cmp		REGIONS.Handle,y
 				bne		:next
 				txa
-				cmp		REGIONS+MemoryRegion.Handle+1,y
+				cmp		REGIONS.Handle+1,y
 				bne		:next
-				lda		REGIONS+MemoryRegion.Space,y
+				lda		REGIONS.Space,y
 				cmp		BOUND_TOP
 				bne		:invalid
-				lda		REGIONS+MemoryRegion.Owner,y
+				lda		REGIONS.Owner,y
 				beq		:invalid
 				cmp		stub::CURRENT_OWNER
 				bne		:foreign
@@ -505,7 +505,7 @@ CLEAR_REPLACE:
 END_TRANSFER:
 				pha
 				lda		#MemorySpace::Unused
-				sta		REGIONS+MemoryRegion.Space,y
+				sta		REGIONS.Space,y
 				pla
 				rts
 
@@ -519,14 +519,14 @@ RETIRE_IMAGE:
 				beq		:missing
 				ldy		#0
 :scan
-				lda		REGIONS+MemoryRegion.Space,y
+				lda		REGIONS.Space,y
 				cmp		#MemorySpace::Main
 				bne		:next
 				txa
-				cmp		REGIONS+MemoryRegion.Owner,y
+				cmp		REGIONS.Owner,y
 				bne		:next
 				lda		resident::HIMEMPAGE
-				cmp		REGIONS+MemoryRegion.FirstPage,y
+				cmp		REGIONS.FirstPage,y
 				beq		:found
 :next
 				nextRegion
@@ -548,10 +548,10 @@ RELEASE_OWNER:
 				ldy		#0
 :scan
 				txa
-				cmp		REGIONS+MemoryRegion.Owner,y
+				cmp		REGIONS.Owner,y
 				bne		:next
 				lda		#MemorySpace::Unused
-				sta		REGIONS+MemoryRegion.Space,y
+				sta		REGIONS.Space,y
 :next
 				nextRegion
 				bne		:scan

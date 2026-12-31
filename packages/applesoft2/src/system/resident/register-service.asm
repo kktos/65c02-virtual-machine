@@ -34,16 +34,16 @@ ENTRY:
 					lda		(PTR)
 					sta		stub::IDS,y
 					lda		stub::CURRENT_OWNER
-					sta		stub::DISPATCHTABLE+ServiceEntry.Owner,x
+					sta		stub::DISPATCH_ROW.Owner,x
 					ldy		#ServiceDescriptor.Flags
 					lda		(PTR),y
-					sta		stub::DISPATCHTABLE+ServiceEntry.Flags,x
+					sta		stub::DISPATCH_ROW.Flags,x
 					dey
 					lda		(PTR),y
-					sta		stub::DISPATCHTABLE+ServiceEntry.Target+1,x
+					sta		stub::DISPATCH_ROW.Target+1,x
 					dey
 					lda		(PTR),y
-					sta		stub::DISPATCHTABLE+ServiceEntry.Target,x
+					sta		stub::DISPATCH_ROW.Target,x
 					clc
 					rts
 				.end

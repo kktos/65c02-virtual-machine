@@ -57,13 +57,13 @@ ENTRY:
 					jsr		resident::LOOKUP_SERVICE
 					bcs		:invalid
 
-					lda		DISPATCHTABLE+ServiceEntry.Target,x
+					lda		DISPATCH_ROW.Target,x
 					sta		:invoke+1
-					lda		DISPATCHTABLE+ServiceEntry.Target+1,x
+					lda		DISPATCH_ROW.Target+1,x
 					sta		:invoke+2
 
 					lda		#RETURN_LC2
-					bit		DISPATCHTABLE+ServiceEntry.Flags,x
+					bit		DISPATCH_ROW.Flags,x
 					bmi		:rom_or_lc2
 					bvs		:lc1
 					bne		:toBank2
@@ -81,7 +81,7 @@ ENTRY:
 :returnbank
 					; The switch access changed N, V and Z. Reload bit 1.
 					lda		#RETURN_LC2
-					bit		DISPATCHTABLE+ServiceEntry.Flags,x
+					bit		DISPATCH_ROW.Flags,x
 					beq		:call
 
 :toBank2

@@ -9,15 +9,15 @@
 				.include	"../../includes/stub.entrypoints.asm"
 				.include	"../../includes/stub.intf.asm"
 
-StubDispatch	.equ	STUB+StubEntrypoints.Dispatch	; JSR followed by a one-byte selector
-LCENTERADDR		.equ	STUB+StubEntrypoints.LCEnter
-LCVECTORADDR	.equ	STUB+StubEntrypoints.LCVector
-StubRegisterService	.equ	STUB+StubEntrypoints.RegisterService	; JSR with the descriptor pointer in A/X
+StubDispatch	.equ	STUB.Dispatch	; JSR followed by a one-byte selector
+LCENTERADDR		.equ	STUB.LCEnter
+LCVECTORADDR	.equ	STUB.LCVector
+StubRegisterService	.equ	STUB.RegisterService	; JSR with the descriptor pointer in A/X
 
 /*
  * The crossing to aux RAM. The aux code is entered with RAMRD and RAMWRT on, ALTZP off (main's zero page and stack),
  * the interrupts masked. It leaves by a JMP to AUXLEAVEADDR with the stack as it found it, which returns from the
  * JSR to AUXENTERADDR with the caller's flags and the aux code's A, X and Y. The stub owns $BC00-$BEFF in aux RAM too.
  */
-AUXENTERADDR	.equ	STUB+StubEntrypoints.AuxEnter	; JSR with A/X holding the aux code's address
-AUXLEAVEADDR	.equ	STUB+StubEntrypoints.AuxLeave	; JMP from the aux code
+AUXENTERADDR	.equ	STUB.AuxEnter	; JSR with A/X holding the aux code's address
+AUXLEAVEADDR	.equ	STUB.AuxLeave	; JMP from the aux code

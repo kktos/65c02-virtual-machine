@@ -132,7 +132,7 @@ GC:
 				cpx		ES
 				bcs		:go
 
-				lda		ESTK+ExprEntry.Type,x
+				lda		ESTK.Type,x
 				cmp		#ValueType::String
 				bne		:nx
 
