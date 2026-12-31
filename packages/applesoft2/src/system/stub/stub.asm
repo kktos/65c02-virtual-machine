@@ -16,8 +16,7 @@
 				.segment	STUB
 
 /* Fixed entries (shell/includes/stub.calls.asm). */
-ENTRYPOINTS
-				.res	StubEntrypoints {
+ENTRYPOINTS:	.res	StubEntrypoints {
 					Dispatch:		{ Target: DISPATCH },
 					LCEnter:		{ Target: LCENTER },
 					RegisterService: { Target: resident::REGISTER_SERVICE },
@@ -71,7 +70,7 @@ LCENTER:
 				rts
 
 :enter
-				jmp		(ENTRYPOINTS+StubEntrypoints.LCVector)
+				jmp		(ENTRYPOINTS.LCVector)
 
 :saveZP
 				ldx		#sys::ZP_LEN-1
