@@ -427,9 +427,10 @@ on a stock //e and preserve existing shell and BASIC behavior.
 | Persistent program | Retain the loaded BASIC program at its actual MAIN address | [#445](https://github.com/kktos/65c02-virtual-machine/pull/445) |
 | Resident space | Track the program slot in BASIC and recover 113 resident bytes | [#446](https://github.com/kktos/65c02-virtual-machine/pull/446) |
 | BASIC session | Move the session into BASIC’s workspace and recover 16 resident bytes | [#448](https://github.com/kktos/65c02-virtual-machine/pull/448) |
-
-Next, generalize output hooks as part of [removing BASIC dependencies from the kernel](#removing-basic-dependencies-from-the-kernel).
-Finish that work before adding [FreeMem and the remaining allocation services](#following-milestones).
+| Output hooks | Let BASIC supply the legacy Ctrl-D handler and share shell port routines | [#450](https://github.com/kktos/65c02-virtual-machine/pull/450), [#451](https://github.com/kktos/65c02-virtual-machine/pull/451) |
+| LoadImage | Use a generic image loader for BASIC and EDIT | [#452](https://github.com/kktos/65c02-virtual-machine/pull/452) |
+| Runtime defaults | Build and boot ASOFT2.SYSTEM independently of BASIC | [#453](https://github.com/kktos/65c02-virtual-machine/pull/453) |
+| FreeMem | Release command-owned MAIN allocations early by handle | Next (Part VII) |
 
 ### Command loader reservations
 
@@ -533,8 +534,8 @@ largest ordinary MAIN interval and peak program record count are unchanged.
 
 The goal is to build and boot ASOFT2.SYSTEM without BIN/BASIC or BASIC-specific definitions.
 BASIC should load as an ordinary disk command. Keep child execution bounds, HIMEM, command
-status, memory ownership and cleanup in the kernel. Track remaining private calls in the
-[BASIC access audit](commands/basic/AUDIT.md). Use one PR per step, in this order.
+status, memory ownership and cleanup in the kernel. The four steps below are complete.
+See the [BASIC access audit](commands/basic/AUDIT.md) for the kernel interfaces used by BASIC.
 
 1. **Move the session into BASIC’s workspace (complete).** The 16-byte session follows
    the command path at offset $AB. The workspace uses 187 bytes, leaving 69 free before
@@ -569,18 +570,20 @@ status, memory ownership and cleanup in the kernel. Track remaining private call
 
 ### Following milestones
 
-1. **FreeMem and MAIN queries.** Extend the [kernel interface](#kernel-interface) with
-   `FreeMem` for early release of command allocations by handle. Test stale handles, foreign
-   frees, out-of-order frees, rollback and automatic cleanup on command return. Migrate
-   remaining MAIN writers to the manager and keep interior gaps unavailable until all writers
-   respect the table. Test exact fits, fragmentation, overflow and table exhaustion.
-
-   Add a read-only kernel query for the contiguous MAIN range from a start address to an
+1. **FreeMem (next, Part VII).** Extend the [kernel interface](#kernel-interface) with
+   `FreeMem` for early release of command-owned MAIN allocations by handle. Reject stale and
+   foreign handles and protect loader reservations. Keep HIMEM below any live allocation
+   when releases occur out of order. Test rejected releases, out-of-order frees, rollback
+   and automatic cleanup on command return.
+2. **MAIN queries and writer migration.** Add a read-only kernel query for the contiguous
+   MAIN range from a start address to an
    exclusive ceiling. Stop at the first reservation and return an empty range if the start is
    occupied. Replace EDIT’s `SAVELIMIT` scan with this query and preserve its ability to replace
    BASIC’s program. The query grants no pages. Repeat it immediately before compilation if
-   reservations can change while editing.
-2. **BASIC arena and loans.** Use AllocLargest for the heap after accounting for the
+   reservations can change while editing. Migrate remaining MAIN writers to the manager
+   and keep interior gaps unavailable until all writers respect the table. Test exact fits,
+   fragmentation, overflow and table exhaustion.
+3. **BASIC arena and loans.** Use AllocLargest for the heap after accounting for the
    program and runtime workspace. BASIC owns and manages
    its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.
    When BASIC is suspended, use LOADBASE/LOADTOP as the starting point for explicitly lending unused
@@ -588,13 +591,13 @@ status, memory ownership and cleanup in the kernel. Track remaining private call
    child claims without double counting, and revoke loans before BASIC resumes. Do not allow heap
    growth or persistent child allocations to invalidate a loan. Test workspace initialization,
    LOMEM/HIMEM, program replacement, nested commands and error unwinding.
-3. **AUX allocations and transfers.** Keep whole expansion leases working. Add page allocations in
+4. **AUX allocations and transfers.** Keep whole expansion leases working. Add page allocations in
    supported AUX mappings when required, respecting AUX0's fixed reservations and whole-bank claims.
    Use them to relocate EDIT.AUX and size its gap buffer dynamically.
    Introduce bank-aware access helpers with explicit mapping, zero-page, stack and interrupt restoration.
    Test stock 128 KiB and sparse/mirrored expansion hardware, overlaps, failed transfers and nested calls.
    Measure resident size and bank-switching cost before adding more allocation policies.
-4. **Modules, streams and alternative execution mappings.** Use the manager for
+5. **Modules, streams and alternative execution mappings.** Use the manager for
    [module placement](MODULES.md#memory-placement), rollback and buffer reuse. Verify child borrowing,
    strict BASIC bounds and a live file during another load. Continue with
    [streams](STREAMS.md#delivery-and-verification), EDIT and other commands. Executing code from an AUX
