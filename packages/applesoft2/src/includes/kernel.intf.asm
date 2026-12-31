@@ -71,12 +71,12 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
    The kernel places and reserves MAIN command images for the shell. MainBounds grants no pages.
    AUX selector zero is reserved to the system. Expansion leases do not change the mapping.
    Synchronous, non-reentrant service; do not call from interrupt handlers. */
-				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem, AllocLargest, CheckRegionCapacity }
+				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem, AllocLargest, CheckRegionCapacity, FreeMem }
 				.enum	MemorySpace { Unused = 0, Main, Aux, MainLC1, MainLC2, MainLCShared, AuxLC1, AuxLC2, AuxLCShared, AuxBank }
 /* Unused slots have Space = Unused; their other fields are unspecified. Bank is zero for MAIN
    and base AUX. AuxBank reserves a whole physical expansion bank; FirstPage and PageCount are zero.
    Fixed reservations have owner and handle zero. */
-				.enum	MemoryRegionFlag { Fixed = 1, Program, Image = 4 }
+				.enum	MemoryRegionFlag { Fixed = 1, Program, Image = 4, Allocation = 8 }
 				.struct	MemoryRegion {
 					Space			.byte
 					Bank			.byte
@@ -92,18 +92,21 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 				.enum	MemoryError { InvalidOp = 1, InvalidBank, Busy, NoMemory, TableFull, InvalidHandle, NotOwner, NoOwner, HandleExhausted }
 
 /**
- * Queries or reserves physical memory using KernelService::Memory.
+ * Queries, reserves or releases physical memory using KernelService::Memory.
  * @param operation - MemoryOp selector.
  * @in D - Clear (kernel calling convention).
- * @in X - AllocMem: nonzero count of contiguous pages, held until command exit.
+ * @in X - AllocMem: nonzero count of contiguous pages.
  * @in Y - AllocMem/AllocLargest: MemorySpace::Main. Other spaces return InvalidBank.
  * @in X - BankState/ReserveBank: physical AUX selector.
  * @in X,Y - FreeBank: lease handle, low/high.
+ * @in X,Y - FreeMem: handle from AllocMem or AllocLargest, low/high.
  * @out C - Clear on success; set on failure, A = MemoryError.
  * @out D - Clear.
  * @out A,X,Y - AllocMem: opaque handle low/high and first page (address = Y * PAGE_SIZE).
  * @out A,X,Y - AllocLargest: read-only MemoryRegion pointer low/high and first page.
  * Read PageCount and Handle from this record while the allocation is live.
+ * FreeMem accepts only live allocations of the active command. Releasing at HIMEM
+ * raises it to the next live MAIN claim or the caller's saved ceiling.
  * @out C - CheckRegionCapacity: clear if a new slot and handle are available to the active command.
  * @out A,X - MainBounds: candidate lower and exclusive upper MAIN pages (not free-memory accounting).
  * @out A,X,Y - GetRegions: read-only MAIN pointer to the MemoryRegion table and its slot count.

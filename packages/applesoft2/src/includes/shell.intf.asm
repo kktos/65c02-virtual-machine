@@ -16,10 +16,6 @@
 CMD_PTR			.equ	$06				; main zero-page scratch pointer for commands
 PATH_ARGS		.equ	CMD_PTR			; pointer to the command arguments
 
-/* The memory ceiling (a page) from before the running command loaded: the shell sets it before it calls a command
-   and restores the outer command's value when it returns, so it holds for the invocation, nested commands included. */
-CMD_HIMEM		.equ	$05
-
 /**
  * Prints "USAGE: ", the text and a CR.
  * @param text - Address of the usage text.

@@ -2,8 +2,8 @@
 				.include	"../includes/stub.entrypoints.asm"
 				.segment	RELOCATOR { start: $2000, size: 0 }
 				.segment	MAPNAMES { start: $DF00, size: 0 }
-				.segment	SHELL { start: $A500, size: 0 }
-				.segment	RESIDENT { start: $AD00, size: 0 }
+				.segment	SHELL { start: $A400, size: 0 }
+				.segment	RESIDENT { start: $AC00, size: 0 }
 				.segment	ALIASOVERLAY { start: $B600, size: 0 }
 				.segment	STUBHELPERS { start: $BC00, size: 0, banksize: $100 }
 				// STUB start should be a label as it is shared with the commands

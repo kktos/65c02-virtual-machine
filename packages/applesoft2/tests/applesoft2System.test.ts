@@ -987,7 +987,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
-		expect(call(memoryOps.CHECKREGIONCAPACITY! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		expect(call(memoryOps.FREEMEM! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		const alloc = (pages: number) => call(memoryOps.ALLOCMEM!, pages, memorySpaces.MAIN!);
 		m.bus.write(LOADBASE!, 0x7d);
@@ -1072,6 +1072,98 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		const full = snapshot();
 		expect(largest()).toBe(memoryErrors.TABLEFULL);
 		expect(snapshot()).toEqual(full);
+	});
+
+	it("frees only live owned MAIN allocations and recovers the contiguous HIMEM window", () => {
+		const m = bootSystem(newFiles());
+		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces, memoryRegionFlags } =
+			dispatcherSymbols();
+		const { REGIONS, NEXT_HANDLE } = memorySymbols();
+		const { HIMEMPAGE, LOADMODE, LOADBASE, LOADTOP } = residentSymbols();
+		const owner = stubSymbols().CURRENT_OWNER!;
+		const table = REGIONS!;
+		const recordSize = 8;
+		const handleOffset = 6;
+		const imagePage = 0x90;
+		const image = table + 12 * recordSize;
+		const first = image + recordSize;
+		const call = (op: number, x = 0, y = 0) => {
+			const code = assembleListing(
+				PROGRAM,
+				`LDX #${x}\nLDY #${y}\nLDA #${op}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
+			);
+			m.bus.load(PROGRAM, code);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			return {
+				a: m.regs.getUint8(REG_A_OFFSET),
+				x: m.regs.getUint8(REG_X_OFFSET),
+				y: m.regs.getUint8(REG_Y_OFFSET),
+				carry: m.regs.getUint8(REG_STATUS_OFFSET) & CARRY,
+			};
+		};
+		const handle = ({ a, x }: { a: number; x: number }) => a | (x << 8);
+		const free = (id: number) => call(memoryOps.FREEMEM!, id & 0xff, id >> 8);
+		const alloc = (pages: number) => call(memoryOps.ALLOCMEM!, pages, memorySpaces.MAIN!);
+		const himem = () => m.bus.read(HIMEMPAGE!);
+		const snapshot = () => ({
+			himem: himem(),
+			handle: word(m, NEXT_HANDLE!),
+			regions: m.bus.readPhysicalRange(table, 0x100),
+			markers: m.hypercalls.filter(isHimemMarker).length,
+		});
+		const rejects = (id: number, error: number) => {
+			const before = snapshot();
+			expect(free(id)).toMatchObject({ a: error, carry: CARRY });
+			expect(snapshot()).toEqual(before);
+		};
+
+		m.bus.write(owner, 1);
+		m.bus.write(0x05, INITIAL_HIMEM >> 8); // CMD_HIMEM
+		m.bus.write(HIMEMPAGE!, imagePage);
+		m.bus.write(LOADMODE!, 0x80);
+		m.bus.write(LOADBASE!, 0x70);
+		m.bus.write(LOADTOP!, 0x8e);
+		// The command and its retained LoadImage record use separate release paths.
+		const imageHandle = 0x00fe;
+		const retainedHandle = 0x00ff;
+		m.bus.load(image, Uint8Array.of(memorySpaces.MAIN!, 0, imagePage, 1, 1, 0, imageHandle, 0));
+		m.bus.load(
+			table + 31 * recordSize,
+			Uint8Array.of(memorySpaces.MAIN!, 0, 0x60, 1, 1, memoryRegionFlags.IMAGE!, retainedHandle, 0),
+		);
+		m.bus.write(NEXT_HANDLE!, 0xff);
+
+		const high = alloc(1);
+		expect(high).toMatchObject({ carry: 0, y: 0x8d });
+		expect(handle(high)).toBe(0x0100);
+		const low = alloc(2);
+		expect(low).toMatchObject({ carry: 0, y: 0x8b });
+		const bank = call(memoryOps.ALLOCBANK!);
+		expect(bank.carry).toBe(0);
+		rejects(0, memoryErrors.INVALIDHANDLE!);
+		rejects(imageHandle, memoryErrors.INVALIDHANDLE!);
+		rejects(retainedHandle, memoryErrors.INVALIDHANDLE!);
+		rejects(handle(bank), memoryErrors.INVALIDHANDLE!);
+		m.bus.write(owner, 2);
+		rejects(handle(low), memoryErrors.NOTOWNER!);
+		m.bus.write(owner, 1);
+
+		expect(free(handle(high)).carry).toBe(0);
+		expect(m.bus.read(first)).toBe(0);
+		expect(himem()).toBe(low.y);
+		const largest = call(memoryOps.ALLOCLARGEST!, 0, memorySpaces.MAIN!);
+		expect(largest).toMatchObject({ carry: 0, y: 0x70 });
+		expect(handle(largest)).toBe(first); // The vacated slot is reused with a new handle.
+		const largestHandle = word(m, first + handleOffset);
+		rejects(handle(high), memoryErrors.INVALIDHANDLE!);
+		expect(free(largestHandle).carry).toBe(0);
+		expect(himem()).toBe(low.y);
+		expect(free(handle(low)).carry).toBe(0);
+		expect(himem()).toBe(imagePage);
+		expect(call(memoryOps.MAINBOUNDS!)).toMatchObject({ a: 0x70, x: 0x8e, carry: 0 });
+		expect(m.hypercalls.filter(isHimemMarker).at(-1)?.region?.start).toBe(imagePage << 8);
+		expect(m.bus.read(image)).toBe(memorySpaces.MAIN);
 	});
 
 	it("returns the largest MAIN allocation to the shell even on command error", () => {

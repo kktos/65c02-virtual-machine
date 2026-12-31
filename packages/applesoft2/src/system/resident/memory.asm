@@ -50,6 +50,7 @@ SERVICE:
 
 TABLE:
 				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, ALLOC_MEM, ALLOC_LARGEST, CHECK_SLOT
+				.dw		FREE_MEM
 				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
 				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
@@ -208,7 +209,7 @@ ALLOC_DONE:
 
 /**
  * Allocate contiguous pages in the current command window. Keep HIMEM
- * below live allocations for legacy callers until command return.
+ * below live allocations for legacy callers.
  * @in A - Page count from SERVICE.
  * @in Y - MemorySpace, currently Main only.
  * @out A,X,Y - Handle low/high and first page on success.
@@ -218,8 +219,8 @@ ALLOC_MEM:
 				cpy		#MemorySpace::Main
 				bne		INVALID_BANK
 				tax						; reject zero before it can mean largest
-				beq		NO_ROOM
-				bra		AUTO_MAIN
+				bne		AUTO_MAIN
+				jmp		NO_ROOM
 
 /**
  * Grant the largest contiguous range eligible for automatic MAIN placement.
@@ -248,8 +249,11 @@ AUTO_MAIN:
 				plx						; restore request kind without changing carry
 				bcs		ALLOC_DONE
 				sta		resident::HIMEMPAGE
+				lda		#MemoryRegionFlag::Allocation
+				sta		REGIONS.Flags,y
+				txa
 				beq		:largest
-				tay
+				ldy		REQUEST_FIRST
 				bra		RETURN_HANDLE
 :largest
 				tya						; REGIONS is page aligned
@@ -448,7 +452,60 @@ FREE_BANK:
 :done
 				rts
 
-/* A/X = globally unique handle, Y = required space. Find the active owner's live slot. */
+/**
+ * Release an AllocMem or AllocLargest grant of the current command.
+ * @in A,Y - Handle, low/high (SERVICE moved the caller's X into A).
+ * @out C - Clear on success or set with MemoryError in A.
+ */
+FREE_MEM:
+				phy
+				plx
+				ldy		#MemorySpace::Main
+				jsr		FIND_OWNED_HANDLE
+				bcs		:done
+				lda		REGIONS.Flags,y
+				and		#MemoryRegionFlag::Allocation
+				beq		INVALID_HANDLE
+				lda		REGIONS.FirstPage,y
+				jsr		END_TRANSFER
+				cmp		resident::HIMEMPAGE
+				bne		:released
+
+				/* Recover the contiguous window above the old HIMEM. A release
+				   above HIMEM leaves the intervening live claim in charge. */
+				lda		CMD_HIMEM
+				sta		BOUND_TOP
+				ldy		#0
+:scan
+				lda		REGIONS.Space,y
+				cmp		#MemorySpace::Main
+				bne		:next
+				lda		REGIONS.FirstPage,y
+				cmp		resident::HIMEMPAGE
+				bcc		:next
+				cmp		BOUND_TOP
+				bcs		:next
+				sta		BOUND_TOP
+:next
+				nextRegion
+				bne		:scan
+				lda		BOUND_TOP
+				sta		resident::HIMEMPAGE
+				.if		VM_MEMORY_MAP
+					jsr		shell::MARKHIMEM
+				.end
+:released
+				clc
+:done
+				rts
+
+/**
+ * Find the active owner's live slot in the requested memory space.
+ * @in A,X - Handle, low/high.
+ * @in Y - Required MemorySpace.
+ * @out Y - Slot offset on success.
+ * @out C - Clear on success or set with MemoryError in A.
+ */
 FIND_OWNED_HANDLE:
 				sty		BOUND_TOP
 				sta		REQUEST_HANDLE
@@ -462,9 +519,9 @@ FIND_OWNED_HANDLE:
 				bne		:next
 				lda		REGIONS.Space,y
 				cmp		BOUND_TOP
-				bne		:invalid
+				bne		INVALID_HANDLE
 				lda		REGIONS.Owner,y
-				beq		:invalid
+				beq		INVALID_HANDLE
 				cmp		stub::CURRENT_OWNER
 				bne		:foreign
 				clc
@@ -472,12 +529,13 @@ FIND_OWNED_HANDLE:
 :next
 				nextRegion
 				bne		:scan
-:invalid
-				lda		#MemoryError::InvalidHandle
-				bra		:error
+				bra		INVALID_HANDLE
 :foreign
 				lda		#MemoryError::NotOwner
-:error
+				sec
+				rts
+INVALID_HANDLE:
+				lda		#MemoryError::InvalidHandle
 				sec
 				rts
 
