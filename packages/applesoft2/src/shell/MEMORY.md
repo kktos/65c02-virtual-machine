@@ -29,6 +29,7 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 | MainBounds | Returns the legacy candidate MAIN page interval, clamping strict BASIC bounds to HIMEM. It is not a grant or a free-space report. |
 | AllocMem | X = page count, Y = memory space (currently MAIN). Returns the handle in A/X and the first page in Y. |
 | AllocLargest | Y = MAIN. Returns the first page in Y and a read-only pointer to the granted MemoryRegion in A/X. |
+| FreeMem | X/Y = handle low/high. Releases an AllocMem or AllocLargest grant owned by the active command. |
 | GetRegions | Returns a read-only MAIN pointer (A/X) and slot count (Y) for the unified reservation table. Skip slots whose Space is Unused. |
 | BankState | Queries an actual AUX selector: absent (including mirrors), system (0), available or leased, with the lease owner. |
 | AllocBank | Leases the lowest available nonzero physical AUX selector. |
@@ -205,7 +206,7 @@ defines the available selectors. The kernel chooses placement and assigns the cu
 | --- | --- | --- | --- |
 | AllocMem | Memory space, nonzero page count | First page and handle | MAIN implemented |
 | AllocLargest | Memory space | First page, page count and handle for the largest usable contiguous range | MAIN implemented |
-| FreeMem | Handle | Release a live allocation owned by the caller | Planned |
+| FreeMem | Handle from AllocMem or AllocLargest in X/Y (low/high) | Release a live allocation owned by the caller | MAIN implemented |
 
 ### Allocation requests
 
@@ -238,9 +239,11 @@ Y returns its FirstPage. Read PageCount and Handle from that record before relea
     lda (CMD_PTR),y
 ```
 
-Both operations reject unsupported spaces with InvalidBank. Command exit automatically releases outstanding
-allocations. FreeMem will allow early release by handle and must reject stale or foreign handles
-and attempts to free protected loader records. FreeBank remains specific to whole expansion banks.
+Both allocation operations reject unsupported spaces with InvalidBank. Command exit automatically releases
+outstanding allocations. FreeMem releases an allocation early and leaves its bytes intact. Copy the handle
+out of the AllocLargest record before releasing it. FreeMem returns NotOwner for another invocation’s live
+MAIN allocation and InvalidHandle for stale handles, bank leases and the caller’s protected loader records.
+Use FreeBank for whole expansion banks and LoadImage to release retained images.
 
 The handle identifies the reservation. The returned address supports direct access without a lookup on each
 byte. Keep allocations stationary. Small objects such as BASIC strings, stream contexts and parser state are
@@ -264,11 +267,10 @@ their exclusive end. The kernel grants the remaining interval in one record, or 
 if it is empty. The page below the text screen and gaps above live command images are outside
 the normal automatic allocation window. The kernel only updates HIMEM after the grant succeeds.
 
-If a lower allocation is still live, freeing a higher one cannot raise the ceiling past it. During the
-transition distinguish space reusable by a private pool from space available to arbitrary commands. Only
-allocate into interior gaps after loaders, BLOAD, BASIC, EDIT compilation and other writers all respect
-reservations. Ultimately derive a compatible HIMEM from the contiguous window safe for legacy callers.
-A single ceiling cannot describe every free interval.
+Freeing above HIMEM leaves the ceiling in place. Freeing the allocation at HIMEM raises the ceiling to the
+first remaining MAIN claim above it or CMD_HIMEM, whichever comes first. The same LOADBASE and LOADTOP
+checks still apply to subsequent bounded requests. Only allocate into interior gaps after loaders, BLOAD,
+BASIC, EDIT compilation and other writers all respect reservations.
 
 ## Ownership and cleanup
 
@@ -430,7 +432,7 @@ on a stock //e and preserve existing shell and BASIC behavior.
 | Output hooks | Let BASIC supply the legacy Ctrl-D handler and share shell port routines | [#450](https://github.com/kktos/65c02-virtual-machine/pull/450), [#451](https://github.com/kktos/65c02-virtual-machine/pull/451) |
 | LoadImage | Use a generic image loader for BASIC and EDIT | [#452](https://github.com/kktos/65c02-virtual-machine/pull/452) |
 | Runtime defaults | Build and boot ASOFT2.SYSTEM independently of BASIC | [#453](https://github.com/kktos/65c02-virtual-machine/pull/453) |
-| FreeMem | Release command-owned MAIN allocations early by handle | Next (Part VII) |
+| FreeMem | Release command-owned MAIN allocations early by handle and recover the contiguous window | [#457](https://github.com/kktos/65c02-virtual-machine/pull/457) |
 
 ### Command loader reservations
 
@@ -570,11 +572,11 @@ See the [BASIC access audit](commands/basic/AUDIT.md) for the kernel interfaces 
 
 ### Following milestones
 
-1. **FreeMem (next, Part VII).** Extend the [kernel interface](#kernel-interface) with
-   `FreeMem` for early release of command-owned MAIN allocations by handle. Reject stale and
-   foreign handles and protect loader reservations. Keep HIMEM below any live allocation
-   when releases occur out of order. Test rejected releases, out-of-order frees, rollback
-   and automatic cleanup on command return.
+1. **FreeMem (complete, Part VII).** The [kernel interface](#kernel-interface) supports
+   early release of command-owned MAIN allocations. The instrumented kernel grows by 88 bytes
+   and ends at $B557 after moving down one page with the shell. The reservation table moves to
+   $A300–$A3FF, and the largest ordinary MAIN interval is now `[$0800, $A300)` (155 pages).
+   Rebuild ASOFT2.SYSTEM and the disk commands together.
 2. **MAIN queries and writer migration.** Add a read-only kernel query for the contiguous
    MAIN range from a start address to an
    exclusive ceiling. Stop at the first reservation and return an empty range if the start is

@@ -17,6 +17,10 @@
 
 PATH_DEST		.equ	$08				; pointer to the caller's PATHMAX+1 byte buffer
 
+/* Exclusive MAIN ceiling before the current disk command loaded. The shell
+   saves and restores it across nested commands. */
+CMD_HIMEM		.equ	$05
+
 /* Main zero page: address of the shell's scratch buffer for relocatable commands.
    The buffer is shared with the shell, so its contents do not survive a shell call. */
 CMD_SCRATCH		.equ	$0E
