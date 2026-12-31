@@ -9,7 +9,7 @@
  *   BASIC     (segment)  the BASIC prompt and compiler, linked separately as BIN/BASIC. That command carries the
  *                        runtime and the lister (the LISTER and RUNTIME segments of its own assembly) and installs them
  *                        in the aux language card itself, with its own relocator (shell/commands/basic/relocator.asm)
- *   MAPNAMES  MAPNAMES_ORG  the VM memory map's region names, aux language card bank 2
+ *   MAPNAMES  $DF00  the VM memory map's region names, aux language card bank 2
  *   STUBHELPERS STUBBASE the shell's quit and file-read helpers, in the page before the stub code
  *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
  *   STUBDATA  STUBDATA   stub variables and service table, in the page after the stub code
@@ -36,7 +36,7 @@
 				.include	"../includes/shell.abi.asm"
 				.include	"../includes/kernel.intf.asm"
 
-				.include	"../includes/basic.abi.asm"
+				.include	"../lib/fast-form/version.asm"
 
 				.include	"segments.asm"
 

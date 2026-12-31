@@ -9,6 +9,8 @@
 
 				.namespace	basic
 
+PROMPT_CH		.equ	']'|HIGHBIT
+
 BASICENTRY:
 				jsr		RegisterBasicServices
 				bcc		:registered
@@ -45,7 +47,7 @@ BASICENTRY:
 				lda		BASICEXIT
 				bne		LEAVE
 LOOP:
-				lda		#resident::PROMPT_CH
+				lda		#PROMPT_CH
 				sta		sys::PROMPT
 				jsr		sys::GETLN
 				jsr		EXEC

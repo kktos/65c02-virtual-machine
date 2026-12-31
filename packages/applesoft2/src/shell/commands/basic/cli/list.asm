@@ -48,7 +48,7 @@ LIST:
 :list
 				lda		#MODE_LIST
 				sta		session::DIRECT
-				callstub	session::LOADAT
+				jsr		RUN_RUNTIME
 				stz		session::DIRECT
 				jmp		sys::SETTXT
 
@@ -72,7 +72,7 @@ LISTFOREDIT:
 				stx		sys::CSW+1
 				lda		#MODE_EDIT
 				sta		session::DIRECT
-				callstub	session::LOADAT
+				jsr		RUN_RUNTIME
 				stz		session::DIRECT
 				ply
 				sty		sys::CSW+1

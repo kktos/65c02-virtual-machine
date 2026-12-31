@@ -1,6 +1,8 @@
 /*
  * Fixed entry addresses and selectors for the main-RAM stub.
- * The banked services use the runtime's aux zero page and stack.
+ * Set LCVECTORADDR to the entry address in aux LC bank 1 before calling LCENTERADDR from main RAM.
+ * LCENTERADDR passes A/X to the entry with aux zero page and stack and interrupts masked.
+ * The entry returns with RTS. The vector is shared, so set it before each entry.
  */
 				.once
 
@@ -8,7 +10,8 @@
 				.include	"../../includes/stub.intf.asm"
 
 StubDispatch	.equ	STUB+StubEntrypoints.Dispatch	; JSR followed by a one-byte selector
-LCENTERADDR		.equ	STUB+StubEntrypoints.LCEnter	; JSR with A/X holding the fast program address
+LCENTERADDR		.equ	STUB+StubEntrypoints.LCEnter
+LCVECTORADDR	.equ	STUB+StubEntrypoints.LCVector
 StubRegisterService	.equ	STUB+StubEntrypoints.RegisterService	; JSR with the descriptor pointer in A/X
 
 /*
@@ -18,14 +21,3 @@ StubRegisterService	.equ	STUB+StubEntrypoints.RegisterService	; JSR with the des
  */
 AUXENTERADDR	.equ	STUB+StubEntrypoints.AuxEnter	; JSR with A/X holding the aux code's address
 AUXLEAVEADDR	.equ	STUB+StubEntrypoints.AuxLeave	; JMP from the aux code
-
-
-/* Call the runtime with the program address in A/X, optionally loaded from a 16-bit pointer. */
-				.macro	callstub ...pointer
-					.assert	.len(pointer) <= 1, "callstub takes at most one program pointer"
-					.if		.len(pointer) == 1
-						lda		pointer[0]
-						ldx		pointer[0]+1
-					.end
-					jsr		LCENTERADDR
-				.end

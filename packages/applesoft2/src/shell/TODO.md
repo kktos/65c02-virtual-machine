@@ -33,9 +33,9 @@ The stub has a global service table. BASIC supplies its handlers and banking set
 
 - [x] The shell manages the output hook and CSW while BASIC supplies the legacy Ctrl-D handler. The shell's `PR#` and `IN#` port routines are shared with compiled BASIC. [Shell ports](ports.asm) · [BASIC hook](commands/basic/cli/hook.asm)
 - [ ] Investigate whether `PENDBUF`/`PENDLEN` are necessary when the caller asks `PREFIX` to queue its result. Check whether `sys::IBUF` (`$0200`) could retain the line until the next `INPUT`, including across another shell command or `GET`. [PREFIX](shell.asm) · [READLINE](commands/basic/runtime/statements/input.statement.asm)
-- [x] BASIC's [session state](commands/basic/session.asm), including its Ctrl-D state, lives in its allocated workspace. The resident still holds `LOADBASE`/`LOADTOP`/`LOADMODE` and `LCENTRY` (which defaults to `RUNTIME_ORG`).
-- [x] `LCENTER` calls the aux card's program through the resident `LCENTRY` (BASIC's relocator sets it to `RUNTIME_ORG`), and the direct-mode flag and `LIST` range (`DIRECT`, `DIRECT_FIRST`, `DIRECT_LAST`) moved from the stub data to the resident's BASIC state, so the stub names nothing of BASIC's. [Runtime entry](../system/stub/stub.asm#L167) · [Resident state](../system/resident/resident.asm#L510)
-- [x] The stub deletes the regions by the common `MAP_PREFIX` (the VM removes by name prefix), so it no longer names BASIC's runtime and lister regions; BASIC's `ADDREGIONS` adds them. [Region names](../system/regions.asm#L5) · [VM cleanup](../system/stub/stub.asm#L16)
+- [x] BASIC's [session state](commands/basic/session.asm), including its Ctrl-D state, lives in its allocated workspace. The kernel manages the child command bounds in `LOADBASE`, `LOADTOP` and `LOADMODE`.
+- [x] BASIC sets the stub's language-card vector before running or listing a program and publishes its installed version through the kernel's component registry. [Stub API](includes/stub.calls.asm) · [BASIC runtime entry](commands/basic/cli/run.asm) · [Kernel interface](../includes/kernel.intf.asm)
+- [x] BASIC owns the VM labels for its runtime and lister. The stub removes regions by the common `MAP_PREFIX` on quit. [BASIC relocator](commands/basic/cli/relocator.asm) · [System region names](../system/regions.asm)
 
 ## BASIC input
 

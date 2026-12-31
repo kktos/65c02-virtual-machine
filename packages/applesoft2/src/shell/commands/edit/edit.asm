@@ -50,7 +50,7 @@ EDIT:
 				jmp		FAIL
 :eighty
 				stz		RUNTIME_READY
-				ldx		#KernelComponent::BasicRuntime
+				ldx		#BASIC_RUNTIME_COMPONENT
 				dispatch	KernelService::GetComponent
 				bcs		:runtime
 				cmp		#BASIC_RUNTIME_VERSION

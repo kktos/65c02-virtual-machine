@@ -4,7 +4,8 @@
 /* Kernel services require binary mode (D clear) on entry. Callers must leave decimal mode
    before calling; the stub restores the caller's flags before entering the handler. */
 				.enum	KernelService { MarkCommandFailed = SYSTEM_ID + $21, GetComponent, SetComponent, GetRamInfo, Memory, LoadImage }
-				.enum	KernelComponent { BasicRuntime }
+/* Client ABIs assign component IDs in [0, COMPONENT_COUNT). */
+COMPONENT_COUNT	.equ	3
 COMPONENT_ABSENT	.equ	0
 				.enum	LoadErrorSource { ProDOS = 0, Kernel }
 				.enum	LoadError { InvalidPath = 0, NotBinary, AddressOutOfRange, TooLarge, InvalidClaim }
@@ -45,7 +46,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  * MarkCommandFailed records a command failure for the active SHELL statement.
  * It takes no arguments and preserves A, X, Y and carry.
  *
- * GetComponent reads the registered version for component X (a KernelComponent ID) and preserves X and Y.
+ * GetComponent reads the registered version for component ID X and preserves X and Y.
  * C clear: A is the version, or COMPONENT_ABSENT if the component is absent.
  * C set: unknown component ID.
  *

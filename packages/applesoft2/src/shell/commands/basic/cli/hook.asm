@@ -81,7 +81,7 @@ HOOK:
 				lda		session::CHAIN
 				beq		:resume
 
-				ldx		resident::SP0				; a RUN: the program is gone, the runtime's stack too (as an error does): back to RUN's loop
+				ldx		SP0				; a RUN: the program is gone, the runtime's stack too (as an error does): back to RUN's loop
 				txs
 				rts
 
