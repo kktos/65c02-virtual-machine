@@ -2,17 +2,18 @@
  * ASOFT2.SYSTEM (docs/APPLESOFT2.md): Applesoft2 in one ProDOS system file. Each part is assembled at the
  * address it runs at, in a segment; the linker script (asoft2.linker.asm) lays them out in the file, and the relocator
  * (system/relocator.asm) copies them to their places.
+ * See segments.asm for the segment addresses.
  *
- *   RELOCATOR $2000             relocates the images after ProDOS loads the file
- *   SHELL     (segment)  the ProDOS shell, which uses the kernel
- *   RESIDENT  (segment)  the resident kernel: shared services for the shell and BASIC, in main RAM, above the shell
- *   BASIC     (segment)  the BASIC prompt and compiler, linked separately as BIN/BASIC. That command carries the
- *                        runtime and the lister (the LISTER and RUNTIME segments of its own assembly) and installs them
- *                        in the aux language card itself, with its own relocator (shell/commands/basic/relocator.asm)
- *   MAPNAMES  MAPNAMES_ORG  the VM memory map's region names, aux language card bank 2
- *   STUBHELPERS STUBBASE the shell's quit and file-read helpers, in the page before the stub code
- *   STUB      STUB       the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
- *   STUBDATA  STUBDATA   stub variables and service table, in the page after the stub code
+ *   RELOCATOR   relocates the images after ProDOS loads the file
+ *   SHELL       the ProDOS shell, which uses the kernel
+ *   RESIDENT    the resident kernel: shared services for the shell and BASIC, in main RAM, above the shell
+ *   BASIC       the BASIC prompt and compiler, linked separately as BIN/BASIC. That command carries the
+ *               runtime and the lister (the LISTER and RUNTIME segments of its own assembly) and installs them
+ *               in the aux language card itself, with its own relocator (shell/commands/basic/relocator.asm)
+ *   MAPNAMES    the VM memory map's region names, aux language card bank 2
+ *   STUBHELPERS the shell's quit and file-read helpers, in the page before the stub code
+ *   STUB        the entry and the service dispatcher (stub/stub.asm), main RAM just under ProDOS' global page
+ *   STUBDATA    stub variables and service table, in the page after the stub code
  *
  * Build: `pnpm build` in this folder writes build/ASOFT2.SYSTEM and the disk commands.
  */
@@ -36,7 +37,7 @@
 				.include	"../includes/shell.abi.asm"
 				.include	"../includes/kernel.intf.asm"
 
-				.include	"../includes/basic.abi.asm"
+				.include	"../lib/fast-form/version.asm"
 
 				.include	"segments.asm"
 

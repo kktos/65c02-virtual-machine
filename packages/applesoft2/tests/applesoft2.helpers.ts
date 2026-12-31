@@ -59,7 +59,8 @@ const CHRGET = 0xb1; // the ROM's CHRGET copy and RNDSEED ($B1-$CD), set by the 
 const RNDSEED_END = 0xcd;
 export const STUB_BASE = 0xbc00; // the stub's first page: its helpers
 export const STUB = STUB_BASE + 0x100; // main RAM: JMP to the dispatcher
-export const STUB_RUN = STUB + 3; // JMP to the runtime entry
+export const STUB_RUN = STUB + 3; // JMP to LCEnter
+export const STUB_LC_VECTOR = STUB + 5 * 3; // word after the five JMP entries
 export const PROGRAM = 0x6800; // between the test driver and the graphics shape table
 export const DRIVER = 0x6000;
 export const SPIN = DRIVER + 7; // where the driver waits once the runtime has returned
@@ -338,6 +339,8 @@ export const installRuntime = (m: Machine, runtime: Uint8Array, aux = true) => {
 	romOn(m);
 	m.bus.altZp = false;
 	stubBytes.forEach((byte, i) => m.bus.write(STUB_BASE + i, byte));
+	m.bus.write(STUB_LC_VECTOR, RUNTIME & 0xff);
+	m.bus.write(STUB_LC_VECTOR + 1, RUNTIME >> 8);
 	residentBytes.forEach((byte, i) => m.bus.write(SHELL_ORG + i, byte));
 	// Direct runtime fixtures bypass the installer. Seed its table from the same boot records.
 	const start = symbols.SYSTEM!.FIXED_REGIONS! - SYSTEM_ORG;
@@ -371,7 +374,7 @@ export const dispatcherSymbols = () => ({
 	memoryBankStates: symbols.MEMORYBANKSTATE!,
 	memorySpaces: symbols.MEMORYSPACE!,
 	memoryRegionFlags: symbols.MEMORYREGIONFLAG!,
-	components: symbols.KERNELCOMPONENT!,
+	basicRuntimeComponent: basicSymbols.global!.BASIC_RUNTIME_COMPONENT!,
 	registerService: STUB + 6, // third JMP in StubEntrypoints
 	slotCount: symbols.global!.SERVICE_COUNT!,
 	mapRom: symbols.global!.MAP_ROM!,

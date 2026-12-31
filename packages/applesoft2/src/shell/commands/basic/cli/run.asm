@@ -80,11 +80,14 @@ ENTERBASIC:
 				ldx		#>HOOK
 				jmp		shell::WITH_OUTPUT_HOOK
 
+/** Enters the BASIC runtime with the loaded program address. */
 RUN_RUNTIME:
+				lda		#<runtime::START
+				sta		LCVECTORADDR
+				lda		#>runtime::START
+				sta		LCVECTORADDR+1
 				lda		session::LOADAT
 				ldx		session::LOADAT+1
-
-				callstub
-				rts
+				jmp		LCENTERADDR
 
 

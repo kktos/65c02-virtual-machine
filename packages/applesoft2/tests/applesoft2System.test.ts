@@ -64,6 +64,7 @@ import {
 	editSymbols,
 	STUB,
 	STUB_BASE,
+	STUB_LC_VECTOR,
 	STUB_RUN,
 	typeKeys,
 	type Machine,
@@ -86,7 +87,7 @@ const BANK_SIZE = 0x10000;
 const BASIC_RUNTIME_MLI = 0xf7f3;
 const STUB_PAGE_BITS = 0x0e; // $BC, $BD and $BE in the BITMAP's byte $BF6F
 const STUB_MAP_BYTE = BITMAP + 23;
-const STUB_ENTRIES_SIZE = 5 * 3; // StubEntrypoints: five JMPs
+const STUB_ENTRIES_SIZE = STUB_LC_VECTOR + 2 - STUB;
 const GETLN = 0xfd6a; // the command line's input: reached at each prompt
 const PROMPT = 0x33; // monitor prompt character
 const PROGRAM = 0x4000; // where the test's program is compiled for: not the command line's page
@@ -663,15 +664,17 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		}
 	});
 
-	it("installs the stub under ProDOS and the monitor in the aux card, then shows the shell prompt", () => {
-		const m = bootSystem(newFiles());
+	it("boots and runs a disk command without BASIC or BASIC.LC", () => {
+		const files = aliasFiles();
+		files.files.delete("/VOL/BIN/BASIC");
+		files.files.delete("/VOL/BIN/BASIC.LC");
+		const m = bootSystem(files);
 		expect(m.bus.read(PROMPT) & 0x7f).toBe(">".charCodeAt(0));
 		expect(screenOutput(m)).toEqual([`APPLESOFT2 ${MAGIC[1]}.0`, "256K RAM", "HELP FOR THE COMMANDS"]);
 		expect(m.bus.read(STUB_MAP_BYTE) & STUB_PAGE_BITS).toBe(STUB_PAGE_BITS);
 		expect(m.bus.auxbank2.slice(0, listerBytes.length)).not.toEqual(listerBytes); // BASIC's: not installed yet
 		expect(m.bus.read(STUB)).toBe(0x4c); // JMP to DISPATCH
 		expect(m.bus.read(STUB_RUN)).toBe(0x4c); // JMP to LCENTER
-		expect(m.bus.read(BASIC_ORG + 1)).not.toBe(shellBasic[1]); // BASIC has not been loaded
 		const regions = m.hypercalls.filter((call) => call.cmd === HC_ADD_REGION).map((call) => call.region);
 		const stubRegions = regions.filter(({ start }) => start >= STUB_BASE && start < MLI);
 		expect(stubRegions).toHaveLength(3);
@@ -692,6 +695,34 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			{ name: "Asoft2 ProDOS I/O Buf", start: 0xb800, size: 0x400, bank: 0 },
 			{ name: "Asoft2 Aux Monitor", start: 0xf800, size: 0x800, bank: 1 },
 		]);
+		expect(type(m, files, "ECHO ready")).toMatch(/\nready$/);
+	});
+
+	it("enters an address supplied by a language-card client", () => {
+		const m = bootSystem(newFiles());
+		const entry = LC_ORG + 0x100;
+		const result = PROGRAM + 0x100;
+		const client = assembleListing(entry, `STA ${result}\nSTX ${result + 1}\nRTS`);
+		m.bus.altZp = true;
+		m.bus.read(LC_RAM_ON);
+		m.bus.read(LC_RAM_ON);
+		client.forEach((byte, i) => m.bus.write(entry + i, byte));
+		m.bus.read(LC_ROM_ON);
+		m.bus.altZp = false;
+
+		const caller = assembleListing(PROGRAM, `LDA #$12\nLDX #$34\nJSR ${STUB_RUN}`);
+		const call = () => {
+			m.bus.load(PROGRAM, caller);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + caller.length);
+		};
+		call();
+		expect(word(m, result)).toBe(0);
+		m.bus.write(STUB_LC_VECTOR, entry & 0xff);
+		m.bus.write(STUB_LC_VECTOR + 1, entry >> 8);
+		call();
+		expect(word(m, result)).toBe(0x3412);
+		expect(m.bus.altZp).toBe(false);
 	});
 
 	it("reports 128K when the auxiliary bank selector has no effect", () => {
@@ -1498,6 +1529,33 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			expect(type(m, files, "EDIT")).toMatch(/\?COMMAND EXIT \$46$/);
 		});
 
+		it("keeps blank editing available when a registered BASIC runtime is incompatible", () => {
+			const files = editFiles();
+			const m = startBasic(files);
+			type(m, files, "EXIT");
+			type(m, files, "COLS 80");
+			installProgram(files, "DEMO", "10 END");
+			const { entry, kernelSelectors, basicRuntimeComponent } = dispatcherSymbols();
+			const incompatible = basicLc[0]! - 1;
+			const caller = assembleListing(
+				PROGRAM,
+				`LDX #${basicRuntimeComponent}\nLDA #${incompatible}\nJSR ${entry}\n.DB ${kernelSelectors.SETCOMPONENT}`,
+			);
+			m.bus.load(PROGRAM, caller);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + caller.length);
+			expect(m.regs.getUint8(REG_STATUS_OFFSET) & CARRY).toBe(0);
+			m.regs.setUint16(REG_PC_OFFSET, GETLN, true);
+
+			expect(type(m, files, "EDIT DEMO")).toContain("RUN BASIC ONCE BEFORE EDITING A FILE");
+			typeKeys(m, "EDIT\n");
+			runUntil(m, () => pc(m) !== GETLN);
+			go(m, files, () => waiting(m));
+			expect(rows(m)[1]).toBe("");
+			m.bus.keyboard!.type([ESC]);
+			go(m, files, () => pc(m) === GETLN);
+		});
+
 		it("opens an empty buffer in aux RAM and draws its status bar", () => {
 			const files = editFiles();
 			const m = startEdit(files);
@@ -2216,9 +2274,10 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 
 	it("publishes the runtime version only after successful installation and keeps it across BASIC invocations", () => {
 		const files = newFiles();
+		installProgram(files, "DEMO", "10 PRINT 1234");
 		const path = "/VOL/BIN/BASIC.LC";
 		const image = files.files.get(path)!;
-		const { entry, kernelSelectors, components } = dispatcherSymbols();
+		const { entry, kernelSelectors, basicRuntimeComponent } = dispatcherSymbols();
 		const commandAddress = 0x9000;
 		const versionResult = 0x6100;
 		files.files.set("/VOL/BIN/PROBE", {
@@ -2227,7 +2286,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			data: assembleListing(
 				commandAddress,
 				[
-					`LDX #${components.BASICRUNTIME}`,
+					`LDX #${basicRuntimeComponent}`,
 					`JSR ${entry}`,
 					`.DB ${kernelSelectors.GETCOMPONENT}`,
 					"BCS :DONE",
@@ -2238,6 +2297,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			),
 		});
 		const m = bootSystem(files);
+		const idleVector = word(m, STUB_LC_VECTOR);
 		const installedVersion = () => {
 			m.bus.write(versionResult, 0xff);
 			type(m, files, "PROBE");
@@ -2276,8 +2336,11 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(installedVersion()).toBe(basicLc[0]);
 
 		files.files.delete(path);
+		m.bus.write(STUB_LC_VECTOR, idleVector & 0xff);
+		m.bus.write(STUB_LC_VECTOR + 1, idleVector >> 8);
 		type(m, files, "BASIC");
 		expect(m.bus.read(PROMPT) & 0x7f).toBe("]".charCodeAt(0));
+		expect(type(m, files, "RUN DEMO")).toMatch(/\n1234$/);
 	});
 
 	it.each([false, true])("calls the runtime from aux RAM and restores LC bank 2 = %s", (bank2) => {

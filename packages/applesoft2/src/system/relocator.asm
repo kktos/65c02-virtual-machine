@@ -116,7 +116,7 @@ SYSTEM:
 				copypages	t_aliasoverlay+1, aliasfile::OVERLAY, aliasfile::OVERLAY_PAGES
 
 				.if		VM_MEMORY_MAP
-					copypages	t_mapnames+1, MAPNAMES_ORG, segmentPages("MAPNAMES")
+					copypages	t_mapnames+1, .segment("MAPNAMES").start, segmentPages("MAPNAMES")
 				.end
 
     /* the card as it was written? (a card absent or write protected reads back what is not ours) */

@@ -1,4 +1,5 @@
 				.once
+				.include	"../lib/fast-form/version.asm"
 
 /* BASIC-owned services, available while the BASIC command is active. */
 				.enum	Service { Workspace = 1, RomGet, CallMain, ListForEdit, ProgramChanged }
@@ -20,10 +21,10 @@
  * Carry is set for an unsupported request, unavailable capacity, invalid extent or inactive BASIC.
  */
 
-/* The installed runtime, lister and system region names in auxiliary language-card RAM. */
+/* The installed runtime and lister in auxiliary language-card RAM. */
 RUNTIME_ORG		.equ	$D000			; bank 1
 LISTER_ORG		.equ	$D000			; bank 2, starting with BASIC_RUNTIME_VERSION
-MAPNAMES_ORG	.equ	$DF00			; bank 2
+BASIC_RUNTIME_COMPONENT	.equ	1		; slot zero was used by kernels without the public LC vector
 BASIC_RUNTIME_VERSION	.equ	6		; installed AUX LC image ABI
 
 /* The public entry is in the shared part of the auxiliary language card. */
@@ -55,8 +56,3 @@ BASIC_LIST_TEXT_PARAM_COUNT	.equ	2
 					.db		function
 					.dw		params
 				.end
-
-/* Compiled program format version, also shown in the system's startup banner. */
-				.define	fastFormat as JSON from "../lib/fast-form/fast-format.json"
-MAGIC0			.equ	$A2				; a fast-form program's first byte
-MAGIC1			.equ	fastFormat.version

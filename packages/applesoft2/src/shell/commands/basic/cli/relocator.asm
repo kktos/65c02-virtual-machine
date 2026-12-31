@@ -152,7 +152,7 @@ BINDWORKSPACE:
 
 /* C clear: the runtime and lister are installed. C set: A/X hold the error code and source. */
 INSTALL:
-				ldx		#KernelComponent::BasicRuntime
+				ldx		#BASIC_RUNTIME_COMPONENT
 				dispatch	KernelService::GetComponent
 				bcs		:unsupported
 				cmp		#BASIC_RUNTIME_VERSION
@@ -215,7 +215,7 @@ INSTALL:
 					jsr		ADDREGIONS
 				.end
 				lda		#BASIC_RUNTIME_VERSION
-				ldx		#KernelComponent::BasicRuntime
+				ldx		#BASIC_RUNTIME_COMPONENT
 				dispatch	KernelService::SetComponent
 				bcs		:unsupported
 :done
@@ -335,19 +335,14 @@ INITAUXZP:
 				rts
 
 				.if		VM_MEMORY_MAP
-/* The region names are in aux bank 2 (the system file's MAPNAMES). */
+/** Registers the installed BASIC language-card regions with the VM. */
 ADDREGIONS:
-					php
-					sei
-					io::useAuxZPLC
-					io::useLCBank2
-					addMemRegion	regions::MAP_RUNTIME, RUNTIME_ORG, .sizeof(RUNTIME), VM_AUX_BANK
-					addMemRegion	regions::MAP_LISTER, LISTER_ORG, .sizeof(LISTER), VM_AUX_BANK
-					io::useLCBank1
-					io::useROM
-					io::useMainZPLC
-					plp
+					addMemRegion	MAP_RUNTIME, RUNTIME_ORG, .sizeof(RUNTIME), VM_AUX_BANK
+					addMemRegion	MAP_LISTER, LISTER_ORG, .sizeof(LISTER), VM_AUX_BANK
 					rts
+
+MAP_RUNTIME:		.cstr	"Asoft2 Runtime (LC Bank 1)"
+MAP_LISTER:		.cstr	"Asoft2 Lister (LC Bank 2)"
 
 				.end
 

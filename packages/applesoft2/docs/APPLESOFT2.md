@@ -125,7 +125,7 @@ when `HGR` clears hi-res page 1.
 | `$DB00-$DBFF` |   256 | Alias input save page, language card bank 2               |
 | `$DC00-$DCFF` |   256 | BASIC runtime API dispatcher, language card bank 2        |
 | `$DD00-$DEFF` |   512 | Alias expansion code (`ALIASOVERLAY`), copied to `$B600` to run, bank 2 |
-| `$DF00-$DFFF` |   256 | VM memory map region names (`MAPNAMES`), bank 2           |
+| `$DF00-$DFFF` |   256 | VM memory map region names ([`MAPNAMES`](../src/system/segments.asm)), bank 2           |
 | `$E000-$F7FF` | 6,144 | Runtime continued, shared language card area               |
 | `$F800-$FFFF` | 2,048 | Monitor copy from ROM, including vectors                   |
 
@@ -136,8 +136,12 @@ at `$0020-$0039` between MAIN and AUX on entry and exit.
 
 The BASIC build writes `RUNTIME`, `LISTER` and `RUNTIMEAPI` to `BIN/BASIC.LC`.
 On first use, BASIC checks the image version, copies the runtime to bank 1 and the lister and API dispatcher to bank 2, then seeds the aux zero page.
-The kernel's `KernelComponent::BasicRuntime` flag records the installed ABI version. BASIC publishes the memory a disk command may load into as `LOADBASE`/`LOADTOP`, qualified by `resident::LOADMODE`
-(`LM_BOUNDED` once they are valid, `LM_STRICT` while BASIC invokes a shell command), so the shell's `LOADCOMMAND` never reads BASIC's state. The VM memory map's region names stay in `ASOFT2.SYSTEM` (the `MAPNAMES` segment, bank 2 at `$DF00`).
+BASIC and EDIT use `BASIC_RUNTIME_COMPONENT` to identify the installed ABI version in the kernel's component registry.
+Install ASOFT2.SYSTEM, BASIC, BASIC.LC and EDIT from the same build.
+BASIC sets the stub's `LCVECTORADDR` before entering the runtime for RUN, CONT or LIST, including after a cached installation.
+BASIC publishes the memory a disk command may load into as `LOADBASE` and `LOADTOP`, qualified by `resident::LOADMODE`
+(`LM_BOUNDED` once they are valid, `LM_STRICT` while BASIC invokes a shell command). The system's VM memory map labels
+live in the `MAPNAMES` segment in bank 2. BASIC registers its runtime and lister labels when it installs them.
 Each BASIC invocation installs an output hook for shell commands issued by a running program. The runtime
 uses an aux zero-page pointer for array scratch space, numeric temporaries, and saved `ONERR`, `RESUME`, and
 `CONT` state. BASIC patches the runtime's high operand bytes for the remaining workspace fields and both stacks.

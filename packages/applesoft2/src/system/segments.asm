@@ -1,7 +1,7 @@
 
 				.include	"../includes/stub.entrypoints.asm"
 				.segment	RELOCATOR { start: $2000, size: 0 }
-				.segment	MAPNAMES { start: MAPNAMES_ORG, size: 0 }
+				.segment	MAPNAMES { start: $DF00, size: 0 }
 				.segment	SHELL { start: $A500, size: 0 }
 				.segment	RESIDENT { start: $AD00, size: 0 }
 				.segment	ALIASOVERLAY { start: $B600, size: 0 }

@@ -12,8 +12,9 @@ OPCODE_JMP		.equ	$4C				; JMP abs
 /* The stub's fixed entries, from STUB. */
 				.struct	StubEntrypoints {
 					Dispatch		.res	JmpVector	; JSR followed by a one-byte selector
-					LCEnter			.res	JmpVector	; JSR with A/X holding the fast program address
+					LCEnter			.res	JmpVector	; JSR with A/X holding client arguments
 					RegisterService	.res	JmpVector	; JSR with the descriptor pointer in A/X
 					AuxEnter		.res	JmpVector	; JSR with A/X holding aux RAM code's address
 					AuxLeave		.res	JmpVector	; JMP from the aux code: returns from AuxEnter's JSR
+					LCVector		.word			; client-supplied bank 1 entry address
 				}

@@ -354,24 +354,24 @@ MARK_COMMAND_FAILED:
 
 /**
  * Reads a component version.
- * @in X - KernelComponent ID.
+ * @in X - Client-assigned component ID.
  * @out C - Set for an unknown ID.
  * @out A - Version on success, or COMPONENT_ABSENT.
  */
 GET_COMPONENT:
-				cpx		#.size(KernelComponent)
+				cpx		#COMPONENT_COUNT
 				bcs		COMPONENT_DONE
 				lda		COMPONENTS,x
 				rts
 
 /**
  * Sets or clears a component version.
- * @in X - KernelComponent ID.
+ * @in X - Client-assigned component ID.
  * @in A - Version, or COMPONENT_ABSENT to clear it.
  * @out C - Set for an unknown ID.
  */
 SET_COMPONENT:
-				cpx		#.size(KernelComponent)
+				cpx		#COMPONENT_COUNT
 				bcs		COMPONENT_DONE
 				sta		COMPONENTS,x
 COMPONENT_DONE:
@@ -410,7 +410,6 @@ LOADTOP:		.db		0				; from the BASIC hook: the first page a disk command may not
 LOADBASE:		.db		0				; and its lowest allowed page, above the program, variables and arrays
 LOADMODE:		.db		LM_NONE			; how those two limit a disk command (LM_xxx)
 CMDFAIL:		.db		0				; the shell printed an error (SHELL looks at it)
-LCENTRY:		.dw		RUNTIME_ORG		; the aux card's program the stub's LCENTER calls: BASIC's runtime, unless another one puts its own here
 DEST:			.dw		0				; where the last file went (LOAD, BLOAD)
 LOWPAGE:		.db		0				; the first page a file may take
 HIMEMPAGE:		.db		>memory::REGIONS	; the first page BLOAD and the heap may not take
@@ -420,7 +419,7 @@ READERR:		.db		0
 NUM:			.dw		0				; a number read from the line
 /* GET_PREFIX writes here, so keep the pathname off the stub's ProDOS-protected pages. */
 PATHBUF:		.res	prodos::PATHMAX+1	; length byte and pathname
-COMPONENTS:		.ds		.size(KernelComponent)
+COMPONENTS:		.ds		COMPONENT_COUNT
 RAM_INFO:		.res	RamInfo
 
 				.end	namespace

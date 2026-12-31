@@ -560,11 +560,12 @@ status, memory ownership and cleanup in the kernel. Track remaining private call
    child commands resume. Rebuild ASOFT2.SYSTEM, BASIC, BASIC.LC and EDIT together for
    [runtime ABI version 6](../includes/basic.abi.asm). The candidate MAIN interval
    is now `[$0800, $A400)` (156 pages). The instrumented kernel ends at $B5FF.
-4. **Remove runtime defaults.** Keep a generic language-card entry vector and component
-   registry. Let clients supply the entry address and component identity. Remove the kernel’s
-   `RUNTIME_ORG` default and `KernelComponent::BasicRuntime` dependency. Build without BASIC
-   headers, boot without BIN/BASIC and run a shell command. Then verify BASIC startup,
-   runtime reuse and EDIT behavior with an absent or incompatible runtime.
+4. **Remove runtime defaults (complete).** The stub exposes a language-card entry vector that
+   returns until a client supplies an entry. BASIC sets the vector each time it enters the runtime.
+   BASIC and EDIT use a client-assigned registry slot to identify the installed runtime version.
+   ASOFT2.SYSTEM builds without BASIC headers and boots without BIN/BASIC or BASIC.LC.
+   The headless tests exercise ECHO on that boot, BASIC installation and reuse, and EDIT with
+   an absent or incompatible runtime. The instrumented resident kernel still ends at `$B5FF`.
 
 ### Following milestones
 

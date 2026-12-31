@@ -18,10 +18,8 @@ LM_NONE			.equ	0				; no limit: the shell's own range
 LM_BOUNDED		.equ	$40				; LOADBASE..LOADTOP is valid: a relocatable command goes inside (V)
 LM_STRICT		.equ	$80				; BASIC calls the shell: a fixed-address command must also lie inside (N)
 
-SP0				.equ	$71				; the runtime's (aux zero page, core/defs.asm): the hardware stack as START found it
 CASE_MASK		.equ	$DF				; lower case to upper
 ASCII_MASK		.equ	$7F
-PROMPT_CH		.equ	$DD				; ']'
 PTR				.equ	$06				; main zero page scratch pointer
 HELPPTR			.equ	$08				; help offsets and argument suffixes
 LS				.equ	$0A				; where the arguments start in IBUF
