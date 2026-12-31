@@ -1,4 +1,3 @@
-STUB			.equ	$BD00
 STUB_FIRST_PAGE	.equ	$BC00			; the stub's pages, $BC00-$BEFF, in main RAM and aux RAM
 
 OPCODE_JMP		.equ	$4C				; JMP abs
@@ -18,3 +17,5 @@ OPCODE_JMP		.equ	$4C				; JMP abs
 					AuxLeave		.res	JmpVector	; JMP from the aux code: returns from AuxEnter's JSR
 					LCVector		.word			; client-supplied bank 1 entry address
 				}
+
+STUB			.equ	$BD00 as StubEntrypoints

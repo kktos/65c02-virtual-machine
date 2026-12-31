@@ -59,7 +59,7 @@ FIND_IMAGE_CLAIM:
 				ldy		#MemorySpace::Main
 				jsr		memory::FIND_OWNED_HANDLE
 				bcs		:done
-				lda		memory::REGIONS+MemoryRegion.Flags,y
+				lda		memory::REGIONS.Flags,y
 				and		#MemoryRegionFlag::Image
 				bne		:done
 				sec
@@ -240,12 +240,12 @@ PUBLISH_IMAGE:
 				lda		(PATH_DEST),y
 				and		#MemoryRegionFlag::Program
 				ora		#MemoryRegionFlag::Image
-				sta		memory::REGIONS+MemoryRegion.Flags,x
+				sta		memory::REGIONS.Flags,x
 				ldy		#ImageRequest.Handle
-				lda		memory::REGIONS+MemoryRegion.Handle,x
+				lda		memory::REGIONS.Handle,x
 				sta		(PATH_DEST),y
 				iny
-				lda		memory::REGIONS+MemoryRegion.Handle+1,x
+				lda		memory::REGIONS.Handle+1,x
 				sta		(PATH_DEST),y
 				clc
 				rts

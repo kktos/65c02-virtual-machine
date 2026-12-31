@@ -9,6 +9,8 @@
 				.include	"../../../../build/binload.imports.asm"
 				.option	charmap coutChar
 
+INFOPARMS		.equ	resident::INFOPARMS as prodos::FileInfoParams
+
 				.segment	BINLOAD { reloc: true }
 				.segment	BINLOAD
 BINLOADARGS:
@@ -51,15 +53,15 @@ BINLOADARGS:
 				lda		ADDRSET
 				beq		:bounds
 				lda		resident::NUM
-				sta		resident::INFOPARMS+prodos::FileInfoParams.auxType
+				sta		INFOPARMS.auxType
 				lda		resident::NUM+1
-				sta		resident::INFOPARMS+prodos::FileInfoParams.auxType+1
+				sta		INFOPARMS.auxType+1
 :bounds
 				lda		#>resident::BINFIRST
 				sta		resident::LOWPAGE
 				lda		CMD_HIMEM
 				sta		resident::LIMITPAGE
-				lda		resident::INFOPARMS+prodos::FileInfoParams.auxType+1
+				lda		INFOPARMS.auxType+1
 				cmp		resident::LOWPAGE
 				bcc		:outside
 				cmp		resident::LIMITPAGE

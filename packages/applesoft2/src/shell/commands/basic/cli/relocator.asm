@@ -84,7 +84,7 @@ BINDWORKSPACE:
 				stz		WORKPTR
 				lda		basic::WORKSPACE_PAGE
 				sta		WORKPTR+1
-				ldy		#RuntimeWorkspace.SESSION+.size(BasicSession)-1
+				ldy		#RuntimeWorkspace.SESSION+.size(RuntimeWorkspace.SESSION)-1
 				lda		#0
 :clear
 				sta		(WORKPTR),y

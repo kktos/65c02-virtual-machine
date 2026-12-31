@@ -71,12 +71,12 @@ ENDCOMMAND:
 				ldy		#MAX_SERVICE_COUNT-1	; and its index in IDS
 :scan
 				lda		CURRENT_OWNER
-				cmp		DISPATCHTABLE+ServiceEntry.Owner,x
+				cmp		DISPATCH_ROW.Owner,x
 				bne		:next
-				stz		DISPATCHTABLE+ServiceEntry.Target,x
-				stz		DISPATCHTABLE+ServiceEntry.Target+1,x
-				stz		DISPATCHTABLE+ServiceEntry.Flags,x
-				stz		DISPATCHTABLE+ServiceEntry.Owner,x
+				stz		DISPATCH_ROW.Target,x
+				stz		DISPATCH_ROW.Target+1,x
+				stz		DISPATCH_ROW.Flags,x
+				stz		DISPATCH_ROW.Owner,x
 				lda		#FREE_ID
 				sta		IDS,y
 :next

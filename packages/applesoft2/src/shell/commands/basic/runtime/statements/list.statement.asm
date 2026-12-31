@@ -6,7 +6,7 @@ LINE_MAX		.equ	63999			; the highest line number (a bigger one is ?SYNTAX ERROR)
 
 				.proc	LISTSTMT
 					stz		EDITMODE
-					ldy		#RuntimeWorkspace.SESSION+BasicSession.DIRECT
+					ldy		#RuntimeWorkspace.SESSION.DIRECT
 					lda		(WORKPTR),y		; the command line's LIST: the range it was given, no arguments
 					bpl		rangeMode
 					jmp		LISTRAW

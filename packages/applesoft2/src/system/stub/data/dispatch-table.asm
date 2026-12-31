@@ -25,6 +25,7 @@ serviceCount	=		MAX_SERVICE_COUNT
 				.end
 
 DISPATCHTABLE:
+DISPATCH_ROW	.equ	DISPATCHTABLE as ServiceEntry
 				service	ShellService::Usage, shell::USAGE, MAP_KEEP
 				service	ShellService::AtEnd, shell::AT_END, MAP_KEEP
 				service	ShellService::ReadInt, shell::READ_INT, MAP_KEEP

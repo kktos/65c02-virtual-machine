@@ -46,7 +46,7 @@
 					HIMEMV			.res	2	; the heap's top, reset at each RUN
 					BANKS_VARS_BASE	.res	2	; the variable banks' base, reset at each RUN
 					COMMAND_PATH	.res	prodos::PATHMAX+1	; LOAD and RUN pathname, used at the CLI
-					SESSION			.res	.size(BasicSession)
+					SESSION			.res	BasicSession
 				.end
 
 WORKSPACE_SIZE	.equ	.size(RuntimeWorkspace)
