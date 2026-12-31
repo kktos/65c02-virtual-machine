@@ -432,7 +432,7 @@ on a stock //e and preserve existing shell and BASIC behavior.
 | Output hooks | Let BASIC supply the legacy Ctrl-D handler and share shell port routines | [#450](https://github.com/kktos/65c02-virtual-machine/pull/450), [#451](https://github.com/kktos/65c02-virtual-machine/pull/451) |
 | LoadImage | Use a generic image loader for BASIC and EDIT | [#452](https://github.com/kktos/65c02-virtual-machine/pull/452) |
 | Runtime defaults | Build and boot ASOFT2.SYSTEM independently of BASIC | [#453](https://github.com/kktos/65c02-virtual-machine/pull/453) |
-| FreeMem | Release command-owned MAIN allocations early by handle and recover the contiguous window | Part VII |
+| FreeMem | Release command-owned MAIN allocations early by handle and recover the contiguous window | [#457](https://github.com/kktos/65c02-virtual-machine/pull/457) |
 
 ### Command loader reservations
 

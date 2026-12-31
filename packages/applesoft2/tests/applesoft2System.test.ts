@@ -1169,7 +1169,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("returns the largest MAIN allocation to the shell even on command error", () => {
 		const files = newFiles();
 		const { entry, kernelSelectors, memoryOps, memorySpaces } = dispatcherSymbols();
-		const at = 0x8f00;
+		const at = BASIC_HEAP_TOP - BLOCK_SIZE;
 		const marker = 0x6100;
 		const data = assembleListing(
 			at,
@@ -2032,7 +2032,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			const slot = memorySymbols().REGIONS! + 14 * 8;
 			const result = 0x6200;
 			if (nested) {
-				const at = 0x9000;
+				const at = BASIC_HEAP_TOP - BLOCK_SIZE;
 				const line = result + 2;
 				const { entry, shellSelectors } = dispatcherSymbols();
 				files.files.set("/VOL/BIN/NESTEDIT", {
@@ -2505,7 +2505,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 	it("clears only the services owned by the returning command", () => {
 		const files = newFiles();
 		const { entry, selectors, shellSelectors, registerService } = dispatcherSymbols();
-		const commandAddress = 0x9000;
+		const commandAddress = BASIC_HEAP_TOP - BLOCK_SIZE;
 		const workspaceResult = 0x6100;
 		const listResult = workspaceResult + 3;
 		const childResult = listResult + 3;
@@ -2760,7 +2760,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(word(m, NEXT_HANDLE!)).toBe(handle);
 		expect(Array.from(m.bus.readPhysicalRange(PROGRAM, original.length))).toEqual(Array.from(original));
 		// A stale replacement slot would let this child overwrite the program record.
-		const at = 0x9000;
+		const at = BASIC_HEAP_TOP - BLOCK_SIZE;
 		files.files.set("/VOL/BIN/PROBE", { type: TYPE_BIN, aux: at, data: assembleListing(at, "LDA #7\nRTS") });
 		expect(type(m, files, "SHELL PROBE")).toContain("COMMAND EXIT $07");
 		expect(Array.from(m.bus.readPhysicalRange(REGIONS!, 15 * 8))).toEqual(table.slice(0, 15 * 8));
