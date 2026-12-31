@@ -18,7 +18,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 					AuxBanks		.res	RAM_AUX_BITMAP_BYTES
 				}
 
-				.enum	ImageOp { Temporary, Retain, Claim, Release }
+				.enum	ImageOp { Temporary, Retain, Claim, Release, Resize }
 				.struct	ImageRequest {
 					Path			.word	0	; Pascal pathname
 					Types			.word	0	; count followed by the accepted ProDOS types
@@ -36,7 +36,10 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  * Both return its Start and Length. Temporary releases the reservation after CLOSE.
  * Retain and Claim return an owned handle; a nonzero Handle replaces only that live
  * image of the active command, preserving the handle. Claim reserves Start/Length
- * without I/O. Release clears the owned Handle.
+ * without I/O. Resize changes the size of an existing owned handle in place, using
+ * Length as the new byte size. Pass the original Start and the caller's bounds.
+ * The kernel verifies that Start is on the original first page before checking the
+ * requested extent. Failed Resize preserves the live claim. Release clears the owned Handle.
  * Keep the request and its input buffers in the calling command, outside the image.
  * C clear on success. C set returns a LoadError or ProDOS code in A and its source in X.
  * V clear on failure preserves the previous claim. V set means READ may have changed

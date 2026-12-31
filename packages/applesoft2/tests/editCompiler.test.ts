@@ -32,7 +32,6 @@ const COMPILE_ERROR = {
 	Overflow: 10,
 } as const;
 const BASE = 0x0801; // LOADAT
-const LIMIT = 0x8000;
 const LINE_NUMBER = 10; // the oracle's: any number
 
 const sym = () => editSymbols.COMPILER!;
@@ -107,17 +106,17 @@ const oracle = (rows: string[]): number[] => {
 
 type Compiled = { failed: false; bytes: number[] } | { failed: true; error: number; at: number };
 
-/** COMPILE on the rows, to BASE in main RAM; the bytes from BASE to its end. */
-const compile = (rows: string[], limit = LIMIT): Compiled => {
+/** Measures and emits the rows at BASE in main RAM, then reads the compiled program. */
+const compile = (rows: string[], destination = BASE): Compiled => {
 	const m = auxMachine();
 	const start = putText(m, rows);
-	const { COMPILE, BASE: base, LIMIT: top, ENDAT, ERRCODE, ERRPTR } = sym();
-	writeWord(m, base!, BASE);
-	writeWord(m, top!, limit);
-	if (call(m, COMPILE!)) return { failed: true, error: m.bus.read(ERRCODE!), at: readWord(m, ERRPTR!) - start };
+	const { MEASURE, EMITPROGRAM, BASE: base, ENDAT, ERRCODE, ERRPTR } = sym();
+	writeWord(m, base!, destination);
+	if (call(m, MEASURE!)) return { failed: true, error: m.bus.read(ERRCODE!), at: readWord(m, ERRPTR!) - start };
+	expect(call(m, EMITPROGRAM!)).toBe(false);
 	const end = readWord(m, ENDAT!);
 	m.bus.ramRdAux = false;
-	return { failed: false, bytes: Array.from({ length: end - BASE }, (_, i) => m.bus.read(BASE + i)) };
+	return { failed: false, bytes: Array.from({ length: end - destination }, (_, i) => m.bus.read(destination + i)) };
 };
 
 /** The host's fast form of the same rows. */
@@ -330,11 +329,10 @@ describe.skipIf(!hasTsasm)("EDIT's compiler", () => {
 			expect(compile(rows(SLOT_LIMIT))).toMatchObject({ failed: true, error: COMPILE_ERROR.TooManyNames });
 		});
 
-		it("fails when the fast form ends past LIMIT", () => {
+		it("rejects a layout whose exclusive end wraps around", () => {
 			const rows = ["10 PRINT 1"];
 			const size = hostCompile(rows).length;
-			expect(compile(rows, BASE + size)).toMatchObject({ failed: false });
-			expect(compile(rows, BASE + size - 1)).toMatchObject({ failed: true, error: COMPILE_ERROR.OutOfMemory });
+			expect(compile(rows, 0x10000 - size)).toMatchObject({ failed: true, error: COMPILE_ERROR.OutOfMemory });
 		});
 	});
 });

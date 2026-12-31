@@ -116,21 +116,26 @@ EDITOR:
 				stz		MODIFIED
 				stz		MESSAGE
 				stz		QUIT
-				stz		SAVED
+				stz		SAVE_PENDING
 				stz		KEYHEAD
 				stz		KEYTAIL
 				lda		#FLAG_ON
 				sta		REFLOW			; redraw the first view
 				bit		io::KBDSTRB		; a key typed before the command is not the editor's
-:loop
+/** Continues the editing loop after entry or a save. */
+EDITLOOP:
 				jsr		REDRAW
 				jsr		NEXTKEY
 				stz		MESSAGE			; seen: gone with the key
 				jsr		DOKEY
+				bit		SAVE_PENDING
+				bpl		:checkQuit
+				jmp		REQUESTSAVE
+:checkQuit
 				bit		QUIT
-				bpl		:loop
+				bpl		EDITLOOP
 				sta		io::PAGE2OFF
-				lda		SAVED			; for BIN/EDIT
+				ldy		#EditRequest::Exit
 				jmp		AUXLEAVEADDR
 
 /**

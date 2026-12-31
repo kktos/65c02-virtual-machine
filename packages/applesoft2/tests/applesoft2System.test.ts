@@ -1015,6 +1015,66 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(guard)).toBe(memorySpaces.MAIN);
 	});
 
+	it("resizes an owned image in place and preserves its claim on failure", () => {
+		const m = bootSystem(newFiles());
+		const { entry, kernelSelectors, loadErrors, imageOps, memorySpaces } = dispatcherSymbols();
+		const { REGIONS, NEXT_HANDLE } = memorySymbols();
+		const request = PROGRAM + 0x100;
+		const owner = stubSymbols().CURRENT_OWNER!;
+		const start = 0x60fd;
+		const limit = 0x6500;
+		const recordSize = 8;
+		const first = REGIONS! + 12 * recordSize;
+		const handleAddress = request + 12;
+		const call = (op: number, size: number, at = start) => {
+			const code = assembleListing(
+				PROGRAM,
+				`LDA #${request & 0xff}\nLDX #${request >> 8}\nLDY #${op}\nJSR ${entry}\n.DB ${kernelSelectors.LOADIMAGE}`,
+			);
+			m.bus.load(PROGRAM, code);
+			const words = [start, limit, at, size];
+			m.bus.load(request + 4, Uint8Array.from(words.flatMap((value) => [value & 0xff, value >> 8])));
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			return {
+				a: m.regs.getUint8(REG_A_OFFSET),
+				flags: m.regs.getUint8(REG_STATUS_OFFSET) & (CARRY | 0x40),
+			};
+		};
+		m.bus.write(owner, 1);
+		const claim = imageOps.CLAIM!;
+		const resize = imageOps.RESIZE!;
+		expect(call(resize, 3)).toEqual({ a: loadErrors.INVALIDCLAIM, flags: CARRY });
+		expect(call(claim, 3).flags).toBe(0);
+		const handle = word(m, handleAddress);
+		expect(handle).not.toBe(0);
+		expect(m.bus.read(first + 3)).toBe(1);
+
+		// Scramble the occupied ranges and fill every slot. The nearest MAIN claim starts at $6300.
+		for (let i = 13; i < 32; i++) m.bus.write(REGIONS! + i * recordSize, memorySpaces.AUXBANK!);
+		m.bus.load(REGIONS! + 13 * recordSize, Uint8Array.of(memorySpaces.MAIN!, 0, 0x64, 1, 7, 0, 50, 0));
+		m.bus.load(REGIONS! + 31 * recordSize, Uint8Array.of(memorySpaces.MAIN!, 0, 0x63, 1, 7, 0, 51, 0));
+		m.bus.load(NEXT_HANDLE!, Uint8Array.of(0xff, 0xff));
+		const exact = 0x6300 - start;
+		expect(call(resize, exact).flags).toBe(0);
+		expect(m.bus.read(first + 3)).toBe(3);
+		const snapshot = () => m.bus.readPhysicalRange(REGIONS!, 32 * recordSize);
+		const grown = snapshot();
+		for (const size of [0, exact + 1, 0xffff]) {
+			expect(call(resize, size)).toEqual({ a: loadErrors.TOOLARGE, flags: CARRY });
+			expect(snapshot()).toEqual(grown);
+		}
+		expect(call(resize, 3, 0x6100)).toEqual({ a: loadErrors.INVALIDCLAIM, flags: CARRY });
+		m.bus.write(owner, 2);
+		expect(call(resize, 3)).toEqual({ a: loadErrors.INVALIDCLAIM, flags: CARRY });
+		expect(snapshot()).toEqual(grown);
+		m.bus.write(owner, 1);
+		expect(call(resize, 3).flags).toBe(0);
+		expect(m.bus.read(first + 3)).toBe(1);
+		expect(word(m, handleAddress)).toBe(handle);
+		expect(word(m, NEXT_HANDLE!)).toBe(0xffff);
+	});
+
 	it("grants the largest eligible MAIN range and returns its live record", () => {
 		const m = bootSystem(newFiles());
 		const { entry, kernelSelectors, memoryOps, memoryErrors, memorySpaces } = dispatcherSymbols();
@@ -2059,33 +2119,37 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 			if (nested) m.bus.load(result + 2, Uint8Array.from("EDIT\r", (char) => char.charCodeAt(0)));
 			type(m, files, "SHELL COLS 80");
 			type(m, files, "LOAD PROG");
+			const claim = () => Array.from(m.bus.readPhysicalRange(slot, 8));
+			const originalClaim = claim();
 			const guard = PROGRAM + (saved ? fast.length : 256);
 			m.bus.write(guard, 0xa5);
-			// Inject after placement so the shell still loads EDIT above the test reservation.
-			const { MAIN, AUX } = dispatcherSymbols().memorySpaces;
-			const last = memorySymbols().REGIONS! + 31 * 8;
-			const image = files.files.get("/VOL/BIN/EDIT")!;
-			image.beforeRead = () => {
-				delete image.beforeRead;
-				m.bus.load(last - 8, Uint8Array.of(AUX!, 0, 0x40, 1, 7, 0, 41, 0));
-				m.bus.load(last, Uint8Array.of(MAIN!, 0, first, count, 7, 0, 42, 0));
-			};
 			typeKeys(m, nested ? "SHELL NESTEDIT\n" : "EDIT\n");
 			runUntil(m, () => pc(m) !== GETLN);
 			go(m, files, () => waiting(m));
+			// Live claims can change after the editor starts. The save must check them at resize.
+			const { MAIN, AUX } = dispatcherSymbols().memorySpaces;
+			const last = memorySymbols().REGIONS! + 31 * 8;
+			m.bus.load(last - 8, Uint8Array.of(AUX!, 0, 0x40, 1, 7, 0, 41, 0));
+			m.bus.load(last, Uint8Array.of(MAIN!, 0, first, count, 7, 0, 42, 0));
 			openApple(m, files, ">");
 			keys(m, files, "\n" + addition);
-			openApple(m, files, "S");
+			m.bus.pressKey("Alt", "AltLeft");
+			typeKeys(m, "S");
+			go(m, files, () => pc(m) === editSymbols.EDITOR!.RESUMESAVE! && m.bus.ramRdAux);
+			m.bus.releaseKey("Alt", "AltLeft");
+			const pages = Math.ceil(fast.length / 256);
+			const expectedClaim = saved ? originalClaim.with(3, pages) : originalClaim;
+			expect(claim()).toEqual(expectedClaim);
+			expect(memory(m, PROGRAM, program.length)).toEqual(program);
+			go(m, files, () => waiting(m));
 			expect(rows(m)[23]).toBe(saved ? "SAVED" : "OUT OF MEMORY");
 			const expected = saved ? fast : program;
 			expect(memory(m, PROGRAM, expected.length)).toEqual(expected);
 			expect(m.bus.readPhysical(guard)).toBe(0xa5);
+			expect(claim()).toEqual(expectedClaim);
 			if (saved) {
 				m.bus.keyboard!.type([ESC]);
 				go(m, files, () => pc(m) === GETLN);
-				const pages = Math.ceil(fast.length / 256);
-				expect(m.bus.read(slot + 3)).toBe(pages);
-				expect(m.bus.read(slot + 4)).toBe(1);
 				if (nested) {
 					expect(m.bus.read(result)).toBe(pages);
 					expect(m.bus.read(result + 1)).toBe(2);
@@ -2179,6 +2243,57 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				[memorySpaces.MAIN, 0, PROGSTART >> 8, 1, 1, flags],
 			]);
 			expect(type(m, files, "RUN")).toContain("NEW");
+		});
+
+		it.each([false, true])("handles a full reservation table when saving in EDIT (replacement %s)", (replace) => {
+			const files = editFiles();
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			if (replace) {
+				installProgram(files, "PROG", "10 END");
+				type(m, files, "LOAD PROG");
+			}
+			const table = memorySymbols().REGIONS!;
+			const { memorySpaces } = dispatcherSymbols();
+			const live = () =>
+				Array.from({ length: 32 }, (_, i) => m.bus.readPhysical(table + i * 8)).filter(Boolean).length;
+			const initial = live();
+			expect(initial).toBe(replace ? 15 : 14);
+			const image = files.files.get("/VOL/BIN/EDIT")!;
+			for (let attempt = 0; attempt < 2; attempt++) {
+				image.beforeRead = () => {
+					delete image.beforeRead;
+					expect(live()).toBe(initial + 1);
+					const owner = m.bus.read(stubSymbols().CURRENT_OWNER!);
+					for (let i = 0; i < 32; i++) {
+						const slot = table + i * 8;
+						if (!m.bus.readPhysical(slot)) {
+							m.bus.load(slot, Uint8Array.of(memorySpaces.AUXBANK!, i, 0, 0, owner, 0, i, 0xff));
+						}
+					}
+				};
+				typeKeys(m, "EDIT\n");
+				runUntil(m, () => pc(m) !== GETLN);
+				go(m, files, () => waiting(m));
+				expect(live()).toBe(32);
+				const start = replace ? PROGRAM : PROGSTART;
+				const before = memory(m, start, 32);
+				openApple(m, files, ">");
+				keys(m, files, replace ? `\n${20 + attempt} REM ADD` : "10 END");
+				openApple(m, files, "S");
+				expect(rows(m)[23]).toBe(replace ? "SAVED" : "OUT OF MEMORY");
+				if (replace) {
+					const fast = hostFast(bufferText(m));
+					expect(memory(m, start, fast.length)).toEqual(fast);
+				} else {
+					expect(memory(m, start, before.length)).toEqual(before);
+				}
+				typeKeys(m, replace ? "\x1b" : "\x1bY");
+				go(m, files, () => pc(m) === GETLN);
+				expect(live()).toBe(initial);
+			}
+			type(m, files, "EXIT");
+			expect(live()).toBe(12);
 		});
 
 		it("shows a compile error on row 23 with the cursor on it, the program untouched", () => {

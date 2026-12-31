@@ -1,8 +1,8 @@
 /*
  * BIN/EDIT accepts an optional AS2 pathname. It checks the 80-column display, loads BIN/EDIT.AUX and fills the
  * aux text buffer. It tells the editor where a save goes (SAVETARGET), saves the editor's zero page and enters aux
- * through the stub (AUXENTERADDR). Back from it, it restores the zero page and the display switches, clears the
- * screen, and tells BASIC when the editor saved (Service::ProgramChanged).
+ * through the stub (AUXENTERADDR). A measured save returns to MAIN to resize BASIC's program claim.
+ * When editing ends, BIN/EDIT restores the zero page and display switches and clears the screen.
  * A = argument length, X/Y = its address.
  */
 				.segment	EDIT
@@ -128,35 +128,54 @@ EDIT:
 				sta		EDIT_ZP+1
 				lda		#<editor::EDITOR
 				ldx		#>editor::EDITOR
+				php
+				sei						; keep resize and emission synchronous
+:enter
 				jsr		AUXENTERADDR
-				sta		SAVED
-
+				cpy		#EditRequest::Save
+				bne		:exit
+				pha
+				phx
+				jsr		SWAPZP
+				plx
+				pla
+				ldy		#ProgramChange::Resize
+				dispatch	Service::ProgramChanged
+				jsr		SWAPZP
+				lda		#<editor::RESUMESAVE
+				ldx		#>editor::RESUMESAVE
+				bra		:enter			; carry reports the claim result to AUX
+:exit
+				jsr		SWAPZP
+				plp
 				.if		VM_MEMORY_MAP
 					delRegion	MAP_IMAGE
 					delRegion	MAP_BUFFER
 				.end
-				ldx		#EDIT_ZP_SIZE-1
-:restore
-				lda		ZPSAVE,x
-				sta		EDIT_ZP,x
-				dex
-				bpl		:restore
 				jsr		RESTOREDISPLAY
-				bit		SAVED
-				bpl		:done
-				lda		TARGET
-				ldx		TARGET+1
-				ldy		#ProgramChange::Commit
-				dispatch	Service::ProgramChanged
-:done
 				lda		#0
 				rts
 
 /**
- * Tells the editor where its save writes the program: over BASIC's, when EDIT opens it from the BASIC prompt, its
- * end below the variable banks and clear of all live MAIN reservations. Elsewhere (a named file,
- * the `>` prompt) the save is off.
- * @out TARGET - The program's address.
+ * Exchanges the editor and caller zero-page bytes across a save or exit.
+ * @out C - Preserved.
+ * @out A,X,Y - Clobbered.
+ */
+SWAPZP:
+				ldx		#EDIT_ZP_SIZE-1
+:byte
+				lda		EDIT_ZP,x
+				ldy		ZPSAVE,x
+				sta		ZPSAVE,x
+				tya
+				sta		EDIT_ZP,x
+				dex
+				bpl		:byte
+				rts
+
+/**
+ * Supplies the compiler with BASIC's save address.
+ * Named files and editing from the shell prompt have no save destination.
  * @out A,X,Y - Clobbered.
  */
 SAVETARGET:
@@ -167,96 +186,17 @@ SAVETARGET:
 				ldy		#ProgramChange::Where
 				dispatch	Service::ProgramChanged
 				bcs		:done
-				sta		TARGET
-				stx		TARGET+1
-				jsr		SAVELIMIT
-				bcs		:done
-				lda		TARGET
-				ldx		TARGET+1
 				php
 				sei
 				sta		io::RAMWRTON
 				sta		compiler::BASE
 				stx		compiler::BASE+1
-				stz		compiler::LIMIT
-				sty		compiler::LIMIT+1
 				lda		#editor::FLAG_ON
 				sta		editor::CANSAVE
 				sta		io::RAMWRTOFF
 				plp
 :done
 				rts
-
-/**
- * Clips the compiler's output at the first occupied MAIN page, including EDIT itself.
- * The AUX editor makes no allocation or release calls before returning to MAIN.
- * @in TARGET - First output byte.
- * @in Y - BASIC's exclusive upper page.
- * @out Y - Exclusive upper page, at most TARGET's page if the start is occupied.
- * @out C - Set if the reservation table is unavailable.
- * @out A,X,CMD_PTR - Clobbered.
- */
-SAVELIMIT:
-				sty		CEILING
-				lda		CMD_PTR
-				sta		SAVE_HANDLE
-				lda		CMD_PTR+1
-				sta		SAVE_HANDLE+1
-				memoryService	MemoryOp::GetRegions
-				bcs		:done
-				sta		CMD_PTR
-				stx		CMD_PTR+1
-				tya
-				tax
-:slot
-				ldy		#MemoryRegion.Space
-				lda		(CMD_PTR),y
-				cmp		#MemorySpace::Main
-				bne		:next
-				lda		SAVE_HANDLE
-				ora		SAVE_HANDLE+1
-				beq		:check
-				ldy		#MemoryRegion.Handle
-				lda		(CMD_PTR),y
-				cmp		SAVE_HANDLE
-				bne		:check
-				iny
-				lda		(CMD_PTR),y
-				cmp		SAVE_HANDLE+1
-				beq		:next
-:check
-				ldy		#MemoryRegion.FirstPage
-				lda		(CMD_PTR),y
-				cmp		CEILING
-				bcs		:next
-				cmp		TARGET+1
-				bcs		:clip
-				lda		TARGET+1
-				sec
-				sbc		(CMD_PTR),y
-				ldy		#MemoryRegion.PageCount
-				cmp		(CMD_PTR),y
-				bcs		:next
-				lda		TARGET+1
-:clip
-				sta		CEILING
-:next
-				clc
-				lda		CMD_PTR
-				adc		#.size(MemoryRegion)
-				sta		CMD_PTR
-				bcc		:advance
-				inc		CMD_PTR+1
-:advance
-				dex
-				bne		:slot
-				ldy		CEILING
-				clc
-:done
-				rts
-
-CEILING:		.db		0
-SAVE_HANDLE:	.dw		0
 
 /** Restores the display after the loading view or the editor. */
 RESTOREDISPLAY:
@@ -516,8 +456,6 @@ STORE80:		.db		0				; the switches as BIN/EDIT found them (bit 7)
 ALTCHAR:		.db		0
 OVERFLOW:		.db		0
 RUNTIME_READY:	.db		0
-SAVED:			.db		0				; bit 7: the editor saved the program
-TARGET:			.dw		0				; where it saved it
 ZPSAVE:			.res	EDIT_ZP_SIZE
 MAIN_STACK:		.db		0
 PATH:			.res	prodos::PATHMAX+1

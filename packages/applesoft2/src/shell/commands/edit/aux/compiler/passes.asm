@@ -2,27 +2,34 @@
  * The compiler's passes (PLAN.md, Compile): index the lines; pass 1 tokenizes and scans each one, counting its bytes
  * and the names' uses (every error is found here); the layout places the tables and the lines; then the header, the
  * name table (RANK) and pass 2, which tokenizes and scans the lines again and writes them to main RAM. Past pass 1
- * only OutOfMemory can stop it, before anything is written.
+ * layout can still detect overflow and the editor must claim space before emitting.
  */
 				.segment	EDITAUX
 				.namespace	compiler
 
 /**
- * Compiles the text to the fast form in main RAM.
+ * Measures and lays out the fast form without writing to MAIN.
  * @in TEXTEND - The text's last CR (it starts at editor::BUF_START).
  * @in BASE - Where the fast form goes, in main RAM.
- * @in LIMIT - Its end must be at or below it.
  * @out C - Clear on success; set on an error: ERRCODE the CompileError, ERRPTR where it is in the text.
  * @out ENDAT - The fast form's end.
  * @out A,X,Y - Clobbered.
  */
-COMPILE:
+MEASURE:
 				tsx
 				stx		ERRSP
 				stz		ERRCODE
 				jsr		BUILDINDEX
 				jsr		PASS1
 				jsr		LAYOUT
+				clc
+				rts
+
+/**
+ * Emits a successfully measured program into the caller's claimed MAIN extent.
+ * @out A,X,Y - Clobbered.
+ */
+EMITPROGRAM:
 				jsr		HEADER
 				jsr		RANK
 				jsr		PASS2
@@ -147,7 +154,7 @@ CLEARDEFINTS:
  * @out TABLEAT, DATAAT, LINESAT, ENDAT - The layout.
  * @out IndexEntry::Address - Each line's address.
  * @out A,X,Y - Clobbered.
- * Fails with CompileError::OutOfMemory when the end is past LIMIT.
+ * Fails with CompileError::OutOfMemory if an address wraps.
  */
 LAYOUT:
 				lda		#<editor::BUF_START	; an error for the whole text
@@ -198,7 +205,7 @@ LAYOUT:
  * Places the lines from LINESAT.
  * @out ENDAT - The fast form's end.
  * @out IndexEntry::Address - Each line's address.
- * Fails with CompileError::OutOfMemory when the end is past LIMIT.
+ * Fails with CompileError::OutOfMemory if an address wraps.
  */
 PLACELINES:
 				copyw	LINESAT, ENDAT
@@ -240,11 +247,6 @@ PLACELINES:
 				inc		ENTRY+1
 				bra		:line
 :end
-				lda		LIMIT
-				cmp		ENDAT
-				lda		LIMIT+1
-				sbc		ENDAT+1
-				bcc		:full
 				rts
 :full
 				; fall through

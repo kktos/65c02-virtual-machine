@@ -12,8 +12,24 @@ LOADIMAGE:
 				beq		:load
 				jsr		FIND_IMAGE_CLAIM
 				bcs		:invalid
-				sty		memory::REPLACE
 				lda		IMAGE_OP
+				cmp		#ImageOp::Resize
+				bne		:select
+				cpy		#memory::NO_SLOT
+				beq		:invalid
+				tya
+				tax
+				ldy		#ImageRequest.Start+1
+				lda		(PATH_DEST),y
+				cmp		memory::REGIONS.FirstPage,x
+				bne		:invalid
+				txa
+				tay
+				sty		memory::REPLACE
+				jsr		RESERVE_IMAGE_REQUEST
+				bra		:result
+:select
+				sty		memory::REPLACE
 				cmp		#ImageOp::Claim
 				beq		:claim
 				cmp		#ImageOp::Release
