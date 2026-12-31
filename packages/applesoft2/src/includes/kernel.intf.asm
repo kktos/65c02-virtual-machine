@@ -18,7 +18,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
 					AuxBanks		.res	RAM_AUX_BITMAP_BYTES
 				}
 
-				.enum	ImageOp { Temporary, Retain, Claim, Release }
+				.enum	ImageOp { Temporary, Retain, Claim, Release, Resize }
 				.struct	ImageRequest {
 					Path			.word	0	; Pascal pathname
 					Types			.word	0	; count followed by the accepted ProDOS types
@@ -36,7 +36,10 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  * Both return its Start and Length. Temporary releases the reservation after CLOSE.
  * Retain and Claim return an owned handle; a nonzero Handle replaces only that live
  * image of the active command, preserving the handle. Claim reserves Start/Length
- * without I/O. Release clears the owned Handle.
+ * without I/O. Resize changes the size of an existing owned handle in place, using
+ * Length as the new byte size. Pass the original Start and the caller's bounds.
+ * The kernel verifies that Start is on the original first page before checking the
+ * requested extent. Failed Resize preserves the live claim. Release clears the owned Handle.
  * Keep the request and its input buffers in the calling command, outside the image.
  * C clear on success. C set returns a LoadError or ProDOS code in A and its source in X.
  * V clear on failure preserves the previous claim. V set means READ may have changed
@@ -71,13 +74,7 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
    The kernel places and reserves MAIN command images for the shell. MainBounds grants no pages.
    AUX selector zero is reserved to the system. Expansion leases do not change the mapping.
    Synchronous, non-reentrant service; do not call from interrupt handlers. */
-				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem, AllocLargest, CheckRegionCapacity, FreeMem, MainRange }
-/* Byte addresses. Replace is zero or the handle of a retained program starting on Start's page. */
-				.struct	MainRangeRequest {
-					Start		.word
-					Limit		.word
-					Replace		.word
-				}
+				.enum	MemoryOp { MainBounds, BankState, AllocBank, ReserveBank, FreeBank, GetRegions, AllocMem, AllocLargest, CheckRegionCapacity, FreeMem }
 				.enum	MemorySpace { Unused = 0, Main, Aux, MainLC1, MainLC2, MainLCShared, AuxLC1, AuxLC2, AuxLCShared, AuxBank }
 /* Unused slots have Space = Unused; their other fields are unspecified. Bank is zero for MAIN
    and base AUX. AuxBank reserves a whole physical expansion bank; FirstPage and PageCount are zero.
@@ -106,11 +103,6 @@ RAM_AUX_BITMAP_BYTES	.equ	RAM_AUX_SELECTORS/8
  * @in X - BankState/ReserveBank: physical AUX selector.
  * @in X,Y - FreeBank: lease handle, low/high.
  * @in X,Y - FreeMem: handle from AllocMem or AllocLargest, low/high.
- * @in X,Y - MainRange: pointer to a read-only MainRangeRequest, low/high.
- * @out A,X - MainRange: exclusive end, low/high. Returns Start when occupied, outside
- * ordinary MAIN, or when Limit is at or below Start. A matching program handle excludes
- * only that program's reservation. The query requires no owner or free slot and grants no pages.
- * MainRange clobbers CMD_PTR. Repeat it if reservations can change before using the result.
  * @out C - Clear on success; set on failure, A = MemoryError.
  * @out D - Clear.
  * @out A,X,Y - AllocMem: opaque handle low/high and first page (address = Y * PAGE_SIZE).

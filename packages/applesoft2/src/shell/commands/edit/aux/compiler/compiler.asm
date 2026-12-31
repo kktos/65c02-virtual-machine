@@ -4,7 +4,7 @@
  *   - index.asm: the lines' numbers and texts, sorted;
  *   - scan.asm and data.asm: a line's tokens to its fast form, counted (pass 1) or written to main RAM (pass 2);
  *   - names.asm: the variables' uses, then their slots;
- *   - passes.asm: COMPILE, the passes, the layout and the header.
+ *   - passes.asm: MEASURE and EMITPROGRAM, the passes, the layout and the header.
  * An error goes to FAIL, which returns from the compiler's entry (the one that set ERRSP) with C set, ERRCODE and
  * ERRPTR (where to put the cursor) set.
  */
@@ -90,7 +90,7 @@ LETTERS			.equ	26
 					BadDefint			; DEFINT's ranges
 					TooManyNames		; 256 names in a class, or the name table full
 					TooManyLines		; over INDEX_MAX lines
-					OutOfMemory			; the fast form ends past LIMIT
+					OutOfMemory			; the fast form exceeds the address space or the MAIN claim fails
 					Overflow			; a real over the float's range
 				.end
 
@@ -123,7 +123,6 @@ FAIL:
 
 /* The compiler's input */
 BASE:			.dw		0				; main RAM: where the fast form goes (LOADAT)
-LIMIT:			.dw		0				; main RAM: the fast form ends at or below it
 TEXTEND:		.dw		0				; the CR after the text's last character (a sentinel)
 
 /* The compiler's state */

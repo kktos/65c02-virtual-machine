@@ -27,7 +27,6 @@ the public BankState call returns the state in A and owner in X, not these N/Z g
 | Operation | Current behavior |
 | --- | --- |
 | MainBounds | Returns the legacy candidate MAIN page interval, clamping strict BASIC bounds to HIMEM. It is not a grant or a free-space report. |
-| MainRange | Returns the exclusive end of the contiguous MAIN range from a byte address, within a caller-supplied ceiling. The query creates no reservation. |
 | AllocMem | X = page count, Y = memory space (currently MAIN). Returns the handle in A/X and the first page in Y. |
 | AllocLargest | Y = MAIN. Returns the first page in Y and a read-only pointer to the granted MemoryRegion in A/X. |
 | FreeMem | X/Y = handle low/high. Releases an AllocMem or AllocLargest grant owned by the active command. |
@@ -208,15 +207,13 @@ defines the available selectors. The kernel chooses placement and assigns the cu
 | AllocMem | Memory space, nonzero page count | First page and handle | MAIN implemented |
 | AllocLargest | Memory space | First page, page count and handle for the largest usable contiguous range | MAIN implemented |
 | FreeMem | Handle from AllocMem or AllocLargest in X/Y (low/high) | Release a live allocation owned by the caller | MAIN implemented |
-| MainRange | Pointer to a MainRangeRequest in X/Y (low/high) | Exclusive end of the range in A/X (low/high) | MAIN implemented |
 
-MainRange takes byte addresses in `Start` and `Limit`. It clips the end at the first MAIN
-reservation or the end of ordinary MAIN, whichever comes first. If the starting byte is
-occupied or the ceiling is at or below it, the returned end equals `Start`.
-Set `Replace` to zero for an ordinary query. EDIT supplies BASIC's retained program handle
-so the kernel can skip that program's reservation when it starts on the requested page.
-The query works with a full table, requires no active owner, and leaves ownership and HIMEM intact.
-Call again before using the bound if reservations can change in the meantime.
+Fixed-address images use `KernelService::LoadImage`. `ImageOp::Resize` takes
+the existing image handle and its new byte size in an `ImageRequest`. The caller
+supplies the original start and the image bounds. The kernel checks the full rounded
+extent against all other reservations before updating the owned record in place.
+It preserves the handle and uses the existing slot. A failed resize preserves the claim.
+Use `ImageOp::Claim` for the first reservation, with a zero handle.
 
 ### Allocation requests
 
@@ -500,12 +497,11 @@ failed preflight preserves BASIC's loaded program and continuation. A read, shor
 transfer or close error after READ sets V and releases the transfer claim. BASIC
 also releases its claim and invalidates the program after header validation fails.
 
-Before entering AUX, EDIT passes BASIC's output bounds and retained program handle to
-MainRange. A first save requires a free slot and handle. The AUX editor performs no calls
-that can change reservations between the query and compilation. The compiler checks the
-complete layout before writing. EDIT reports the new extent through ProgramChanged.
-BASIC commits its claim before returning from that callback, with its own owner selected
-for the no-I/O call.
+EDIT measures the full layout in AUX before returning to MAIN with the byte size.
+BASIC claims or resizes the program through ProgramChanged under its own owner.
+A failed claim preserves the previous program and continuation. After success, EDIT
+returns to AUX and emits immediately into the claimed extent. BASIC LOAD uses the
+same resize operation to trim file padding from its claim after validation.
 
 [BASIC](commands/basic/cli/relocator.asm) calls AllocMem before installing BASIC.LC. One
 record covers the runtime workspace, expression stack and control stack. BASIC checks that
@@ -588,7 +584,7 @@ See the [BASIC access audit](commands/basic/AUDIT.md) for the kernel interfaces 
    and ends at $B557 after moving down one page with the shell. The reservation table moves to
    $A300–$A3FF, and the largest ordinary MAIN interval is now `[$0800, $A300)` (155 pages).
    Rebuild ASOFT2.SYSTEM and the disk commands together.
-2. **MAIN queries and writer migration (complete).** EDIT joins command loading, BLOAD/BRUN
+2. **MAIN image resizing and writer migration (complete).** EDIT joins command loading, BLOAD/BRUN
    and BASIC program loads in using kernel checks on their MAIN destinations. Shell and ProDOS
    scratch writes use existing fixed reservations. BASIC's runtime heap remains under the
    arena milestone below, so automatic allocation continues to avoid interior gaps.
@@ -596,9 +592,10 @@ See the [BASIC access audit](commands/basic/AUDIT.md) for the kernel interfaces 
    with a full table. A normal EDIT replacement uses 16 records at peak, returning to 15
    when EDIT exits and 12 when BASIC exits. A repeated full-table test exercises all 32
    records and verifies cleanup after each invocation.
-   The instrumented kernel grows by 159 bytes, from $B557 to $B5F6, leaving 10 bytes
+   The instrumented kernel grows by 29 bytes, from $B557 to $B574, leaving 140 bytes
    before DIRBUF. The system file stays at 7,424 bytes and the largest ordinary MAIN
-   interval remains `[$0800, $A300)` (155 pages).
+   interval remains `[$0800, $A300)` (155 pages). Rebuild ASOFT2.SYSTEM, BASIC, BASIC.LC and both EDIT
+   files together for [runtime ABI version 7](../includes/basic.abi.asm).
 3. **BASIC arena and loans.** Use AllocLargest for the heap after accounting for the
    program and runtime workspace. BASIC owns and manages
    its internal program, variables, arrays and strings; the kernel sees an arena, not individual objects.

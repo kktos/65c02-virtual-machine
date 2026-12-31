@@ -5,7 +5,7 @@
 				.enum	Service { Workspace = 1, RomGet, CallMain, ListForEdit, ProgramChanged }
 				.enum	WorkspaceField { Banks = 0, Header, IntegerBank, StringBank, ArrayBank }
 				.enum	EditListing { Ready = 0, NeedPrompt }
-				.enum	ProgramChange { Where = 0, Commit }
+				.enum	ProgramChange { Where = 0, Resize = 2 }	; selector 1 was the legacy post-write commit
 
 /*
  * ListForEdit lists the loaded program from the BASIC prompt. With no program it emits nothing.
@@ -13,19 +13,18 @@
  * The routine accepts a high-bit-set character in A, preserves X and Y, and sets carry to stop after the line.
  * On return C is clear and A is EditListing. The dispatcher sets C if BASIC is inactive.
  *
- * ProgramChanged lets a command write the program in place of BASIC's (EDIT's save), Y = a ProgramChange:
- *   - Where: A/X = where the program goes (the loaded one's address, or the default one with none), Y = the page its
- *     end must stay at or below (the variable banks' default base). CMD_PTR holds the existing image handle or zero;
- *   - Commit: a program was written at A/X: it is the loaded one and its variables must be made again (no CONT).
- * Where checks slot and handle capacity for a first save. BASIC commits the extent under the owner of the BASIC invocation.
- * Carry is set for an unsupported request, unavailable capacity, invalid extent or inactive BASIC.
+ * ProgramChanged lets EDIT replace BASIC's program while BASIC is at its prompt. Y selects:
+ *   - Where: A/X = the target byte address (current program or the default).
+ *   - Resize: A/X = the measured byte size. BASIC claims or resizes the program under its own owner.
+ * On Resize success EDIT must immediately emit the measured program. BASIC resets its continuation.
+ * Carry is set on failure, preserving the previous program, claim and continuation.
  */
 
 /* The installed runtime and lister in auxiliary language-card RAM. */
 RUNTIME_ORG		.equ	$D000			; bank 1
 LISTER_ORG		.equ	$D000			; bank 2, starting with BASIC_RUNTIME_VERSION
 BASIC_RUNTIME_COMPONENT	.equ	1		; slot zero was used by kernels without the public LC vector
-BASIC_RUNTIME_VERSION	.equ	6		; installed AUX LC image ABI
+BASIC_RUNTIME_VERSION	.equ	7		; installed AUX LC image ABI
 
 /* The public entry is in the shared part of the auxiliary language card. */
 BASIC_RUNTIME_MLI	.equ	$F7F3

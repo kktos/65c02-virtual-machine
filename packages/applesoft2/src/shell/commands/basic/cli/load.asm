@@ -62,7 +62,7 @@ LOADNAMED:
 				bcs		:failed
 				jsr		VALIDATE_AS2
 				bcs		INVALID_PROGRAM
-				ldy		#ImageOp::Claim
+				ldy		#ImageOp::Resize
 				jsr		IMAGE_CALL
 				bcs		INVALID_PROGRAM
 				jmp		PUBLISH_PROGRAM
@@ -91,42 +91,39 @@ IMAGE_CALL:
 				rts
 
 /**
- * EDIT calls into BASIC while the editor owns the shell. Commit within this callback
- * so the new extent is protected before any parent shell command resumes.
+ * Reports BASIC's save target or claims the compiler's measured size as BASIC.
+ * @in Y - ProgramChange.
+ * @in A,X - Resize: new byte size, low/high.
+ * @out A,X - Where: target low/high.
+ * @out C - Set on failure, preserving the previous program and CONT.
  */
 PROGRAMCHANGED:
 				bit		session::HOOK_STATE
 				bmi		:invalid
-				cpy		#ProgramChange::Commit
-				beq		:commit
-				bcs		:invalid
-				lda		session::LOADED
-				bne		:current
-				memoryService	MemoryOp::CheckRegionCapacity
-				bcs		:done
-				lda		#<AS2_FIRST
-				ldx		#>AS2_FIRST
-				bra		:bounds
-:current
-				lda		session::LOADAT
-				ldx		session::LOADAT+1
-:bounds
-				ldy		IMAGE.Handle
-				sty		CMD_PTR
-				ldy		IMAGE.Handle+1
-				sty		CMD_PTR+1
-				ldy		#>AS2_LIMIT
+				cpy		#ProgramChange::Resize
+				beq		:resize
+				cpy		#ProgramChange::Where
+				bne		:invalid
+				jsr		SAVE_TARGET
 				clc
-:done
 				rts
-:commit
+:resize
+				cpx		#0
+				bne		:size
+				cmp		#.size(FastHeader)
+				bcc		:invalid
+:size
+				sta		IMAGE.Length
+				stx		IMAGE.Length+1
+				jsr		SAVE_TARGET
 				sta		IMAGE.Start
 				stx		IMAGE.Start+1
-				lda		#$FF
-				sta		IMAGE.Length+1
-				jsr		VALIDATE_AS2
-				bcs		:done
-
+				ldy		#ImageOp::Claim
+				lda		IMAGE.Handle
+				ora		IMAGE.Handle+1
+				beq		:claim
+				ldy		#ImageOp::Resize
+:claim
 				/* Scope the no-I/O kernel call to the BASIC invocation whose service is running. */
 				php
 				sei
@@ -134,7 +131,6 @@ PROGRAMCHANGED:
 				pha
 				lda		PROGRAM_OWNER
 				sta		stub::CURRENT_OWNER
-				ldy		#ImageOp::Claim
 				jsr		IMAGE_CALL
 				bcs		:reject
 				jsr		PUBLISH_PROGRAM
@@ -144,12 +140,23 @@ PROGRAMCHANGED:
 				clc
 				rts
 :reject
-				jsr		INVALID_PROGRAM
 				pla
 				sta		stub::CURRENT_OWNER
 				plp
 :invalid
 				sec
+				rts
+
+/** Returns the current program's address in A/X, or the default address for a first save. */
+SAVE_TARGET:
+				lda		session::LOADED
+				bne		:current
+				lda		#<AS2_FIRST
+				ldx		#>AS2_FIRST
+				rts
+:current
+				lda		session::LOADAT
+				ldx		session::LOADAT+1
 				rts
 
 PUBLISH_PROGRAM:

@@ -17,21 +17,59 @@ SAVEKEY:
 				jsr		GAPTOEND
 				jsr		ENDTEXT
 				bcs		:full
-				jsr		compiler::COMPILE
-				bcs		:error
-				jsr		:back
-				stz		MODIFIED
+				jsr		compiler::MEASURE
+				bcs		SAVEERROR
 				lda		#FLAG_ON
-				sta		SAVED
-				say		MSGSAVED
+				sta		SAVE_PENDING
 				rts
 :full
-				jsr		:back
+				jsr		RESTORESAVECURSOR
 				jmp		FULL
-:back
+
+/**
+ * Returns the measured byte size in A/X to BIN/EDIT for the program claim.
+ * The editor loop has unwound to the AUX crossing's stack frame.
+ */
+REQUESTSAVE:
+				stz		SAVE_PENDING
+				sec
+				lda		compiler::ENDAT
+				sbc		compiler::BASE
+				pha
+				lda		compiler::ENDAT+1
+				sbc		compiler::BASE+1
+				tax
+				pla
+				sta		io::PAGE2OFF
+				ldy		#EditRequest::Save
+				jmp		AUXLEAVEADDR
+
+/**
+ * Resumes EDIT after BASIC has processed the save request.
+ * @in C - Clear if BASIC granted the claim; set on failure.
+ */
+RESUMESAVE:
+				bcs		:rejected
+				jsr		compiler::EMITPROGRAM
+				jsr		RESTORESAVECURSOR
+				stz		MODIFIED
+				say		MSGSAVED
+				bra		:resume
+:rejected
+				lda		#CompileError::OutOfMemory
+				sta		compiler::ERRCODE
+				jsr		SAVEERROR
+:resume
+				copyw	CURCOL, GOALCOL
+				jmp		EDITLOOP
+
+/** Moves the gap back to the cursor after a save. */
+RESTORESAVECURSOR:
 				copyw	CURSORAT, NUM
 				jmp		GAPTO
-:error
+
+/** Shows the compiler error and places the cursor at its source location. */
+SAVEERROR:
 				copyw	compiler::ERRPTR, NUM
 				jsr		GAPTO
 				jsr		LOCATE
@@ -110,8 +148,8 @@ ERRORTEXTS:		.db		MSGSYNTAX-TEXTS, MSGLONG-TEXTS, MSGLINENUM-TEXTS, MSGTARGET-TE
 				.db		MSGDEFINT-TEXTS, MSGNAMES-TEXTS, MSGLINES-TEXTS, MSGMEMORY-TEXTS, MSGOVERFLOW-TEXTS
 				.assert	.pc-ERRORTEXTS == .size(CompileError), "a message for each CompileError"
 
-CANSAVE:		.db		0				; FLAG_ON: BIN/EDIT set the compiler's BASE and LIMIT
-SAVED:			.db		0				; FLAG_ON once a save wrote the program: BIN/EDIT tells BASIC
+CANSAVE:		.db		0				; FLAG_ON: BIN/EDIT set the compiler's BASE
+SAVE_PENDING:	.db		0				; FLAG_ON when the measured save needs a MAIN claim
 CURSORAT:		.dw		0				; GAPLO before the save
 
 				.end	namespace

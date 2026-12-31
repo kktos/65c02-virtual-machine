@@ -234,23 +234,18 @@ against `compileApplesoft`.
    text, so a `REM` is as long as its rows make it.
 3. **Rank**: slots by decreasing use, ties in order of first appearance, per class. 256 names in a class is an error
    (the host takes 256, but the header's count of a class is a byte).
-4. **Lay out**: line addresses from `LOADAT`, the DATA table, the header. The program must end below the variable
-   banks' base (`$8000`, or what `LOMEM:` allows): else `?OUT OF MEMORY`.
-5. **Pass 2** (cannot fail): the same tokenize and scan code in emit mode, writing **straight to `LOADAT` in main RAM**
-   (`RAMWRT` off around each byte written): header, declaration table, DATA table (filled as the lines go), lines with
-   their slots and resolved targets (an unknown line gives `$0000`, as the host does). No copy of the fast form in aux.
-6. **Commit**: `BIN/EDIT` tells BASIC through `Service::ProgramChanged` (`session::READY` to 0: variables reset,
-   `CONT` refused). The program is `LOADED`.
+4. **Lay out**: line addresses from `LOADAT`, the DATA table, the header. Reject any address overflow.
+5. **Claim**: `EDIT.AUX` returns the measured byte size to `BIN/EDIT` through the stub.
+   `Service::ProgramChanged` asks BASIC to claim or resize its program at `LOADAT`.
+   On failure EDIT reports `OUT OF MEMORY`. The existing program, claim and continuation are preserved.
+6. **Pass 2**: after the claim succeeds, `EDIT.AUX` resumes and emits straight to `LOADAT` in main RAM
+   (`RAMWRT` off around each byte): header, declaration table, DATA table and lines with their
+   slots and resolved targets. A successful claim clears BASIC's continuation and marks the program loaded.
 
-**Where a save goes**: before entering the editor, `BIN/EDIT` asks BASIC (`Service::ProgramChanged`, `Where`): the
-loaded program's address, or `$0801` with none, and the banks' default base (`$8000`). It checks `GetRegions` and lowers
-the limit to the first live MAIN reservation in the output range, including `BIN/EDIT` itself. It writes the
-compiler's `BASE` and `LIMIT` in aux RAM, and turns the save on (`CANSAVE`). Without BASIC at its prompt (the `>`
-prompt, a named file) the save says `OPEN FROM BASIC TO SAVE`. The editor returns whether it saved; after any save,
-even one followed by discarded edits, `BIN/EDIT` commits (`Commit`, the address).
-
-Since only pass 1 can fail, an error leaves the loaded program untouched. `BIN/EDIT` is safe from pass 2: from BASIC
-it is loaded above the variables, which start at `$8000` or above.
+**Where a save goes**: before entering the editor, `BIN/EDIT` asks BASIC (`Service::ProgramChanged`, `Where`)
+for the current program's address or `$0801`. It sets the compiler's `BASE` in AUX and enables saving.
+BASIC applies the program ceiling at `$8000` when it claims the measured size. Without BASIC at its
+prompt the editor shows `OPEN FROM BASIC TO SAVE`.
 
 ### Numbers
 
@@ -344,7 +339,7 @@ program, as many times as the user saves.
 | ------------------------- | -------------- | ------------------------------------------------------------------------ | ---------------- |
 | The text file             | Open-Apple `S` | the text written as is, through a temporary file (Writing a file, below)  | -                |
 | The text, a new name      | Open-Apple `A` | the same, after a path prompt                                            | -                |
-| BASIC's program           | Open-Apple `C` | phase 3's compile at `LOADAT`, then `Service::ProgramChanged`, `Commit`  | BASIC at `]`     |
+| BASIC's program           | Open-Apple `C` | measure, claim through `Service::ProgramChanged`, then emit at `LOADAT`  | BASIC at `]`     |
 | The AS2 file              | Open-Apple `C` | compiled in main RAM (Compiling to a file, below), then written          | -                |
 
 Open-Apple `C` does both of its targets that the document has: at `]`, the program in memory and its file, so that
@@ -502,7 +497,7 @@ checked in 1) leaves the text in `EDITSAVE.TMP` and says so. The ProDOS errors b
 
 ### Compiling: Open-Apple C
 
-1. **To memory**, when `MEMORY` is on: phase 3's save as it is (`BASE`/`LIMIT` from `ProgramChange::Where`), so
+1. **To memory**, when `MEMORY` is on: phase 3's save as it is (`BASE` from `ProgramChange::Where`), so
    `BIN/EDIT` commits after `Quit`.
 2. **To the AS2 file**, when there is a `PROGPATH` (none and no `MEMORY`: asks `COMPILE TO: `, filled with nothing):
    `WriteProgram` with the bytes compiled.
@@ -609,8 +604,7 @@ listing produced as it is read. Then EDIT's source at `]` is one more stream, an
 - Reals: the float core shared by source with the runtime (an include both builds assemble), not a copy of `FIN`.
 - The compiler: a module of `EDIT.AUX`; per line, tokenize then scan (the host's two stages); pass 1 raises every
   error, pass 2 writes straight to `LOADAT`.
-- Commit: a new BASIC service, `Service::ProgramChanged`, with `Y` = `Where` (where a save goes, before the editor) or
-  `Commit` (after it). Save writes main RAM only for now, from the BASIC prompt only.
+- MAIN saves use `Service::ProgramChanged` with `Where` on entry and `Resize` with the measured byte size before emission.
 - A `REM` keeps CRs: an indented row with no number after a `REM` line continues it.
 - `REM` and its text are kept in the fast form (phase 0); long variable names come later; no warning on entry.
 - Loading a program from the `>` prompt: done (`EDIT PATH` on an AS2 file, through `LoadImage` and the runtime's

@@ -1,8 +1,8 @@
 /*
  * BIN/EDIT accepts an optional AS2 pathname. It checks the 80-column display, loads BIN/EDIT.AUX and fills the
  * aux text buffer. It tells the editor where a save goes (SAVETARGET), saves the editor's zero page and enters aux
- * through the stub (AUXENTERADDR). Back from it, it restores the zero page and the display switches, clears the
- * screen, and tells BASIC when the editor saved (Service::ProgramChanged).
+ * through the stub (AUXENTERADDR). A measured save returns to MAIN to resize BASIC's program claim.
+ * When editing ends, BIN/EDIT restores the zero page and display switches and clears the screen.
  * A = argument length, X/Y = its address.
  */
 				.segment	EDIT
@@ -128,35 +128,54 @@ EDIT:
 				sta		EDIT_ZP+1
 				lda		#<editor::EDITOR
 				ldx		#>editor::EDITOR
+				php
+				sei						; keep resize and emission synchronous
+:enter
 				jsr		AUXENTERADDR
-				sta		SAVED
-
+				cpy		#EditRequest::Save
+				bne		:exit
+				pha
+				phx
+				jsr		SWAPZP
+				plx
+				pla
+				ldy		#ProgramChange::Resize
+				dispatch	Service::ProgramChanged
+				jsr		SWAPZP
+				lda		#<editor::RESUMESAVE
+				ldx		#>editor::RESUMESAVE
+				bra		:enter			; carry reports the claim result to AUX
+:exit
+				jsr		SWAPZP
+				plp
 				.if		VM_MEMORY_MAP
 					delRegion	MAP_IMAGE
 					delRegion	MAP_BUFFER
 				.end
-				ldx		#EDIT_ZP_SIZE-1
-:restore
-				lda		ZPSAVE,x
-				sta		EDIT_ZP,x
-				dex
-				bpl		:restore
 				jsr		RESTOREDISPLAY
-				bit		SAVED
-				bpl		:done
-				lda		SAVE_RANGE.Start
-				ldx		SAVE_RANGE.Start+1
-				ldy		#ProgramChange::Commit
-				dispatch	Service::ProgramChanged
-:done
 				lda		#0
 				rts
 
 /**
- * Tells the editor where its save writes the program: over BASIC's, when EDIT opens it from the BASIC prompt, its
- * end below the variable banks and clear of all live MAIN reservations. Elsewhere (a named file,
- * the `>` prompt) the save is off.
- * @out SAVE_RANGE.Start - The program's address when saving is enabled.
+ * Exchanges the editor and caller zero-page bytes across a save or exit.
+ * @out C - Preserved.
+ * @out A,X,Y - Clobbered.
+ */
+SWAPZP:
+				ldx		#EDIT_ZP_SIZE-1
+:byte
+				lda		EDIT_ZP,x
+				ldy		ZPSAVE,x
+				sta		ZPSAVE,x
+				tya
+				sta		EDIT_ZP,x
+				dex
+				bpl		:byte
+				rts
+
+/**
+ * Supplies the compiler with BASIC's save address.
+ * Named files and editing from the shell prompt have no save destination.
  * @out A,X,Y - Clobbered.
  */
 SAVETARGET:
@@ -167,27 +186,11 @@ SAVETARGET:
 				ldy		#ProgramChange::Where
 				dispatch	Service::ProgramChanged
 				bcs		:done
-				sta		SAVE_RANGE.Start
-				stx		SAVE_RANGE.Start+1
-				sty		SAVE_RANGE.Limit+1
-				lda		CMD_PTR
-				sta		SAVE_RANGE.Replace
-				lda		CMD_PTR+1
-				sta		SAVE_RANGE.Replace+1
-				ldx		#<SAVE_RANGE
-				ldy		#>SAVE_RANGE
-				memoryService	MemoryOp::MainRange
-				bcs		:done
-				/* AUX editing and compilation do not call services that can change the table. */
 				php
 				sei
 				sta		io::RAMWRTON
-				sta		compiler::LIMIT
-				stx		compiler::LIMIT+1
-				lda		SAVE_RANGE.Start
 				sta		compiler::BASE
-				lda		SAVE_RANGE.Start+1
-				sta		compiler::BASE+1
+				stx		compiler::BASE+1
 				lda		#editor::FLAG_ON
 				sta		editor::CANSAVE
 				sta		io::RAMWRTOFF
@@ -453,8 +456,6 @@ STORE80:		.db		0				; the switches as BIN/EDIT found them (bit 7)
 ALTCHAR:		.db		0
 OVERFLOW:		.db		0
 RUNTIME_READY:	.db		0
-SAVED:			.db		0				; bit 7: the editor saved the program
-SAVE_RANGE:		.res	MainRangeRequest
 ZPSAVE:			.res	EDIT_ZP_SIZE
 MAIN_STACK:		.db		0
 PATH:			.res	prodos::PATHMAX+1
