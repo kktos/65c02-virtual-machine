@@ -50,7 +50,7 @@ SERVICE:
 
 TABLE:
 				.dw		MAIN_BOUNDS, BANK_STATE, ALLOC_BANK, RESERVE_BANK, FREE_BANK, GET_REGIONS, ALLOC_MEM, ALLOC_LARGEST, CHECK_SLOT
-				.dw		FREE_MEM
+				.dw		FREE_MEM, MAIN_RANGE
 				.assert	.pc-TABLE == .size(MemoryOp)*2, "one entry per memory operation"
 				.assert	.pc-TABLE <= PAGE_SIZE, "memory dispatch offsets must fit in X"
 
@@ -617,6 +617,92 @@ RELEASE_OWNER:
 				rts
 
 /**
+ * Clip a byte range to the first MAIN reservation, independent of slot order.
+ * @in A,Y - MainRangeRequest pointer, low/high.
+ * @out A,X - Exclusive end, or the start address for an empty range.
+ * @out C - Clear.
+ */
+MAIN_RANGE:
+				sta		resident::PTR
+				sty		resident::PTR+1
+				ldy		#MainRangeRequest.Start+1
+				lda		(resident::PTR),y
+				sta		REQUEST_FIRST
+				ldy		#MainRangeRequest.Limit+1
+				lda		(resident::PTR),y
+				cmp		#>REGIONS
+				bcc		:limit
+				lda		#>REGIONS			; ordinary MAIN ends at the region table
+:limit
+				sta		BOUND_TOP
+				lda		#0
+				bcs		:range				; clipped ceiling is page aligned
+				dey
+				lda		(resident::PTR),y
+:range
+				sta		RANGE_END_LO
+				cmp		(resident::PTR)		; Start is the first word
+				lda		BOUND_TOP
+				sbc		REQUEST_FIRST
+				bcc		:empty
+				ldy		#MainRangeRequest.Replace
+				lda		(resident::PTR),y
+				tax
+				iny
+				lda		(resident::PTR),y
+				sta		REQUEST_HANDLE
+				ldy		#0
+:scan
+				lda		REGIONS.Space,y
+				cmp		#MemorySpace::Main
+				bne		:next
+				lda		REGIONS.FirstPage,y
+				cmp		BOUND_TOP
+				bcc		:check
+				bne		:next
+:check
+				cmp		REQUEST_FIRST
+				bcc		:overlap
+				beq		:overlap
+				sta		BOUND_TOP
+				stz		RANGE_END_LO
+				bra		:next
+:overlap
+				lda		REQUEST_FIRST
+				sec
+				sbc		REGIONS.FirstPage,y
+				cmp		REGIONS.PageCount,y
+				bcs		:next
+				cmp		#0
+				bne		:empty
+				/* Only the retained program beginning here can be excluded. */
+				lda		REGIONS.Flags,y
+				and		#MemoryRegionFlag::Program|MemoryRegionFlag::Image
+				cmp		#MemoryRegionFlag::Program|MemoryRegionFlag::Image
+				bne		:empty
+				txa
+				ora		REQUEST_HANDLE
+				beq		:empty
+				txa
+				cmp		REGIONS.Handle,y
+				bne		:empty
+				lda		REQUEST_HANDLE
+				cmp		REGIONS.Handle+1,y
+				bne		:empty
+:next
+				nextRegion
+				bne		:scan
+				lda		RANGE_END_LO
+				ldx		BOUND_TOP
+				bra		:done
+:empty
+				lda		(resident::PTR)
+				ldx		REQUEST_FIRST
+:done
+				clc
+				rts
+
+/**
  * Returns the unified reservation table for diagnostics.
  * @out A,X - Read-only MAIN pointer (low/high).
  * @out Y - Slot count, including unused slots.
@@ -636,5 +722,6 @@ REQUEST_PAGES:	.db		0
 BOUND_TOP:		.db		0
 NEXT_HANDLE:	.dw		0
 REQUEST_HANDLE:	.db		0
+RANGE_END_LO:	.db		0
 
 				.end	namespace

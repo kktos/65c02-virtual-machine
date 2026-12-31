@@ -987,7 +987,7 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x40, x: 0x80, carry: 0 });
 		m.bus.write(LOADBASE!, 0x81);
 		expect(call(memoryOps.MAINBOUNDS!)).toEqual({ a: 0x80, x: 0x80, carry: 0 });
-		expect(call(memoryOps.FREEMEM! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
+		expect(call(memoryOps.MAINRANGE! + 1)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		expect(call(0xff)).toMatchObject({ a: memoryErrors.INVALIDOP, carry: CARRY });
 		const alloc = (pages: number) => call(memoryOps.ALLOCMEM!, pages, memorySpaces.MAIN!);
 		m.bus.write(LOADBASE!, 0x7d);
@@ -1013,6 +1013,77 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 		expect(m.bus.read(HIMEMPAGE!)).toBe(0x7d);
 		expect(alloc(1)).toMatchObject({ a: memoryErrors.NOMEMORY, carry: CARRY });
 		expect(m.bus.read(guard)).toBe(memorySpaces.MAIN);
+	});
+
+	it("queries byte-precise MAIN ranges without consuming a reservation or handle", () => {
+		const m = bootSystem(newFiles());
+		const { entry, kernelSelectors, memoryOps, memorySpaces, memoryRegionFlags } = dispatcherSymbols();
+		const { REGIONS, NEXT_HANDLE } = memorySymbols();
+		const { HIMEMPAGE } = residentSymbols();
+		const table = REGIONS!;
+		const recordSize = 8;
+		const recordCount = 32;
+		const request = PROGRAM + 0x100;
+		const code = assembleListing(
+			PROGRAM,
+			`LDX #${request & 0xff}\nLDY #${request >> 8}\nLDA #${memoryOps.MAINRANGE}\nJSR ${entry}\n.DB ${kernelSelectors.MEMORY}`,
+		);
+		m.bus.load(PROGRAM, code);
+		const snapshot = () => ({
+			regions: m.bus.readPhysicalRange(table, recordCount * recordSize),
+			handle: word(m, NEXT_HANDLE!),
+			himem: m.bus.read(HIMEMPAGE!),
+			owner: m.bus.read(stubSymbols().CURRENT_OWNER!),
+		});
+		const query = (start: number, limit: number, replace = 0) => {
+			const before = snapshot();
+			const params = Uint8Array.of(
+				start & 0xff,
+				start >> 8,
+				limit & 0xff,
+				limit >> 8,
+				replace & 0xff,
+				replace >> 8,
+			);
+			m.bus.load(request, params);
+			m.regs.setUint16(REG_PC_OFFSET, PROGRAM, true);
+			runUntil(m, () => pc(m) === PROGRAM + code.length);
+			expect(m.regs.getUint8(REG_STATUS_OFFSET) & CARRY).toBe(0);
+			expect(m.bus.readPhysicalRange(request, params.length)).toEqual(params);
+			expect(snapshot()).toEqual(before);
+			return m.regs.getUint8(REG_A_OFFSET) | (m.regs.getUint8(REG_X_OFFSET) << 8);
+		};
+		const put = (slot: number, space: number, page: number, count: number, flags = 0, handle = slot) =>
+			m.bus.load(
+				table + slot * recordSize,
+				Uint8Array.of(space, 0, page, count, 7, flags, handle & 0xff, handle >> 8),
+			);
+
+		expect(query(0x0801, 0xffff)).toBe(INITIAL_HIMEM);
+		expect(query(0x03fd, 0x0420)).toBe(0x0400);
+		expect(query(0x0401, 0x5000)).toBe(0x0401);
+		expect(query(0xffff, 0)).toBe(0xffff);
+		expect(query(0x4080, 0x407f)).toBe(0x4080);
+		expect(query(0xc000, 0xffff)).toBe(0xc000);
+
+		const main = memorySpaces.MAIN!;
+		const programFlags = memoryRegionFlags.IMAGE! | memoryRegionFlags.PROGRAM!;
+		const programHandle = 0x013f;
+		for (let i = 12; i < recordCount; i++) put(i, memorySpaces.AUXBANK!, 0, 0);
+		put(12, main, 0x60, 2);
+		put(29, main, 0x40, 2, programFlags, programHandle);
+		put(30, memorySpaces.AUX!, 0x42, 4);
+		put(31, main, 0x43, 2);
+		m.bus.load(NEXT_HANDLE!, Uint8Array.of(0xff, 0xff));
+		expect(query(0x4001, 0x8000)).toBe(0x4001);
+		expect(query(0x4001, 0x8000, programHandle & 0xff)).toBe(0x4001);
+		expect(query(0x4101, 0x8000, programHandle)).toBe(0x4101);
+		expect(query(0x4001, 0x8000, programHandle)).toBe(0x4300);
+		expect(query(0x4200, 0x42ff)).toBe(0x42ff);
+		expect(query(0x4200, 0x4300)).toBe(0x4300);
+		expect(query(0x4200, 0x4301)).toBe(0x4300);
+		expect(query(0x4301, 0x8000, 31)).toBe(0x4301);
+		expect(query(0x4500, 0x8000)).toBe(0x6000);
 	});
 
 	it("grants the largest eligible MAIN range and returns its live record", () => {
@@ -2179,6 +2250,57 @@ describe.skipIf(!hasTsasm)("ASOFT2.SYSTEM", () => {
 				[memorySpaces.MAIN, 0, PROGSTART >> 8, 1, 1, flags],
 			]);
 			expect(type(m, files, "RUN")).toContain("NEW");
+		});
+
+		it.each([false, true])("handles a full reservation table when saving in EDIT (replacement %s)", (replace) => {
+			const files = editFiles();
+			const m = startBasic(files);
+			type(m, files, "SHELL COLS 80");
+			if (replace) {
+				installProgram(files, "PROG", "10 END");
+				type(m, files, "LOAD PROG");
+			}
+			const table = memorySymbols().REGIONS!;
+			const { memorySpaces } = dispatcherSymbols();
+			const live = () =>
+				Array.from({ length: 32 }, (_, i) => m.bus.readPhysical(table + i * 8)).filter(Boolean).length;
+			const initial = live();
+			expect(initial).toBe(replace ? 15 : 14);
+			const image = files.files.get("/VOL/BIN/EDIT")!;
+			for (let attempt = 0; attempt < 2; attempt++) {
+				image.beforeRead = () => {
+					delete image.beforeRead;
+					expect(live()).toBe(initial + 1);
+					const owner = m.bus.read(stubSymbols().CURRENT_OWNER!);
+					for (let i = 0; i < 32; i++) {
+						const slot = table + i * 8;
+						if (!m.bus.readPhysical(slot)) {
+							m.bus.load(slot, Uint8Array.of(memorySpaces.AUXBANK!, i, 0, 0, owner, 0, i, 0xff));
+						}
+					}
+				};
+				typeKeys(m, "EDIT\n");
+				runUntil(m, () => pc(m) !== GETLN);
+				go(m, files, () => waiting(m));
+				expect(live()).toBe(32);
+				const start = replace ? PROGRAM : PROGSTART;
+				const before = memory(m, start, 32);
+				openApple(m, files, ">");
+				keys(m, files, replace ? `\n${20 + attempt} REM ADD` : "10 END");
+				openApple(m, files, "S");
+				expect(rows(m)[23]).toBe(replace ? "SAVED" : "OPEN FROM BASIC TO SAVE");
+				if (replace) {
+					const fast = hostFast(bufferText(m));
+					expect(memory(m, start, fast.length)).toEqual(fast);
+				} else {
+					expect(memory(m, start, before.length)).toEqual(before);
+				}
+				typeKeys(m, replace ? "\x1b" : "\x1bY");
+				go(m, files, () => pc(m) === GETLN);
+				expect(live()).toBe(initial);
+			}
+			type(m, files, "EXIT");
+			expect(live()).toBe(12);
 		});
 
 		it("shows a compile error on row 23 with the cursor on it, the program untouched", () => {
